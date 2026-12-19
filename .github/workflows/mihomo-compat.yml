@@ -165,3 +165,35 @@ jobs:
           set -euo pipefail
           cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
           cargo test --manifest-path services/helper/Cargo.toml
+
+  windows:
+    name: Windows Core and Helper
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Validate Windows Core
+        working-directory: core
+        shell: pwsh
+        env:
+          CGO_ENABLED: 0
+          GOOS: windows
+        run: |
+          $ErrorActionPreference = "Stop"
+          go test -count=1 .
+          go vet . ./cmd/...
+
+      - name: Validate Windows Helper and named-pipe support
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          cargo test --manifest-path services/helper/Cargo.toml --features windows-service
