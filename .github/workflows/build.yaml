@@ -391,14 +391,63 @@ jobs:
 
       - name: Setup Android Signing
         if: startsWith(matrix.platform,'android')
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+          SERVICE_JSON_SECRET: ${{ secrets.SERVICE_JSON }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "${{ secrets.KEYSTORE }}" | base64 --decode > android/app/keystore.jks
-          echo "${{ secrets.SERVICE_JSON }}" | base64 --decode > android/app/google-services.json
-          {
-            echo "keyAlias=${{ secrets.KEY_ALIAS }}"
-            echo "storePassword=${{ secrets.STORE_PASSWORD }}"
-            echo "keyPassword=${{ secrets.KEY_PASSWORD }}"
-          } >> android/local.properties
+          set -euo pipefail
+
+          validate_json() {
+            python3 - "${1}" >/dev/null 2>&1 <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              json.load(stream)
+          PY
+          }
+
+          if [[ -n "${KEYSTORE_B64}" ]]; then
+            printf '%s' "${KEYSTORE_B64}" | base64 --decode > android/app/keystore.jks
+            test -s android/app/keystore.jks
+          else
+            rm -f android/app/keystore.jks
+          fi
+
+          if [[ -n "${SERVICE_JSON_SECRET}" ]]; then
+            service_json_tmp="$(mktemp)"
+            if printf '%s' "${SERVICE_JSON_SECRET}" | base64 --decode > "${service_json_tmp}" 2>/dev/null &&
+              validate_json "${service_json_tmp}"; then
+              mv "${service_json_tmp}" android/app/google-services.json
+            elif printf '%s' "${SERVICE_JSON_SECRET}" > "${service_json_tmp}" &&
+              validate_json "${service_json_tmp}"; then
+              mv "${service_json_tmp}" android/app/google-services.json
+            else
+              rm -f "${service_json_tmp}"
+              echo "::error::SERVICE_JSON is neither valid base64-encoded JSON nor valid raw JSON."
+              exit 1
+            fi
+          elif ! validate_json android/app/google-services.json; then
+            echo "::error::The checked-in android/app/google-services.json is invalid JSON."
+            exit 1
+          else
+            echo 'SERVICE_JSON is not configured; using the checked-in Google Services configuration.'
+          fi
+
+          if [[ -n "${KEY_ALIAS}" && -n "${STORE_PASSWORD}" && -n "${KEY_PASSWORD}" &&
+            -s android/app/keystore.jks ]]; then
+            {
+              printf 'keyAlias=%s\n' "${KEY_ALIAS}"
+              printf 'storePassword=%s\n' "${STORE_PASSWORD}"
+              printf 'keyPassword=%s\n' "${KEY_PASSWORD}"
+            } >> android/local.properties
+          else
+            echo 'Android signing secrets are incomplete; the Gradle build will use debug signing.'
+          fi
+
 
       - name: Setup Go
         uses: actions/setup-go@v5
