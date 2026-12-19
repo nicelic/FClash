@@ -30,6 +30,9 @@ var (
 	configMu      sync.Mutex
 	currentConfig *config.Config
 
+	// mihomo exposes runtime proxies through maps; keep the raw profile order for UI enumeration.
+	configuredProxyGroupNames []string
+
 	errConfigNotApplied = errors.New("config is not applied")
 	errNotInitialized   = errors.New("not initialized")
 )
@@ -92,19 +95,51 @@ func handleDecryptConfig(params DecryptConfigParams) (string, error) {
 var systemTimeWritable = runtime.GOOS != "android"
 
 func loadConfig(path string) (*config.Config, error) {
+	cfg, _, err := loadConfigWithOrder(path)
+	return cfg, err
+}
+
+func loadConfigWithOrder(path string) (*config.Config, []string, error) {
 	buf, err := os.ReadFile(path)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
+	}
+	rawCfg, err := unmarshalRawConfig(buf)
+	if err != nil {
+		return nil, nil, err
 	}
 	cfg, err := executor.ParseWithBytes(buf)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if cfg.NTP.WriteToSystem && !systemTimeWritable {
 		log.Warnln("ntp write-to-system ignored: Android does not let apps set the system time")
 		cfg.NTP.WriteToSystem = false
 	}
-	return cfg, nil
+	return cfg, proxyGroupNamesFromRawConfig(rawCfg), nil
+}
+
+func proxyGroupNamesFromRawConfig(rawCfg *config.RawConfig) []string {
+	names := make([]string, 0, len(rawCfg.ProxyGroup))
+	seen := make(map[string]struct{}, len(rawCfg.ProxyGroup))
+	for _, mapping := range rawCfg.ProxyGroup {
+		name, ok := mapping["name"].(string)
+		if !ok || name == "" {
+			continue
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		seen[name] = struct{}{}
+		names = append(names, name)
+	}
+	return names
+}
+
+func configuredProxyGroupOrder() []string {
+	configMu.Lock()
+	defer configMu.Unlock()
+	return append([]string(nil), configuredProxyGroupNames...)
 }
 
 func applyConfig(params *SetupParams) error {
@@ -113,7 +148,9 @@ func applyConfig(params *SetupParams) error {
 	defer configMu.Unlock()
 
 	setTestURL(params.TestURL)
-	cfg, err := loadConfig(filepath.Join(constant.Path.HomeDir(), "config.yaml"))
+	cfg, groupNames, err := loadConfigWithOrder(
+		filepath.Join(constant.Path.HomeDir(), "config.yaml"),
+	)
 	if err != nil {
 		// The fallback is what keeps the listeners serving while the host
 		// reports the error, but it applies a config with no proxies in it.
@@ -131,6 +168,7 @@ func applyConfig(params *SetupParams) error {
 		cfg = fallback
 	}
 
+	configuredProxyGroupNames = groupNames
 	currentConfig = cfg
 	hub.ApplyConfig(cfg)
 	patchSelectGroup(params.SelectedMap)

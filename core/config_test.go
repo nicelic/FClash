@@ -9,6 +9,7 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -649,6 +650,20 @@ func TestLoadConfigReportsMalformedYaml(t *testing.T) {
 
 	if _, err := loadConfig(path); err == nil {
 		t.Fatal("loadConfig accepted malformed yaml")
+	}
+}
+
+func TestProxyGroupNamesFromRawConfigPreservesOrder(t *testing.T) {
+	raw := &config.RawConfig{ProxyGroup: []map[string]any{
+		{"name": "节点选择"},
+		{"name": "自动选择"},
+		{"name": "节点选择"},
+	}}
+
+	got := proxyGroupNamesFromRawConfig(raw)
+	want := []string{"节点选择", "自动选择"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("proxyGroupNamesFromRawConfig = %v, want %v", got, want)
 	}
 }
 

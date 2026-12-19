@@ -1,7 +1,6 @@
 package core
 
 import (
-	"cmp"
 	"slices"
 
 	"github.com/metacubex/mihomo/adapter/provider"
@@ -35,24 +34,33 @@ func allProxies() map[string]constant.Proxy {
 	return proxies
 }
 
-func sortedProxyNames(proxies map[string]constant.Proxy) []string {
-	names := make([]string, 0, len(proxies))
-	for name := range proxies {
-		names = append(names, name)
-	}
-	slices.SortFunc(names, cmp.Compare)
-	return names
-}
-
-func proxyGroupNameList(proxies map[string]constant.Proxy) []string {
-	names := proxyGroupNames(sortedProxyNames(proxies), func(name string) (constant.AdapterType, bool) {
+func proxyGroupNameList(
+	proxies map[string]constant.Proxy,
+	configuredNames []string,
+) []string {
+	names := proxyGroupNames(configuredNames, func(name string) (constant.AdapterType, bool) {
 		proxy, ok := proxies[name]
 		if !ok || proxy == nil {
 			return 0, false
 		}
 		return proxy.Type(), true
 	})
-	return names
+	seen := make(map[string]struct{}, len(names))
+	for _, name := range names {
+		seen[name] = struct{}{}
+	}
+	var extras []string
+	for name, proxy := range proxies {
+		if proxy == nil || !isProxyGroupType(proxy.Type()) {
+			continue
+		}
+		if _, exists := seen[name]; exists {
+			continue
+		}
+		extras = append(extras, name)
+	}
+	slices.Sort(extras)
+	return append(names, extras...)
 }
 
 func proxyProviders() map[string]cp.ProxyProvider {

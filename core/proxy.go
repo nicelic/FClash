@@ -82,7 +82,7 @@ func proxyGroupNames(
 
 func handleGetProxies() ProxiesData {
 	proxies := allProxies()
-	names := proxyGroupNameList(proxies)
+	names := proxyGroupNameList(proxies, configuredProxyGroupOrder())
 
 	views := make(map[string]any, len(proxies))
 	for name, proxy := range proxies {

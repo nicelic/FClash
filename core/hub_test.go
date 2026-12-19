@@ -147,6 +147,22 @@ func TestProxyGroupNamesPreservesListOrder(t *testing.T) {
 	}
 }
 
+func TestProxyGroupNameListUsesConfiguredOrder(t *testing.T) {
+	proxies := map[string]constant.Proxy{
+		"C": selectorGroup(t, "C", "node-c"),
+		"A": selectorGroup(t, "A", "node-a"),
+		"B": selectorGroup(t, "B", "node-b"),
+		"Z": selectorGroup(t, "Z", "node-z"),
+		"DIRECT": namedProxy("DIRECT"),
+	}
+
+	got := proxyGroupNameList(proxies, []string{"C", "A", "B"})
+	want := []string{"C", "A", "B", "Z"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("proxyGroupNameList = %v, want %v", got, want)
+	}
+}
+
 func TestProxyGroupNamesSkipsUnknownNames(t *testing.T) {
 	names := proxyGroupNames(
 		[]string{"Known", "Missing"},
