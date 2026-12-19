@@ -228,7 +228,8 @@ Future<int> _package(
 }
 
 Future<void> _patchRpmPackager() async {
-  final pubCache = Platform.environment['PUB_CACHE'] ??
+  final pubCache =
+      Platform.environment['PUB_CACHE'] ??
       p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
   final gitCache = Directory(p.join(pubCache, 'git'));
   if (!gitCache.existsSync()) {
@@ -264,12 +265,9 @@ Future<void> _patchRpmPackager() async {
   const replacements = {
     r"'cp -r $appName/* %{buildroot}%{_datadir}/%{name}'":
         r"'cp -r ../$appName/* %{buildroot}%{_datadir}/%{name}'",
-    r"'cp -r $appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'":
-        r"'cp -r ../$appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'",
-    r"'cp -r $appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'":
-        r"'cp -r ../$appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'",
-    r"'cp -r $appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'":
-        r"'cp -r ../$appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'",
+    r"'cp -r $appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'": r"'cp -r ../$appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'",
+    r"'cp -r $appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'": r"'cp -r ../$appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'",
+    r"'cp -r $appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'": r"'cp -r ../$appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'",
   };
   var changed = false;
   for (final entry in replacements.entries) {
@@ -279,7 +277,9 @@ Future<void> _patchRpmPackager() async {
     }
   }
   if (!changed && !source.contains(r"'cp -r ../$appName/*")) {
-    throw StateError('The flutter_distributor RPM config format is unsupported.');
+    throw StateError(
+      'The flutter_distributor RPM config format is unsupported.',
+    );
   }
   if (changed) {
     await file.writeAsString(source);
