@@ -94,7 +94,6 @@ type DecryptConfigParams struct {
 type SetupParams struct {
 	SelectedMap    map[string]string `json:"selected-map"`
 	TestURL        string            `json:"test-url"`
-	// Kept for Dart/Android envelope compatibility; official mihomo has no global setter.
 	SkipCertVerify bool              `json:"skip-cert-verify"`
 }
 
@@ -114,7 +113,6 @@ type UpdateParams struct {
 	GeoAutoUpdate      *bool              `json:"geo-auto-update"`
 	GeoUpdateInterval  *int               `json:"geo-update-interval"`
 	GeoXUrl            map[string]string  `json:"geox-url"`
-	// Per-proxy/provider/DNS fields remain supported in the profile; this global field is ignored.
 	SkipCertVerify     *bool              `json:"skip-cert-verify"`
 }
 
