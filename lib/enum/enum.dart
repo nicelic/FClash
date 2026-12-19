@@ -331,6 +331,7 @@ enum DnsOverrideKey with OverrideKey {
     enhancedMode,
     fakeIpFilter,
     fakeIpFilterMode,
+    fakeIpDisableMapping,
     defaultNameserver,
     nameserver,
     proxyServerNameserver,
