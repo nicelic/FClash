@@ -195,7 +195,19 @@ Future<int> _package(
     return activateResult.exitCode;
   }
   if (platform == 'linux') {
-    await _patchRpmPackager();
+    final packagePath = await _patchRpmPackager();
+    final patchActivateResult = await Process.run('dart', [
+      'pub',
+      'global',
+      'activate',
+      '-s',
+      'path',
+      packagePath,
+    ]);
+    if (patchActivateResult.exitCode != 0) {
+      stderr.write(patchActivateResult.stderr);
+      return patchActivateResult.exitCode;
+    }
   }
 
   final process = await Process.start(
@@ -227,7 +239,7 @@ Future<int> _package(
   return exitCode;
 }
 
-Future<void> _patchRpmPackager() async {
+Future<String> _patchRpmPackager() async {
   final pubCache =
       Platform.environment['PUB_CACHE'] ??
       p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
@@ -261,6 +273,23 @@ Future<void> _patchRpmPackager() async {
         right.statSync().modified.compareTo(left.statSync().modified),
   );
   final file = candidates.first;
+  String? distributorPackagePath;
+  var cursor = Directory(p.dirname(file.path));
+  while (cursor.parent.path != cursor.path) {
+    final candidatePath = p.join(
+      cursor.path,
+      'packages',
+      'flutter_distributor',
+    );
+    if (Directory(candidatePath).existsSync()) {
+      distributorPackagePath = candidatePath;
+      break;
+    }
+    cursor = cursor.parent;
+  }
+  if (distributorPackagePath == null) {
+    throw StateError('The flutter_distributor package path was not found.');
+  }
   var source = await file.readAsString();
   const replacements = {
     r"'cp -r $appName/* %{buildroot}%{_datadir}/%{name}'":
@@ -288,6 +317,7 @@ Future<void> _patchRpmPackager() async {
     await file.writeAsString(source);
   }
   stdout.writeln('Using the RPM path compatibility patch.');
+  return distributorPackagePath;
 }
 
 String _detectArch() {
