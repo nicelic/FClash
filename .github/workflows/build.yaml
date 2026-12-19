@@ -202,7 +202,7 @@ jobs:
         run: |
           tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
           test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
-          GOOS=android GOARCH=arm64 go vet "-tags=$tags" . ./mobile ./tun ./platform
+          GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./mobile ./tun ./platform
 
   android:
     name: Android unit tests

@@ -255,7 +255,11 @@ val bindCore =
         )
         targets.set(gomobileTargets)
         androidApi.set(libs.versions.minSdk.get().toInt())
-        tags.set(buildConfig.map { it["tags"].orEmpty() })
+        // Official mihomo gates Android DNS replacement and package handling behind cmfa.
+        tags.set(buildConfig.map { config ->
+            val configured = config["tags"].orEmpty().split(Regex("\\s+")).filter(String::isNotEmpty)
+            (configured + "cmfa").distinct().joinToString(" ")
+        })
         // Crashlytics symbolicates native crashes from the unstripped library :app merges, so the Core keeps its symbols.
         ldflags.set(
             mihomoVersion.flatMap { version ->
