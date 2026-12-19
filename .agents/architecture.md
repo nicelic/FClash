@@ -1095,10 +1095,10 @@ Windows helper integrity/version check:
 Build configuration defaults live in `plugins/setup/setup_hooks/lib/src/options.dart` and can be overridden via the root
 `build_config.yaml`.
 
-`core_version` in `build_config.yaml` is the mihomo release tag the `core/Clash.Meta` fork is based on. Upstream injects
-its version only from its own CI, so the fork alone reports the placeholder `1.10.0` in `/version` and in protocol
-user agents; `GoBuilder` passes the value as `-X github.com/metacubex/mihomo/constant.Version=...` for every build,
-local and CI alike. Bump it whenever the submodule moves onto a new upstream release.
+`mihomo-version.txt` is the single mihomo release source. The setup hook and Android Gradle task read it and
+`GoBuilder` passes the value as `-X github.com/metacubex/mihomo/constant.Version=...` for every build, local and CI alike.
+The submodule gitlink must point at the same official tag; update the version file and gitlink together, then run the
+migration gate.
 
 Architecture detection is automatic. The `--description` flag passed to `flutter_distributor` adds arch suffixes to artifact names, such as `FlClash-0.8.93-macos-arm64.dmg`.
 
@@ -1110,8 +1110,8 @@ Android Studio's Make Project. It takes the AAR apart instead, `classes.jar` as 
 an `unpack<Variant>CoreJniLibs` task per variant handed to `variant.sources.jniLibs.addGeneratedSourceDirectory`; the
 legacy `sourceSets` DSL rejects a task-built directory. Gradle therefore runs the Go build before any task that needs
 its classes or libraries, in every variant and whether or not Flutter started the build, and its up-to-date check over
-`core/` (tests, `testdata` and `cmd/` left out), `build_config.yaml`, the Go version, the ABIs, the API level and the
-NDK version stands in for the hook's cache.
+`core/` (tests, `testdata` and `cmd/` left out), `build_config.yaml`, `mihomo-version.txt`, the Go version, the ABIs,
+the API level and the NDK version stands in for the hook's cache.
 
 - `gomobile` and `gobind` come from the `tool` directives in `core/go.mod` and are built into the task's temporary
   directory, so their version moves only with `go.mod`. `bindCore` finds `go` on `PATH` or in the Homebrew and Go
@@ -1120,7 +1120,7 @@ NDK version stands in for the hook's cache.
 - The ABIs come from the `target-platform` property Flutter passes, and default to all three for a Gradle build Flutter
   did not start. `ANDROID_HOME` and `ANDROID_NDK_HOME` are AGP's SDK and its `ndkVersion` NDK, so the Core and the app
   share one NDK, and `-androidapi` is the app's `minSdk`.
-- `tags`, `go_ldflags` and `core_version` come from `build_config.yaml`, the file the hook reads.
+- `tags` and `go_ldflags` come from `build_config.yaml`; the mihomo release comes from `mihomo-version.txt`.
 - Both Cores take their GODEBUG defaults from the `go` line of `core/go.mod`, whatever toolchain builds them. The
   desktop Core gets them from the Go command because `core` is its main module. gomobile links the library as the main
   package of a module it generates, whose `go` line is the toolchain's, so `bindCore` hands the desktop Core's
@@ -1131,9 +1131,10 @@ NDK version stands in for the hook's cache.
 - The TLS settings among them do nothing for proxy traffic. Every TLS connection the Core makes goes through
   `metacubex/tls` or `metacubex/utls`, ports of `crypto/tls` that hard-code their version's defaults and never read
   GODEBUG, so `tlssha1` and `tlsmlkem` cannot be held back. They still parse and verify through the standard
-  `crypto/x509` and `crypto/rsa`, and both run before `skip-cert-verify` is consulted, so `core/go.mod` keeps
-  `x509negativeserial=1` and `rsa1024min=0`: a server certificate with a negative serial number or an RSA key under
-  1024 bits would otherwise fail the handshake even on a proxy that skips verification.
+  `crypto/x509` and `crypto/rsa`, and both run before an individual outbound or DNS server's `skip-cert-verify`
+  option is consulted. There is no global certificate-skip Hook in official mihomo, so `x509negativeserial=1` and
+  `rsa1024min=0` remain the only global TLS compatibility settings: weak certificates still fail unless the official
+  per-resource option handles them.
 - gomobile names the library `gojni`, both as the file it builds and in the `System.loadLibrary` of the `go.Seq`
   runtime, with no option to change it. `bindCore` rewrites that string constant in `go/Seq.class` to `clash` as it
   extracts `classes.jar`, and the unpack task renames `libgojni.so` to `libclash.so`; each fails the build unless it

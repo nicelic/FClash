@@ -113,7 +113,6 @@ func applyConfig(params *SetupParams) error {
 	defer configMu.Unlock()
 
 	setTestURL(params.TestURL)
-	skipCertVerify.Store(params.SkipCertVerify)
 	cfg, err := loadConfig(filepath.Join(constant.Path.HomeDir(), "config.yaml"))
 	if err != nil {
 		// The fallback is what keeps the listeners serving while the host
@@ -191,10 +190,8 @@ func updateConfig(params *UpdateParams) error {
 	if params.Authentication != nil {
 		applyAuthentication(currentConfig, *params.Authentication)
 	}
-	if params.SkipCertVerify != nil {
-		skipCertVerify.Store(*params.SkipCertVerify)
-	}
-
+	// Official mihomo has no global certificate-skip setter. Per-proxy, provider,
+	// and DNS server skip-cert-verify fields remain part of the profile itself.
 	updateListeners(currentConfig)
 	for geoType, link := range params.GeoXUrl {
 		setGeoResourceUrl(geoType, link)

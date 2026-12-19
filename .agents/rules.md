@@ -234,7 +234,7 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
 - Anything on the mihomo side that is reached from both a user-triggered core method and mihomo's own background
   scheduler needs its in-flight guard on the FlClash side. `updater.UpdateMMDB` and its siblings have none — only the
   batch `UpdateGeoDatabases` does — and two concurrent runs close the mmap'd database twice, so `handleUpdateGeoData`
-  claims per resource and `updater.GeoUpdateHook` releases.
+  claims per resource and the FlClash Geo scheduler releases.
 - A failed `applyConfig` rolls the tunnel back to the default config, and that rollback is the whole recovery:
   `handleSetupConfig` returns the error and stops there. Do not add a teardown on top of it — stopping the listeners
   takes the app offline over a profile the user can still switch away from, and the error already reaches the host,
@@ -354,7 +354,7 @@ collection for code under `core/`. CI still runs `CGO_ENABLED=0 go test .` and `
 plus a `GOOS=android` vet that covers the `android` files the first two exclude; verify cross-language
 protocol behavior through shared Dart contract tests under `test/core/` and native platform build checks.
 
-A Go test in `core/` that reaches `sendMessage` — directly, or through `handleStartLog` or `updater.GeoUpdateHook` —
+A Go test in `core/` that reaches `sendMessage` — directly, or through `handleStartLog` or the Geo scheduler —
 leaves events in the process-wide batcher, which flushes them up to `messageBatchInterval` later into whichever
 connection `captureFrames` has installed by then. Either keep the event out of the batcher or end the test with
 `settleMessageBatcher`. That batcher runs for the whole test binary and reads `conn` under `connMu`, so install a test

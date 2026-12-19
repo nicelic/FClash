@@ -51,6 +51,7 @@ func pollRequests(seen map[string]struct{}) map[string]struct{} {
 		id := tracker.ID()
 		current[id] = struct{}{}
 		if _, existed := seen[id]; !existed {
+			notifyProbeRoute(tracker)
 			sendMessage(RequestMessage, tracker.Info())
 		}
 		return true

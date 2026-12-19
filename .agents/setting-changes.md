@@ -25,7 +25,8 @@ The update path carries these fields:
   `tcp-concurrent`, `unified-delay`, `external-controller`, `secret`, `geo-auto-update`, `geo-update-interval`,
   `geox-url`, and every `tun` field.
 - From other settings: `NetworkProps.authentication` and `bypassPrivateRoute`, which `Tun.getRealTun` folds into the
-  TUN exclusions, and `AppSettingProps.checkCertificate`, sent as `skip-cert-verify`.
+  TUN exclusions. `AppSettingProps.checkCertificate` still travels as `skip-cert-verify` for protocol compatibility,
+  but official mihomo has no global certificate-skip API; only per-proxy, provider, and DNS server fields are honored.
 
 On desktop, `updateListeners` rebuilds the TUN from the patched `tun`. Enabling TUN may need authorization first. When
 `requestAdmin` gets it newly granted, `updateConfig` restarts the Core instead of patching it. On Android,

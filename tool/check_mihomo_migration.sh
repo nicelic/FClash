@@ -24,6 +24,7 @@ grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
 ! grep -Eq '^core_version:' build_config.yaml
 [[ -f core/official_adapter.go && -f core/request_poll.go ]]
 [[ ! -e core/hooks.go ]]
+[[ ! -e core/certificate.go && ! -e core/certificate_test.go ]]
 
 if git grep -n -E 'Default(RequestNotify|QueryNotify|ProviderLoadedHook|LoopNotify)|UrlTestHook|TLSConfigHook|GeoUpdateHook' -- core ':(exclude)tool/check_mihomo_migration.sh'; then
   echo "old mihomo fork hook symbols remain in core/" >&2

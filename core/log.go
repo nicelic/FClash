@@ -33,13 +33,16 @@ var dialerLoopLast sync.Map
 
 func (pump *logPump) run() {
 	for event := range pump.subscription {
-		if pump.stopped.Load() || event.LogLevel < log.Level() {
+		if pump.stopped.Load() {
 			continue
 		}
 		if query, ok := parseDnsLog(event.Payload, time.Now()); ok {
 			sendMessage(DnsMessage, query)
 		}
 		emitDialerLoopFallback(event.Payload)
+		if event.LogLevel < log.Level() {
+			continue
+		}
 		sendMessage(LogMessage, event)
 	}
 }

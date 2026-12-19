@@ -32,6 +32,84 @@ var (
 	}
 )
 
+func publishLoadedProviders(names []string) {
+	for _, name := range names {
+		scheduleReclaimOwnership()
+		scheduleLoadMemoryRelease()
+		sendMessage(LoadedMessage, name)
+	}
+}
+
+const providerPollInterval = time.Second
+
+var providerPoller struct {
+	mu     sync.Mutex
+	cancel context.CancelFunc
+}
+
+func startProviderPoller() {
+	stopProviderPoller()
+	ctx, cancel := context.WithCancel(context.Background())
+	providerPoller.mu.Lock()
+	providerPoller.cancel = cancel
+	providerPoller.mu.Unlock()
+	safeGo("provider poller", func() {
+		ticker := time.NewTicker(providerPollInterval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				pollProviderVersions()
+			}
+		}
+	})
+}
+
+func stopProviderPoller() {
+	providerPoller.mu.Lock()
+	defer providerPoller.mu.Unlock()
+	if providerPoller.cancel != nil {
+		providerPoller.cancel()
+		providerPoller.cancel = nil
+	}
+}
+
+func pollProviderVersions() {
+	if !isRunning.Load() {
+		return
+	}
+	selectMu.Lock()
+	versions := readProviderVersions()
+	currentRoute.mu.Lock()
+	previous := currentRoute.providerVersions
+	if previous == nil {
+		currentRoute.providerVersions = versions
+		currentRoute.mu.Unlock()
+		selectMu.Unlock()
+		return
+	}
+	changed := make([]string, 0)
+	for name, version := range versions {
+		if old, ok := previous[name]; !ok || old != version {
+			changed = append(changed, name)
+		}
+	}
+	for name := range previous {
+		if _, ok := versions[name]; !ok {
+			changed = append(changed, name)
+		}
+	}
+	slices.Sort(changed)
+	currentRoute.providerVersions = versions
+	currentRoute.mu.Unlock()
+	selectMu.Unlock()
+	if len(changed) > 0 {
+		publishLoadedProviders(changed)
+	}
+}
+
 func routeStateLocked() RouteState {
 	picks := currentRoute.picks
 	if picks == nil {
@@ -56,13 +134,7 @@ func routeStamp() (epoch, picksVersion uint64) {
 	return currentRoute.epoch, currentRoute.picksVersion
 }
 
-func readPicks() (map[string]string, map[string]uint32) {
-	picks := map[string]string{}
-	for name, proxy := range allProxies() {
-		if group, ok := adapterAs[pickableGroup](proxy); ok {
-			picks[name] = group.Now()
-		}
-	}
+func readProviderVersions() map[string]uint32 {
 	providers := proxyProviders()
 	ruleProvidersMap := ruleProviders()
 	versions := make(map[string]uint32, len(providers)+len(ruleProvidersMap))
@@ -72,7 +144,17 @@ func readPicks() (map[string]string, map[string]uint32) {
 	for name, p := range ruleProvidersMap {
 		versions[name] = p.Version()
 	}
-	return picks, versions
+	return versions
+}
+
+func readPicks() (map[string]string, map[string]uint32) {
+	picks := map[string]string{}
+	for name, proxy := range allProxies() {
+		if group, ok := adapterAs[pickableGroup](proxy); ok {
+			picks[name] = group.Now()
+		}
+	}
+	return picks, readProviderVersions()
 }
 
 // mihomo swaps in a new strategy each time a rule set, manually or on its
@@ -129,9 +211,7 @@ func refreshRouteLocked(structural bool) {
 	if !changed && !currentRoute.watched {
 		currentRoute.mu.Unlock()
 		if publishProviders {
-			for _, name := range changedProviders {
-				sendMessage(LoadedMessage, name)
-			}
+			publishLoadedProviders(changedProviders)
 		}
 		return
 	}
@@ -139,9 +219,7 @@ func refreshRouteLocked(structural bool) {
 	watched := currentRoute.watched
 	currentRoute.mu.Unlock()
 	if publishProviders {
-		for _, name := range changedProviders {
-			sendMessage(LoadedMessage, name)
-		}
+		publishLoadedProviders(changedProviders)
 	}
 	if watched {
 		publishRoute(state)

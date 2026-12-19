@@ -46,6 +46,7 @@ func handleStartListener() bool {
 	resolver.ResetConnection()
 	refreshRoute()
 	startRequestPoller()
+	startProviderPoller()
 	return true
 }
 
@@ -54,6 +55,7 @@ func handleStopListener() bool {
 	defer configMu.Unlock()
 	isRunning.Store(false)
 	stopRequestPoller()
+	stopProviderPoller()
 	stopListeners()
 	resolver.ResetConnection()
 	return true
@@ -88,6 +90,7 @@ func updateListeners(cfg *config.Config) {
 func handleShutdown() bool {
 	handleStopLog()
 	stopRequestPoller()
+	stopProviderPoller()
 	stopRouteWatch()
 
 	configMu.Lock()
