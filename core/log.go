@@ -3,8 +3,10 @@ package core
 import (
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/metacubex/mihomo/common/observable"
 	"github.com/metacubex/mihomo/log"
@@ -27,13 +29,33 @@ type logPump struct {
 	stopped      atomic.Bool
 }
 
+var dialerLoopLast sync.Map
+
 func (pump *logPump) run() {
 	for event := range pump.subscription {
 		if pump.stopped.Load() || event.LogLevel < log.Level() {
 			continue
 		}
+		if query, ok := parseDnsLog(event.Payload, time.Now()); ok {
+			sendMessage(DnsMessage, query)
+		}
+		emitDialerLoopFallback(event.Payload)
 		sendMessage(LogMessage, event)
 	}
+}
+
+func emitDialerLoopFallback(payload string) {
+	trimmed := strings.TrimSpace(payload)
+	lower := strings.ToLower(trimmed)
+	if !strings.Contains(lower, "dialer loop") && !strings.Contains(lower, "proxy loop") {
+		return
+	}
+	now := time.Now()
+	if previous, loaded := dialerLoopLast.Load(trimmed); loaded && now.Sub(previous.(time.Time)) < 3*time.Second {
+		return
+	}
+	dialerLoopLast.Store(trimmed, now)
+	sendMessage(DialerLoopMessage, trimmed)
 }
 
 func (pump *logPump) stop() {

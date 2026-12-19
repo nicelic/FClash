@@ -80,6 +80,7 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 	proxy := lookupProxy(params.ProxyName)
 	if proxy == nil {
 		reportMissingDelayTestProxy(params.ProxyName)
+		sendMessage(DelayMessage, result)
 		return result
 	}
 
@@ -96,5 +97,6 @@ func handleTestDelay(params *TestDelayParams) *Delay {
 		delay = 0
 	}
 	result.Value = delayValue(delay, ctx.Err() != nil)
+	sendMessage(DelayMessage, result)
 	return result
 }

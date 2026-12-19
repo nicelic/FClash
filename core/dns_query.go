@@ -1,11 +1,9 @@
 package core
 
 import (
+	"regexp"
 	"strings"
 	"time"
-
-	"github.com/metacubex/mihomo/dns"
-	D "github.com/miekg/dns"
 )
 
 type DnsQuery struct {
@@ -21,39 +19,87 @@ type DnsQuery struct {
 	Time      time.Time `json:"time"`
 }
 
-func newDnsQuery(record dns.QueryRecord) DnsQuery {
-	query := DnsQuery{
-		Domain:    strings.TrimSuffix(record.Question.Name, "."),
-		Type:      D.Type(record.Question.Qtype).String(),
-		Initiator: record.Initiator,
-		Upstream:  record.Upstream,
-		Cached:    record.Cached,
-		Answers:   []string{},
-		Delay:     time.Since(record.Start).Milliseconds(),
-		Time:      record.Start,
+var (
+	dnsResolveLog      = regexp.MustCompile("^\\[DNS\\]\\s+resolve\\s+(\\S+)\\s+(\\S+)\\s+from\\s+(.+)$")
+	dnsResolveErrorLog = regexp.MustCompile("^\\[DNS\\]\\s+resolve\\s+(\\S+)\\s+error:\\s+(.+)$")
+	dnsResultLog       = regexp.MustCompile("^\\[DNS\\]\\s+(.+?)\\s+-->\\s+(.+?)\\s+from\\s+(.+)$")
+	dnsResultNoSource  = regexp.MustCompile("^\\[DNS\\]\\s+(.+?)\\s+-->\\s+(.+)$")
+	dnsCacheLog        = regexp.MustCompile("^\\[DNS\\]\\s+cache hit\\s+(.+?)\\s+-->\\s+(.+?),\\s+expire at\\s+(.+)$")
+	dnsErrorLog        = regexp.MustCompile("^\\[DNS Server\\]\\s+Exchange\\s+(\\S+)\\s+failed:\\s+(.+)$")
+)
+
+func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
+	switch {
+	case dnsResolveErrorLog.MatchString(payload):
+		match := dnsResolveErrorLog.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Answers: []string{},
+			Error: strings.TrimSpace(match[2]),
+			Time: now,
+		}, true
+	case dnsResolveLog.MatchString(payload):
+		match := dnsResolveLog.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Type: strings.ToUpper(match[2]),
+			Initiator: strings.TrimSpace(match[3]),
+			Answers: []string{},
+			Time: now,
+		}, true
+	case dnsResultLog.MatchString(payload):
+		match := dnsResultLog.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Initiator: strings.TrimSpace(match[3]),
+			Answers: splitDnsAnswers(match[2]),
+			Time: now,
+		}, true
+	case dnsCacheLog.MatchString(payload):
+		match := dnsCacheLog.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Cached: true,
+			Answers: splitDnsAnswers(match[2]),
+			Time: now,
+		}, true
+	case dnsResultNoSource.MatchString(payload):
+		match := dnsResultNoSource.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Answers: splitDnsAnswers(match[2]),
+			Time: now,
+		}, true
+	case dnsErrorLog.MatchString(payload):
+		match := dnsErrorLog.FindStringSubmatch(payload)
+		return DnsQuery{
+			Domain: trimDnsName(match[1]),
+			Answers: []string{},
+			Error: strings.TrimSpace(match[2]),
+			Time: now,
+		}, true
+	default:
+		return DnsQuery{}, false
 	}
-	if record.Err != nil {
-		query.Error = record.Err.Error()
-	}
-	if record.Msg == nil {
-		return query
-	}
-	query.Rcode = D.RcodeToString[record.Msg.Rcode]
-	for _, rr := range record.Msg.Answer {
-		query.Answers = append(query.Answers, dnsAnswerValue(rr))
-	}
-	return query
 }
 
-func dnsAnswerValue(rr D.RR) string {
-	switch record := rr.(type) {
-	case *D.A:
-		return record.A.String()
-	case *D.AAAA:
-		return record.AAAA.String()
-	case *D.CNAME:
-		return strings.TrimSuffix(record.Target, ".")
-	default:
-		return strings.TrimSpace(strings.TrimPrefix(rr.String(), rr.Header().String()))
+func trimDnsName(name string) string {
+	return strings.TrimSuffix(strings.TrimSpace(name), ".")
+}
+
+func splitDnsAnswers(value string) []string {
+	parts := strings.FieldsFunc(value, func(r rune) bool {
+		return r == ',' || r == ';'
+	})
+	answers := make([]string, 0, len(parts))
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part != "" {
+			answers = append(answers, trimDnsName(part))
+		}
 	}
+	if answers == nil {
+		return []string{}
+	}
+	return answers
 }

@@ -3,6 +3,7 @@ package core
 import (
 	"context"
 	"maps"
+	"slices"
 	"sync"
 	"time"
 )
@@ -63,8 +64,12 @@ func readPicks() (map[string]string, map[string]uint32) {
 		}
 	}
 	providers := proxyProviders()
-	versions := make(map[string]uint32, len(providers))
+	ruleProvidersMap := ruleProviders()
+	versions := make(map[string]uint32, len(providers)+len(ruleProvidersMap))
 	for name, p := range providers {
+		versions[name] = p.Version()
+	}
+	for name, p := range ruleProvidersMap {
 		versions[name] = p.Version()
 	}
 	return picks, versions
@@ -88,7 +93,22 @@ func refreshRouteLocked(structural bool) {
 	ruleSets := readRuleSets()
 
 	currentRoute.mu.Lock()
-	if currentRoute.providerVersions != nil && !maps.Equal(versions, currentRoute.providerVersions) {
+	previousVersions := currentRoute.providerVersions
+	changedProviders := make([]string, 0)
+	if previousVersions != nil {
+		for name, version := range versions {
+			if previous, ok := previousVersions[name]; !ok || previous != version {
+				changedProviders = append(changedProviders, name)
+			}
+		}
+		for name := range previousVersions {
+			if _, ok := versions[name]; !ok {
+				changedProviders = append(changedProviders, name)
+			}
+		}
+		slices.Sort(changedProviders)
+	}
+	if previousVersions != nil && !maps.Equal(versions, previousVersions) {
 		structural = true
 	}
 	if currentRoute.ruleSets != nil && !maps.Equal(ruleSets, currentRoute.ruleSets) {
@@ -105,13 +125,27 @@ func refreshRouteLocked(structural bool) {
 		currentRoute.picksVersion++
 		changed = true
 	}
-	if !changed || !currentRoute.watched {
+	publishProviders := len(changedProviders) > 0
+	if !changed && !currentRoute.watched {
 		currentRoute.mu.Unlock()
+		if publishProviders {
+			for _, name := range changedProviders {
+				sendMessage(LoadedMessage, name)
+			}
+		}
 		return
 	}
 	state := routeStateLocked()
+	watched := currentRoute.watched
 	currentRoute.mu.Unlock()
-	publishRoute(state)
+	if publishProviders {
+		for _, name := range changedProviders {
+			sendMessage(LoadedMessage, name)
+		}
+	}
+	if watched {
+		publishRoute(state)
+	}
 }
 
 func refreshRoute() {

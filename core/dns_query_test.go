@@ -2,107 +2,67 @@ package core
 
 import (
 	"encoding/json"
-	"errors"
-	"net"
 	"reflect"
 	"testing"
 	"time"
-
-	"github.com/metacubex/mihomo/component/resolver"
-	"github.com/metacubex/mihomo/dns"
-	D "github.com/miekg/dns"
 )
 
-func dnsQuestion(name string, qtype uint16) D.Question {
-	return D.Question{Name: D.Fqdn(name), Qtype: qtype, Qclass: D.ClassINET}
-}
-
-func TestNewDnsQueryFlattensAnswers(t *testing.T) {
-	request := new(D.Msg)
-	request.SetQuestion("www.example.com.", D.TypeA)
-	resp := new(D.Msg)
-	resp.SetReply(request)
-	header := func(rrtype uint16) D.RR_Header {
-		return D.RR_Header{Name: "www.example.com.", Rrtype: rrtype, Class: D.ClassINET, Ttl: 60}
+func TestParseDnsResolveLog(t *testing.T) {
+	now := time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)
+	query, ok := parseDnsLog("[DNS] resolve www.example.com A from app", now)
+	if !ok {
+		t.Fatal("resolve log was not parsed")
 	}
-	resp.Answer = []D.RR{
-		&D.CNAME{Hdr: header(D.TypeCNAME), Target: "edge.example.net."},
-		&D.A{Hdr: header(D.TypeA), A: net.ParseIP("93.184.216.34").To4()},
-		&D.AAAA{Hdr: header(D.TypeAAAA), AAAA: net.ParseIP("2606:2800:220:1::248")},
-		&D.TXT{Hdr: header(D.TypeTXT), Txt: []string{"v=spf1 -all"}},
-	}
-	start := time.Now()
-
-	query := newDnsQuery(dns.QueryRecord{
-		Question:  request.Question[0],
-		Msg:       resp,
-		Initiator: resolver.InitiatorApp,
-		Upstream:  "tls://1.1.1.1:853",
-		Cached:    true,
-		Start:     start,
-	})
-
-	if query.Domain != "www.example.com" || query.Type != "A" {
+	if query.Domain != "www.example.com" || query.Type != "A" || query.Initiator != "app" {
 		t.Fatalf("query = %+v", query)
 	}
-	if query.Initiator != "app" || query.Upstream != "tls://1.1.1.1:853" || !query.Cached {
-		t.Fatalf("initiator = %q, upstream = %q, cached = %v", query.Initiator, query.Upstream, query.Cached)
+	if !query.Time.Equal(now) || len(query.Answers) != 0 {
+		t.Fatalf("time/answers = %v/%v", query.Time, query.Answers)
 	}
-	if query.Rcode != "NOERROR" || query.Error != "" {
-		t.Fatalf("rcode = %q, error = %q", query.Rcode, query.Error)
+}
+
+func TestParseDnsResultLog(t *testing.T) {
+	query, ok := parseDnsLog("[DNS] www.example.com --> 93.184.216.34, edge.example.net. from tun", time.Now())
+	if !ok {
+		t.Fatal("result log was not parsed")
 	}
-	want := []string{"edge.example.net", "93.184.216.34", "2606:2800:220:1::248", `"v=spf1 -all"`}
+	if query.Domain != "www.example.com" || query.Initiator != "tun" {
+		t.Fatalf("query = %+v", query)
+	}
+	want := []string{"93.184.216.34", "edge.example.net"}
 	if !reflect.DeepEqual(query.Answers, want) {
 		t.Fatalf("answers = %q, want %q", query.Answers, want)
 	}
-	if !query.Time.Equal(start) {
-		t.Fatalf("time = %v, want %v", query.Time, start)
-	}
 }
 
-func TestNewDnsQueryKeepsTheFailure(t *testing.T) {
-	query := newDnsQuery(dns.QueryRecord{
-		Question:  dnsQuestion("missing.test", D.TypeAAAA),
-		Initiator: resolver.InitiatorDirect,
-		Start:     time.Now(),
-		Err:       errors.New("i/o timeout"),
-	})
-
-	if query.Error != "i/o timeout" || query.Rcode != "" {
-		t.Fatalf("error = %q, rcode = %q", query.Error, query.Rcode)
+func TestParseDnsCacheAndErrorLogs(t *testing.T) {
+	resolved, ok := parseDnsLog("[DNS] example.com --> 1.2.3.4", time.Now())
+	if !ok || resolved.Domain != "example.com" || !reflect.DeepEqual(resolved.Answers, []string{"1.2.3.4"}) {
+		t.Fatalf("resolved = %+v, parsed = %v", resolved, ok)
 	}
-	data, err := json.Marshal(query)
+	resolveFailure, ok := parseDnsLog("[DNS] resolve missing.test error: i/o timeout", time.Now())
+	if !ok || resolveFailure.Error != "i/o timeout" || resolveFailure.Domain != "missing.test" {
+		t.Fatalf("resolve failure = %+v, parsed = %v", resolveFailure, ok)
+	}
+	cached, ok := parseDnsLog("[DNS] cache hit example.com. --> 1.2.3.4, expire at 2026-12-19T08:00:00Z", time.Now())
+	if !ok || !cached.Cached || cached.Domain != "example.com" || !reflect.DeepEqual(cached.Answers, []string{"1.2.3.4"}) {
+		t.Fatalf("cached = %+v, parsed = %v", cached, ok)
+	}
+	failure, ok := parseDnsLog("[DNS Server] Exchange example.com failed: i/o timeout", time.Now())
+	if !ok || failure.Error != "i/o timeout" || failure.Domain != "example.com" {
+		t.Fatalf("failure = %+v, parsed = %v", failure, ok)
+	}
+	data, err := json.Marshal(failure)
 	if err != nil {
 		t.Fatal(err)
 	}
-	var decoded map[string]any
-	if err := json.Unmarshal(data, &decoded); err != nil {
-		t.Fatal(err)
-	}
-	if answers, ok := decoded["answers"].([]any); !ok || len(answers) != 0 {
-		t.Fatalf("answers = %v, want an empty list", decoded["answers"])
-	}
-	for _, key := range []string{"upstream", "cached"} {
-		if _, ok := decoded[key]; ok {
-			t.Fatalf("%s = %v, want it omitted", key, decoded[key])
-		}
-	}
-	if decoded["initiator"] != "direct" {
-		t.Fatalf("initiator = %v, want direct", decoded["initiator"])
+	if len(data) == 0 {
+		t.Fatal("failure did not marshal")
 	}
 }
 
-func TestNewDnsQueryNamesUnknownTypes(t *testing.T) {
-	resp := new(D.Msg)
-	resp.Rcode = D.RcodeNameError
-
-	query := newDnsQuery(dns.QueryRecord{
-		Question: dnsQuestion("example.com", 65280),
-		Msg:      resp,
-		Start:    time.Now(),
-	})
-
-	if query.Type != "TYPE65280" || query.Rcode != "NXDOMAIN" {
-		t.Fatalf("type = %q, rcode = %q", query.Type, query.Rcode)
+func TestParseDnsLogIgnoresOtherLogs(t *testing.T) {
+	if _, ok := parseDnsLog("[TCP] accepted connection", time.Now()); ok {
+		t.Fatal("non-DNS log was parsed")
 	}
 }
