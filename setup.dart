@@ -240,6 +240,101 @@ Future<int> _package(
 }
 
 Future<String> _patchRpmPackager() async {
+  final pubCache = Platform.environment['PUB_CACHE'] ??
+      p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
+  final gitCache = Directory(p.join(pubCache, 'git'));
+  if (!gitCache.existsSync()) {
+    throw StateError('The flutter_distributor git cache is missing.');
+  }
+
+  final candidates = [
+    for (final entity in gitCache.listSync(recursive: true))
+      if (entity is File &&
+          p.basename(entity.path) == 'make_rpm_config.dart' &&
+          entity.path.contains(
+            p.join(
+              'packages',
+              'flutter_app_packager',
+              'lib',
+              'src',
+              'makers',
+              'rpm',
+            ),
+          ) &&
+          entity.path.contains('flutter_distributor-'))
+        entity,
+  ];
+  if (candidates.isEmpty) {
+    throw StateError('The flutter_distributor RPM config was not found.');
+  }
+  candidates.sort(
+    (left, right) =>
+        right.statSync().modified.compareTo(left.statSync().modified),
+  );
+  final file = candidates.first;
+  String? repositoryPath;
+  var cursor = Directory(p.dirname(file.path));
+  while (cursor.parent.path != cursor.path) {
+    final candidatePath = p.join(
+      cursor.path,
+      'packages',
+      'flutter_distributor',
+    );
+    if (Directory(candidatePath).existsSync()) {
+      repositoryPath = cursor.path;
+      break;
+    }
+    cursor = cursor.parent;
+  }
+  final repository = repositoryPath;
+  if (repository == null) {
+    throw StateError('The flutter_distributor repository path was not found.');
+  }
+
+  final tempRoot = await Directory.systemTemp.createTemp(
+    'flclash-rpm-distributor-',
+  );
+  final copyResult = await Process.run('cp', ['-R', repository, tempRoot.path]);
+  if (copyResult.exitCode != 0) {
+    await tempRoot.delete(recursive: true);
+    throw StateError('Could not copy the flutter_distributor source.');
+  }
+  final localRepository = p.join(tempRoot.path, p.basename(repository));
+  final relativeFile = p.relative(file.path, from: repository);
+  final localFile = File(p.join(localRepository, relativeFile));
+  var source = await localFile.readAsString();
+
+  const replacements = {
+    r"'cp -r $appName/* %{buildroot}%{_datadir}/%{name}'":
+        r"'cp -r ../$appName/* %{buildroot}%{_datadir}/%{name}'",
+    r"'cp -r $appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'":
+        r"'cp -r ../$appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'",
+    r"'cp -r $appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'":
+        r"'cp -r ../$appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'",
+    r"'cp -r $appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'":
+        r"'cp -r ../$appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'",
+  };
+  var changed = false;
+  for (final entry in replacements.entries) {
+    if (source.contains(entry.key)) {
+      source = source.replaceFirst(entry.key, entry.value);
+      changed = true;
+    }
+  }
+  if (!changed && !source.contains(r"'cp -r ../$appName/*")) {
+    await tempRoot.delete(recursive: true);
+    throw StateError(
+      'The flutter_distributor RPM config format is unsupported.',
+    );
+  }
+  if (changed) {
+    await localFile.writeAsString(source);
+  }
+  stdout.writeln('Using the RPM path compatibility patch from a temp copy.');
+  return p.join(localRepository, 'packages', 'flutter_distributor');
+}
+
+
   final pubCache =
       Platform.environment['PUB_CACHE'] ??
       p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
