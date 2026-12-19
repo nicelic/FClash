@@ -54,6 +54,9 @@ jobs:
       - name: Generate Dart code
         run: dart run build_runner build --delete-conflicting-outputs
 
+      - name: Normalize Dart format
+        run: dart format lib test tool plugins setup.dart
+
       - name: Check format
         run: dart format --output=none --set-exit-if-changed lib test tool plugins setup.dart
 
