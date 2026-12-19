@@ -349,12 +349,12 @@ type geoUpdaterCalls struct {
 func stubGeoUpdater(t *testing.T) *geoUpdaterCalls {
 	t.Helper()
 	calls := &geoUpdaterCalls{}
-	previousRegister, previousStop := registerGeoUpdater, stopGeoUpdater
+	previousStart, previousStop := startGeoSchedulerFunc, stopGeoSchedulerFunc
 	previousAuto, previousInterval := updater.GeoAutoUpdate(), updater.GeoUpdateInterval()
-	registerGeoUpdater = func() { calls.registered++ }
-	stopGeoUpdater = func() { calls.stopped++ }
+	startGeoSchedulerFunc = func() { calls.registered++ }
+	stopGeoSchedulerFunc = func() { calls.stopped++ }
 	t.Cleanup(func() {
-		registerGeoUpdater, stopGeoUpdater = previousRegister, previousStop
+		startGeoSchedulerFunc, stopGeoSchedulerFunc = previousStart, previousStop
 		updater.SetGeoAutoUpdate(previousAuto)
 		updater.SetGeoUpdateInterval(previousInterval)
 	})
@@ -617,91 +617,6 @@ func TestHandleUpdateGeoDataRunsOneUpdatePerResource(t *testing.T) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	releaseGeoUpdate(resource)
-}
-
-func TestGeoUpdateHookBlocksAManualUpdateOfTheSameResource(t *testing.T) {
-	const resource = "MMDB"
-	ran := make(chan struct{}, 1)
-
-	withGeoResourceUpdaters(t, map[string]func() error{
-		resource: func() error {
-			ran <- struct{}{}
-			return nil
-		},
-	})
-
-	updater.GeoUpdateHook(resource, true, false, nil)
-
-	if err := handleUpdateGeoData(resource); err == nil {
-		t.Fatal("handleUpdateGeoData reported no error while the hook already claimed this resource")
-	}
-	select {
-	case <-ran:
-		t.Fatal("a manual update ran while the auto updater was already updating the same resource")
-	case <-time.After(100 * time.Millisecond):
-	}
-
-	updater.GeoUpdateHook(resource, false, false, nil)
-
-	if !claimGeoUpdate(resource) {
-		t.Fatal("the hook never cleared the claim, so the resource stays blocked for the rest of the process")
-	}
-	releaseGeoUpdate(resource)
-	settleMessageBatcher()
-}
-
-// The hook fires for the automatic updater, which can start and finish inside a
-// manual update of the same resource. Releasing the manual claim there lets a
-// second manual update run alongside the first.
-func TestGeoUpdateHookDoesNotReleaseAManualClaim(t *testing.T) {
-	const resource = "GEOIP"
-	started := make(chan struct{}, 2)
-	release := make(chan struct{})
-	var calls atomic.Int32
-
-	withGeoResourceUpdaters(t, map[string]func() error{
-		resource: func() error {
-			calls.Add(1)
-			started <- struct{}{}
-			<-release
-			return nil
-		},
-	})
-
-	if err := handleUpdateGeoData(resource); err != nil {
-		t.Fatalf("handleUpdateGeoData = %v, want no error", err)
-	}
-	select {
-	case <-started:
-	case <-time.After(time.Second):
-		t.Fatal("the manual update never started")
-	}
-
-	updater.GeoUpdateHook(resource, true, false, nil)
-	updater.GeoUpdateHook(resource, false, false, nil)
-
-	if err := handleUpdateGeoData(resource); err == nil {
-		t.Fatal("the duplicate request reported no error while the manual claim was still held")
-	}
-	select {
-	case <-started:
-		t.Fatal("a second manual update started while the first was still running")
-	case <-time.After(100 * time.Millisecond):
-	}
-	close(release)
-
-	deadline := time.Now().Add(time.Second)
-	for !claimGeoUpdate(resource) {
-		if time.Now().After(deadline) {
-			t.Fatal("the manual claim was never released")
-		}
-		time.Sleep(5 * time.Millisecond)
-	}
-	releaseGeoUpdate(resource)
-	if got := calls.Load(); got != 1 {
-		t.Errorf("the updater ran %d times, want 1", got)
-	}
-	settleMessageBatcher()
 }
 
 // An empty config.yaml is how the app expresses "no profile selected". mihomo's

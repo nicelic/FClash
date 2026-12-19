@@ -12,10 +12,8 @@ import (
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/common/convert"
-	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
-	"github.com/metacubex/mihomo/tunnel"
 )
 
 const globalProxyName = "GLOBAL"
@@ -36,7 +34,7 @@ type pickableGroup interface {
 }
 
 func lookupProxy(name string) constant.Proxy {
-	return tunnel.AllProxies()[name]
+	return allProxies()[name]
 }
 
 func adapterAs[T any](proxy constant.Proxy) (group T, ok bool) {
@@ -83,15 +81,8 @@ func proxyGroupNames(
 }
 
 func handleGetProxies() ProxiesData {
-	proxies := tunnel.AllProxies()
-
-	names := proxyGroupNames(config.GetProxyNameList(), func(name string) (constant.AdapterType, bool) {
-		p, ok := proxies[name]
-		if !ok || p == nil {
-			return 0, false
-		}
-		return p.Type(), true
-	})
+	proxies := allProxies()
+	names := proxyGroupNameList(proxies)
 
 	views := make(map[string]any, len(proxies))
 	for name, proxy := range proxies {
@@ -175,7 +166,7 @@ func handleChangeProxy(params *ChangeProxyParams) *ChangeProxyResult {
 func patchSelectGroup(mapping map[string]string) {
 	selectMu.Lock()
 	defer selectMu.Unlock()
-	proxies := tunnel.AllProxies()
+	proxies := allProxies()
 	for name, selected := range mapping {
 		if selector, ok := adapterAs[outboundgroup.SelectAble](proxies[name]); ok {
 			selector.ForceSet(selected)

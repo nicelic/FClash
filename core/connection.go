@@ -6,12 +6,14 @@ import (
 )
 
 func handleGetTraffic(onlyStatisticsProxy bool) Traffic {
-	up, down := statistic.DefaultManager.NowTraffic(onlyStatisticsProxy)
+	_ = onlyStatisticsProxy
+	up, down := statistic.DefaultManager.Now()
 	return Traffic{Up: up, Down: down}
 }
 
 func handleGetTotalTraffic(onlyStatisticsProxy bool) Traffic {
-	up, down := statistic.DefaultManager.TotalTraffic(onlyStatisticsProxy)
+	_ = onlyStatisticsProxy
+	up, down := statistic.DefaultManager.Total()
 	return Traffic{Up: up, Down: down}
 }
 

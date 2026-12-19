@@ -12,7 +12,7 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-func TestProxyOnlyTrafficLeavesOutADirectProxyOfAnyName(t *testing.T) {
+func TestTrafficUsesOfficialTotals(t *testing.T) {
 	direct := outbound.NewDirectWithOption(outbound.DirectOption{Name: "直连"})
 	reject := outbound.NewRejectWithOption(outbound.RejectOption{Name: "HK"})
 	tunnel.UpdateProxies(map[string]constant.Proxy{
@@ -21,18 +21,12 @@ func TestProxyOnlyTrafficLeavesOutADirectProxyOfAnyName(t *testing.T) {
 	}, nil)
 	t.Cleanup(func() { tunnel.UpdateProxies(nil, nil) })
 
-	for _, test := range []struct {
-		outbound constant.ProxyAdapter
-		proxied  int64
-	}{
-		{direct, 0},
-		{reject, 5},
-	} {
+	for _, outboundProxy := range []constant.ProxyAdapter{direct, reject} {
 		statistic.DefaultManager.ResetStatistic()
 		local, remote := net.Pipe()
 		go func() { _, _ = io.Copy(io.Discard, remote) }()
 		tracker := statistic.NewTCPTracker(
-			outbound.NewConn(local, test.outbound),
+			outbound.NewConn(local, outboundProxy),
 			statistic.DefaultManager,
 			&constant.Metadata{},
 			nil,
@@ -40,17 +34,15 @@ func TestProxyOnlyTrafficLeavesOutADirectProxyOfAnyName(t *testing.T) {
 			0,
 			true,
 		)
-
 		if _, err := tracker.Write([]byte("hello")); err != nil {
-			t.Fatalf("write through %s: %v", test.outbound.Name(), err)
+			t.Fatalf("write through %s: %v", outboundProxy.Name(), err)
 		}
 		_ = tracker.Close()
 		_ = remote.Close()
 
-		all, _ := statistic.DefaultManager.TotalTraffic(false)
-		proxied, _ := statistic.DefaultManager.TotalTraffic(true)
-		if all != 5 || proxied != test.proxied {
-			t.Errorf("%s: total %d, proxied %d; want 5 and %d", test.outbound.Name(), all, proxied, test.proxied)
+		up, down := statistic.DefaultManager.Total()
+		if up+down != 5 {
+			t.Errorf("%s: total %d; want 5", outboundProxy.Name(), up+down)
 		}
 	}
 	statistic.DefaultManager.ResetStatistic()

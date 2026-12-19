@@ -52,35 +52,22 @@ func handleUpdateGeoData(geoType string) error {
 		return fmt.Errorf("geo update already in progress: %s", geoType)
 	}
 	safeGo("updateGeoData("+geoType+")", func() {
-		defer releaseGeoUpdate(geoType)
-		if err := resource.update(); err != nil {
+		sendMessage(GeoUpdateMessage, GeoUpdateStatus{Type: geoType, Updating: true})
+		err := resource.update()
+		releaseGeoUpdate(geoType)
+		scheduleReclaimOwnership()
+		status := GeoUpdateStatus{Type: geoType, Updating: false}
+		if err != nil {
+			status.Error = err.Error()
 			logError("updateGeoData(%s) error: %v", geoType, err)
+		} else {
+			bumpRouteEpoch()
+			scheduleLoadMemoryRelease()
 		}
+		sendMessage(GeoUpdateMessage, status)
 	})
 	return nil
 }
-
-func onGeoUpdate(geoType string, updating bool, skipped bool, updateErr error) {
-	if updating {
-		claimUpdateAs(geoUpdateScope+geoType, true)
-	} else {
-		releaseHookUpdate(geoUpdateScope + geoType)
-		scheduleReclaimOwnership()
-		if !skipped && updateErr == nil {
-			bumpRouteEpoch()
-		}
-	}
-	status := GeoUpdateStatus{Type: geoType, Updating: updating, Skipped: skipped}
-	if updateErr != nil {
-		status.Error = updateErr.Error()
-	}
-	sendMessage(GeoUpdateMessage, status)
-}
-
-var (
-	registerGeoUpdater = updater.RegisterGeoUpdaterWithCancel
-	stopGeoUpdater     = updater.StopGeoUpdater
-)
 
 func syncGeoUpdater(autoUpdate *bool, interval *int) {
 	changed := false
@@ -99,8 +86,8 @@ func syncGeoUpdater(autoUpdate *bool, interval *int) {
 
 func reconcileGeoUpdater() {
 	if updater.GeoAutoUpdate() {
-		registerGeoUpdater()
+		startGeoSchedulerFunc()
 		return
 	}
-	stopGeoUpdater()
+	stopGeoSchedulerFunc()
 }

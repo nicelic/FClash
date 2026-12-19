@@ -9,7 +9,6 @@ import (
 
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/component/resolver"
-	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/constant/features"
@@ -53,7 +52,7 @@ func handleStopListener() bool {
 	configMu.Lock()
 	defer configMu.Unlock()
 	isRunning.Store(false)
-	listener.StopListener()
+	stopListeners()
 	resolver.ResetConnection()
 	return true
 }
@@ -90,8 +89,8 @@ func handleShutdown() bool {
 
 	configMu.Lock()
 	isRunning.Store(false)
-	listener.StopListener()
-	updater.StopGeoUpdater()
+	stopListeners()
+	stopGeoScheduler()
 	executor.Shutdown()
 	currentConfig = nil
 	isInit.Store(false)
@@ -102,7 +101,6 @@ func handleShutdown() bool {
 }
 
 func handleForceGC() {
-	tunnel.InvalidateAllProxies()
 	debug.FreeOSMemory()
 }
 

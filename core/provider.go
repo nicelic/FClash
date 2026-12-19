@@ -16,25 +16,25 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
 	rp "github.com/metacubex/mihomo/rules/provider"
-	"github.com/metacubex/mihomo/tunnel"
 )
 
 var errNotExternalProvider = errors.New("not external provider")
 
 func externalProviders() map[string]cp.Provider {
 	eps := make(map[string]cp.Provider)
-	for n, p := range tunnel.ProvidersSnapshot() {
+	for n, p := range proxyProviders() {
 		if p.VehicleType() != cp.Compatible {
 			eps[n] = p
 		}
 	}
-	for n, p := range tunnel.RuleProvidersSnapshot() {
+	for n, p := range ruleProviders() {
 		if p.VehicleType() != cp.Compatible {
 			eps[n] = p
 		}
@@ -43,10 +43,10 @@ func externalProviders() map[string]cp.Provider {
 }
 
 func lookupExternalProvider(name string) (cp.Provider, bool) {
-	if p, exist := tunnel.RuleProvidersSnapshot()[name]; exist && p.VehicleType() != cp.Compatible {
+	if p, exist := ruleProviders()[name]; exist && p.VehicleType() != cp.Compatible {
 		return p, true
 	}
-	if p, exist := tunnel.ProvidersSnapshot()[name]; exist && p.VehicleType() != cp.Compatible {
+	if p, exist := proxyProviders()[name]; exist && p.VehicleType() != cp.Compatible {
 		return p, true
 	}
 	return nil, false
@@ -60,9 +60,8 @@ func toExternalProvider(p cp.Provider) (*ExternalProvider, error) {
 			Type:             typed.Type().String(),
 			VehicleType:      typed.VehicleType().String(),
 			Count:            typed.Count(),
-			UpdateAt:         typed.UpdatedAt(),
-			Path:             typed.Vehicle().Path(),
-			SubscriptionInfo: typed.GetSubscriptionInfo(),
+			UpdateAt:         time.Time{},
+			SubscriptionInfo: subscriptionInfo(typed.Name()),
 		}, nil
 	case *rp.RuleSetProvider:
 		return &ExternalProvider{
@@ -70,8 +69,7 @@ func toExternalProvider(p cp.Provider) (*ExternalProvider, error) {
 			Type:        typed.Type().String(),
 			VehicleType: typed.VehicleType().String(),
 			Count:       typed.Count(),
-			UpdateAt:    typed.UpdatedAt(),
-			Path:        typed.Vehicle().Path(),
+			UpdateAt:    time.Time{},
 		}, nil
 	default:
 		return nil, errNotExternalProvider
@@ -122,40 +120,29 @@ const (
 	providerUpdateScope = "provider:"
 )
 
-// One update per resource at a time. The value marks a claim taken for
-// mihomo's own updater through GeoUpdateHook, the only kind that hook gives
-// back: its run can start and finish inside a manual update of the resource.
-var updateClaims = struct {
+// Automatic and manual updates share one FlClash-side claim per resource.
+var updateClaims struct {
 	sync.Mutex
-	fromHook map[string]bool
-}{fromHook: map[string]bool{}}
-
-func claimUpdateAs(key string, fromHook bool) bool {
-	updateClaims.Lock()
-	defer updateClaims.Unlock()
-	if _, held := updateClaims.fromHook[key]; held {
-		return false
-	}
-	updateClaims.fromHook[key] = fromHook
-	return true
+	held map[string]struct{}
 }
 
 func claimUpdate(key string) bool {
-	return claimUpdateAs(key, false)
+	updateClaims.Lock()
+	defer updateClaims.Unlock()
+	if updateClaims.held == nil {
+		updateClaims.held = make(map[string]struct{})
+	}
+	if _, held := updateClaims.held[key]; held {
+		return false
+	}
+	updateClaims.held[key] = struct{}{}
+	return true
 }
 
 func releaseUpdate(key string) {
 	updateClaims.Lock()
 	defer updateClaims.Unlock()
-	delete(updateClaims.fromHook, key)
-}
-
-func releaseHookUpdate(key string) {
-	updateClaims.Lock()
-	defer updateClaims.Unlock()
-	if updateClaims.fromHook[key] {
-		delete(updateClaims.fromHook, key)
-	}
+	delete(updateClaims.held, key)
 }
 
 type providerRequestFailure struct {
