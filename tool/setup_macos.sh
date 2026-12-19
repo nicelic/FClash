@@ -47,7 +47,11 @@ xcodebuild -version
 df -h /
 for tool in go rustc; do
   if command -v "$tool" >/dev/null 2>&1; then
-    "$tool" --version | head -n 1
+    if [[ "$tool" == 'go' ]]; then
+      go version | head -n 1
+    else
+      rustc --version | head -n 1
+    fi
   else
     echo "$tool is not available yet"
   fi
