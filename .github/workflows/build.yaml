@@ -165,6 +165,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Generate Dart code
+        run: dart run build_runner build --delete-conflicting-outputs
+
       # Compiles the desktop runners and the native plugin code that only the
       # tagged release matrix built before; the bundle itself is discarded.
       - name: Build debug bundle
