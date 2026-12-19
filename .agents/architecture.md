@@ -42,7 +42,7 @@ Key Go core files:
 - `core/protocol.go`: method names, event types, and the parameter and result shapes shared with Dart.
 - `core/method.go`: MethodChannel-style method-call dispatch, the handler table, and response envelopes.
 - `core/lifecycle.go`, `config.go`, `proxy.go`, `delay.go`, `provider.go`, `geo.go`, `connection.go`, `log.go`: the
-  handler functions, one file per area. `core/hooks.go` wires mihomo's hooks to them.
+  handler functions, one file per area. `core/official_adapter.go` and the wrapper fallbacks connect official mihomo APIs to them.
 - `core/message.go`: non-blocking state/priority/bulk event queues and bounded message batching.
 - `core/lib.go`: the Android library API: TUN callbacks, the event listener, and the entry points `core/mobile` binds.
 - `core/mobile/`: the package gomobile binds. gobind generates Java for its exported API, so it speaks only `int32`,
@@ -335,20 +335,16 @@ Go event delivery is intentionally non-blocking:
   the Flutter engine detaches while the service keeps the Core running; request and DNS events would otherwise be
   encoded per connection and per query for nobody.
 
-DNS query events come from the Clash.Meta fork's `dns/patch.go` and are raised where mihomo writes its `[DNS]` debug
-log, so the DNS page lists the same resolutions: one event per cache hit, and one per upstream exchange however many
-callers singleflight merged into it, carrying the upstream whose answer was used. Fake-IP and hosts answers never reach
-a resolver and are not recorded. Queries from apps arrive with the `DNSContext` that `Service.ServeMsg` created and
-report `app`; other initiators come from `resolver.WithInitiator` at the call site (rule matching, DIRECT, proxy
-server dialing), and unlabeled queries report `other`.
+DNS query events use the official mihomo `[DNS]` log stream. `core/dns_query.go` parses resolve, answer, cache-hit,
+and error lines without changing the submodule. The official stream does not expose every field that the old fork hook
+provided, so `upstream`, `rcode`, and exact `delay` may be empty or zero; the event still preserves the domain, type,
+source when present, cache flag, answers, and error. Fake-IP and hosts answers are reported only when official mihomo
+writes a matching log line.
 
-Dialer-loop events come from the fork's `component/proxydialer/patch.go`. mihomo follows a `dialer-proxy` that leads
-back to its own proxy until the stack overflows, so a dial that asks the same `dialer-proxy` for an address it is
-already dialing through it fails with `ErrDialerLoop`. `core/hooks.go` reports each looping name at most once every
-three seconds as a priority event, which the app shows as an error notice whether or not logs are captured. The custom
-profile pages flag only the loops FlClash can follow on its own, through a group's own list or an include-all that no
-filter narrows; what filters and providers pick, including provider proxies that carry their own `dialer-proxy`, is
-left to this guard.
+Dialer-loop events use a conservative official-log fallback in `core/log.go`. When official mihomo emits an
+explicit `dialer loop` or `proxy loop` message, the wrapper forwards it as a priority event and rate-limits identical
+messages to one every three seconds. Official mihomo has no public dialer-loop callback, so no event is synthesized when
+it emits no matching log; provider and rule decisions remain owned by the official core.
 
 Desktop RPC accepts both a single event object and batched event lists. Android and desktop listener dispatch isolate
 listener exceptions so one faulty observer does not prevent the remaining events/listeners from running.

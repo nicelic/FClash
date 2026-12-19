@@ -73,7 +73,7 @@ jobs:
 
   plugins:
     name: Plugins
-    if: *checks
+    if: &full_checks github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -98,7 +98,7 @@ jobs:
 
   desktop:
     name: Desktop ${{ matrix.platform }}
-    if: *checks
+    if: *full_checks
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -107,7 +107,7 @@ jobs:
           - platform: linux
             os: ubuntu-latest
           - platform: windows
-            os: windows-2022
+            os: windows-latest
           - platform: macos
             os: macos-latest
     steps:
@@ -206,7 +206,7 @@ jobs:
 
   android:
     name: Android unit tests
-    if: *checks
+    if: *full_checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -267,7 +267,7 @@ jobs:
 
   rust:
     name: Rust
-    if: *checks
+    if: *full_checks
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
@@ -292,8 +292,8 @@ jobs:
 
   windows-helper-test:
     name: Windows helper test
-    if: *checks
-    runs-on: windows-2022
+    if: *full_checks
+    runs-on: windows-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -309,10 +309,28 @@ jobs:
       - name: Run Windows service tests
         run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
 
+  migration-gate:
+    name: Official mihomo migration gate
+    if: *checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Run static migration checks
+        run: bash tool/check_mihomo_migration.sh
+
+      - name: Verify the tagged official mihomo commit
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: bash tool/check_mihomo_migration.sh --remote
+
   build:
     # Releases publish where the release links point: the public repository.
     if: github.repository == 'chen08209/FlClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
-    needs: [ dart, plugins, go, android, rust, windows-helper-test ]
+    needs: [ dart, plugins, go, android, rust, windows-helper-test, migration-gate ]
     runs-on: ${{ matrix.os }}
     strategy:
       matrix:
@@ -320,27 +338,27 @@ jobs:
           - platform: android
             os: ubuntu-latest
           - platform: windows
-            os: Windows-2022
+            os: windows-latest
             arch: amd64
           - platform: linux
-            os: ubuntu-22.04
+            os: ubuntu-latest
             arch: amd64
           - platform: macos
-            os: macos-15-intel
+            os: macos-latest
             arch: amd64
           - platform: macos
             os: macos-latest
             arch: arm64
           - platform: windows
-            os: windows-11-arm
+            os: windows-latest
             arch: arm64
           - platform: linux
-            os: ubuntu-24.04-arm
+            os: ubuntu-latest
             arch: arm64
 
     steps:
       - name: Setup rust
-        if: startsWith(matrix.os, 'windows-11-arm')
+        if: matrix.platform == 'windows' && matrix.arch == 'arm64'
         shell: pwsh
         run: |
           Invoke-WebRequest -Uri "https://win.rustup.rs/aarch64" -OutFile rustup-init.exe

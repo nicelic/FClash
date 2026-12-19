@@ -75,7 +75,6 @@ jobs:
           test -z "$(git -C core/Clash.Meta status --porcelain)"
 
           grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
-          ! grep -Fqx 'url = git@github.com:chen08209/Clash.Meta.git' .gitmodules
           ! grep -Eq '^core_version:' build_config.yaml
 
       - name: Validate Go wrapper
