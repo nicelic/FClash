@@ -265,9 +265,12 @@ Future<void> _patchRpmPackager() async {
   const replacements = {
     r"'cp -r $appName/* %{buildroot}%{_datadir}/%{name}'":
         r"'cp -r ../$appName/* %{buildroot}%{_datadir}/%{name}'",
-    r"'cp -r $appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'": r"'cp -r ../$appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'",
-    r"'cp -r $appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'": r"'cp -r ../$appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'",
-    r"'cp -r $appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'": r"'cp -r ../$appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'",
+    r"'cp -r $appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'":
+        r"'cp -r ../$appBinaryName.desktop %{buildroot}%{_datadir}/applications/%{name}.desktop'",
+    r"'cp -r $appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'":
+        r"'cp -r ../$appBinaryName.png %{buildroot}%{_datadir}/pixmaps/%{name}.png'",
+    r"'cp -r $appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'":
+        r"'cp -r ../$appBinaryName*.xml %{buildroot}%{_datadir}/metainfo/%{name}.appdata.xml || :'",
   };
   var changed = false;
   for (final entry in replacements.entries) {
