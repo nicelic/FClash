@@ -15,7 +15,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/disclaimer.dart';
+// import 'package:fl_clash/views/disclaimer.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -263,6 +263,8 @@ class Bootstrap {
     if (acceptedVersion >= disclaimerVersion) {
       return true;
     }
+    // Temporarily hide the first-run prompt; keep the consent flow for later.
+    /*
     final isDisclaimerAccepted = await requestDisclaimerConsent();
     if (!isDisclaimerAccepted) {
       await _container.read(systemActionProvider.notifier).handleExit();
@@ -274,6 +276,8 @@ class Bootstrap {
           (state) =>
               state.copyWith(acceptedDisclaimerVersion: disclaimerVersion),
         );
+    return true;
+    */
     return true;
   }
 }
