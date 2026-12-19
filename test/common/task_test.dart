@@ -750,7 +750,7 @@ void main() {
 
       expect(tun['mtu'], 1400);
       expect(tun['strict-route'], true);
-      expect(tun['congestion-controller'], 'cubic');
+      expect(tun['congestion-controller'], 'bbr3');
       expect(tun['udp-timeout'], 60);
     });
 

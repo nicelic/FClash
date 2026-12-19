@@ -31,9 +31,12 @@ void main() {
 
     expect(tun.mtu, defaultTunMtu);
     expect(tun.congestionController, defaultCongestionController);
+    expect(tun.dnsHijack, ['any:53', 'tcp://any:53']);
+    expect(tun.autoRoute, isTrue);
+    expect(tun.strictRoute, isTrue);
   });
 
-  test('a saved MTU outside what a TUN interface accepts is clamped', () {
+  test('a saved MTU outside the supported range is clamped', () {
     expect(Tun.fromJson({'mtu': 70000}).mtu, maxTunMtu);
     expect(Tun.fromJson({'mtu': 576}).mtu, minTunMtu);
     expect(Tun.fromJson({'mtu': 1500}).mtu, 1500);
@@ -51,6 +54,8 @@ void main() {
   });
 
   test('a config update patches every Tun key on desktop', () {
-    expect(_keysOf('core/protocol.go', 'tunSchema', 'json'), tunKeys);
+    final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
+    expect(schemaKeys, containsAll(tunKeys));
+    expect(schemaKeys, contains('disable-icmp-forwarding'));
   });
 }

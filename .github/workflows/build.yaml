@@ -121,7 +121,7 @@ jobs:
           - platform: windows
             os: windows-latest
           - platform: macos
-            os: macos-26
+            os: macos-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -359,10 +359,10 @@ jobs:
             os: ubuntu-latest
             arch: amd64
           - platform: macos
-            os: macos-26-intel
+            os: macos-latest
             arch: amd64
           - platform: macos
-            os: macos-26
+            os: macos-latest
             arch: arm64
           - platform: windows
             os: windows-latest

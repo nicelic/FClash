@@ -17,8 +17,10 @@ import (
 )
 
 type startOptions struct {
-	MTU                  uint32 `json:"mtu"`
-	CongestionController string `json:"congestion-controller"`
+	MTU                   uint32 `json:"mtu"`
+	CongestionController  string `json:"congestion-controller"`
+	DisableICMPForwarding bool   `json:"disable-icmp-forwarding"`
+	DNSHijacking          bool   `json:"dns-hijacking"`
 }
 
 // Start takes ownership of fd. dupFd is handed to sing_tun.New, which only
@@ -72,6 +74,9 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 			return nil
 		}
 		dnsHijack = append(dnsHijack, hijack)
+		if settings.DNSHijacking {
+			dnsHijack = append(dnsHijack, "tcp://"+hijack)
+		}
 	}
 
 	dupFd, err := syscall.Dup(fd)
@@ -91,9 +96,10 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		AutoDetectInterface:  false,
 		Inet4Address:         prefix4,
 		Inet6Address:         prefix6,
-		MTU:                  settings.MTU,
-		CongestionController: settings.CongestionController,
-		FileDescriptor:       dupFd,
+		MTU:                   settings.MTU,
+		CongestionController:  settings.CongestionController,
+		DisableICMPForwarding: settings.DisableICMPForwarding,
+		FileDescriptor:        dupFd,
 	}
 
 	listener, err := sing_tun.New(options, tunnel.Tunnel)

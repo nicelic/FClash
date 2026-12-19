@@ -153,12 +153,18 @@ class TunOptionsTest {
 
     @Test
     fun `hands the core the mtu the builder was given`() {
-        val options = optionsWithRoutes(emptyList()).copy(congestionController = "bbr")
+        val options = optionsWithRoutes(emptyList()).copy(
+            congestionController = "bbr3",
+            disableIcmpForwarding = true,
+            dnsHijacking = true,
+        )
 
         val json = JsonParser.parseString(options.tunOptions).asJsonObject
 
         assertEquals(9000, json["mtu"].asInt)
-        assertEquals("bbr", json["congestion-controller"].asString)
+        assertEquals("bbr3", json["congestion-controller"].asString)
+        assertTrue(json["disable-icmp-forwarding"].asBoolean)
+        assertTrue(json["dns-hijacking"].asBoolean)
     }
 
     @Test

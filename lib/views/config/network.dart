@@ -156,10 +156,99 @@ class DNSHijackingItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    return _vpnToggle(
+    return ConfigToggleItem(
       title: (l) => l.dnsHijacking,
-      select: (state) => state.dnsHijacking,
-      update: (state, value) => state.copyWith(dnsHijacking: value),
+      selector: patchClashConfigProvider.select(
+        (state) => state.tun.dnsHijack.isNotEmpty,
+      ),
+      onChanged: _tunWriter(
+        (state, value) => state.copyWith.tun(
+          dnsHijack: value ? const ['any:53', 'tcp://any:53'] : const [],
+        ),
+      ),
+    );
+  }
+}
+
+class AutoRouteItem extends ConsumerWidget {
+  const AutoRouteItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return ConfigToggleItem(
+      title: (l) => l.autoRoute,
+      selector: patchClashConfigProvider.select((state) => state.tun.autoRoute),
+      onChanged: _tunWriter(
+        (state, value) => state.copyWith.tun(autoRoute: value),
+      ),
+    );
+  }
+}
+
+class IcmpForwardingItem extends ConsumerWidget {
+  const IcmpForwardingItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    return ConfigToggleItem(
+      title: (l) => l.icmpForwarding,
+      selector: patchClashConfigProvider.select(
+        (state) => !(state.tun.disableIcmpForwarding ?? false),
+      ),
+      onChanged: _tunWriter(
+        (state, value) => state.copyWith.tun(
+          disableIcmpForwarding: !value,
+        ),
+      ),
+    );
+  }
+}
+
+class NetworkInterfaceItem extends ConsumerWidget {
+  const NetworkInterfaceItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final current = ref.watch(
+      patchClashConfigProvider.select((state) => state.interfaceName),
+    );
+    return ListItem(
+      title: Text(appLocalizations.networkInterface),
+      subtitle: Text(current.isEmpty ? appLocalizations.auto : current),
+      onTap: () async {
+        final interfaces = await listNetworkInterfaces();
+        final names = <String>{
+          '',
+          ...interfaces.map((item) => item.name),
+          if (current.isNotEmpty) current,
+        }.toList();
+        final addresses = {
+          for (final item in interfaces)
+            item.name: item.addresses.map((address) => address.address).join(', '),
+        };
+        final value = await dialogs.showCommonDialog<String>(
+          child: OptionsDialog<String>(
+            title: appLocalizations.networkInterface,
+            options: names,
+            value: current,
+            textBuilder: (name) => name.isEmpty
+                ? appLocalizations.auto
+                : '${name}${addresses[name]?.isEmpty == true ? '' : '\n${addresses[name]}'}',
+          ),
+        );
+        if (value == null) {
+          return;
+        }
+        ref.read(patchClashConfigProvider.notifier).update(
+          (state) => state.copyWith(
+            interfaceName: value,
+            interfaceNameMode: value.isEmpty
+                ? InterfaceNameMode.clear
+                : InterfaceNameMode.custom,
+          ),
+        );
+      },
     );
   }
 }
@@ -286,7 +375,7 @@ class LoopbackItem extends StatelessWidget {
 
 const _maxUint32 = 0xFFFFFFFF;
 
-// The congestion controls mipstack registers, cubic first as its default.
+// The congestion controls mipstack registers, bbr3 first as its default.
 const _congestionControllers = [
   defaultCongestionController,
   'reno',
@@ -349,13 +438,17 @@ class _NumberItem extends ConsumerWidget {
 }
 
 List<Widget> tunItems({
+  required bool isDesktop,
   required bool isLinux,
   required bool isWindows,
   required bool isMipsStack,
 }) {
   return [
+    const DNSHijackingItem(),
+    if (isDesktop) const AutoRouteItem(),
+    const IcmpForwardingItem(),
     _NumberItem(
-      title: (l) => 'MTU',
+      title: (l) => l.mtu,
       min: minTunMtu,
       max: maxTunMtu,
       select: (state) => state.tun.mtu,
@@ -413,6 +506,7 @@ class TunSection extends ConsumerWidget {
     return generateSectionV3(
       title: appLocalizations.tun,
       items: tunItems(
+        isDesktop: system.isDesktop,
         isLinux: system.isLinux,
         isWindows: system.isWindows,
         isMipsStack: isMipsStack,
@@ -465,19 +559,12 @@ List<Widget> outboundItems({required bool isDesktop, required bool isLinux}) {
 List<Widget> networkOptionsItems({
   required bool isDesktop,
   required bool isMacOS,
-  required bool isCustomInterfaceName,
 }) {
   return [
     if (isDesktop) const TUNItem(),
     if (isMacOS) const AutoSetSystemDnsItem(),
     const TunStackItem(),
-    // mihomo's DefaultSocketHook ignores interface-name on Android
-    // (core/lib.go installHooks, vendored dialer.go), so these rows only
-    // apply on desktop.
-    if (isDesktop) ...[
-      const InterfaceNameModeItem(),
-      if (isCustomInterfaceName) const InterfaceNameItem(),
-    ],
+    if (isDesktop) const NetworkInterfaceItem(),
   ];
 }
 
@@ -503,7 +590,6 @@ class VpnSections extends ConsumerWidget {
             BypassDomainItem(),
             AllowBypassItem(),
             Ipv6Item(),
-            DNSHijackingItem(),
           ],
           footer: [
             if (authenticationEnable)
@@ -557,7 +643,6 @@ class NetworkOptionsSection extends ConsumerWidget {
       items: networkOptionsItems(
         isDesktop: system.isDesktop,
         isMacOS: system.isMacOS,
-        isCustomInterfaceName: isCustomInterfaceName,
       ),
       footer: footer.isEmpty ? null : footer.join('\n'),
     );

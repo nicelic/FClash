@@ -905,5 +905,9 @@
   "required": "必填",
   "ageSecretKey": "age 私钥",
   "ageEncryptedProfile": "配置已加密",
-  "ageSecretKeyRequiredTip": "该配置已用 age 加密，需要 age 私钥才能解密"
+  "ageSecretKeyRequiredTip": "该配置已用 age 加密，需要 age 私钥才能解密",
+  "autoRoute": "自动路由",
+  "icmpForwarding": "ICMP 转发",
+  "networkInterface": "网卡选择",
+  "mtu": "MTU"
 }

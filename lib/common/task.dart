@@ -214,8 +214,8 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
   rawConfig['mode'] = realPatchConfig.mode.name;
   rawConfig['tun'] = {
     if (rawConfig['tun'] is Map) ...rawConfig['tun'] as Map,
-    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
     ...realPatchConfig.tun.toJson(),
+    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
   };
   rawConfig['geodata-loader'] = realPatchConfig.geodataLoader.name;
   rawConfig['geo-auto-update'] = realPatchConfig.geoAutoUpdate;

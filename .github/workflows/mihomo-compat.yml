@@ -133,7 +133,7 @@ jobs:
             os: ubuntu-latest
             goos: linux
           - platform: macos
-            os: macos-26
+            os: macos-latest
             goos: darwin
     steps:
       - name: Checkout

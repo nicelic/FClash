@@ -18,6 +18,7 @@ data class VpnOptions(
     val port: Int,
     val ipv6: Boolean,
     val dnsHijacking: Boolean,
+    val disableIcmpForwarding: Boolean = false,
     val accessControlProps: AccessControlProps,
     val allowBypass: Boolean,
     val systemProxy: Boolean,
@@ -30,9 +31,9 @@ data class VpnOptions(
 
 private const val DEFAULT_TUN_MTU = 9000
 
-// establish() rejects an MTU above 65535, and below 1280 the kernel drops the
+// FlClash keeps the user-facing MTU range within 1280..9000; below 1280
 // IPv6 address.
-private val TUN_MTU_RANGE = 1280..65535
+private val TUN_MTU_RANGE = 1280..9000
 
 private val gson = Gson()
 
@@ -44,6 +45,8 @@ val VpnOptions.tunOptions: String
         mapOf(
             "mtu" to tunMtu,
             "congestion-controller" to congestionController.orEmpty(),
+            "disable-icmp-forwarding" to disableIcmpForwarding,
+            "dns-hijacking" to dnsHijacking,
         ),
     )
 

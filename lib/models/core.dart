@@ -51,6 +51,7 @@ abstract class VpnOptions with _$VpnOptions {
     required int port,
     required bool ipv6,
     required bool dnsHijacking,
+    @Default(false) bool disableIcmpForwarding,
     required AccessControlProps accessControlProps,
     required bool allowBypass,
     required bool systemProxy,

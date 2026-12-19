@@ -905,5 +905,9 @@
   "required": "Обязательно",
   "ageSecretKey": "Секретный ключ age",
   "ageEncryptedProfile": "Зашифрованный профиль",
-  "ageSecretKeyRequiredTip": "Профиль зашифрован с помощью age, для расшифровки нужен секретный ключ age"
+  "ageSecretKeyRequiredTip": "Профиль зашифрован с помощью age, для расшифровки нужен секретный ключ age",
+  "autoRoute": "Автоматическая маршрутизация",
+  "icmpForwarding": "Пересылка ICMP",
+  "networkInterface": "Сетевой интерфейс",
+  "mtu": "MTU"
 }

@@ -44,8 +44,8 @@ const defaultMixedPort = 7890;
 const defaultKeepAliveInterval = 30;
 const defaultTunMtu = 9000;
 const minTunMtu = 1280;
-const maxTunMtu = 65535;
-const defaultCongestionController = 'cubic';
+const maxTunMtu = 9000;
+const defaultCongestionController = 'bbr3';
 
 const privateRouteAddress = [
   '0.0.0.0/8',
@@ -1000,9 +1000,13 @@ abstract class Tun with _$Tun {
   const factory Tun({
     @Default(false) bool enable,
     @Default(appName) String device,
-    @JsonKey(name: 'auto-route') @Default(false) bool autoRoute,
+    @JsonKey(name: 'auto-route') @Default(true) bool autoRoute,
     @Default(TunStack.mips) TunStack stack,
-    @JsonKey(name: 'dns-hijack') @Default(['any:53']) List<String> dnsHijack,
+    @JsonKey(name: 'dns-hijack')
+    @Default(['any:53', 'tcp://any:53'])
+    List<String> dnsHijack,
+    @JsonKey(name: 'disable-icmp-forwarding', includeIfNull: false)
+    bool? disableIcmpForwarding,
     @JsonKey(name: 'route-address') @Default([]) List<String> routeAddress,
     @JsonKey(fromJson: _mtuFromJson) @Default(defaultTunMtu) int mtu,
     @JsonKey(
@@ -1011,7 +1015,7 @@ abstract class Tun with _$Tun {
     )
     @Default(defaultCongestionController)
     String congestionController,
-    @JsonKey(name: 'strict-route') @Default(false) bool strictRoute,
+    @JsonKey(name: 'strict-route') @Default(true) bool strictRoute,
     @JsonKey(name: 'route-exclude-address')
     @Default([])
     List<String> routeExcludeAddress,
@@ -1050,7 +1054,6 @@ extension TunExt on Tun {
   }
 
   Tun getRealTun({required bool bypassPrivateRoute}) => copyWith(
-    autoRoute: true,
     routeExcludeAddress: excludedRoutes(bypassPrivateRoute: bypassPrivateRoute),
   );
 }

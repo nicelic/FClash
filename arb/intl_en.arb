@@ -905,5 +905,9 @@
   "required": "Required",
   "ageSecretKey": "Age secret key",
   "ageEncryptedProfile": "Encrypted profile",
-  "ageSecretKeyRequiredTip": "This profile is encrypted with age and needs an age secret key to decrypt"
+  "ageSecretKeyRequiredTip": "This profile is encrypted with age and needs an age secret key to decrypt",
+  "autoRoute": "Automatic routing",
+  "icmpForwarding": "ICMP forwarding",
+  "networkInterface": "Network interface",
+  "mtu": "MTU"
 }

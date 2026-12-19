@@ -128,7 +128,7 @@ class TUNButton extends StatelessWidget {
       glyph: AppGlyphs.vpn,
       sheetBuilder: (_) => _NetworkSheet(
         title: label,
-        sections: const [NetworkOptionsSection()],
+        sections: const [NetworkOptionsSection(), TunSection()],
       ),
       selector: patchClashConfigProvider.select((state) => state.tun.enable),
       onChanged: (ref, value) {
