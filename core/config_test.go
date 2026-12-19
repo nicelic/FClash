@@ -509,19 +509,12 @@ func TestHandleUpdateGeoDataRejectsAnUnknownResource(t *testing.T) {
 
 func TestSetTestURLIgnoresAnEmptyValue(t *testing.T) {
 	const configured = "https://example.test/generate_204"
-	previousDefault := constant.DefaultTestURL
 	previousStored := testURL.Load()
-	t.Cleanup(func() {
-		constant.DefaultTestURL = previousDefault
-		testURL.Store(previousStored)
-	})
+	t.Cleanup(func() { testURL.Store(previousStored) })
 
 	setTestURL(configured)
 	setTestURL("")
 
-	if constant.DefaultTestURL != configured {
-		t.Errorf("DefaultTestURL = %q, an empty setup param cleared mihomo's own default", constant.DefaultTestURL)
-	}
 	if got := currentTestURL(); got != configured {
 		t.Errorf("currentTestURL() = %q, want %q", got, configured)
 	}

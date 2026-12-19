@@ -139,10 +139,10 @@ func readProviderVersions() map[string]uint32 {
 	ruleProvidersMap := ruleProviders()
 	versions := make(map[string]uint32, len(providers)+len(ruleProvidersMap))
 	for name, p := range providers {
-		versions[name] = p.Version()
+		versions[name] = uint32(p.Count())
 	}
 	for name, p := range ruleProvidersMap {
-		versions[name] = p.Version()
+		versions[name] = uint32(p.Count())
 	}
 	return versions
 }
