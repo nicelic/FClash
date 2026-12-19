@@ -458,14 +458,6 @@ jobs:
       contents: write
     needs: [ build ]
     runs-on: ubuntu-latest
-    services:
-      telegram-bot-api:
-        image: aiogram/telegram-bot-api:latest
-        env:
-          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
-          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
-        ports:
-          - 8081:8081
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -506,17 +498,6 @@ jobs:
             dart run tool/changelog.dart build --unreleased
           fi
           dart run tool/changelog.dart render release "${target[@]}" --out release.md
-          dart run tool/changelog.dart render telegram "${target[@]}" --out telegram.md
-
-      - name: Push to telegram
-        env:
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TAG: ${{ github.ref_name }}
-          RUN_ID: ${{ github.run_id }}
-        run: |
-          python -m pip install --upgrade pip
-          pip install requests
-          python release_telegram.py
 
       - name: Patch release.md
         run: |
@@ -535,58 +516,3 @@ jobs:
         with:
           files: ./dist/*
           body_path: './release.md'
-
-      # Optional external publication. Keep disabled until the target tap and
-      # commit identity are configured as repository variables.
-      - name: Create Homebrew Cask Source Dir
-        if: ${{ env.IS_STABLE == 'true' && vars.HOMEBREW_TAP_ENABLED == 'true' }}
-        run: |
-          version=$(echo "${{ github.ref_name }}" | sed 's/^v//')
-          arm_sha=$(sha256sum "./dist/FlClash-${version}-macos-arm64.dmg" | awk '{print $1}')
-          amd_sha=$(sha256sum "./dist/FlClash-${version}-macos-amd64.dmg" | awk '{print $1}')
-
-          mkdir -p ./brew/Casks
-          sed \
-            -e "s|VERSION|$version|g" \
-            -e "s|ARM_SHA256|$arm_sha|g" \
-            -e "s|AMD_SHA256|$amd_sha|g" \
-            ./.github/homebrew_cask_template.rb > ./brew/Casks/flclash.rb
-
-      - name: Push to Homebrew tap
-        if: ${{ env.IS_STABLE == 'true' && vars.HOMEBREW_TAP_ENABLED == 'true' }}
-        uses: cpina/github-action-push-to-another-repository@v1.7.2
-        env:
-          SSH_DEPLOY_KEY: ${{ secrets.HOMEBREW_SSH_DEPLOY_KEY }}
-        with:
-          source-directory: ./brew/
-          destination-github-username: ${{ vars.HOMEBREW_TAP_OWNER }}
-          destination-repository-name: ${{ vars.HOMEBREW_TAP_REPOSITORY }}
-          user-name: ${{ vars.RELEASE_COMMIT_USER_NAME }}
-          user-email: ${{ vars.RELEASE_COMMIT_USER_EMAIL }}
-          target-branch: main
-          commit-message: Update Homebrew cask from ${{ github.ref_name }}
-          target-directory: /
-
-      # Optional external publication. It is disabled by default so a release
-      # cannot push APKs to an unrelated repository.
-      - name: Create Fdroid Source Dir
-        if: ${{ env.IS_STABLE == 'true' && vars.FDROID_REPOSITORY_ENABLED == 'true' }}
-        run: |
-          mkdir -p ./tmp
-          cp ./dist/*android-arm64-v8a* ./tmp/ || true
-          echo "Files copied successfully"
-
-      - name: Push to fdroid repo
-        if: ${{ env.IS_STABLE == 'true' && vars.FDROID_REPOSITORY_ENABLED == 'true' }}
-        uses: cpina/github-action-push-to-another-repository@v1.7.2
-        env:
-          SSH_DEPLOY_KEY: ${{ secrets.SSH_DEPLOY_KEY }}
-        with:
-          source-directory: ./tmp/
-          destination-github-username: ${{ vars.FDROID_REPOSITORY_OWNER }}
-          destination-repository-name: ${{ vars.FDROID_REPOSITORY_NAME }}
-          user-name: ${{ vars.RELEASE_COMMIT_USER_NAME }}
-          user-email: ${{ vars.RELEASE_COMMIT_USER_EMAIL }}
-          target-branch: main
-          commit-message: Update from ${{ github.ref_name }}
-          target-directory: /tmp/

@@ -11,7 +11,6 @@ A multi-platform proxy client based on the official mihomo core. Simple to use, 
 [![Release](https://img.shields.io/github/v/release/nicelic/FClash?style=flat-square&label=release)](https://github.com/nicelic/FClash/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/nicelic/FClash/total?style=flat-square&logo=github)](https://github.com/nicelic/FClash/releases)
 [![License](https://img.shields.io/github/license/nicelic/FClash?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
 [Website](https://nicelic.github.io/FClash) · [Download](#download) · [Changelog](CHANGELOG.md) · [Build from source](#build-from-source)
 
@@ -45,22 +44,15 @@ Get the latest build from [GitHub Releases](https://github.com/nicelic/FClash/re
 
 | Platform | Packages | Notes |
 | --- | --- | --- |
-| Android | APK for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`. Also on the F-Droid repository below. |
+| Android | APK for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`. |
 | Windows 10 and later | Installer (`.exe`) or portable `.zip`, for x64 and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. |
-| macOS 12 and later | DMG for Apple Silicon and Intel | Also on Homebrew. |
+| macOS 12 and later | DMG for Apple Silicon and Intel | |
 | Linux | `.deb`, `.rpm` and AppImage, for x64 and ARM64 | See the tray note below. |
 
 <p>
 
   <a href="https://github.com/nicelic/FClash/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
-
-**Homebrew**
-
-```bash
-brew tap nicelic/tap
-brew install --cask flclash
-```
 
 **Linux tray icon**
 
@@ -122,8 +114,7 @@ Run `dart setup.dart --help` for the remaining options, such as `--targets` to b
 
 ## Support
 
-Starring the repository is the easiest way to support the project. Questions and announcements go to the
-[Telegram channel](https://t.me/FlClash); bugs and feature requests go to
+Starring the repository is the easiest way to support the project. Bugs and feature requests go to
 [GitHub Issues](https://github.com/nicelic/FClash/issues).
 
 <a href="https://star-history.com/#nicelic/FClash&Date">

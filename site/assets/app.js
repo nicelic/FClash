@@ -422,7 +422,7 @@
           ),
         ];
       case 'macos':
-        return [tip('tipBrewTitle', 'tipBrew', commandBlock('brew tap nicelic/tap\nbrew install --cask flclash'))];
+        return [];
       case 'linux':
         return [
           tip(

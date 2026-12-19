@@ -1,9 +1,5 @@
 display_name: FlClash
 package_name: FlClash
-maintainer:
-  name: nicelic
-  email: nicelic@users.noreply.github.com
-
 priority: optional
 section: x11
 installed_size: 6604

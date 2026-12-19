@@ -11,7 +11,6 @@
 [![Release](https://img.shields.io/github/v/release/nicelic/FClash?style=flat-square&label=release)](https://github.com/nicelic/FClash/releases/latest)
 [![Downloads](https://img.shields.io/github/downloads/nicelic/FClash/total?style=flat-square&logo=github)](https://github.com/nicelic/FClash/releases)
 [![License](https://img.shields.io/github/license/nicelic/FClash?style=flat-square)](LICENSE)
-[![Telegram](https://img.shields.io/badge/Telegram-channel-26A5E4?style=flat-square&logo=telegram&logoColor=white)](https://t.me/FlClash)
 
 [官网](https://nicelic.github.io/FClash/zh) · [下载](#下载) · [更新日志](CHANGELOG.md) · [从源码构建](#从源码构建)
 
@@ -42,22 +41,15 @@
 
 | 平台 | 安装包 | 说明 |
 | --- | --- | --- |
-| Android | `arm64-v8a`、`armeabi-v7a`、`x86_64` 三种 APK | 绝大多数手机选 `arm64-v8a`。也可以通过下方的 F-Droid 仓库安装。 |
+| Android | `arm64-v8a`、`armeabi-v7a`、`x86_64` 三种 APK | 绝大多数手机选 `arm64-v8a`。 |
 | Windows 10 及以上 | 安装版（`.exe`）或便携版（`.zip`），分 x64 与 ARM64 | 骁龙等 ARM 架构笔记本选 ARM64。 |
-| macOS 12 及以上 | Apple Silicon 与 Intel 两种 DMG | 也可以通过 Homebrew 安装。 |
+| macOS 12 及以上 | Apple Silicon 与 Intel 两种 DMG | |
 | Linux | `.deb`、`.rpm` 和 AppImage，分 x64 与 ARM64 | 托盘依赖见下方说明。 |
 
 <p>
 
   <a href="https://github.com/nicelic/FClash/releases/latest"><img alt="Get it on GitHub" src="snapshots/get-it-on-github.svg" height="56"></a>
 </p>
-
-**Homebrew**
-
-```bash
-brew tap nicelic/tap
-brew install --cask flclash
-```
 
 **Linux 托盘图标**
 
@@ -115,7 +107,7 @@ dart setup.dart android   # 或 windows、macos、linux
 
 ## 支持
 
-给仓库点一个 Star 是支持项目最简单的方式。问题讨论和更新通知请关注 [Telegram 频道](https://t.me/FlClash)，
+给仓库点一个 Star 是支持项目最简单的方式。
 Bug 与功能建议请提交到 [GitHub Issues](https://github.com/nicelic/FClash/issues)。
 
 <a href="https://star-history.com/#nicelic/FClash&Date">

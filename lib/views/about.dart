@@ -100,12 +100,6 @@ class AboutView extends ConsumerWidget {
                 url: 'https://github.com/MetaCubeX/mihomo',
                 label: 'github.com/MetaCubeX/mihomo',
               ),
-              _buildLinkItem(
-                glyph: AppGlyphs.send,
-                title: 'Telegram',
-                url: 'https://t.me/FlClash',
-                label: 't.me/FlClash',
-              ),
             ],
           ),
           generateSectionV3(
