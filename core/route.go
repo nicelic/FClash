@@ -139,12 +139,22 @@ func readProviderVersions() map[string]uint32 {
 	ruleProvidersMap := ruleProviders()
 	versions := make(map[string]uint32, len(providers)+len(ruleProvidersMap))
 	for name, p := range providers {
-		versions[name] = uint32(p.Count())
+		versions[name] = providerVersion(p)
 	}
 	for name, p := range ruleProvidersMap {
-		versions[name] = uint32(p.Count())
+		versions[name] = providerVersion(p)
 	}
 	return versions
+}
+
+func providerVersion(provider any) uint32 {
+	if versioned, ok := provider.(interface{ Version() uint32 }); ok {
+		return versioned.Version()
+	}
+	if counted, ok := provider.(interface{ Count() int }); ok {
+		return uint32(counted.Count())
+	}
+	return 0
 }
 
 func readPicks() (map[string]string, map[string]uint32) {
@@ -208,7 +218,7 @@ func refreshRouteLocked(structural bool) {
 		changed = true
 	}
 	publishProviders := len(changedProviders) > 0
-	if !changed && !currentRoute.watched {
+	if !changed {
 		currentRoute.mu.Unlock()
 		if publishProviders {
 			publishLoadedProviders(changedProviders)

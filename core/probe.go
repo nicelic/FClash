@@ -68,7 +68,11 @@ func (d *probeDialer) dial(ctx context.Context, _ string, address string) (net.C
 		if err != nil {
 			return nil, err
 		}
-		d.remember(&routedConn{route: &probeRoute{chains: conn.Chains()}})
+		chains := conn.Chains()
+		if len(chains) == 0 {
+			chains = []string{d.proxy.Name()}
+		}
+		d.remember(&routedConn{route: &probeRoute{chains: chains}})
 		return conn, nil
 	}
 	if err := awaitTunnel(ctx); err != nil {
@@ -109,7 +113,14 @@ func (d *probeDialer) route() *probeRoute {
 	if last == nil {
 		return nil
 	}
-	return last.resolve()
+	if route := last.resolve(); route != nil {
+		chains := append([]string(nil), route.chains...)
+		if len(chains) == 0 {
+			chains = []string{"DIRECT"}
+		}
+		return &probeRoute{chains: chains, rule: route.rule, rulePayload: route.rulePayload}
+	}
+	return &probeRoute{chains: []string{"DIRECT"}}
 }
 
 // The tunnel registers the tracker, which settles the route, before it relays
