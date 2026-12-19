@@ -329,7 +329,7 @@ jobs:
 
   build:
     # Releases publish where the release links point: the public repository.
-    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    if: github.repository == 'nicelic/FClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs: [ dart, plugins, go, android, rust, windows-helper-test, migration-gate ]
     runs-on: ${{ matrix.os }}
     strategy:
