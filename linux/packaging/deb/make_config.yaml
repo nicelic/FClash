@@ -1,5 +1,10 @@
 display_name: FlClash
 package_name: FlClash
+# Debian control metadata requires a maintainer object; use project-level,
+# non-personal contact information rather than naming an individual.
+maintainer:
+  name: FlClash Project
+  email: noreply@github.com
 priority: optional
 section: x11
 installed_size: 6604
