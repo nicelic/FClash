@@ -61,7 +61,20 @@ final _toggleCases = <_ToggleCase>[
   _ToggleCase(
     'dns hijacking',
     const DNSHijackingItem(),
-    (c) => c.read(vpnSettingProvider).dnsHijacking,
+    (c) => c.read(patchClashConfigProvider).tun.dnsHijack.isNotEmpty,
+    initial: true,
+  ),
+  _ToggleCase(
+    'automatic routing',
+    const AutoRouteItem(),
+    (c) => c.read(patchClashConfigProvider).tun.autoRoute,
+    initial: true,
+  ),
+  _ToggleCase(
+    'icmp forwarding',
+    const IcmpForwardingItem(),
+    (c) => !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
+    initial: true,
   ),
   _ToggleCase(
     'bypass private route',
@@ -135,66 +148,31 @@ void main() {
       expect(container.read(patchClashConfigProvider).tun.stack, target);
     });
 
-    testWidgets('the interface name mode picker writes the chosen mode', (
-      tester,
-    ) async {
-      await pumpItem(tester, const InterfaceNameModeItem());
-      final initial = container
-          .read(patchClashConfigProvider)
-          .interfaceNameMode;
-      final target = InterfaceNameMode.values.firstWhere(
-        (item) => item != initial,
-      );
-
-      await tester.tap(find.byType(ListTile).first);
-      await tester.pumpAndSettle();
-      await tester.tap(find.text(_interfaceNameModeLabel(target)).last);
-      await tester.pumpAndSettle();
-
-      expect(
-        container.read(patchClashConfigProvider).interfaceNameMode,
-        target,
-      );
-    });
   });
 
   group('network options items', () {
-    List<Type> types({
-      required bool isDesktop,
-      bool isCustomInterfaceName = true,
-    }) {
+    List<Type> types({required bool isDesktop}) {
       return networkOptionsItems(
         isDesktop: isDesktop,
         isMacOS: false,
-        isCustomInterfaceName: isCustomInterfaceName,
       ).map((item) => item.runtimeType).toList();
     }
 
-    test('interface name rows appear only on desktop', () {
-      final desktopTypes = types(isDesktop: true);
-      expect(desktopTypes, contains(InterfaceNameModeItem));
-      expect(desktopTypes, contains(InterfaceNameItem));
-
-      final androidTypes = types(isDesktop: false);
-      expect(androidTypes, isNot(contains(InterfaceNameModeItem)));
-      expect(androidTypes, isNot(contains(InterfaceNameItem)));
-    });
-
-    test('the interface name row is listed only for the custom mode', () {
-      expect(
-        types(isDesktop: true, isCustomInterfaceName: false),
-        isNot(contains(InterfaceNameItem)),
-      );
+    test('network interface selection appears only on desktop', () {
+      expect(types(isDesktop: true), contains(NetworkInterfaceItem));
+      expect(types(isDesktop: false), isNot(contains(NetworkInterfaceItem)));
     });
   });
 
   group('tun settings', () {
     List<Widget> items({
+      bool isDesktop = true,
       bool isLinux = false,
       bool isWindows = false,
       bool isMipsStack = true,
     }) {
       return tunItems(
+        isDesktop: isDesktop,
         isLinux: isLinux,
         isWindows: isWindows,
         isMipsStack: isMipsStack,
@@ -203,21 +181,24 @@ void main() {
 
     test('every platform gets the same route rows', () {
       final types = items().map((item) => item.runtimeType);
+      expect(types, contains(DNSHijackingItem));
+      expect(types, contains(IcmpForwardingItem));
       expect(types, contains(BypassPrivateRouteItem));
       expect(types, contains(RouteAddressItem));
-      expect(items(), hasLength(5));
-      expect(items(isMipsStack: false), hasLength(4));
+      expect(items(), hasLength(8));
+      expect(items(isDesktop: false), hasLength(7));
+      expect(items(isMipsStack: false), hasLength(7));
     });
 
     test('strict route is offered where sing-tun enforces it', () {
-      expect(items(isWindows: true), hasLength(6));
-      expect(items(isLinux: true), hasLength(6));
+      expect(items(isWindows: true), hasLength(9));
+      expect(items(isLinux: true), hasLength(9));
     });
 
     testWidgets('a number shows the core default and resets to it', (
       tester,
     ) async {
-      await pumpItem(tester, items().first);
+      await pumpItem(tester, items().elementAt(3));
       final l = currentAppLocalizations;
       expect(find.text('9000'), findsOneWidget);
 
@@ -241,12 +222,4 @@ void main() {
       expect(outboundItems(isDesktop: true, isLinux: true), hasLength(4));
     });
   });
-}
-
-String _interfaceNameModeLabel(InterfaceNameMode mode) {
-  return switch (mode) {
-    InterfaceNameMode.clear => 'Clear',
-    InterfaceNameMode.follow => 'Follow config',
-    InterfaceNameMode.custom => 'Custom',
-  };
 }

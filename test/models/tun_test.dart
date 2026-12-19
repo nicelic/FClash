@@ -53,6 +53,13 @@ void main() {
     expect(tun.routeExcludeAddress, ['1.1.1.0/24', ...privateRouteAddress]);
   });
 
+  test('an explicit auto-route value is preserved', () {
+    final tun = const Tun(autoRoute: false).getRealTun(bypassPrivateRoute: false);
+
+    expect(Tun.fromJson({'auto-route': false}).autoRoute, isFalse);
+    expect(tun.autoRoute, isFalse);
+  });
+
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));

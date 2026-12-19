@@ -52,7 +52,9 @@ jobs:
         run: flutter pub get
 
       - name: Generate Dart code
-        run: dart run build_runner build --delete-conflicting-outputs
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
 
       - name: Normalize Dart format
         run: dart format lib test tool plugins setup.dart
@@ -168,7 +170,9 @@ jobs:
         run: flutter pub get
 
       - name: Generate Dart code
-        run: dart run build_runner build --delete-conflicting-outputs
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
 
       # Compiles the desktop runners and the native plugin code that only the
       # tagged release matrix built before; the bundle itself is discarded.
@@ -501,7 +505,9 @@ jobs:
           flutter pub get
 
       - name: Generate Dart code
-        run: dart run build_runner build --delete-conflicting-outputs
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
 
       # See .agents/flutter-upgrade.md before bumping FLUTTER_VERSION.
       - name: Disable Impeller on Intel macOS

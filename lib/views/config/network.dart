@@ -268,46 +268,6 @@ class TunStackItem extends ConsumerWidget {
   }
 }
 
-class InterfaceNameModeItem extends ConsumerWidget {
-  const InterfaceNameModeItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    final appLocalizations = context.appLocalizations;
-    return ConfigOptionsItem<InterfaceNameMode>(
-      title: (l) => l.interfaceNameMode,
-      options: InterfaceNameMode.values,
-      textBuilder: (mode) => switch (mode) {
-        InterfaceNameMode.clear => appLocalizations.interfaceNameModeClear,
-        InterfaceNameMode.follow => appLocalizations.interfaceNameModeFollow,
-        InterfaceNameMode.custom => appLocalizations.interfaceNameModeCustom,
-      },
-      selector: patchClashConfigProvider.select(
-        (state) => state.interfaceNameMode,
-      ),
-      onChanged: _tunWriter(
-        (state, value) => state.copyWith(interfaceNameMode: value),
-      ),
-    );
-  }
-}
-
-class InterfaceNameItem extends ConsumerWidget {
-  const InterfaceNameItem({super.key});
-
-  @override
-  Widget build(BuildContext context, ref) {
-    return ConfigTextItem(
-      title: (l) => l.interfaceName,
-      maxLength: TextInputLimits.name,
-      selector: patchClashConfigProvider.select((state) => state.interfaceName),
-      onChanged: _tunWriter(
-        (state, value) => state.copyWith(interfaceName: value.trim()),
-      ),
-    );
-  }
-}
-
 class BypassPrivateRouteItem extends ConsumerWidget {
   const BypassPrivateRouteItem({super.key});
 

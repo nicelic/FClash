@@ -18,13 +18,13 @@ data class VpnOptions(
     val port: Int,
     val ipv6: Boolean,
     val dnsHijacking: Boolean,
-    val disableIcmpForwarding: Boolean = false,
     val accessControlProps: AccessControlProps,
     val allowBypass: Boolean,
     val systemProxy: Boolean,
     val bypassDomain: List<String>,
     val stack: String,
     val routeAddress: List<String>,
+    val disableIcmpForwarding: Boolean = false,
     val mtu: Int = 0,
     val congestionController: String? = null,
 )
@@ -32,7 +32,7 @@ data class VpnOptions(
 private const val DEFAULT_TUN_MTU = 9000
 
 // FlClash keeps the user-facing MTU range within 1280..9000; below 1280
-// IPv6 address.
+// the kernel drops the IPv6 address.
 private val TUN_MTU_RANGE = 1280..9000
 
 private val gson = Gson()

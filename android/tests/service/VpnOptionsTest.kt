@@ -148,6 +148,8 @@ class TunOptionsTest {
     @Test
     fun `an unset mtu falls back to the core default`() {
         assertEquals(9000, optionsWithRoutes(emptyList()).tunMtu)
+        assertEquals(9000, optionsWithRoutes(emptyList()).copy(mtu = 10000).tunMtu)
+        assertEquals(1280, optionsWithRoutes(emptyList()).copy(mtu = 1000).tunMtu)
         assertEquals(1400, optionsWithRoutes(emptyList()).copy(mtu = 1400).tunMtu)
     }
 

@@ -34,20 +34,21 @@ jobs:
         run: |
           set -euo pipefail
           dart run build_runner build --delete-conflicting-outputs
-          flutter gen-l10n
+          dart run intl_utils:generate
 
       - name: Normalize generated files
-        run: dart format lib/models/generated lib/l10n
+        run: dart format lib/database/generated lib/models/generated lib/providers/generated lib/l10n
 
       - name: Commit generated changes
         run: |
           set -euo pipefail
-          if git diff --quiet -- lib/models/generated lib/l10n; then
+          generated_paths=(lib/database/generated lib/models/generated lib/providers/generated lib/l10n)
+          if git diff --quiet -- "${generated_paths[@]}"; then
             echo 'Generated Dart files are already synchronized'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add lib/models/generated lib/l10n
+          git add lib/database/generated lib/models/generated lib/providers/generated lib/l10n
           git commit -m 'build: sync generated Dart files [skip ci]'
           git push
