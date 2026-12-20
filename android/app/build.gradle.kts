@@ -93,6 +93,16 @@ android {
     }
 }
 
+tasks.matching {
+    it.name == "assembleRelease" || it.name == "bundleRelease"
+}.configureEach {
+    doFirst {
+        check(hasReleaseSigning) {
+            "Release signing is required; refusing to publish a debug-signed APK."
+        }
+    }
+}
+
 kotlin {
     compilerOptions {
         jvmTarget.set(JvmTarget.JVM_17)

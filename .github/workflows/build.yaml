@@ -447,7 +447,8 @@ jobs:
               printf 'keyPassword=%s\n' "${KEY_PASSWORD}"
             } >> android/local.properties
           else
-            echo 'Android signing secrets are incomplete; the Gradle build will use debug signing.'
+            echo '::error::Android signing secrets are incomplete; refusing to build a debug-signed release APK.'
+            exit 1
           fi
 
 
@@ -471,6 +472,29 @@ jobs:
       - name: Enable git long paths (Windows)
         if: startsWith(matrix.os, 'windows')
         run: git config --global core.longpaths true
+
+      - name: Pin Inno Setup
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: |
+          $version = '6.7.4'
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-$version.exe"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $installer
+          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Inno Setup $version hash mismatch: $actual"
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP "Inno Setup $version"
+          $result = Start-Process -FilePath $installer -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $installDir 'ISCC.exe'))) {
+            throw "Inno Setup $version installation failed with exit code $($result.ExitCode)."
+          }
+          $env:INNO_SETUP_PATH = $installDir
+          "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
       # Stable publishes no Windows or Linux arm64 archive; master makes the action
       # clone the SDK at the pinned tag and let it fetch the host's own Dart SDK.
@@ -528,6 +552,30 @@ jobs:
           trap 'kill "$heartbeat_pid" 2>/dev/null || true' EXIT
           dart setup.dart ${{ matrix.platform }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v 2>&1 |
             tee "setup-${{ matrix.platform }}-${{ matrix.arch || 'host' }}.log"
+
+      - name: Validate Windows installer
+        if: matrix.platform == 'windows' && matrix.arch == 'amd64'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -LiteralPath dist -Filter '*windows-amd64-setup.exe' -File |
+            Select-Object -First 1
+          if ($null -eq $setup) {
+            throw 'Windows installer artifact was not produced.'
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP 'flclash-installer-validation'
+          Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($result.ExitCode -ne 0) {
+            throw "Windows installer failed its silent install check with exit code $($result.ExitCode)."
+          }
+          foreach ($file in @('FlClash.exe', 'manifest.json')) {
+            if (-not (Test-Path (Join-Path $installDir $file))) {
+              throw "Windows installer did not install $file."
+            }
+          }
 
       - name: Upload macOS build diagnostics
         if: always() && matrix.platform == 'macos'
