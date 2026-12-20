@@ -484,16 +484,12 @@ void main() {
       expect(find.byType(GeneralView), findsOneWidget);
 
       final logItem = find.text('Logcat');
-      await tester.scrollUntilVisible(
-        logItem,
-        100,
-        scrollable: find
-            .descendant(
-              of: find.byType(GeneralView),
-              matching: find.byType(Scrollable),
-            )
-            .first,
+      final generalList = find.descendant(
+        of: find.byType(GeneralView),
+        matching: find.byType(ListView),
       );
+      await tester.drag(generalList.first, const Offset(0, -600));
+      await tester.pumpAndSettle();
       await tester.ensureVisible(logItem);
       await tester.tap(logItem);
       await tester.pump(const Duration(milliseconds: 100));
