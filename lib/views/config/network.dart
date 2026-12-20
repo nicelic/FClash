@@ -217,7 +217,7 @@ class NetworkInterfaceItem extends ConsumerWidget {
       title: Text(appLocalizations.networkInterface),
       subtitle: Text(current.isEmpty ? appLocalizations.auto : current),
       onTap: () async {
-        final interfaces = await listNetworkInterfaces();
+        final interfaces = await listAvailableNetworkInterfaces();
         final names = <String>{
           '',
           ...interfaces.map((item) => item.name),
@@ -234,7 +234,7 @@ class NetworkInterfaceItem extends ConsumerWidget {
             value: current,
             textBuilder: (name) => name.isEmpty
                 ? appLocalizations.auto
-                : '${name}${addresses[name]?.isEmpty == true ? '' : '\n${addresses[name]}'}',
+                : '$name${addresses[name]?.isEmpty == true ? '' : '\n${addresses[name]}'}',
           ),
         );
         if (value == null) {

@@ -10,6 +10,10 @@ NetworkInterfaceLister listNetworkInterfaces =
     ({bool includeLoopback = false}) =>
         NetworkInterface.list(includeLoopback: includeLoopback);
 
+Future<List<NetworkInterface>> listAvailableNetworkInterfaces({
+  bool includeLoopback = false,
+}) => listNetworkInterfaces(includeLoopback: includeLoopback);
+
 extension NetworkInterfaceExt on NetworkInterface {
   bool get isWifi {
     final nameLowCase = name.toLowerCase();
