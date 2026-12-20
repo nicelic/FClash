@@ -8,7 +8,7 @@ import 'navigation_dock.dart';
 
 class CommonFloatingActionButton extends StatefulWidget {
   final VoidCallback? onPressed;
-  final GlyphIcon icon;
+  final Widget icon;
   final String label;
 
   const CommonFloatingActionButton({

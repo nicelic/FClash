@@ -1,0 +1,45 @@
+name: sync Go formatting
+
+on:
+  push:
+    paths:
+      - .github/workflows/sync-go-format.yml
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  GO_VERSION: '1.27.1'
+
+jobs:
+  sync:
+    name: Sync Go formatting
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+
+      - name: Format changed Go files
+        run: gofmt -w core/hub_test.go core/tun/tun.go
+
+      - name: Commit formatted changes
+        shell: bash
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- core/hub_test.go core/tun/tun.go; then
+            echo 'Go files are already formatted'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add core/hub_test.go core/tun/tun.go
+          git commit -m 'chore(core): sync gofmt [skip ci]'
+          git push
