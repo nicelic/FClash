@@ -495,7 +495,7 @@ void main() {
             .first,
       );
       await tester.tap(logItem);
-      await tester.pumpAndSettle();
+      await tester.pump(const Duration(milliseconds: 100));
 
       expect(container.read(appSettingProvider).openLogs, isTrue);
       expect(find.byType(GeneralView), findsOneWidget);
