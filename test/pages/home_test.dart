@@ -480,7 +480,7 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.tap(generalItem);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpAndSettle();
       expect(find.byType(GeneralView), findsOneWidget);
 
       final logItem = find.text('Logcat');
