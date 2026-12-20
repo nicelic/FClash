@@ -480,7 +480,7 @@ void main() {
         child: _page('page', primaryAction: _addAction(isLoading: true)),
       ),
     );
-    await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 100));
     expect(find.byType(CommonCircleLoading), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
@@ -532,14 +532,14 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await pumpPage(true);
+    await pumpPage(false);
     expect(find.text(_addLabel), findsNothing);
 
     await tester.drag(find.byType(ListView), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(find.text(_addLabel), findsNothing);
 
-    await pumpPage(false);
+    await pumpPage(true);
     expect(find.text(_addLabel), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

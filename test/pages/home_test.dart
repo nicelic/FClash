@@ -478,6 +478,7 @@ void main() {
         generalItem,
         500,
         scrollable: find.byType(Scrollable).first,
+        alignment: 0.5,
       );
       await tester.tap(generalItem);
       await tester.pumpAndSettle();
@@ -493,6 +494,7 @@ void main() {
               matching: find.byType(Scrollable),
             )
             .first,
+        alignment: 0.5,
       );
       await tester.tap(logItem);
       await tester.pumpAndSettle();

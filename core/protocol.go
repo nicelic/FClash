@@ -121,6 +121,7 @@ type tunSchema struct {
 	Device               *string            `yaml:"device" json:"device"`
 	Stack                *constant.TUNStack `yaml:"stack" json:"stack"`
 	DNSHijack            *[]string          `yaml:"dns-hijack" json:"dns-hijack"`
+	DisableIcmpForwarding *bool             `yaml:"disable-icmp-forwarding" json:"disable-icmp-forwarding"`
 	AutoRoute            *bool              `yaml:"auto-route" json:"auto-route"`
 	RouteAddress         *[]netip.Prefix    `yaml:"route-address" json:"route-address,omitempty"`
 	MTU                  *uint32            `yaml:"mtu" json:"mtu"`
