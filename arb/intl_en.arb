@@ -586,6 +586,7 @@
   "restoreAllData": "Restore all data",
   "addProfile": "Add profile",
   "delayTest": "Delay test",
+  "delayTestButtonCompactDesc": "When enabled, show only the delay-test icon; when disabled, show the icon and label.",
   "proxyGroupEmpty": "Proxy group is empty",
   "proxyGroupNameDuplicate": "Duplicate proxy group name",
   "confirmExitWindow": "Are you sure you want to exit the current window?",

@@ -120,10 +120,14 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
       proxiesStyleSettingProvider.select((state) => state.type),
     );
     final isLoading = ref.watch(loadingProvider(LoadingTag.proxies));
+    final compactDelayTestButton = ref.watch(
+      appSettingProvider.select((state) => state.compactDelayTestButton),
+    );
     return CommonScaffold(
       isLoading: isLoading,
       resizeToAvoidBottomInset: false,
       keepPrimaryActionFloatingOnMobile: true,
+      floatingActionButtonExtended: !compactDelayTestButton,
       primaryAction: _buildPrimaryAction(),
       iconActions: [
         if (_isTab)

@@ -586,6 +586,7 @@
   "restoreAllData": "すべてのデータを復元",
   "addProfile": "プロファイルを追加",
   "delayTest": "遅延テスト",
+  "delayTestButtonCompactDesc": "オンにすると遅延テストのアイコンのみを表示し、オフにするとアイコンと文字を表示します。",
   "proxyGroupEmpty": "プロキシグループが空です",
   "proxyGroupNameDuplicate": "プロキシグループ名が重複しています",
   "confirmExitWindow": "現在のウィンドウを閉じてもよろしいですか？",

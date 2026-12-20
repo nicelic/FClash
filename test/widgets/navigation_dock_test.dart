@@ -40,11 +40,13 @@ Widget _page(
   String title, {
   IconButtonData? primaryAction,
   bool keepPrimaryActionFloatingOnMobile = false,
+  bool? floatingActionButtonExtended,
 }) {
   return CommonScaffold(
     title: title,
     primaryAction: primaryAction,
     keepPrimaryActionFloatingOnMobile: keepPrimaryActionFloatingOnMobile,
+    floatingActionButtonExtended: floatingActionButtonExtended,
     body: Text('page:$title'),
   );
 }
@@ -507,6 +509,38 @@ void main() {
 
     expect(find.byType(FloatingActionButton), findsOneWidget);
     expect(find.byType(AppBarActionButton), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('manual FAB extension ignores scroll direction', (tester) async {
+    Future<void> pumpPage(bool extended) async {
+      await tester.pumpWidget(
+        TestApp(
+          wrapInProviderScope: true,
+          child: CommonScaffold(
+            title: 'page',
+            primaryAction: _addAction(),
+            floatingActionButtonExtended: extended,
+            body: ListView(
+              children: [
+                for (var index = 0; index < 20; index++) Text('row $index'),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await pumpPage(true);
+    expect(find.text(_addLabel), findsNothing);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(find.text(_addLabel), findsNothing);
+
+    await pumpPage(false);
+    expect(find.text(_addLabel), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

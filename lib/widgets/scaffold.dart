@@ -54,6 +54,9 @@ class CommonScaffold extends StatefulWidget {
 
   /// Keeps the page's primary action floating when a phone uses the dock.
   final bool keepPrimaryActionFloatingOnMobile;
+
+  /// Overrides the scroll-driven expansion of the floating action button.
+  final bool? floatingActionButtonExtended;
   final bool? isTV;
   final AppBarEditState? editState;
   final AppBarSearchState? searchState;
@@ -89,6 +92,7 @@ class CommonScaffold extends StatefulWidget {
     this.menuItems = const [],
     this.foldPrimaryAction = false,
     this.keepPrimaryActionFloatingOnMobile = false,
+    this.floatingActionButtonExtended,
     this.isTV,
     this.onKeywordsUpdate,
     this.resizeToAvoidBottomInset,
@@ -135,6 +139,8 @@ class CommonScaffoldState extends State<CommonScaffold> {
       AppBarState(editState: widget.editState, searchState: widget.searchState),
     );
     _loadingNotifier.value = widget.isLoading;
+    _isFabExtendedNotifier.value =
+        widget.floatingActionButtonExtended ?? true;
     HardwareKeyboard.instance.addHandler(_handleSearchShortcut);
   }
 
@@ -240,6 +246,11 @@ class CommonScaffoldState extends State<CommonScaffold> {
     }
     if (oldWidget.isLoading != widget.isLoading) {
       _loadingNotifier.value = widget.isLoading;
+    }
+    if (oldWidget.floatingActionButtonExtended !=
+        widget.floatingActionButtonExtended) {
+      _isFabExtendedNotifier.value =
+          widget.floatingActionButtonExtended ?? true;
     }
     if (oldWidget.canSort && !widget.canSort) {
       _sorting = false;
@@ -796,10 +807,12 @@ class CommonScaffoldState extends State<CommonScaffold> {
             : insetBody,
       ),
       onNotification: (notification) {
-        if (notification.direction == ScrollDirection.reverse) {
-          _isFabExtendedNotifier.value = false;
-        } else if (notification.direction == ScrollDirection.forward) {
-          _isFabExtendedNotifier.value = true;
+        if (widget.floatingActionButtonExtended == null) {
+          if (notification.direction == ScrollDirection.reverse) {
+            _isFabExtendedNotifier.value = false;
+          } else if (notification.direction == ScrollDirection.forward) {
+            _isFabExtendedNotifier.value = true;
+          }
         }
         return true;
       },
