@@ -82,6 +82,9 @@ class ChangelogBuilder {
       final previous = index + 1 < stable.length
           ? stable[index + 1].name
           : boundaryTag?.name;
+      if (previous != null && !git.tagExists(previous)) {
+        break;
+      }
       final commits = git.commits(from: previous, to: tag.name);
       commitIdsByTag[tag.name] = _idsOf(commits);
       versions.add(
@@ -155,6 +158,19 @@ List<String> missingReleaseTags(Changelog recorded, Changelog derived) {
     for (final version in derived.versions)
       if (!known.contains(version.tag)) version.tag,
   ];
+}
+
+Changelog mergeChangelog(Changelog derived, Changelog recorded) {
+  final derivedTags = <String>{
+    for (final version in derived.versions) version.tag,
+  };
+  return Changelog(
+    versions: [
+      ...derived.versions,
+      for (final version in recorded.versions)
+        if (!derivedTags.contains(version.tag)) version,
+    ],
+  );
 }
 
 String encodeChangelog(Changelog changelog) =>

@@ -94,6 +94,30 @@ void main() {
     expect(merged.substring(merged.indexOf('## v0.8.96')), history);
   });
 
+  test('preserves recorded versions when the frozen boundary is absent', () {
+    final generated = ChangelogBuilder(
+      Git(workingDirectory: repo.path),
+      boundary: 'v0.9.0',
+    ).build().changelog;
+    final recorded = Changelog(
+      versions: [
+        const ChangelogVersion(
+          version: '1.0.0',
+          tag: 'v1.0.0',
+          date: '2026-01-02',
+          groups: [],
+        ),
+      ],
+    );
+
+    expect(generated.versions.map((version) => version.tag), ['v1.1.0']);
+    expect(
+      mergeChangelog(generated, recorded).versions
+          .map((version) => version.tag),
+      ['v1.1.0', 'v1.0.0'],
+    );
+  });
+
   test('a prerelease tag does not split the stable range', () {
     final groups = build().changelog.versions.single.groups;
     final features = groups

@@ -63,9 +63,16 @@ int _release(String root, ArgResults command) {
       date: command.option('date') ?? today(),
     ),
   );
+  final dataFile = resolve(root, changelogDataPath);
+  final existing = dataFile.existsSync()
+      ? decodeChangelog(dataFile.readAsStringSync())
+      : null;
+  final changelog = existing == null
+      ? result.changelog
+      : mergeChangelog(result.changelog, existing);
   _printWarnings(result.warnings);
-  _writeData(root, result.changelog);
-  _writeMarkdown(root, result.changelog);
+  _writeData(root, changelog);
+  _writeMarkdown(root, changelog);
   stdout.writeln('Wrote $changelogMarkdownPath and $changelogDataPath');
   return 0;
 }
