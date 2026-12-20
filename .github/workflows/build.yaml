@@ -363,9 +363,6 @@ jobs:
             os: ubuntu-latest
             arch: amd64
           - platform: macos
-            os: macos-15-intel
-            arch: amd64
-          - platform: macos
             os: macos-latest
             arch: arm64
           - platform: windows
