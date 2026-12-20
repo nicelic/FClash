@@ -474,13 +474,26 @@ void main() {
       await tester.pump();
 
       final generalItem = find.text('General');
-      await tester.ensureVisible(generalItem);
+      await tester.scrollUntilVisible(
+        generalItem,
+        100,
+        scrollable: find.byType(Scrollable).first,
+      );
       await tester.tap(generalItem);
       await tester.pumpAndSettle();
       expect(find.byType(GeneralView), findsOneWidget);
 
       final logItem = find.text('Logcat');
-      await tester.ensureVisible(logItem);
+      await tester.scrollUntilVisible(
+        logItem,
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byType(GeneralView),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await tester.tap(logItem);
       await tester.pumpAndSettle();
 
