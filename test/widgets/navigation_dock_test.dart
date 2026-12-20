@@ -36,10 +36,15 @@ IconButtonData _addAction({bool isLoading = false}) {
   );
 }
 
-Widget _page(String title, {IconButtonData? primaryAction}) {
+Widget _page(
+  String title, {
+  IconButtonData? primaryAction,
+  bool keepPrimaryActionFloatingOnMobile = false,
+}) {
   return CommonScaffold(
     title: title,
     primaryAction: primaryAction,
+    keepPrimaryActionFloatingOnMobile: keepPrimaryActionFloatingOnMobile,
     body: Text('page:$title'),
   );
 }
@@ -474,14 +479,34 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      tester
-          .widget<AnimatedScale>(
-            find.ancestor(of: fab, matching: find.byType(AnimatedScale)),
-          )
-          .scale,
-      0,
+    expect(find.byType(CommonCircleLoading), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('keeps an opted-in primary action floating on a docked page', (
+    tester,
+  ) async {
+    tester.view.physicalSize = _mobileSize;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: DockedPageScope(
+          docked: true,
+          child: _page(
+            'page',
+            primaryAction: _addAction(),
+            keepPrimaryActionFloatingOnMobile: true,
+          ),
+        ),
+      ),
     );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(FloatingActionButton), findsOneWidget);
+    expect(find.byType(AppBarActionButton), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

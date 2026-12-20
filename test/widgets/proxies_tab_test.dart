@@ -5,6 +5,7 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/proxies/common.dart';
 import 'package:fl_clash/views/proxies/tab.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -160,6 +161,31 @@ void main() {
       tester.getRect(find.text('B-41', findRichText: true).first).top,
       firstRowTop,
     );
+  });
+
+  testWidgets('mobile proxy grids reserve one row below their nodes', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    globalContainer.read(viewSizeProvider.notifier).value = const Size(400, 800);
+    globalContainer
+        .read(_tabStateProvider.notifier)
+        .set(_tabState([
+          Group(
+            type: GroupType.Selector,
+            name: 'B',
+            all: [for (var i = 0; i < 6; i++) Proxy(name: 'B-$i', type: 'ss')],
+          ),
+        ]));
+
+    await pumpTabView(tester);
+
+    final grid = tester.widget<GridView>(find.byType(GridView));
+    final padding = grid.padding! as EdgeInsets;
+    expect(padding.bottom, 16 + getRowExtent(ProxyCardType.expand));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('rebuilds the tab bar when groups return', (tester) async {

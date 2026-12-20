@@ -123,6 +123,7 @@ class _ProxiesViewState extends ConsumerState<ProxiesView> {
     return CommonScaffold(
       isLoading: isLoading,
       resizeToAvoidBottomInset: false,
+      keepPrimaryActionFloatingOnMobile: true,
       primaryAction: _buildPrimaryAction(),
       iconActions: [
         if (_isTab)

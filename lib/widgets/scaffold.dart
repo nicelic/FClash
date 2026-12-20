@@ -51,6 +51,9 @@ class CommonScaffold extends StatefulWidget {
   /// Folds [primaryAction] ahead of [iconActions], so a bar without search
   /// keeps the first of them in sight instead.
   final bool foldPrimaryAction;
+
+  /// Keeps the page's primary action floating when a phone uses the dock.
+  final bool keepPrimaryActionFloatingOnMobile;
   final bool? isTV;
   final AppBarEditState? editState;
   final AppBarSearchState? searchState;
@@ -85,6 +88,7 @@ class CommonScaffold extends StatefulWidget {
     this.iconActions = const [],
     this.menuItems = const [],
     this.foldPrimaryAction = false,
+    this.keepPrimaryActionFloatingOnMobile = false,
     this.isTV,
     this.onKeywordsUpdate,
     this.resizeToAvoidBottomInset,
@@ -663,7 +667,10 @@ class CommonScaffoldState extends State<CommonScaffold> {
     final bottomInset = BottomInsetScope.of(context);
     final primaryAction = widget.primaryAction;
     final actionInBar =
-        form.isBottomSheet || (!isTV && DockedPageScope.of(context));
+        form.isBottomSheet ||
+        (!isTV &&
+            DockedPageScope.of(context) &&
+            !widget.keepPrimaryActionFloatingOnMobile);
     final fabSlot = actionInBar
         ? null
         : widget.floatingActionButton ??
@@ -946,8 +953,6 @@ class _FocusClearOfBarState extends State<_FocusClearOfBar> {
 class _PrimaryActionFab extends StatelessWidget {
   const _PrimaryActionFab({required this.data});
 
-  static const _duration = Duration(milliseconds: 400);
-
   final IconButtonData data;
 
   @override
@@ -955,19 +960,15 @@ class _PrimaryActionFab extends StatelessWidget {
     final isLoading = data.isLoading;
     return IgnorePointer(
       ignoring: isLoading,
-      child: AnimatedScale(
-        scale: isLoading ? 0 : 1,
-        duration: _duration,
-        curve: Curves.easeInOutBack,
-        child: AnimatedOpacity(
-          opacity: isLoading ? 0 : 1,
-          duration: _duration,
-          child: CommonFloatingActionButton(
-            onPressed: data.onPressed,
-            icon: GlyphIcon(data.glyph, fill: 1),
-            label: data.tooltip ?? '',
-          ),
-        ),
+      child: CommonFloatingActionButton(
+        onPressed: data.onPressed,
+        icon: isLoading
+            ? const SizedBox.square(
+                dimension: 24,
+                child: CommonCircleLoading(),
+              )
+            : GlyphIcon(data.glyph, fill: 1),
+        label: data.tooltip ?? '',
       ),
     );
   }

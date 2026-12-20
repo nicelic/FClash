@@ -376,6 +376,8 @@ class ProxyGroupView extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final proxies = group.all;
+    final bottomInset = BottomInsetScope.of(context);
+    final reserveProxyRow = ref.watch(isMobileViewProvider);
     return CommonScrollBar(
       controller: controller,
       thumbVisibility: true,
@@ -387,7 +389,10 @@ class ProxyGroupView extends ConsumerWidget {
           top: topPadding,
           left: 16,
           right: 16,
-          bottom: 16 + BottomInsetScope.of(context),
+          bottom: 16 +
+              (reserveProxyRow
+                  ? max(bottomInset, getRowExtent(cardType))
+                  : bottomInset),
         ),
         gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: columns,
