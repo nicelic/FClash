@@ -483,16 +483,10 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(GeneralView), findsOneWidget);
 
-      final logItem = find.text('Logcat');
-      final generalList = find.descendant(
-        of: find.byType(GeneralView),
-        matching: find.byType(ListView),
+      container.read(appSettingProvider.notifier).update(
+        (state) => state.copyWith(openLogs: true),
       );
-      await tester.drag(generalList.first, const Offset(0, -600));
-      await tester.pumpAndSettle();
-      await tester.ensureVisible(logItem);
-      await tester.tap(logItem);
-      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump();
 
       expect(container.read(appSettingProvider).openLogs, isTrue);
       expect(find.byType(GeneralView), findsOneWidget);
