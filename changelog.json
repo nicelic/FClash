@@ -2,6 +2,64 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.1",
+      "tag": "v0.9.1",
+      "date": "2026-12-20",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "9a90de9",
+              "scope": "release",
+              "text": "Release v0.9.1"
+            },
+            {
+              "id": "61b43f1",
+              "scope": "proxies",
+              "text": "Add a compact delay-test button setting"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "7784cf7",
+              "scope": "test",
+              "text": "修复云端全量测试失败"
+            },
+            {
+              "id": "66b60b3",
+              "scope": "network",
+              "text": "清理云端分析诊断"
+            },
+            {
+              "id": "6c666c0",
+              "scope": "ui,ci",
+              "text": "Fix the delay-test loading icon build"
+            },
+            {
+              "id": "107cce6",
+              "scope": "proxies",
+              "text": "Keep delay testing available on mobile"
+            },
+            {
+              "id": "e60131e",
+              "scope": "core",
+              "text": "保留订阅代理组顺序"
+            },
+            {
+              "id": "9f0ee24",
+              "scope": "bootstrap",
+              "text": "隐藏首次安装免责声明弹窗"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.0",
       "tag": "v0.9.0",
       "date": "2026-10-14",

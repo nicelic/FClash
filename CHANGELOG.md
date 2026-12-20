@@ -1,5 +1,21 @@
 # Changelog
 
+## v0.9.1 (2026-12-20)
+
+**Features**
+
+- **release** Release v0.9.1 (9a90de9)
+- **proxies** Add a compact delay-test button setting (61b43f1)
+
+**Bug Fixes**
+
+- **test** 修复云端全量测试失败 (7784cf7)
+- **network** 清理云端分析诊断 (66b60b3)
+- **ui,ci** Fix the delay-test loading icon build (6c666c0)
+- **proxies** Keep delay testing available on mobile (107cce6)
+- **core** 保留订阅代理组顺序 (e60131e)
+- **bootstrap** 隐藏首次安装免责声明弹窗 (9f0ee24)
+
 ## v0.9.0 (2026-10-14)
 
 **Breaking Changes**
