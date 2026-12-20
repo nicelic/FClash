@@ -494,6 +494,7 @@ void main() {
             )
             .first,
       );
+      await tester.ensureVisible(logItem);
       await tester.tap(logItem);
       await tester.pump(const Duration(milliseconds: 100));
 
