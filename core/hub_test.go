@@ -149,10 +149,10 @@ func TestProxyGroupNamesPreservesListOrder(t *testing.T) {
 
 func TestProxyGroupNameListUsesConfiguredOrder(t *testing.T) {
 	proxies := map[string]constant.Proxy{
-		"C": selectorGroup(t, "C", "node-c"),
-		"A": selectorGroup(t, "A", "node-a"),
-		"B": selectorGroup(t, "B", "node-b"),
-		"Z": selectorGroup(t, "Z", "node-z"),
+		"C":      selectorGroup(t, "C", "node-c"),
+		"A":      selectorGroup(t, "A", "node-a"),
+		"B":      selectorGroup(t, "B", "node-b"),
+		"Z":      selectorGroup(t, "Z", "node-z"),
 		"DIRECT": namedProxy("DIRECT"),
 	}
 

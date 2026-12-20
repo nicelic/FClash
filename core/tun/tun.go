@@ -88,14 +88,14 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	defer func() { _ = syscall.Close(fd) }()
 
 	options := LC.Tun{
-		Enable:               true,
-		Device:               "FlClash",
-		Stack:                tunStack,
-		DNSHijack:            dnsHijack,
-		AutoRoute:            false,
-		AutoDetectInterface:  false,
-		Inet4Address:         prefix4,
-		Inet6Address:         prefix6,
+		Enable:                true,
+		Device:                "FlClash",
+		Stack:                 tunStack,
+		DNSHijack:             dnsHijack,
+		AutoRoute:             false,
+		AutoDetectInterface:   false,
+		Inet4Address:          prefix4,
+		Inet6Address:          prefix6,
 		MTU:                   settings.MTU,
 		CongestionController:  settings.CongestionController,
 		DisableICMPForwarding: settings.DisableICMPForwarding,
