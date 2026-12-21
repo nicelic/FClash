@@ -290,10 +290,20 @@ jobs:
           cp -R "$wrapper/." .
           chmod +x gradlew
           # No JVM unit test loads the Core or the Flutter build, but `:core` compiles against
-          # the gomobile AAR, so one ABI of it is built.
-          ./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest \
-            -Ptarget-platform=android-arm64 \
-            -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug
+          # the gomobile AAR, so one ABI of it is built. Maven Central can transiently return
+          # HTTP 429 on a fresh runner, so retry dependency resolution a few times.
+          for attempt in 1 2 3; do
+            if ./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest \
+              -Ptarget-platform=android-arm64 \
+              -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Android Gradle tests failed on attempt $attempt; retrying in 20 seconds"
+              sleep 20
+            fi
+          done
+          exit 1
 
   rust:
     name: Rust
