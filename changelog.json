@@ -2,9 +2,97 @@
   "schemaVersion": 2,
   "versions": [
     {
+      "version": "0.9.2",
+      "tag": "v0.9.2",
+      "date": "2026-12-21",
+      "prerelease": false,
+      "groups": [
+        {
+          "type": "feat",
+          "entries": [
+            {
+              "id": "d3fb453",
+              "scope": "ip",
+              "text": "复刻 Bettbox 网络检测"
+            },
+            {
+              "id": "94ee7b3",
+              "scope": "connection",
+              "text": "统一实时连接轮询与排序持久化"
+            }
+          ]
+        },
+        {
+          "type": "fix",
+          "entries": [
+            {
+              "id": "846effd",
+              "scope": "ip",
+              "text": "保留详情页地理信息"
+            },
+            {
+              "id": "e12382e",
+              "scope": "ip",
+              "text": "清理诊断配置并优化风险显示"
+            },
+            {
+              "id": "4424181",
+              "scope": "ip",
+              "text": "Import quality provider"
+            },
+            {
+              "id": "82dad25",
+              "scope": "ci",
+              "text": "限定云端格式化范围"
+            },
+            {
+              "id": "85f8dca",
+              "scope": "connection",
+              "text": "保持共享客户端身份唯一"
+            },
+            {
+              "id": "a7116a3",
+              "scope": "connection",
+              "text": "保留连接页上下文扩展依赖"
+            },
+            {
+              "id": "00e1ade",
+              "scope": "connection",
+              "text": "引入共享核心状态 provider"
+            },
+            {
+              "id": "317362c",
+              "scope": "connection",
+              "text": "补齐核心错误级别依赖"
+            },
+            {
+              "id": "cbfdc98",
+              "scope": "connection",
+              "text": "清理连接页无用依赖"
+            },
+            {
+              "id": "4dfec69",
+              "scope": "release",
+              "text": "修复 Windows 安装器校验与 Android 发布签名"
+            }
+          ]
+        },
+        {
+          "type": "perf",
+          "entries": [
+            {
+              "id": "39efcee",
+              "scope": "connection",
+              "text": "统一主页连接计数轮询"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "version": "0.9.1",
       "tag": "v0.9.1",
-      "date": "2026-12-20",
+      "date": "2026-12-21",
       "prerelease": false,
       "groups": [
         {
@@ -25,6 +113,11 @@
         {
           "type": "fix",
           "entries": [
+            {
+              "id": "7b529dd",
+              "scope": "changelog",
+              "text": "兼容缺失冻结标签的历史"
+            },
             {
               "id": "7784cf7",
               "scope": "test",

@@ -1,6 +1,30 @@
 # Changelog
 
-## v0.9.1 (2026-12-20)
+## v0.9.2 (2026-12-21)
+
+**Features**
+
+- **ip** 复刻 Bettbox 网络检测 (d3fb453)
+- **connection** 统一实时连接轮询与排序持久化 (94ee7b3)
+
+**Bug Fixes**
+
+- **ip** 保留详情页地理信息 (846effd)
+- **ip** 清理诊断配置并优化风险显示 (e12382e)
+- **ip** Import quality provider (4424181)
+- **ci** 限定云端格式化范围 (82dad25)
+- **connection** 保持共享客户端身份唯一 (85f8dca)
+- **connection** 保留连接页上下文扩展依赖 (a7116a3)
+- **connection** 引入共享核心状态 provider (00e1ade)
+- **connection** 补齐核心错误级别依赖 (317362c)
+- **connection** 清理连接页无用依赖 (cbfdc98)
+- **release** 修复 Windows 安装器校验与 Android 发布签名 (4dfec69)
+
+**Performance**
+
+- **connection** 统一主页连接计数轮询 (39efcee)
+
+## v0.9.1 (2026-12-21)
 
 **Features**
 
@@ -9,6 +33,7 @@
 
 **Bug Fixes**
 
+- **changelog** 兼容缺失冻结标签的历史 (7b529dd)
 - **test** 修复云端全量测试失败 (7784cf7)
 - **network** 清理云端分析诊断 (66b60b3)
 - **ui,ci** Fix the delay-test loading icon build (6c666c0)
