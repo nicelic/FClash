@@ -175,6 +175,13 @@ void main() {
     () async {
       final rawConfig = await decodeJSONTask<Map<String, dynamic>>(
         await encodeJSONTask({
+          'tun': {
+            'dns-mode': 'disabled',
+            'dns-hijack': ['8.8.8.8:53'],
+            'auto-route': false,
+            'strict-route': false,
+            'interface-name': 'subscription-interface',
+          },
           'dns': {
             'enable': true,
             'nameserver': ['1.1.1.1'],
@@ -229,6 +236,11 @@ void main() {
       expect(result.md5, hasLength(32));
       expect(config['mixed-port'], 7893);
       expect(config['allow-lan'], true);
+      expect(config['tun']['dns-mode'], 'hijack');
+      expect(config['tun']['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
+      expect(config['tun']['auto-route'], true);
+      expect(config['tun']['strict-route'], true);
+      expect(config.containsKey('interface-name'), isFalse);
       expect(config['global-ua'], 'FlClash-Test');
       expect(config['profile']['store-selected'], false);
       expect(

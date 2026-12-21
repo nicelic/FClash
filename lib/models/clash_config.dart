@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -10,6 +12,8 @@ part 'generated/clash_config.freezed.dart';
 part 'generated/clash_config.g.dart';
 
 const defaultClashConfig = PatchClashConfig();
+
+const forcedTunDnsHijack = ['0.0.0.0:53', '[::]:53'];
 
 const defaultTun = Tun();
 const defaultDns = Dns();
@@ -1002,9 +1006,16 @@ abstract class Tun with _$Tun {
     @Default(appName) String device,
     @JsonKey(name: 'auto-route') @Default(true) bool autoRoute,
     @Default(TunStack.mips) TunStack stack,
+    @JsonKey(name: 'auto-detect-interface')
+    @Default(true)
+    bool autoDetectInterface,
+    @JsonKey(name: 'dns-mode')
+    @Default(TunDnsMode.hijack)
+    TunDnsMode dnsMode,
     @JsonKey(name: 'dns-hijack')
-    @Default(['any:53', 'tcp://any:53'])
+    @Default(['0.0.0.0:53', '[::]:53'])
     List<String> dnsHijack,
+    @JsonKey(name: 'auto-redirect') @Default(false) bool autoRedirect,
     @JsonKey(name: 'disable-icmp-forwarding', includeIfNull: false)
     bool? disableIcmpForwarding,
     @JsonKey(name: 'route-address') @Default([]) List<String> routeAddress,
@@ -1038,6 +1049,17 @@ String _congestionControllerFromJson(String value) =>
     value.isEmpty ? defaultCongestionController : value;
 
 extension TunExt on Tun {
+
+  Tun get effective {
+    final dnsEnabled = dnsMode == TunDnsMode.hijack && autoRoute;
+    return copyWith(
+      dnsMode: dnsEnabled ? TunDnsMode.hijack : TunDnsMode.native,
+      dnsHijack: dnsEnabled ? forcedTunDnsHijack : const [],
+      autoRedirect: Platform.isLinux && dnsEnabled,
+      strictRoute: autoRoute && strictRoute,
+    );
+  }
+
   List<String> excludedRoutes({required bool bypassPrivateRoute}) => [
     ...routeExcludeAddress,
     if (bypassPrivateRoute) ...privateRouteAddress,
@@ -1973,7 +1995,10 @@ extension PatchClashConfigExt on PatchClashConfig {
     required bool skipCertVerify,
   }) {
     return UpdateParams(
-      tun: tun.getRealTun(bypassPrivateRoute: bypassPrivateRoute),
+      tun: tun.effective.getRealTun(bypassPrivateRoute: bypassPrivateRoute),
+      interfaceName: interfaceNameMode == InterfaceNameMode.custom
+          ? interfaceName
+          : '',
       authentication: authentication,
       allowLan: allowLan,
       findProcessMode: findProcessMode,

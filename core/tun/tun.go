@@ -10,6 +10,7 @@ import (
 	"syscall"
 
 	"github.com/metacubex/mihomo/constant"
+	"github.com/metacubex/mihomo/component/dialer"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
@@ -17,10 +18,16 @@ import (
 )
 
 type startOptions struct {
-	MTU                   uint32 `json:"mtu"`
-	CongestionController  string `json:"congestion-controller"`
-	DisableICMPForwarding bool   `json:"disable-icmp-forwarding"`
-	DNSHijacking          bool   `json:"dns-hijacking"`
+	MTU                   uint32   `json:"mtu"`
+	CongestionController  string   `json:"congestion-controller"`
+	DisableICMPForwarding bool     `json:"disable-icmp-forwarding"`
+	DNSHijacking          bool     `json:"dns-hijacking"`
+	DNSMode               string   `json:"dns-mode"`
+	DNSHijack             []string `json:"dns-hijack"`
+	AutoRoute             bool     `json:"auto-route"`
+	AutoDetectInterface   bool     `json:"auto-detect-interface"`
+	StrictRoute           bool     `json:"strict-route"`
+	InterfaceName         string   `json:"interface-name"`
 }
 
 // Start takes ownership of fd. dupFd is handed to sing_tun.New, which only
@@ -37,6 +44,7 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		_ = syscall.Close(fd)
 		return nil
 	}
+	dialer.DefaultInterface.Store(settings.InterfaceName)
 	var prefix4 []netip.Prefix
 	var prefix6 []netip.Prefix
 	tunStack, ok := constant.StackTypeMapping[strings.ToLower(stack)]
@@ -62,21 +70,28 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	}
 
 	var dnsHijack []string
-	for _, d := range strings.Split(dns, ",") {
+	dnsTargets := settings.DNSHijack
+	if len(dnsTargets) == 0 && settings.DNSHijacking {
+		dnsTargets = strings.Split(dns, ",")
+	}
+	for _, d := range dnsTargets {
 		d = strings.TrimSpace(d)
 		if len(d) == 0 {
 			continue
 		}
-		hijack := net.JoinHostPort(d, "53")
-		if _, err := netip.ParseAddrPort(hijack); err != nil {
+		if _, after, ok := strings.Cut(d, "://"); ok {
+			d = after
+		}
+		addrPort, err := netip.ParseAddrPort(d)
+		if err != nil {
+			addrPort, err = netip.ParseAddrPort(net.JoinHostPort(d, "53"))
+		}
+		if err != nil {
 			log.Errorln("TUN: %v", err)
 			_ = syscall.Close(fd)
 			return nil
 		}
-		dnsHijack = append(dnsHijack, hijack)
-		if settings.DNSHijacking {
-			dnsHijack = append(dnsHijack, "tcp://"+hijack)
-		}
+		dnsHijack = append(dnsHijack, addrPort.String())
 	}
 
 	dupFd, err := syscall.Dup(fd)
@@ -91,9 +106,11 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		Enable:                true,
 		Device:                "FlClash",
 		Stack:                 tunStack,
+		DNSMode:               settings.DNSMode,
 		DNSHijack:             dnsHijack,
-		AutoRoute:             false,
-		AutoDetectInterface:   false,
+		AutoRoute:             settings.AutoRoute,
+		AutoDetectInterface:   settings.AutoDetectInterface,
+		StrictRoute:           settings.StrictRoute,
 		Inet4Address:          prefix4,
 		Inet6Address:          prefix6,
 		MTU:                   settings.MTU,

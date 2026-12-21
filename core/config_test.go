@@ -248,7 +248,7 @@ func TestUpdateConfigPatchesOnlyTheTunFieldsItWasGiven(t *testing.T) {
 func TestUpdateConfigDecodesTheTunSettingsTheHostSends(t *testing.T) {
 	withCurrentConfig(t, &config.Config{General: &config.General{}, Controller: &config.Controller{}})
 	var params UpdateParams
-	payload := `{"tun":{"enable":true,"mtu":1400,"congestion-controller":"bbr","strict-route":true,
+	payload := `{"tun":{"enable":true,"dns-mode":"hijack","dns-hijack":["0.0.0.0:53","[::]:53"],"auto-route":true,"auto-detect-interface":true,"auto-redirect":true,"disable-icmp-forwarding":true,"mtu":1400,"congestion-controller":"bbr","strict-route":true,
 		"route-exclude-address":["10.0.0.0/8"]}}`
 	if err := json.Unmarshal([]byte(payload), &params); err != nil {
 		t.Fatalf("decode: %v", err)
@@ -258,8 +258,10 @@ func TestUpdateConfigDecodesTheTunSettingsTheHostSends(t *testing.T) {
 		t.Fatalf("updateConfig error: %v", err)
 	}
 	tun := currentConfig.General.Tun
-	if tun.MTU != 1400 || tun.CongestionController != "bbr" || !tun.StrictRoute {
-		t.Errorf("MTU = %d, CongestionController = %q, StrictRoute = %v", tun.MTU, tun.CongestionController, tun.StrictRoute)
+	if tun.MTU != 1400 || tun.CongestionController != "bbr" || !tun.StrictRoute ||
+		!tun.AutoRoute || !tun.AutoDetectInterface || !tun.AutoRedirect ||
+		!tun.DisableICMPForwarding || tun.DNSMode != "hijack" {
+		t.Errorf("TUN policy was not patched: %+v", tun)
 	}
 	if len(tun.RouteExcludeAddress) != 1 || tun.RouteExcludeAddress[0] != netip.MustParsePrefix("10.0.0.0/8") {
 		t.Errorf("RouteExcludeAddress = %v", tun.RouteExcludeAddress)

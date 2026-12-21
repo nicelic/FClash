@@ -224,6 +224,10 @@ func updateConfig(params *UpdateParams) error {
 	if params.Tun != nil {
 		patchTun(&general.Tun, params.Tun)
 	}
+	if params.InterfaceName != nil {
+		dialer.DefaultInterface.Store(*params.InterfaceName)
+		general.Interface = *params.InterfaceName
+	}
 	patchController(params)
 	if params.Authentication != nil {
 		applyAuthentication(currentConfig, *params.Authentication)
@@ -246,14 +250,26 @@ func patchTun(target *LC.Tun, params *tunSchema) {
 	if params.AutoRoute != nil {
 		target.AutoRoute = *params.AutoRoute
 	}
+	if params.AutoDetectInterface != nil {
+		target.AutoDetectInterface = *params.AutoDetectInterface
+	}
+	if params.AutoRedirect != nil {
+		target.AutoRedirect = *params.AutoRedirect
+	}
 	if params.Device != nil {
 		target.Device = *params.Device
 	}
 	if params.RouteAddress != nil {
 		target.RouteAddress = *params.RouteAddress
 	}
+	if params.DNSMode != nil {
+		target.DNSMode = *params.DNSMode
+	}
 	if params.DNSHijack != nil {
 		target.DNSHijack = *params.DNSHijack
+	}
+	if params.DisableIcmpForwarding != nil {
+		target.DisableICMPForwarding = *params.DisableIcmpForwarding
 	}
 	if params.Stack != nil {
 		target.Stack = *params.Stack

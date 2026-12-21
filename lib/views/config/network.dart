@@ -156,16 +156,54 @@ class DNSHijackingItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    return ConfigToggleItem(
-      title: (l) => l.dnsHijacking,
-      selector: patchClashConfigProvider.select(
-        (state) => state.tun.dnsHijack.isNotEmpty,
+    final autoRoute = ref.watch(
+      patchClashConfigProvider.select((state) => state.tun.autoRoute),
+    );
+    final enabled = ref.watch(
+      patchClashConfigProvider.select(
+        (state) => state.tun.effective.dnsMode == TunDnsMode.hijack,
       ),
-      onChanged: _tunWriter(
-        (state, value) => state.copyWith.tun(
-          dnsHijack: value ? const ['any:53', 'tcp://any:53'] : const [],
-        ),
+    );
+    return ListItem.toggle(
+      title: Text(context.appLocalizations.dnsHijacking),
+      value: enabled,
+      onChanged: autoRoute
+          ? (value) {
+              ref.read(patchClashConfigProvider.notifier).update(
+                (state) => state.copyWith.tun(
+                  dnsMode: value ? TunDnsMode.hijack : TunDnsMode.native,
+                  dnsHijack: value ? forcedTunDnsHijack : const [],
+                ),
+              );
+            }
+          : null,
+    );
+  }
+}
+
+class StrictRouteItem extends ConsumerWidget {
+  const StrictRouteItem({super.key});
+
+  @override
+  Widget build(BuildContext context, ref) {
+    final autoRoute = ref.watch(
+      patchClashConfigProvider.select((state) => state.tun.autoRoute),
+    );
+    final strictRoute = ref.watch(
+      patchClashConfigProvider.select(
+        (state) => state.tun.effective.strictRoute,
       ),
+    );
+    return ListItem.toggle(
+      title: Text(context.appLocalizations.strictRoute),
+      value: strictRoute,
+      onChanged: autoRoute
+          ? (value) {
+              ref.read(patchClashConfigProvider.notifier).update(
+                (state) => state.copyWith.tun(strictRoute: value),
+              );
+            }
+          : null,
     );
   }
 }
@@ -179,7 +217,14 @@ class AutoRouteItem extends ConsumerWidget {
       title: (l) => l.autoRoute,
       selector: patchClashConfigProvider.select((state) => state.tun.autoRoute),
       onChanged: _tunWriter(
-        (state, value) => state.copyWith.tun(autoRoute: value),
+        (state, value) => state.copyWith.tun(
+          autoRoute: value,
+          strictRoute: value && state.tun.strictRoute,
+          dnsMode: value ? state.tun.dnsMode : TunDnsMode.native,
+          dnsHijack: value && state.tun.dnsMode == TunDnsMode.hijack
+              ? forcedTunDnsHijack
+              : const [],
+        ),
       ),
     );
   }
@@ -204,11 +249,42 @@ class IcmpForwardingItem extends ConsumerWidget {
   }
 }
 
-class NetworkInterfaceItem extends ConsumerWidget {
+class NetworkInterfaceItem extends ConsumerStatefulWidget {
   const NetworkInterfaceItem({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NetworkInterfaceItem> createState() =>
+      _NetworkInterfaceItemState();
+}
+
+class _NetworkInterfaceItemState extends ConsumerState<NetworkInterfaceItem> {
+  static const _cacheDuration = Duration(seconds: 30);
+
+  Future<List<NetworkInterface>>? _interfacesFuture;
+  DateTime? _interfacesLoadedAt;
+
+  Future<List<NetworkInterface>> _loadInterfaces() async {
+    final loadedAt = _interfacesLoadedAt;
+    final future = _interfacesFuture;
+    if (future != null &&
+        loadedAt != null &&
+        DateTime.now().difference(loadedAt) < _cacheDuration) {
+      return future;
+    }
+    final next = listAvailableNetworkInterfaces();
+    _interfacesFuture = next;
+    _interfacesLoadedAt = DateTime.now();
+    try {
+      return await next;
+    } catch (_) {
+      _interfacesFuture = null;
+      _interfacesLoadedAt = null;
+      rethrow;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final current = ref.watch(
       patchClashConfigProvider.select((state) => state.interfaceName),
@@ -217,7 +293,18 @@ class NetworkInterfaceItem extends ConsumerWidget {
       title: Text(appLocalizations.networkInterface),
       subtitle: Text(current.isEmpty ? appLocalizations.auto : current),
       onTap: () async {
-        final interfaces = await listAvailableNetworkInterfaces();
+        late final List<NetworkInterface> interfaces;
+        try {
+          interfaces = await _loadInterfaces();
+        } catch (error) {
+          if (mounted) {
+            dialogs.showNotifier(error.toString(), level: MessageLevel.error);
+          }
+          return;
+        }
+        if (!mounted) {
+          return;
+        }
         final names = <String>{
           '',
           ...interfaces.map((item) => item.name),
@@ -237,7 +324,7 @@ class NetworkInterfaceItem extends ConsumerWidget {
                 : '$name${addresses[name]?.isEmpty == true ? '' : '\n${addresses[name]}'}',
           ),
         );
-        if (value == null) {
+        if (value == null || !mounted) {
           return;
         }
         ref.read(patchClashConfigProvider.notifier).update(
@@ -246,6 +333,7 @@ class NetworkInterfaceItem extends ConsumerWidget {
             interfaceNameMode: value.isEmpty
                 ? InterfaceNameMode.clear
                 : InterfaceNameMode.custom,
+            tun: state.tun.copyWith(autoDetectInterface: value.isEmpty),
           ),
         );
       },
@@ -337,7 +425,7 @@ const _maxUint32 = 0xFFFFFFFF;
 
 // The congestion controls mipstack registers, bbr3 first as its default.
 const _congestionControllers = [
-  defaultCongestionController,
+  'cubic',
   'reno',
   'bbr',
   'bbr3',
@@ -397,15 +485,10 @@ class _NumberItem extends ConsumerWidget {
   }
 }
 
-List<Widget> tunItems({
-  required bool isDesktop,
-  required bool isLinux,
-  required bool isWindows,
-  required bool isMipsStack,
-}) {
+List<Widget> tunItems({required bool isMipsStack}) {
   return [
     const DNSHijackingItem(),
-    if (isDesktop) const AutoRouteItem(),
+    const AutoRouteItem(),
     const IcmpForwardingItem(),
     _NumberItem(
       title: (l) => l.mtu,
@@ -426,16 +509,7 @@ List<Widget> tunItems({
           (state, value) => state.copyWith.tun(congestionController: value),
         ),
       ),
-    if (isLinux || isWindows)
-      ConfigToggleItem(
-        title: (l) => l.strictRoute,
-        selector: patchClashConfigProvider.select(
-          (state) => state.tun.strictRoute,
-        ),
-        onChanged: _tunWriter(
-          (state, value) => state.copyWith.tun(strictRoute: value),
-        ),
-      ),
+    const StrictRouteItem(),
     const BypassPrivateRouteItem(),
     const RouteAddressItem(),
     ConfigListEditItem(
@@ -465,15 +539,9 @@ class TunSection extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     return generateSectionV3(
       title: appLocalizations.tun,
-      items: tunItems(
-        isDesktop: system.isDesktop,
-        isLinux: system.isLinux,
-        isWindows: system.isWindows,
-        isMipsStack: isMipsStack,
-      ),
+      items: tunItems(isMipsStack: isMipsStack),
       footer: [
-        if (system.isLinux || system.isWindows)
-          appLocalizations.strictRouteDesc,
+        appLocalizations.strictRouteDesc,
         appLocalizations.bypassPrivateRouteDesc,
       ].join('\n'),
     );
@@ -524,7 +592,7 @@ List<Widget> networkOptionsItems({
     if (isDesktop) const TUNItem(),
     if (isMacOS) const AutoSetSystemDnsItem(),
     const TunStackItem(),
-    if (isDesktop) const NetworkInterfaceItem(),
+    const NetworkInterfaceItem(),
   ];
 }
 

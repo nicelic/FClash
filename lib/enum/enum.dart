@@ -266,6 +266,15 @@ enum DnsMode {
   hosts,
 }
 
+enum TunDnsMode {
+  @JsonValue('disabled')
+  disabled,
+  @JsonValue('native')
+  native,
+  @JsonValue('hijack')
+  hijack,
+}
+
 enum DnsCacheAlgorithm { lru, arc }
 
 enum FakeIpFilterMode { blacklist, whitelist, rule }

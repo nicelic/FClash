@@ -167,6 +167,9 @@ class TunOptionsTest {
         assertEquals("bbr3", json["congestion-controller"].asString)
         assertTrue(json["disable-icmp-forwarding"].asBoolean)
         assertTrue(json["dns-hijacking"].asBoolean)
+        assertTrue(json["auto-route"].asBoolean)
+        assertTrue(json["strict-route"].asBoolean)
+        assertTrue(json["auto-detect-interface"].asBoolean)
     }
 
     @Test

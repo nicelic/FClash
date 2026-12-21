@@ -31,8 +31,10 @@ void main() {
 
     expect(tun.mtu, defaultTunMtu);
     expect(tun.congestionController, defaultCongestionController);
-    expect(tun.dnsHijack, ['any:53', 'tcp://any:53']);
+    expect(tun.dnsMode, TunDnsMode.hijack);
+    expect(tun.dnsHijack, forcedTunDnsHijack);
     expect(tun.autoRoute, isTrue);
+    expect(tun.autoDetectInterface, isTrue);
     expect(tun.strictRoute, isTrue);
   });
 
@@ -63,6 +65,14 @@ void main() {
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));
-    expect(schemaKeys, contains('disable-icmp-forwarding'));
+    expect(schemaKeys, containsAll([
+      'dns-mode',
+      'dns-hijack',
+      'auto-route',
+      'auto-detect-interface',
+      'auto-redirect',
+      'disable-icmp-forwarding',
+      'strict-route',
+    ]));
   });
 }

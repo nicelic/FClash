@@ -1434,7 +1434,10 @@ const _tun = YamlSchema.map({'enable': _bool, ..._tunFields});
 const _tunFields = {
   'stack': YamlSchema.scalar(['mixed', 'system', 'gvisor', 'mips']),
   'device': _str,
-  'dns-hijack': YamlSchema.list(YamlSchema.scalar(['any:53', 'tcp://any:53'])),
+  'dns-mode': YamlSchema.scalar(['disabled', 'native', 'hijack']),
+  'dns-hijack': YamlSchema.list(
+    YamlSchema.scalar(['0.0.0.0:53', '[::]:53', 'any:53', 'tcp://any:53']),
+  ),
   'auto-route': _bool,
   'auto-redirect': _bool,
   'auto-detect-interface': _bool,

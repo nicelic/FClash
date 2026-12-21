@@ -35,29 +35,37 @@ Future<YamlMap> _tunOf({
 }
 
 void main() {
-  test('writes the selected keys beside the network settings', () async {
+  test('ignores profile TUN overrides and writes application settings', () async {
     final tun = await _tunOf(rawConfig: {});
 
-    expect(tun['disable-icmp-forwarding'], true);
-    expect(tun['exclude-interface'], ['docker0']);
+    expect(tun['dns-mode'], 'hijack');
+    expect(tun['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
+    expect(tun['auto-route'], true);
+    expect(tun['strict-route'], true);
+    expect(tun['disable-icmp-forwarding'], isNull);
+    expect(tun['exclude-interface'], isNull);
     expect(tun['mtu'], 1400);
   });
 
-  test('replaces the same keys of the profile and keeps the rest', () async {
+  test('replaces the complete profile TUN section', () async {
     final tun = await _tunOf(
       rawConfig: {
         'tun': {
           'exclude-interface': ['eth1'],
           'include-uid': [1000],
+          'dns-hijack': ['8.8.8.8:53'],
+          'auto-route': false,
         },
       },
     );
 
-    expect(tun['exclude-interface'], ['docker0']);
-    expect(tun['include-uid'], [1000]);
+    expect(tun['exclude-interface'], isNull);
+    expect(tun['include-uid'], isNull);
+    expect(tun['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
+    expect(tun['auto-route'], true);
   });
 
-  test('leaves the profile alone without picked keys', () async {
+  test('does not inherit a profile TUN section without override keys', () async {
     final tun = await _tunOf(
       rawConfig: {
         'tun': {
@@ -69,7 +77,7 @@ void main() {
       ),
     );
 
-    expect(tun['exclude-interface'], ['eth1']);
-    expect(tun.containsKey('disable-icmp-forwarding'), isFalse);
+    expect(tun['exclude-interface'], isNull);
+    expect(tun['disable-icmp-forwarding'], isNull);
   });
 }

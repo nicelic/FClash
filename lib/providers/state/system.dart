@@ -246,13 +246,17 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
   );
   final clashConfig = ref.watch(
     patchClashConfigProvider.select(
-      (state) => (tun: state.tun, mixedPort: state.mixedPort),
+      (state) => (
+        tun: state.tun,
+        mixedPort: state.mixedPort,
+        interfaceName: state.interfaceName,
+      ),
     ),
   );
   final vpnSetting = ref.watch(vpnSettingProvider);
   final safeMode = ref.watch(safeModeProvider);
   final routeAddress = ref.watch(vpnRouteAddressProvider.future);
-  final tun = clashConfig.tun;
+  final tun = clashConfig.tun.effective;
   return VpnOptions(
     enable: vpnSetting.enable && !safeMode,
     stack: tun.stack.name,
@@ -262,8 +266,16 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
         vpnSetting.systemProxy && !networkSetting.authenticated && !safeMode,
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
-    dnsHijacking: tun.dnsHijack.isNotEmpty,
+    dnsHijacking: tun.dnsMode == TunDnsMode.hijack,
     disableIcmpForwarding: tun.disableIcmpForwarding ?? false,
+    autoRoute: tun.autoRoute,
+    strictRoute: tun.strictRoute,
+    autoDetectInterface: tun.autoDetectInterface,
+    interfaceName: tun.autoDetectInterface ? '' : clashConfig.interfaceName,
+    dnsHijack: tun.dnsMode == TunDnsMode.hijack
+        ? forcedTunDnsHijack
+        : const [],
+    dnsMode: tun.dnsMode.name,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: vpnSetting.allowBypass,
     bypassDomain: networkSetting.bypassDomain,

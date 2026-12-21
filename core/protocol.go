@@ -99,6 +99,7 @@ type SetupParams struct {
 
 type UpdateParams struct {
 	Tun                *tunSchema         `json:"tun"`
+	InterfaceName      *string            `json:"interface-name"`
 	AllowLan           *bool              `json:"allow-lan"`
 	MixedPort          *int               `json:"mixed-port"`
 	FindProcessMode    *P.FindProcessMode `json:"find-process-mode"`
@@ -120,9 +121,12 @@ type tunSchema struct {
 	Enable                bool               `yaml:"enable" json:"enable"`
 	Device                *string            `yaml:"device" json:"device"`
 	Stack                 *constant.TUNStack `yaml:"stack" json:"stack"`
+	DNSMode               *string            `yaml:"dns-mode" json:"dns-mode"`
 	DNSHijack             *[]string          `yaml:"dns-hijack" json:"dns-hijack"`
 	DisableIcmpForwarding *bool              `yaml:"disable-icmp-forwarding" json:"disable-icmp-forwarding"`
 	AutoRoute             *bool              `yaml:"auto-route" json:"auto-route"`
+	AutoDetectInterface   *bool              `yaml:"auto-detect-interface" json:"auto-detect-interface"`
+	AutoRedirect          *bool              `yaml:"auto-redirect" json:"auto-redirect"`
 	RouteAddress          *[]netip.Prefix    `yaml:"route-address" json:"route-address,omitempty"`
 	MTU                   *uint32            `yaml:"mtu" json:"mtu"`
 	CongestionController  *string            `yaml:"congestion-controller" json:"congestion-controller"`

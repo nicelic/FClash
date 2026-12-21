@@ -183,9 +183,8 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
   rawConfig['external-ui'] = '';
   switch (realPatchConfig.interfaceNameMode) {
     case InterfaceNameMode.clear:
-      rawConfig['interface-name'] = '';
     case InterfaceNameMode.follow:
-      break;
+      rawConfig.remove('interface-name');
     case InterfaceNameMode.custom:
       rawConfig['interface-name'] = realPatchConfig.interfaceName;
   }
@@ -212,11 +211,10 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
   rawConfig['authentication'] = data.authentication;
   rawConfig['skip-auth-prefixes'] = [];
   rawConfig['mode'] = realPatchConfig.mode.name;
-  rawConfig['tun'] = {
-    if (rawConfig['tun'] is Map) ...rawConfig['tun'] as Map,
-    ...realPatchConfig.tun.toJson(),
-    ...overrides.tun.overrideJson(overrides.tunOverrideKeys),
-  };
+  // The application owns every TUN field. Profile and subscription TUN
+  // sections, including profile overrides, must not reintroduce routing or
+  // DNS settings after the application policy has been normalized.
+  rawConfig['tun'] = realPatchConfig.tun.effective.toJson();
   rawConfig['geodata-loader'] = realPatchConfig.geodataLoader.name;
   rawConfig['geo-auto-update'] = realPatchConfig.geoAutoUpdate;
   rawConfig['geo-update-interval'] = realPatchConfig.geoUpdateInterval;

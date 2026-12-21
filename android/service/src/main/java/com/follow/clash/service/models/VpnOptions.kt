@@ -25,6 +25,12 @@ data class VpnOptions(
     val stack: String,
     val routeAddress: List<String>,
     val disableIcmpForwarding: Boolean = false,
+    val autoRoute: Boolean = true,
+    val strictRoute: Boolean = true,
+    val autoDetectInterface: Boolean = true,
+    val interfaceName: String = "",
+    val dnsHijack: List<String> = emptyList(),
+    val dnsMode: String = "hijack",
     val mtu: Int = 0,
     val congestionController: String? = null,
 )
@@ -47,6 +53,12 @@ val VpnOptions.tunOptions: String
             "congestion-controller" to congestionController.orEmpty(),
             "disable-icmp-forwarding" to disableIcmpForwarding,
             "dns-hijacking" to dnsHijacking,
+            "auto-route" to autoRoute,
+            "strict-route" to strictRoute,
+            "auto-detect-interface" to autoDetectInterface,
+            "interface-name" to interfaceName,
+            "dns-hijack" to dnsHijack,
+            "dns-mode" to dnsMode,
         ),
     )
 

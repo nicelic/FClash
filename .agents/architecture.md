@@ -169,32 +169,15 @@ privileged filesystem operations available to the host. Changes must not widen a
 
 ### Interface Name Modes
 
-The same task also writes `interface-name` per `PatchClashConfig.interfaceNameMode`: `clear` (default) forces it empty so a
-subscription's value cannot survive into the generated profile, `follow` leaves whatever the profile YAML already has, and
-`custom` writes the user's `interfaceName`. mihomo ignores `interface-name` on Android whenever `dialer.DefaultSocketHook`
-is installed (`core/lib.go` `installHooks`, vendored `dialer.go`), so `NetworkListView` in `lib/views/config/network.dart`
-shows the mode picker and text field only on desktop.
+The application owns the global `interface-name` value. `clear` and legacy `follow` both remove a profile-provided interface, while `custom` writes the selected interface from the application settings. `auto-detect-interface` is derived from the same selector: automatic mode removes `interface-name` and enables detection; a named interface writes `interface-name` and disables detection. The network-interface list is loaded only after the user opens the picker and is cached for that picker session.
 
 ### Network Settings
 
-Every `Tun` field is written over the profile's `tun` section and hot-applied through `tunSchema`, and the other keys of
-that section keep the profile's value; `test/models/tun_test.dart` keeps the model, `RawTun` and `tunSchema` in step.
-Beyond what FlClash always managed, `Tun` carries only the keys worth tuning: `mtu`, the mips stack's
-`congestion-controller`, and `strict-route` where sing-tun enforces it (Linux and Windows).
+FlClash replaces the complete profile `tun` map with its application-owned `Tun` policy. Subscription and profile TUN fields, including TUN overrides, cannot reintroduce DNS, routing, interface or transport settings. `Tun.effective` normalizes the policy: strict route requires auto route, DNS hijacking always uses the fixed IPv4/IPv6 targets, and Linux derives `auto-redirect` when hijacking is active.
 
-Routing is the same on every platform: `route-address` (empty routes everything), `route-exclude-address`, and
-`NetworkProps.bypassPrivateRoute`, which adds `privateRouteAddress` to the exclusions in `Tun.getRealTun`. Desktop hands
-both lists to sing-tun. VpnService can only add routes before Android 13, so `Tun.vpnRouteAddress` cuts the exclusions
-out of the routes with `subtractCidrs` and lists every family it routes; `VpnService.addRoutes` routes everything only
-for an empty list. A config saved with the old `routeMode` keeps its choice: `bypassPrivate`, which ignored the route
-list, loads with the flag on and the list cleared, and `config` with the flag off. Others were left out on purpose: no stack in the vendored sing-tun reads `endpoint-independent-nat`, the
-default mips stack ignores `udp-timeout`, and the rest are platform plumbing few users need. Android builds its TUN from
-the VpnService descriptor in `core/tun/tun.go`, so only MTU and the congestion controller reach it, through `VpnOptions`
-and the `options` argument of `startTUN`; the VpnService builder takes the same MTU.
+The same policy is serialized to mihomo's `tunSchema` and to Android's `VpnOptions`. Desktop updates coalesce the policy changes into one TUN update; Android carries the complete option set through the VPN restart path. Route lists still use `Tun.vpnRouteAddress` to subtract exclusions before Android's Builder adds routes, and desktop hands both lists to sing-tun.
 
-The TUN fields start at mihomo's own defaults, and a saved zero MTU or empty congestion controller, which mihomo reads
-as those defaults, decodes to them. The outbound rows are plain settings written over every profile, and changing one
-re-applies the profile; keep-alive is forced off on Android, and only Linux honours `routing-mark`.
+The UI exposes DNS hijacking, auto route, strict route, ICMP forwarding, MTU, the mips congestion controller and the shared interface selector on every supported platform. DNS hijacking writes `dns-mode: hijack` with `0.0.0.0:53` and `[::]:53`; disabling it clears the list and uses native DNS mode. The selector never performs interface enumeration during page construction.
 
 ## Lifecycle Ownership And Convergence
 
