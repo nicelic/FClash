@@ -69,15 +69,15 @@ jobs:
         run: |
           set +e
           flutter analyze --no-fatal-infos 2>&1 | tee analyze-report.txt
-          status=\${PIPESTATUS[0]}
-          if [[ \"$status\" -ne 0 ]]; then
+          status=${PIPESTATUS[0]}
+          if [[ "$status" -ne 0 ]]; then
             git config user.name 'github-actions[bot]'
             git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
             git add analyze-report.txt
             git commit -m 'ci: capture analyzer diagnostics [skip ci]'
             git push origin "HEAD:${GITHUB_REF_NAME}"
           fi
-          exit \"$status\"
+          exit "$status"
 
       - name: Skip the Go core build hook
         run: |
