@@ -2,6 +2,16 @@ name: sync generated Dart files
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'arb/**'
+      - 'lib/models/**'
+      - 'lib/providers/**'
+      - 'lib/database/**'
+      - 'build.yaml'
+      - 'pubspec.yaml'
 
 permissions:
   contents: write
