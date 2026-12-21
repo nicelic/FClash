@@ -31,7 +31,8 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
   ConnectionStore get _store => ref.read(connectionStoreProvider.notifier);
 
   final _listController = TrackerInfoListController();
-  final _client = Object();
+  // Each view needs a distinct identity for the shared store client registry.
+  final _client = Object(); // ignore: prefer_const_constructors
   late final ScrollController _scrollController;
   var _registered = false;
 

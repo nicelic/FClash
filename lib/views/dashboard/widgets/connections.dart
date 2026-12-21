@@ -23,7 +23,8 @@ class ConnectionsCard extends ConsumerStatefulWidget {
 
 class _ConnectionsCardState extends ConsumerState<ConnectionsCard> {
   final _countNotifier = ValueNotifier(0);
-  final _client = Object();
+  // Each card needs a distinct identity for the shared store client registry.
+  final _client = Object(); // ignore: prefer_const_constructors
   Timer? _testTimer;
   var _registered = false;
 
