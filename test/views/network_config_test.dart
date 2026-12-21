@@ -158,33 +158,36 @@ void main() {
       ).map((item) => item.runtimeType).toList();
     }
 
-    test('network interface selection is shared across platforms', () {
+    test('network interface selection is desktop-only', () {
       expect(types(isDesktop: true), contains(NetworkInterfaceItem));
-      expect(types(isDesktop: false), contains(NetworkInterfaceItem));
+      expect(types(isDesktop: false), isNot(contains(NetworkInterfaceItem)));
     });
   });
 
   group('tun settings', () {
-    List<Widget> items({bool isMipsStack = true}) {
-      return tunItems(isMipsStack: isMipsStack);
+    List<Widget> items({
+      bool isAndroid = false,
+      bool isMipsStack = true,
+    }) {
+      return tunItems(isAndroid: isAndroid, isMipsStack: isMipsStack);
     }
 
-    test('every platform gets the same route rows', () {
-      final types = items().map((item) => item.runtimeType);
-      expect(types, contains(DNSHijackingItem));
-      expect(types, contains(IcmpForwardingItem));
-      expect(types, contains(StrictRouteItem));
-      expect(types, contains(BypassPrivateRouteItem));
-      expect(types, contains(RouteAddressItem));
+    test('Android hides native route rows', () {
+      final desktopTypes = items().map((item) => item.runtimeType);
+      final androidTypes = items(isAndroid: true).map((item) => item.runtimeType);
+
+      expect(desktopTypes, contains(AutoRouteItem));
+      expect(desktopTypes, contains(StrictRouteItem));
+      expect(androidTypes, isNot(contains(AutoRouteItem)));
+      expect(androidTypes, isNot(contains(StrictRouteItem)));
+      expect(androidTypes, contains(DNSHijackingItem));
+      expect(androidTypes, contains(IcmpForwardingItem));
+      expect(androidTypes, contains(BypassPrivateRouteItem));
+      expect(androidTypes, contains(RouteAddressItem));
       expect(items(), hasLength(9));
       expect(items(isMipsStack: false), hasLength(8));
-    });
-
-    test('strict route is part of the shared TUN policy', () {
-      expect(
-        items().map((item) => item.runtimeType),
-        contains(StrictRouteItem),
-      );
+      expect(items(isAndroid: true), hasLength(7));
+      expect(items(isAndroid: true, isMipsStack: false), hasLength(6));
     });
 
     testWidgets('a number shows the core default and resets to it', (

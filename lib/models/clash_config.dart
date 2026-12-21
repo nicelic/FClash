@@ -1049,14 +1049,23 @@ String _congestionControllerFromJson(String value) =>
     value.isEmpty ? defaultCongestionController : value;
 
 extension TunExt on Tun {
+  Tun get effective => effectiveForPlatform(
+    isAndroid: Platform.isAndroid,
+    isLinux: Platform.isLinux,
+  );
 
-  Tun get effective {
+  Tun effectiveForPlatform({
+    required bool isAndroid,
+    required bool isLinux,
+  }) {
     final dnsEnabled = dnsMode == TunDnsMode.hijack && autoRoute;
     return copyWith(
+      autoRoute: isAndroid ? false : autoRoute,
+      autoDetectInterface: isAndroid ? false : autoDetectInterface,
       dnsMode: dnsEnabled ? TunDnsMode.hijack : TunDnsMode.native,
       dnsHijack: dnsEnabled ? forcedTunDnsHijack : const [],
-      autoRedirect: Platform.isLinux && dnsEnabled,
-      strictRoute: autoRoute && strictRoute,
+      autoRedirect: isLinux && dnsEnabled,
+      strictRoute: isAndroid ? false : autoRoute && strictRoute,
     );
   }
 
@@ -1996,7 +2005,8 @@ extension PatchClashConfigExt on PatchClashConfig {
   }) {
     return UpdateParams(
       tun: tun.effective.getRealTun(bypassPrivateRoute: bypassPrivateRoute),
-      interfaceName: interfaceNameMode == InterfaceNameMode.custom
+      interfaceName: !Platform.isAndroid &&
+              interfaceNameMode == InterfaceNameMode.custom
           ? interfaceName
           : '',
       authentication: authentication,

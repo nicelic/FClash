@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import java.net.Inet4Address
 import java.net.Inet6Address
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -167,9 +168,9 @@ class TunOptionsTest {
         assertEquals("bbr3", json["congestion-controller"].asString)
         assertTrue(json["disable-icmp-forwarding"].asBoolean)
         assertTrue(json["dns-hijacking"].asBoolean)
-        assertTrue(json["auto-route"].asBoolean)
-        assertTrue(json["strict-route"].asBoolean)
-        assertTrue(json["auto-detect-interface"].asBoolean)
+        assertFalse(json["auto-route"].asBoolean)
+        assertFalse(json["strict-route"].asBoolean)
+        assertFalse(json["auto-detect-interface"].asBoolean)
     }
 
     @Test

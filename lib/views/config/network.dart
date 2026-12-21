@@ -485,10 +485,13 @@ class _NumberItem extends ConsumerWidget {
   }
 }
 
-List<Widget> tunItems({required bool isMipsStack}) {
+List<Widget> tunItems({
+  required bool isAndroid,
+  required bool isMipsStack,
+}) {
   return [
     const DNSHijackingItem(),
-    const AutoRouteItem(),
+    if (!isAndroid) const AutoRouteItem(),
     const IcmpForwardingItem(),
     _NumberItem(
       title: (l) => l.mtu,
@@ -509,7 +512,7 @@ List<Widget> tunItems({required bool isMipsStack}) {
           (state, value) => state.copyWith.tun(congestionController: value),
         ),
       ),
-    const StrictRouteItem(),
+    if (!isAndroid) const StrictRouteItem(),
     const BypassPrivateRouteItem(),
     const RouteAddressItem(),
     ConfigListEditItem(
@@ -539,9 +542,12 @@ class TunSection extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     return generateSectionV3(
       title: appLocalizations.tun,
-      items: tunItems(isMipsStack: isMipsStack),
+      items: tunItems(
+        isAndroid: system.isAndroid,
+        isMipsStack: isMipsStack,
+      ),
       footer: [
-        appLocalizations.strictRouteDesc,
+        if (!system.isAndroid) appLocalizations.strictRouteDesc,
         appLocalizations.bypassPrivateRouteDesc,
       ].join('\n'),
     );
@@ -592,7 +598,7 @@ List<Widget> networkOptionsItems({
     if (isDesktop) const TUNItem(),
     if (isMacOS) const AutoSetSystemDnsItem(),
     const TunStackItem(),
-    const NetworkInterfaceItem(),
+    if (isDesktop) const NetworkInterfaceItem(),
   ];
 }
 

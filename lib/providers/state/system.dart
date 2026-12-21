@@ -271,7 +271,9 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     autoRoute: tun.autoRoute,
     strictRoute: tun.strictRoute,
     autoDetectInterface: tun.autoDetectInterface,
-    interfaceName: tun.autoDetectInterface ? '' : clashConfig.interfaceName,
+    interfaceName: system.isAndroid || tun.autoDetectInterface
+        ? ''
+        : clashConfig.interfaceName,
     dnsHijack: tun.dnsMode == TunDnsMode.hijack
         ? forcedTunDnsHijack
         : const [],

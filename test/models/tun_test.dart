@@ -63,6 +63,23 @@ void main() {
     expect(tun.autoRoute, isFalse);
   });
 
+  test('Android disables native route controls while keeping desktop policy', () {
+    const tun = Tun(
+      autoRoute: true,
+      autoDetectInterface: true,
+      strictRoute: true,
+    );
+
+    final effective = tun.effectiveForPlatform(
+      isAndroid: true,
+      isLinux: false,
+    );
+
+    expect(effective.autoRoute, isFalse);
+    expect(effective.autoDetectInterface, isFalse);
+    expect(effective.strictRoute, isFalse);
+  });
+
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));

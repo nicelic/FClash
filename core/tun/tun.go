@@ -108,9 +108,10 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		Stack:                 tunStack,
 		DNSMode:               settings.DNSMode,
 		DNSHijack:             dnsHijack,
-		AutoRoute:             settings.AutoRoute,
-		AutoDetectInterface:   settings.AutoDetectInterface,
-		StrictRoute:           settings.StrictRoute,
+		// Android's VpnService owns routes; keep sing-tun out of netlink routing.
+		AutoRoute:            false,
+		AutoDetectInterface:  false,
+		StrictRoute:          false,
 		Inet4Address:          prefix4,
 		Inet6Address:          prefix6,
 		MTU:                   settings.MTU,

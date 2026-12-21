@@ -181,12 +181,16 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
     }
   }
   rawConfig['external-ui'] = '';
-  switch (realPatchConfig.interfaceNameMode) {
-    case InterfaceNameMode.clear:
-    case InterfaceNameMode.follow:
-      rawConfig.remove('interface-name');
-    case InterfaceNameMode.custom:
-      rawConfig['interface-name'] = realPatchConfig.interfaceName;
+  if (Platform.isAndroid) {
+    rawConfig.remove('interface-name');
+  } else {
+    switch (realPatchConfig.interfaceNameMode) {
+      case InterfaceNameMode.clear:
+      case InterfaceNameMode.follow:
+        rawConfig.remove('interface-name');
+      case InterfaceNameMode.custom:
+        rawConfig['interface-name'] = realPatchConfig.interfaceName;
+    }
   }
   rawConfig['external-ui-url'] = '';
   rawConfig['tcp-concurrent'] = realPatchConfig.tcpConcurrent;
