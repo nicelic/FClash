@@ -222,6 +222,15 @@ enum AccessControlMode { acceptSelected, rejectSelected }
 
 enum AccessSortType { none, name, time }
 
+enum ConnectionSortOrder {
+  timeDesc,
+  timeAsc,
+  speedDesc,
+  speedAsc,
+  trafficDesc,
+  trafficAsc,
+}
+
 enum ProfileType { file, url, custom }
 
 enum ResultType {

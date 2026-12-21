@@ -134,6 +134,7 @@ void main() {
       expect(restored.autoRun, false);
       expect(restored.openLogs, false);
       expect(restored.closeConnections, true);
+      expect(restored.connectionSortOrder, ConnectionSortOrder.timeDesc);
       expect(restored.tabAnimation, TabAnimation.slide);
       expect(restored.compactDelayTestButton, true);
       expect(restored.autoCheckUpdate, true);
@@ -143,6 +144,13 @@ void main() {
       expect(restored.userAgents, defaultUserAgents);
       expect(restored.filters, defaultFilters);
       expect(restored.testUrl, defaultTestUrl);
+    });
+
+    test('unknown connection sort values fall back to newest time order', () {
+      final restored = AppSettingProps.fromJson({
+        'connectionSortOrder': 'stale-value',
+      });
+      expect(restored.connectionSortOrder, ConnectionSortOrder.timeDesc);
     });
 
     test('a saved outboundModeV2 card folds into outboundMode', () {
@@ -180,6 +188,7 @@ void main() {
         onlyStatisticsProxy: true,
         autoLaunch: true,
         closeConnections: false,
+        connectionSortOrder: ConnectionSortOrder.speedAsc,
         compactDelayTestButton: false,
         testUrl: 'https://custom.test',
         userAgents: ['CustomUA/1.0'],
@@ -193,6 +202,7 @@ void main() {
       expect(restored.onlyStatisticsProxy, true);
       expect(restored.autoLaunch, true);
       expect(restored.closeConnections, false);
+      expect(restored.connectionSortOrder, ConnectionSortOrder.speedAsc);
       expect(restored.compactDelayTestButton, false);
       expect(restored.testUrl, 'https://custom.test');
       expect(restored.userAgents, ['CustomUA/1.0']);

@@ -168,7 +168,7 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('TrackerInfoItem shows speed only for a live connection', (
+  testWidgets('TrackerInfoItem shows speed and traffic for a live connection', (
     tester,
   ) async {
     Future<void> pumpItem({required bool isLive}) async {

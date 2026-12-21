@@ -103,6 +103,11 @@ class TrackerInfoItem extends ConsumerWidget {
                 TextSpan(
                   text: ' ${(trackerInfo.downloadSpeed ?? 0).traffic.show}/s',
                 ),
+                const TextSpan(text: '  （'),
+                arrow(AppGlyphs.arrowUp),
+                TextSpan(text: ' ${trackerInfo.upload.traffic.show} '),
+                arrow(AppGlyphs.arrowDown),
+                TextSpan(text: ' ${trackerInfo.download.traffic.show}）'),
               ],
             ),
           ),

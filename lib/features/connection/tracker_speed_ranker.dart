@@ -1,5 +1,6 @@
 import 'dart:math';
 
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
 class _SpeedSample {
@@ -8,7 +9,6 @@ class _SpeedSample {
   final DateTime at;
   final int uploadSpeed;
   final int downloadSpeed;
-  final double rankSpeed;
 
   const _SpeedSample({
     required this.upload,
@@ -16,22 +16,21 @@ class _SpeedSample {
     required this.at,
     required this.uploadSpeed,
     required this.downloadSpeed,
-    required this.rankSpeed,
   });
 }
 
 /// Derives per-connection speed from successive cumulative snapshots and
-/// orders connections by it without reshuffling the list every poll.
+/// applies the shared connection sort order to the resulting rows.
 class TrackerSpeedRanker {
-  // Closing a connection triggers an out-of-band refresh; a delta over a few
-  // milliseconds would read as a spike, so such samples keep the last speed.
   static const _minSampleGap = Duration(milliseconds: 500);
-  static const _smoothing = 0.5;
 
   final _samples = <String, _SpeedSample>{};
-  var _positions = const <String, int>{};
 
-  List<TrackerInfo> rank(List<TrackerInfo> trackerInfos, DateTime now) {
+  List<TrackerInfo> rank(
+    List<TrackerInfo> trackerInfos,
+    DateTime now, {
+    ConnectionSortOrder sortOrder = ConnectionSortOrder.timeDesc,
+  }) {
     final samples = <String, _SpeedSample>{
       for (final trackerInfo in trackerInfos)
         trackerInfo.id: _sample(trackerInfo, now),
@@ -40,44 +39,47 @@ class TrackerSpeedRanker {
       ..clear()
       ..addAll(samples);
 
-    int bucketOf(TrackerInfo trackerInfo) {
-      final speed = samples[trackerInfo.id]!.rankSpeed;
-      return speed < 1 ? 0 : (log(speed) / ln2).floor() + 1;
-    }
-
-    final ranked =
-        [
-          for (final trackerInfo in trackerInfos)
-            trackerInfo.copyWith(
-              uploadSpeed: samples[trackerInfo.id]!.uploadSpeed,
-              downloadSpeed: samples[trackerInfo.id]!.downloadSpeed,
-            ),
-        ]..sort((a, b) {
-          final bucketA = bucketOf(a);
-          final bucket = bucketOf(b).compareTo(bucketA);
-          if (bucket != 0) {
-            return bucket;
-          }
-          if (bucketA > 0) {
-            final position = (_positions[a.id] ?? trackerInfos.length)
-                .compareTo(_positions[b.id] ?? trackerInfos.length);
-            if (position != 0) {
-              return position;
-            }
-          }
-          final traffic = (b.upload + b.download).compareTo(
-            a.upload + a.download,
-          );
-          if (traffic != 0) {
-            return traffic;
-          }
-          final start = b.start.compareTo(a.start);
-          return start != 0 ? start : a.id.compareTo(b.id);
-        });
-    _positions = {
-      for (final (index, trackerInfo) in ranked.indexed) trackerInfo.id: index,
-    };
+    final ranked = [
+      for (final trackerInfo in trackerInfos)
+        trackerInfo.copyWith(
+          uploadSpeed: samples[trackerInfo.id]!.uploadSpeed,
+          downloadSpeed: samples[trackerInfo.id]!.downloadSpeed,
+        ),
+    ];
+    ranked.sort((a, b) => _compare(a, b, sortOrder));
     return ranked;
+  }
+
+  int _compare(
+    TrackerInfo a,
+    TrackerInfo b,
+    ConnectionSortOrder sortOrder,
+  ) {
+    final primary = switch (sortOrder) {
+      ConnectionSortOrder.timeDesc => b.start.compareTo(a.start),
+      ConnectionSortOrder.timeAsc => a.start.compareTo(b.start),
+      ConnectionSortOrder.speedDesc => _speedOf(b).compareTo(_speedOf(a)),
+      ConnectionSortOrder.speedAsc => _speedOf(a).compareTo(_speedOf(b)),
+      ConnectionSortOrder.trafficDesc => _trafficOf(b).compareTo(_trafficOf(a)),
+      ConnectionSortOrder.trafficAsc => _trafficOf(a).compareTo(_trafficOf(b)),
+    };
+    if (primary != 0) {
+      return primary;
+    }
+    final traffic = _trafficOf(b).compareTo(_trafficOf(a));
+    if (traffic != 0) {
+      return traffic;
+    }
+    final start = b.start.compareTo(a.start);
+    return start != 0 ? start : a.id.compareTo(b.id);
+  }
+
+  int _speedOf(TrackerInfo trackerInfo) {
+    return (trackerInfo.uploadSpeed ?? 0) + (trackerInfo.downloadSpeed ?? 0);
+  }
+
+  int _trafficOf(TrackerInfo trackerInfo) {
+    return trackerInfo.upload + trackerInfo.download;
   }
 
   _SpeedSample _sample(TrackerInfo trackerInfo, DateTime now) {
@@ -89,7 +91,6 @@ class TrackerSpeedRanker {
         at: now,
         uploadSpeed: 0,
         downloadSpeed: 0,
-        rankSpeed: 0,
       );
     }
     final elapsed = now.difference(previous.at);
@@ -100,16 +101,12 @@ class TrackerSpeedRanker {
     final uploadSpeed = max(0, trackerInfo.upload - previous.upload) / seconds;
     final downloadSpeed =
         max(0, trackerInfo.download - previous.download) / seconds;
-    final rankSpeed =
-        previous.rankSpeed +
-        (uploadSpeed + downloadSpeed - previous.rankSpeed) * _smoothing;
     return _SpeedSample(
       upload: trackerInfo.upload,
       download: trackerInfo.download,
       at: now,
       uploadSpeed: uploadSpeed.round(),
       downloadSpeed: downloadSpeed.round(),
-      rankSpeed: rankSpeed < 1 ? 0 : rankSpeed,
     );
   }
 }

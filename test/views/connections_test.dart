@@ -147,7 +147,7 @@ void main() {
     await teardownView(tester);
   });
 
-  testWidgets('orders rows by total traffic, then newest first', (
+  testWidgets('orders rows by newest creation time by default', (
     tester,
   ) async {
     when(core.getConnections).thenAnswer(
@@ -168,8 +168,8 @@ void main() {
 
     double topOf(String host) =>
         tester.getTopLeft(find.textContaining(host).first).dy;
-    expect(topOf('beta.test'), lessThan(topOf('gamma.test')));
-    expect(topOf('gamma.test'), lessThan(topOf('alpha.test')));
+    expect(topOf('gamma.test'), lessThan(topOf('beta.test')));
+    expect(topOf('beta.test'), lessThan(topOf('alpha.test')));
     expect(tester.takeException(), null);
 
     await teardownView(tester);

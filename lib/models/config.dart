@@ -185,6 +185,9 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(false) bool autoRun,
     @Default(false) bool openLogs,
     @Default(true) bool closeConnections,
+    @JsonKey(unknownEnumValue: ConnectionSortOrder.timeDesc)
+    @Default(ConnectionSortOrder.timeDesc)
+    ConnectionSortOrder connectionSortOrder,
     @Default(defaultTestUrl) String testUrl,
     @Default(TabAnimation.slide)
     @JsonKey(readValue: _readTabAnimation)

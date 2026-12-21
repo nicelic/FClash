@@ -548,6 +548,15 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.line),
   ], matchTextDirection: true);
 
+  static const radioOff = Glyph([
+    GlyphCircle(12, 12, 8, role: GlyphRole.line),
+  ]);
+
+  static const radioOn = Glyph([
+    GlyphCircle(12, 12, 8, role: GlyphRole.line),
+    GlyphCircle(12, 12, 4, solid: true),
+  ]);
+
   static const filter = Glyph([
     GlyphPolyline([
       GlyphVertex(4, 7),

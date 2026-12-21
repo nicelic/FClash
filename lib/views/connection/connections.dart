@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -27,25 +26,46 @@ class ConnectionsView extends ConsumerStatefulWidget {
 }
 
 class _ConnectionsViewState extends ConsumerState<ConnectionsView>
-    with
-        WidgetsBindingObserver,
-        ActivePollingMixin<ConnectionsView>,
-        RouteMotionHoldMixin<ConnectionsView> {
+    with WidgetsBindingObserver, RouteMotionHoldMixin<ConnectionsView> {
   CoreController get _core => ref.read(coreHandlerProvider);
+  ConnectionStore get _store => ref.read(connectionStoreProvider.notifier);
 
   final _listController = TrackerInfoListController();
-  final _speedRanker = TrackerSpeedRanker();
+  final _client = Object();
   late final ScrollController _scrollController;
+  var _registered = false;
 
   @override
   void initState() {
     super.initState();
     _scrollController =
         widget.scrollController ?? sheetScrollController(context);
+    ref.listenManual(
+      connectionStoreProvider.select((state) => state.trackerInfos),
+      (_, trackerInfos) {
+        updateWhenRouteSettled(
+          () => _listController.setTrackerInfos(trackerInfos),
+        );
+      },
+      fireImmediately: true,
+    );
   }
 
   @override
-  Duration get pollInterval => const Duration(seconds: 1);
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isActive = PageActivityScope.isActiveOf(context);
+    if (!_registered) {
+      _registered = true;
+      _store.attach(
+        _client,
+        active: isActive,
+        reader: widget.connectionsReader,
+      );
+    } else {
+      _store.setClientActive(_client, isActive);
+    }
+  }
 
   List<IconButtonData> _buildActions() {
     return [
@@ -54,60 +74,22 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
         tooltip: context.appLocalizations.closeConnections,
         onPressed: () async {
           unawaited(_core.closeConnections());
-          await _refreshConnections();
+          await _store.refresh();
         },
       ),
     ];
   }
 
-  @override
-  Future<void> poll(PollGuard isCurrent) async {
-    final trackerInfos = await _readConnections();
-    if (!isCurrent()) {
-      return;
-    }
-    updateWhenRouteSettled(() => _applyConnections(trackerInfos));
-  }
-
-  Future<void> _refreshConnections() async {
-    final trackerInfos = await _readConnections();
-    if (!mounted) {
-      return;
-    }
-    _applyConnections(trackerInfos);
-  }
-
-  Future<List<TrackerInfo>?> _readConnections() async {
-    try {
-      final connectionsReader = widget.connectionsReader;
-      return connectionsReader != null
-          ? await connectionsReader()
-          : await _core.getConnections();
-    } catch (error) {
-      commonPrint.log(
-        'updateConnections error: $error',
-        logLevel: coreFailureLogLevel(error),
-      );
-      return null;
-    }
-  }
-
-  void _applyConnections(List<TrackerInfo>? trackerInfos) {
-    if (trackerInfos == null) {
-      return;
-    }
-    _listController.setTrackerInfos(
-      _speedRanker.rank(trackerInfos, DateTime.now()),
-    );
-  }
-
   Future<void> _handleBlockConnection(String id) async {
     await _core.closeConnection(id);
-    await _refreshConnections();
+    await _store.refresh();
   }
 
   @override
   void dispose() {
+    if (_registered) {
+      _store.detach(_client);
+    }
     _listController.dispose();
     if (widget.scrollController == null) {
       _scrollController.dispose();
@@ -118,11 +100,21 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final sortOrder = ref.watch(
+      connectionStoreProvider.select((state) => state.sortOrder),
+    );
     return CommonScaffold(
       title: PageLabel.connections.label,
       onKeywordsUpdate: _listController.updateKeywords,
       searchState: AppBarSearchState(onSearch: _listController.search),
-      iconActions: _buildActions(),
+      iconActions: const [],
+      actions: [
+        _ConnectionSortButton(
+          sortOrder: sortOrder,
+          onSelected: _store.setSortOrder,
+        ),
+        AppBarActionButton(data: _buildActions().single),
+      ],
       body: ValueListenableBuilder<TrackerInfosState>(
         valueListenable: _listController,
         builder: (context, state, _) {
@@ -155,6 +147,89 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
         },
       ),
     );
+  }
+}
+
+class _ConnectionSortButton extends StatelessWidget {
+  final ConnectionSortOrder sortOrder;
+  final ValueChanged<ConnectionSortOrder> onSelected;
+
+  const _ConnectionSortButton({
+    required this.sortOrder,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CommonPopupBox(
+      targetBuilder: (open) => IconButton(
+        tooltip: context.appLocalizations.sort,
+        onPressed: () => open(
+          offset: Offset(0, context.isMobileView ? 0 : 20),
+        ),
+        icon: const GlyphIcon(AppGlyphs.sort),
+      ),
+      popupBuilder: (_) => CommonPopupMenu(
+        items: [
+          for (final order in const [
+            ConnectionSortOrder.timeDesc,
+            ConnectionSortOrder.speedDesc,
+            ConnectionSortOrder.trafficDesc,
+          ])
+            CommonPopupMenuItem(
+              glyph: _isSelected(order)
+                  ? AppGlyphs.radioOn
+                  : AppGlyphs.radioOff,
+              label: _label(context, order),
+              onPressed: () => onSelected(_select(order)),
+            ),
+        ],
+      ),
+    );
+  }
+
+  bool _isSelected(ConnectionSortOrder descendingOrder) {
+    return _groupOf(sortOrder) == _groupOf(descendingOrder);
+  }
+
+  ConnectionSortOrder _select(ConnectionSortOrder descendingOrder) {
+    if (_groupOf(sortOrder) != _groupOf(descendingOrder)) {
+      return descendingOrder;
+    }
+    return sortOrder == descendingOrder
+        ? _ascendingOf(descendingOrder)
+        : descendingOrder;
+  }
+
+  String _label(BuildContext context, ConnectionSortOrder descendingOrder) {
+    final label = switch (descendingOrder) {
+      ConnectionSortOrder.timeDesc || ConnectionSortOrder.timeAsc =>
+        context.appLocalizations.sortByTime,
+      ConnectionSortOrder.speedDesc || ConnectionSortOrder.speedAsc =>
+        context.appLocalizations.sortBySpeed,
+      ConnectionSortOrder.trafficDesc || ConnectionSortOrder.trafficAsc =>
+        context.appLocalizations.sortByTraffic,
+    };
+    final direction = _isSelected(descendingOrder) &&
+            sortOrder != descendingOrder
+        ? '↑'
+        : '↓';
+    return '$label $direction';
+  }
+
+  int _groupOf(ConnectionSortOrder order) {
+    return order.index ~/ 2;
+  }
+
+  ConnectionSortOrder _ascendingOf(ConnectionSortOrder order) {
+    return switch (order) {
+      ConnectionSortOrder.timeDesc => ConnectionSortOrder.timeAsc,
+      ConnectionSortOrder.timeAsc => ConnectionSortOrder.timeAsc,
+      ConnectionSortOrder.speedDesc => ConnectionSortOrder.speedAsc,
+      ConnectionSortOrder.speedAsc => ConnectionSortOrder.speedAsc,
+      ConnectionSortOrder.trafficDesc => ConnectionSortOrder.trafficAsc,
+      ConnectionSortOrder.trafficAsc => ConnectionSortOrder.trafficAsc,
+    };
   }
 }
 
