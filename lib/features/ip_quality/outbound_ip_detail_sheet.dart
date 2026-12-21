@@ -40,9 +40,7 @@ class _OutboundIpDetailSheet extends ConsumerWidget {
       appSettingProvider.select((state) => state.ipRiskAlert),
     );
     final quality = ref.watch(ipQualityProvider(ip)).value;
-    final risk = riskAlert && !hideIp
-        ? ref.watch(ipRiskProvider(ip))
-        : null;
+    final risk = riskAlert && !hideIp ? ref.watch(ipRiskProvider(ip)) : null;
     return CommonScaffold(
       title: context.appLocalizations.moreIpInfo,
       actions: [
@@ -59,10 +57,9 @@ class _OutboundIpDetailSheet extends ConsumerWidget {
         ),
       ],
       body: ListView(
-        padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
-          bottom: 20,
-          top: context.contentTopPadding,
-        ),
+        padding: const EdgeInsets.symmetric(
+          horizontal: 16,
+        ).copyWith(bottom: 20, top: context.contentTopPadding),
         children: [
           generateSectionV3(
             title: context.appLocalizations.basicInfo,
@@ -119,14 +116,8 @@ class _OutboundIpDetailSheet extends ConsumerWidget {
         copyText: info.ip,
         value: IpQualityText(ip: info.ip),
       ),
-      DetailRow(
-        title: localizations.countryOrRegion,
-        value: _value(location),
-      ),
-      DetailRow(
-        title: localizations.provinceOrCity,
-        value: _value(region),
-      ),
+      DetailRow(title: localizations.countryOrRegion, value: _value(location)),
+      DetailRow(title: localizations.provinceOrCity, value: _value(region)),
       DetailRow(
         title: localizations.ipAsn,
         copyText: asn.isEmpty ? null : asn,

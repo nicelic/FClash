@@ -71,6 +71,7 @@ _AppSettingProps _$AppSettingPropsFromJson(
           .toList() ??
       defaultFilters,
   hideIp: json['hideIp'] as bool? ?? false,
+  ipRiskAlert: json['ipRiskAlert'] as bool? ?? true,
   editorLineWrap: json['editorLineWrap'] as bool? ?? false,
   editorFontSize:
       $enumDecodeNullable(_$EditorFontSizeEnumMap, json['editorFontSize']) ??
@@ -121,6 +122,7 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'userAgents': instance.userAgents,
       'filters': instance.filters,
       'hideIp': instance.hideIp,
+      'ipRiskAlert': instance.ipRiskAlert,
       'editorLineWrap': instance.editorLineWrap,
       'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
       'serviceOrder': instance.serviceOrder,

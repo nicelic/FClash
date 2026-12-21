@@ -7651,6 +7651,151 @@ class AppLocalizations {
   String get mtu {
     return Intl.message('MTU', name: 'mtu', desc: '', args: []);
   }
+
+  /// `Refresh IP`
+  String get manualRefreshIp {
+    return Intl.message(
+      'Refresh IP',
+      name: 'manualRefreshIp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Protect IP display`
+  String get ipPrivacyProtection {
+    return Intl.message(
+      'Protect IP display',
+      name: 'ipPrivacyProtection',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP risk alert`
+  String get ipRiskAlert {
+    return Intl.message(
+      'IP risk alert',
+      name: 'ipRiskAlert',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `More IP information`
+  String get moreIpInfo {
+    return Intl.message(
+      'More IP information',
+      name: 'moreIpInfo',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP risk`
+  String get ipRisk {
+    return Intl.message('IP risk', name: 'ipRisk', desc: '', args: []);
+  }
+
+  /// `Fraud score`
+  String get ipRiskScore {
+    return Intl.message('Fraud score', name: 'ipRiskScore', desc: '', args: []);
+  }
+
+  /// `IP risk alerts are disabled`
+  String get ipRiskDisabled {
+    return Intl.message(
+      'IP risk alerts are disabled',
+      name: 'ipRiskDisabled',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP risk information is unavailable`
+  String get ipRiskUnavailable {
+    return Intl.message(
+      'IP risk information is unavailable',
+      name: 'ipRiskUnavailable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy types`
+  String get ipRiskProxyTypes {
+    return Intl.message(
+      'Proxy types',
+      name: 'ipRiskProxyTypes',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Blacklist flags`
+  String get ipRiskBlacklist {
+    return Intl.message(
+      'Blacklist flags',
+      name: 'ipRiskBlacklist',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Data source`
+  String get ipRiskDataSource {
+    return Intl.message(
+      'Data source',
+      name: 'ipRiskDataSource',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Low`
+  String get ipRiskLow {
+    return Intl.message('Low', name: 'ipRiskLow', desc: '', args: []);
+  }
+
+  /// `Medium`
+  String get ipRiskMedium {
+    return Intl.message('Medium', name: 'ipRiskMedium', desc: '', args: []);
+  }
+
+  /// `High`
+  String get ipRiskHigh {
+    return Intl.message('High', name: 'ipRiskHigh', desc: '', args: []);
+  }
+
+  /// `Very high`
+  String get ipRiskVeryHigh {
+    return Intl.message(
+      'Very high',
+      name: 'ipRiskVeryHigh',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Country / region`
+  String get countryOrRegion {
+    return Intl.message(
+      'Country / region',
+      name: 'countryOrRegion',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Province / city`
+  String get provinceOrCity {
+    return Intl.message(
+      'Province / city',
+      name: 'provinceOrCity',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

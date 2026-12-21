@@ -56,7 +56,9 @@ void main() {
   });
 
   test('an explicit auto-route value is preserved', () {
-    final tun = const Tun(autoRoute: false).getRealTun(bypassPrivateRoute: false);
+    final tun = const Tun(
+      autoRoute: false,
+    ).getRealTun(bypassPrivateRoute: false);
 
     expect(Tun.fromJson({'auto-route': false}).autoRoute, isFalse);
     expect(tun.autoRoute, isFalse);
@@ -65,14 +67,17 @@ void main() {
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));
-    expect(schemaKeys, containsAll([
-      'dns-mode',
-      'dns-hijack',
-      'auto-route',
-      'auto-detect-interface',
-      'auto-redirect',
-      'disable-icmp-forwarding',
-      'strict-route',
-    ]));
+    expect(
+      schemaKeys,
+      containsAll([
+        'dns-mode',
+        'dns-hijack',
+        'auto-route',
+        'auto-detect-interface',
+        'auto-redirect',
+        'disable-icmp-forwarding',
+        'strict-route',
+      ]),
+    );
   });
 }

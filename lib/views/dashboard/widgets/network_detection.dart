@@ -37,10 +37,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
   }
 
   void _refresh() {
-    final ip = ref
-        .read(outboundIpProbeProvider)
-        .valueOf(routedOutbound)
-        ?.ip;
+    final ip = ref.read(outboundIpProbeProvider).valueOf(routedOutbound)?.ip;
     if (ip != null) {
       ref.invalidate(ipQualityProvider(ip));
       ref.invalidate(ipRiskProvider(ip));
@@ -126,7 +123,10 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
       child: CommonCard(
         radius: DashboardWidgetMetrics.radiusOf(context),
         onPressed: switch ((ipInfo, failed)) {
-          (final info?, _) => () => showOutboundIpDetailSheet(context, info: info),
+          (final info?, _) => () => showOutboundIpDetailSheet(
+            context,
+            info: info,
+          ),
           (_, true) => () => _probe.retry(routedOutbound),
           _ => null,
         },
@@ -162,10 +162,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                     ),
                   ),
                   const SizedBox(width: 2),
-                  AspectRatio(
-                    aspectRatio: 1,
-                    child: _settingsButton(context),
-                  ),
+                  AspectRatio(aspectRatio: 1, child: _settingsButton(context)),
                   AspectRatio(
                     aspectRatio: 1,
                     child: IconButton(
@@ -211,7 +208,9 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                             Expanded(
                               child: IpQualityText(
                                 ip: ipInfo.ip,
-                                style: context.textTheme.bodyMedium?.adjustSize(1),
+                                style: context.textTheme.bodyMedium?.adjustSize(
+                                  1,
+                                ),
                               ),
                             ),
                           ],

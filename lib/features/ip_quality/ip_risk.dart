@@ -54,32 +54,34 @@ class IpRiskReport {
   }
 }
 
-final ipRiskProvider =
-    FutureProvider.autoDispose.family<IpRiskReport, String>((ref, ip) async {
-      final cancelToken = CancelToken();
-      ref.onDispose(cancelToken.cancel);
-      const timeout = Duration(seconds: 10);
-      final response = await request.dio.get<List<int>>(
-        'https://scamalytics.com/ip/' + Uri.encodeComponent(ip),
-        cancelToken: cancelToken,
-        options: Options(
-          responseType: ResponseType.bytes,
-          connectTimeout: timeout,
-          receiveTimeout: timeout,
-          sendTimeout: timeout,
-        ),
-      );
-      final bytes = response.data;
-      if (response.statusCode != HttpStatus.ok || bytes == null) {
-        throw const HttpException('ip risk request failed');
-      }
-      final risk = await Isolate.run(() => parseIpRiskReport(ip, bytes));
-      if (risk == null) {
-        throw const FormatException('ip risk response was not recognized');
-      }
-      ref.keepAlive();
-      return risk;
-    });
+final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
+  ref,
+  ip,
+) async {
+  final cancelToken = CancelToken();
+  ref.onDispose(cancelToken.cancel);
+  const timeout = Duration(seconds: 10);
+  final response = await request.dio.get<List<int>>(
+    'https://scamalytics.com/ip/' + Uri.encodeComponent(ip),
+    cancelToken: cancelToken,
+    options: Options(
+      responseType: ResponseType.bytes,
+      connectTimeout: timeout,
+      receiveTimeout: timeout,
+      sendTimeout: timeout,
+    ),
+  );
+  final bytes = response.data;
+  if (response.statusCode != HttpStatus.ok || bytes == null) {
+    throw const HttpException('ip risk request failed');
+  }
+  final risk = await Isolate.run(() => parseIpRiskReport(ip, bytes));
+  if (risk == null) {
+    throw const FormatException('ip risk response was not recognized');
+  }
+  ref.keepAlive();
+  return risk;
+});
 
 final _commentReg = RegExp(r'<!--[\s\S]*?-->');
 final _scoreReg = RegExp(r'Fraud Score:\s*(\d+)');
@@ -106,7 +108,9 @@ IpRiskReport? parseIpRiskReport(String ip, List<int> data) {
   final bytes = data.length > 2 && data[0] == 0x1f && data[1] == 0x8b
       ? gzip.decode(data)
       : data;
-  final body = utf8.decode(bytes, allowMalformed: true).replaceAll(_commentReg, '');
+  final body = utf8
+      .decode(bytes, allowMalformed: true)
+      .replaceAll(_commentReg, '');
   final rawScore = int.tryParse(
     _scoreReg.firstMatch(body)?.group(1) ??
         _jsonScoreReg.firstMatch(body)?.group(1) ??

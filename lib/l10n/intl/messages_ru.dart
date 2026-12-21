@@ -504,6 +504,7 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "coreStatus": MessageLookupByLibrary.simpleMessage("Статус ядра"),
     "country": MessageLookupByLibrary.simpleMessage("Регион"),
+    "countryOrRegion": MessageLookupByLibrary.simpleMessage("Страна / регион"),
     "crashDetected": MessageLookupByLibrary.simpleMessage("Обнаружен сбой"),
     "crashDetectedTip": m3,
     "crashTest": MessageLookupByLibrary.simpleMessage("Тест сбоя"),
@@ -1013,6 +1014,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipFlagVpn": MessageLookupByLibrary.simpleMessage("VPN"),
     "ipFlags": MessageLookupByLibrary.simpleMessage("Метки"),
     "ipOrganization": MessageLookupByLibrary.simpleMessage("Организация"),
+    "ipPrivacyProtection": MessageLookupByLibrary.simpleMessage(
+      "Скрывать данные IP",
+    ),
     "ipQualityFailed": MessageLookupByLibrary.simpleMessage(
       "Не удалось определить тип IP",
     ),
@@ -1023,6 +1027,26 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipQualityRisky": MessageLookupByLibrary.simpleMessage("Рискованный"),
     "ipQualitySource": MessageLookupByLibrary.simpleMessage("Источник ответа"),
     "ipQualitySources": MessageLookupByLibrary.simpleMessage("Источники"),
+    "ipRisk": MessageLookupByLibrary.simpleMessage("Риск IP"),
+    "ipRiskAlert": MessageLookupByLibrary.simpleMessage(
+      "Предупреждение о риске IP",
+    ),
+    "ipRiskBlacklist": MessageLookupByLibrary.simpleMessage(
+      "Флаги чёрных списков",
+    ),
+    "ipRiskDataSource": MessageLookupByLibrary.simpleMessage("Источник данных"),
+    "ipRiskDisabled": MessageLookupByLibrary.simpleMessage(
+      "Предупреждения о риске IP отключены",
+    ),
+    "ipRiskHigh": MessageLookupByLibrary.simpleMessage("Высокий"),
+    "ipRiskLow": MessageLookupByLibrary.simpleMessage("Низкий"),
+    "ipRiskMedium": MessageLookupByLibrary.simpleMessage("Средний"),
+    "ipRiskProxyTypes": MessageLookupByLibrary.simpleMessage("Типы прокси"),
+    "ipRiskScore": MessageLookupByLibrary.simpleMessage("Оценка мошенничества"),
+    "ipRiskUnavailable": MessageLookupByLibrary.simpleMessage(
+      "Сведения о риске IP недоступны",
+    ),
+    "ipRiskVeryHigh": MessageLookupByLibrary.simpleMessage("Очень высокий"),
     "ipSourceIpMismatch": MessageLookupByLibrary.simpleMessage(
       "Другой исходящий IP",
     ),
@@ -1117,6 +1141,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Снятие ограничения loopback для UWP",
     ),
     "loose": MessageLookupByLibrary.simpleMessage("Свободный"),
+    "manualRefreshIp": MessageLookupByLibrary.simpleMessage("Обновить IP"),
     "matchSourceIp": MessageLookupByLibrary.simpleMessage(
       "Сопоставлять IP источника",
     ),
@@ -1171,6 +1196,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "monthsAgo": m45,
     "monthsAgoShort": m46,
     "more": MessageLookupByLibrary.simpleMessage("Ещё"),
+    "moreIpInfo": MessageLookupByLibrary.simpleMessage("Подробнее об IP"),
     "mtu": MessageLookupByLibrary.simpleMessage("MTU"),
     "name": MessageLookupByLibrary.simpleMessage("Название"),
     "navigationBarStyle": MessageLookupByLibrary.simpleMessage("Нижняя панель"),
@@ -1354,6 +1380,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Поддерживаются только удалённые ресурсы",
     ),
     "providers": MessageLookupByLibrary.simpleMessage("Внешние ресурсы"),
+    "provinceOrCity": MessageLookupByLibrary.simpleMessage("Область / город"),
     "proxies": MessageLookupByLibrary.simpleMessage("Прокси"),
     "proxiesCount": m57,
     "proxiesEmpty": MessageLookupByLibrary.simpleMessage("Список прокси пуст"),

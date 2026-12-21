@@ -46,11 +46,19 @@ void main() {
     ];
 
     expect(
-      ids(ranker.rank(connections, t0, sortOrder: ConnectionSortOrder.trafficDesc)),
+      ids(
+        ranker.rank(
+          connections,
+          t0,
+          sortOrder: ConnectionSortOrder.trafficDesc,
+        ),
+      ),
       ['b', 'a'],
     );
     expect(
-      ids(ranker.rank(connections, t0, sortOrder: ConnectionSortOrder.trafficAsc)),
+      ids(
+        ranker.rank(connections, t0, sortOrder: ConnectionSortOrder.trafficAsc),
+      ),
       ['a', 'b'],
     );
   });
@@ -71,16 +79,10 @@ void main() {
 
   test('puts the fastest active connection first', () {
     final ranker = TrackerSpeedRanker();
-    ranker.rank([
-      _tracker('idle', download: 1 << 30),
-      _tracker('active'),
-    ], t0);
+    ranker.rank([_tracker('idle', download: 1 << 30), _tracker('active')], t0);
 
     final ranked = ranker.rank(
-      [
-        _tracker('idle', download: 1 << 30),
-        _tracker('active', download: 4096),
-      ],
+      [_tracker('idle', download: 1 << 30), _tracker('active', download: 4096)],
       at(1),
       sortOrder: ConnectionSortOrder.speedDesc,
     );
@@ -93,10 +95,7 @@ void main() {
     ranker.rank([_tracker('a')], t0);
     ranker.rank([_tracker('a', download: 1000)], at(1));
 
-    final ranked = ranker.rank(
-      [_tracker('a', download: 1100)],
-      at(1.05),
-    );
+    final ranked = ranker.rank([_tracker('a', download: 1100)], at(1.05));
 
     expect(ranked.single.downloadSpeed, 1000);
   });

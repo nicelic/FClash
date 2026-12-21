@@ -34,14 +34,8 @@ void main() {
       expect(report.city, 'Singapore');
       expect(report.asn, 'AS64500');
       expect(report.organization, 'Example LLC');
-      expect(
-        report.checksFor(IpRiskGroup.blacklist).first.hit,
-        isTrue,
-      );
-      expect(
-        report.checksFor(IpRiskGroup.proxy).first.hit,
-        isTrue,
-      );
+      expect(report.checksFor(IpRiskGroup.blacklist).first.hit, isTrue);
+      expect(report.checksFor(IpRiskGroup.proxy).first.hit, isTrue);
     });
 
     test('rejects a response without a fraud score', () {

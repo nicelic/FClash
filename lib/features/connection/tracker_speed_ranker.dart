@@ -50,11 +50,7 @@ class TrackerSpeedRanker {
     return ranked;
   }
 
-  int _compare(
-    TrackerInfo a,
-    TrackerInfo b,
-    ConnectionSortOrder sortOrder,
-  ) {
+  int _compare(TrackerInfo a, TrackerInfo b, ConnectionSortOrder sortOrder) {
     final primary = switch (sortOrder) {
       ConnectionSortOrder.timeDesc => b.start.compareTo(a.start),
       ConnectionSortOrder.timeAsc => a.start.compareTo(b.start),

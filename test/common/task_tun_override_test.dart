@@ -35,17 +35,20 @@ Future<YamlMap> _tunOf({
 }
 
 void main() {
-  test('ignores profile TUN overrides and writes application settings', () async {
-    final tun = await _tunOf(rawConfig: {});
+  test(
+    'ignores profile TUN overrides and writes application settings',
+    () async {
+      final tun = await _tunOf(rawConfig: {});
 
-    expect(tun['dns-mode'], 'hijack');
-    expect(tun['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
-    expect(tun['auto-route'], true);
-    expect(tun['strict-route'], true);
-    expect(tun['disable-icmp-forwarding'], isNull);
-    expect(tun['exclude-interface'], isNull);
-    expect(tun['mtu'], 1400);
-  });
+      expect(tun['dns-mode'], 'hijack');
+      expect(tun['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
+      expect(tun['auto-route'], true);
+      expect(tun['strict-route'], true);
+      expect(tun['disable-icmp-forwarding'], isNull);
+      expect(tun['exclude-interface'], isNull);
+      expect(tun['mtu'], 1400);
+    },
+  );
 
   test('replaces the complete profile TUN section', () async {
     final tun = await _tunOf(
@@ -65,19 +68,22 @@ void main() {
     expect(tun['auto-route'], true);
   });
 
-  test('does not inherit a profile TUN section without override keys', () async {
-    final tun = await _tunOf(
-      rawConfig: {
-        'tun': {
-          'exclude-interface': ['eth1'],
+  test(
+    'does not inherit a profile TUN section without override keys',
+    () async {
+      final tun = await _tunOf(
+        rawConfig: {
+          'tun': {
+            'exclude-interface': ['eth1'],
+          },
         },
-      },
-      overrides: const ProfileOverrides(
-        tun: ProfileTun(disableIcmpForwarding: true),
-      ),
-    );
+        overrides: const ProfileOverrides(
+          tun: ProfileTun(disableIcmpForwarding: true),
+        ),
+      );
 
-    expect(tun['exclude-interface'], isNull);
-    expect(tun['disable-icmp-forwarding'], isNull);
-  });
+      expect(tun['exclude-interface'], isNull);
+      expect(tun['disable-icmp-forwarding'], isNull);
+    },
+  );
 }
