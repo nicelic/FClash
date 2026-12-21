@@ -158,41 +158,33 @@ void main() {
       ).map((item) => item.runtimeType).toList();
     }
 
-    test('network interface selection appears only on desktop', () {
+    test('network interface selection is shared across platforms', () {
       expect(types(isDesktop: true), contains(NetworkInterfaceItem));
-      expect(types(isDesktop: false), isNot(contains(NetworkInterfaceItem)));
+      expect(types(isDesktop: false), contains(NetworkInterfaceItem));
     });
   });
 
   group('tun settings', () {
-    List<Widget> items({
-      bool isDesktop = true,
-      bool isLinux = false,
-      bool isWindows = false,
-      bool isMipsStack = true,
-    }) {
-      return tunItems(
-        isDesktop: isDesktop,
-        isLinux: isLinux,
-        isWindows: isWindows,
-        isMipsStack: isMipsStack,
-      );
+    List<Widget> items({bool isMipsStack = true}) {
+      return tunItems(isMipsStack: isMipsStack);
     }
 
     test('every platform gets the same route rows', () {
       final types = items().map((item) => item.runtimeType);
       expect(types, contains(DNSHijackingItem));
       expect(types, contains(IcmpForwardingItem));
+      expect(types, contains(StrictRouteItem));
       expect(types, contains(BypassPrivateRouteItem));
       expect(types, contains(RouteAddressItem));
-      expect(items(), hasLength(8));
-      expect(items(isDesktop: false), hasLength(7));
-      expect(items(isMipsStack: false), hasLength(7));
+      expect(items(), hasLength(9));
+      expect(items(isMipsStack: false), hasLength(8));
     });
 
-    test('strict route is offered where sing-tun enforces it', () {
-      expect(items(isWindows: true), hasLength(9));
-      expect(items(isLinux: true), hasLength(9));
+    test('strict route is part of the shared TUN policy', () {
+      expect(
+        items().map((item) => item.runtimeType),
+        contains(StrictRouteItem),
+      );
     });
 
     testWidgets('a number shows the core default and resets to it', (
