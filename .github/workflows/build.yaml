@@ -364,6 +364,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
+      fail-fast: false
       matrix:
         include:
           - platform: android
@@ -486,7 +487,7 @@ jobs:
         run: git config --global core.longpaths true
 
       - name: Pin Inno Setup
-        if: matrix.platform == 'windows'
+        if: matrix.platform == 'windows' && matrix.arch == 'amd64'
         shell: pwsh
         run: |
           $version = '6.7.4'
