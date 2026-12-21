@@ -103,15 +103,15 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	defer func() { _ = syscall.Close(fd) }()
 
 	options := LC.Tun{
-		Enable:                true,
-		Device:                "FlClash",
-		Stack:                 tunStack,
-		DNSMode:               settings.DNSMode,
-		DNSHijack:             dnsHijack,
+		Enable:    true,
+		Device:    "FlClash",
+		Stack:     tunStack,
+		DNSMode:   settings.DNSMode,
+		DNSHijack: dnsHijack,
 		// Android's VpnService owns routes; keep sing-tun out of netlink routing.
-		AutoRoute:            false,
-		AutoDetectInterface:  false,
-		StrictRoute:          false,
+		AutoRoute:             false,
+		AutoDetectInterface:   false,
+		StrictRoute:           false,
 		Inet4Address:          prefix4,
 		Inet6Address:          prefix6,
 		MTU:                   settings.MTU,
