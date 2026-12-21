@@ -40,7 +40,7 @@ class _OutboundIpDetailSheet extends ConsumerWidget {
       appSettingProvider.select((state) => state.ipRiskAlert),
     );
     final quality = ref.watch(ipQualityProvider(ip)).value;
-    final risk = riskAlert && !hideIp ? ref.watch(ipRiskProvider(ip)) : null;
+    final risk = !hideIp ? ref.watch(ipRiskProvider(ip)) : null;
     return CommonScaffold(
       title: context.appLocalizations.moreIpInfo,
       actions: [
