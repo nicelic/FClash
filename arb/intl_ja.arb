@@ -913,5 +913,22 @@
   "autoRoute": "自動ルーティング",
   "icmpForwarding": "ICMP 転送",
   "networkInterface": "ネットワークインターフェース",
-  "mtu": "MTU"
+  "mtu": "MTU",
+  "manualRefreshIp": "IP を再取得",
+  "ipPrivacyProtection": "IP 表示を保護",
+  "ipRiskAlert": "IP リスク通知",
+  "moreIpInfo": "IP の詳細情報",
+  "ipRisk": "IP リスク",
+  "ipRiskScore": "不正スコア",
+  "ipRiskDisabled": "IP リスク通知は無効です",
+  "ipRiskUnavailable": "IP リスク情報を取得できません",
+  "ipRiskProxyTypes": "プロキシ種別",
+  "ipRiskBlacklist": "ブラックリストフラグ",
+  "ipRiskDataSource": "データソース",
+  "ipRiskLow": "低",
+  "ipRiskMedium": "中",
+  "ipRiskHigh": "高",
+  "ipRiskVeryHigh": "非常に高い",
+  "countryOrRegion": "国 / 地域",
+  "provinceOrCity": "都道府県 / 市区町村"
 }

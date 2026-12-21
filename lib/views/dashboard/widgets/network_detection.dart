@@ -3,14 +3,15 @@ import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/probe_start_hold.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 class NetworkDetection extends ConsumerStatefulWidget {
   const NetworkDetection({super.key});
@@ -35,6 +36,69 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
     super.dispose();
   }
 
+  void _refresh() {
+    final ip = ref
+        .read(outboundIpProbeProvider)
+        .valueOf(routedOutbound)
+        ?.ip;
+    if (ip != null) {
+      ref.invalidate(ipQualityProvider(ip));
+      ref.invalidate(ipRiskProvider(ip));
+    }
+    _probe.refresh([routedOutbound]);
+  }
+
+  Widget _settingsButton(BuildContext context) {
+    final localizations = context.appLocalizations;
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
+    final riskAlert = ref.watch(
+      appSettingProvider.select((state) => state.ipRiskAlert),
+    );
+    return CommonPopupBox(
+      targetBuilder: (open) => IconButton(
+        tooltip: localizations.settings,
+        padding: EdgeInsets.zero,
+        onPressed: () => open(offset: const Offset(0, 20)),
+        icon: GlyphIcon(
+          AppGlyphs.settings,
+          size: 16.ap,
+          color: context.colorScheme.onSurfaceVariant,
+        ),
+      ),
+      popupBuilder: (_) => CommonPopupMenu(
+        items: [
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.refresh,
+            label: localizations.manualRefreshIp,
+            onPressed: _refresh,
+          ),
+          CommonPopupMenuItem(
+            glyph: hideIp ? AppGlyphs.eyeOff : AppGlyphs.eye,
+            checked: hideIp,
+            label: localizations.ipPrivacyProtection,
+            onPressed: () {
+              ref
+                  .read(appSettingProvider.notifier)
+                  .update((state) => state.copyWith(hideIp: !hideIp));
+            },
+          ),
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.warning,
+            checked: riskAlert,
+            label: localizations.ipRiskAlert,
+            onPressed: () {
+              ref
+                  .read(appSettingProvider.notifier)
+                  .update((state) => state.copyWith(ipRiskAlert: !riskAlert));
+            },
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
@@ -42,6 +106,15 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
       outboundIpProbeProvider.select((state) => state.entryOf(routedOutbound)),
     );
     final ipInfo = entry.value;
+    final hideIp = ref.watch(
+      appSettingProvider.select((state) => state.hideIp),
+    );
+    final riskAlert = ref.watch(
+      appSettingProvider.select((state) => state.ipRiskAlert),
+    );
+    final risk = ipInfo != null && riskAlert && !hideIp
+        ? ref.watch(ipRiskProvider(ipInfo.ip)).value
+        : null;
     final failed = shownPhase(entry) == ProbePhase.failed;
     final emojiTextStyle = context.textTheme.titleMedium?.toLight.copyWith(
       fontFamily: FontFamily.twEmoji.value,
@@ -52,7 +125,11 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
       height: DashboardWidgetMetrics.heightOf(context, 1),
       child: CommonCard(
         radius: DashboardWidgetMetrics.radiusOf(context),
-        onPressed: failed ? () => _probe.retry(routedOutbound) : () {},
+        onPressed: switch ((ipInfo, failed)) {
+          (final info?, _) => () => showOutboundIpDetailSheet(context, info: info),
+          (_, true) => () => _probe.retry(routedOutbound),
+          _ => null,
+        },
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
@@ -64,7 +141,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
               child: Row(
                 mainAxisSize: MainAxisSize.max,
                 children: [
-                  ipInfo != null
+                  ipInfo != null && !hideIp
                       ? Text(
                           ipInfo.countryCode.countryFlagEmoji,
                           style: emojiTextStyle,
@@ -75,7 +152,6 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                         ),
                   const SizedBox(width: 8),
                   Flexible(
-                    flex: 1,
                     child: TooltipText(
                       text: Text(
                         appLocalizations.networkDetection,
@@ -86,6 +162,10 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                     ),
                   ),
                   const SizedBox(width: 2),
+                  AspectRatio(
+                    aspectRatio: 1,
+                    child: _settingsButton(context),
+                  ),
                   AspectRatio(
                     aspectRatio: 1,
                     child: IconButton(
@@ -118,10 +198,23 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                 height: globalState.measure.bodyMediumHeight * textScale + 2,
                 child: FadeThroughBox(
                   child: ipInfo != null
-                      ? IpQualityText(
-                          ip: ipInfo.ip,
-                          openDetails: true,
-                          style: context.textTheme.bodyMedium?.adjustSize(1),
+                      ? Row(
+                          children: [
+                            if (risk?.isRisky ?? false) ...[
+                              GlyphIcon(
+                                AppGlyphs.warning,
+                                size: 14.ap,
+                                color: context.colorScheme.error,
+                              ),
+                              const SizedBox(width: 4),
+                            ],
+                            Expanded(
+                              child: IpQualityText(
+                                ip: ipInfo.ip,
+                                style: context.textTheme.bodyMedium?.adjustSize(1),
+                              ),
+                            ),
+                          ],
                         )
                       : failed
                       ? Text(

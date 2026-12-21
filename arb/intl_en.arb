@@ -913,5 +913,22 @@
   "autoRoute": "Automatic routing",
   "icmpForwarding": "ICMP forwarding",
   "networkInterface": "Network interface",
-  "mtu": "MTU"
+  "mtu": "MTU",
+  "manualRefreshIp": "Refresh IP",
+  "ipPrivacyProtection": "Protect IP display",
+  "ipRiskAlert": "IP risk alert",
+  "moreIpInfo": "More IP information",
+  "ipRisk": "IP risk",
+  "ipRiskScore": "Fraud score",
+  "ipRiskDisabled": "IP risk alerts are disabled",
+  "ipRiskUnavailable": "IP risk information is unavailable",
+  "ipRiskProxyTypes": "Proxy types",
+  "ipRiskBlacklist": "Blacklist flags",
+  "ipRiskDataSource": "Data source",
+  "ipRiskLow": "Low",
+  "ipRiskMedium": "Medium",
+  "ipRiskHigh": "High",
+  "ipRiskVeryHigh": "Very high",
+  "countryOrRegion": "Country / region",
+  "provinceOrCity": "Province / city"
 }

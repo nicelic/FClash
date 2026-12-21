@@ -913,5 +913,22 @@
   "autoRoute": "自动路由",
   "icmpForwarding": "ICMP 转发",
   "networkInterface": "网卡选择",
-  "mtu": "MTU"
+  "mtu": "MTU",
+  "manualRefreshIp": "重新获取 IP",
+  "ipPrivacyProtection": "保护 IP 显示",
+  "ipRiskAlert": "IP 风险提示",
+  "moreIpInfo": "更多 IP 信息",
+  "ipRisk": "IP 风险",
+  "ipRiskScore": "欺诈评分",
+  "ipRiskDisabled": "已关闭 IP 风险提示",
+  "ipRiskUnavailable": "暂时无法获取 IP 风险信息",
+  "ipRiskProxyTypes": "代理类型",
+  "ipRiskBlacklist": "黑名单标记",
+  "ipRiskDataSource": "数据来源",
+  "ipRiskLow": "低风险",
+  "ipRiskMedium": "中风险",
+  "ipRiskHigh": "高风险",
+  "ipRiskVeryHigh": "极高风险",
+  "countryOrRegion": "国家 / 地区",
+  "provinceOrCity": "省份 / 城市"
 }

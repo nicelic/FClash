@@ -913,5 +913,22 @@
   "autoRoute": "Автоматическая маршрутизация",
   "icmpForwarding": "Пересылка ICMP",
   "networkInterface": "Сетевой интерфейс",
-  "mtu": "MTU"
+  "mtu": "MTU",
+  "manualRefreshIp": "Обновить IP",
+  "ipPrivacyProtection": "Скрывать данные IP",
+  "ipRiskAlert": "Предупреждение о риске IP",
+  "moreIpInfo": "Подробнее об IP",
+  "ipRisk": "Риск IP",
+  "ipRiskScore": "Оценка мошенничества",
+  "ipRiskDisabled": "Предупреждения о риске IP отключены",
+  "ipRiskUnavailable": "Сведения о риске IP недоступны",
+  "ipRiskProxyTypes": "Типы прокси",
+  "ipRiskBlacklist": "Флаги чёрных списков",
+  "ipRiskDataSource": "Источник данных",
+  "ipRiskLow": "Низкий",
+  "ipRiskMedium": "Средний",
+  "ipRiskHigh": "Высокий",
+  "ipRiskVeryHigh": "Очень высокий",
+  "countryOrRegion": "Страна / регион",
+  "provinceOrCity": "Область / город"
 }

@@ -46,19 +46,19 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs
           dart run intl_utils:generate
 
-      - name: Normalize generated files
-        run: dart format lib/database/generated lib/models/generated lib/providers/generated lib/l10n
+      - name: Format synchronized Dart sources
+        run: dart format lib test
 
-      - name: Commit generated changes
+      - name: Commit synchronized changes
         run: |
           set -euo pipefail
-          generated_paths=(lib/database/generated lib/models/generated lib/providers/generated lib/l10n)
-          if git diff --quiet -- "${generated_paths[@]}"; then
-            echo 'Generated Dart files are already synchronized'
+          sync_paths=(lib test)
+          if git diff --quiet -- "${sync_paths[@]}"; then
+            echo 'Dart sources are already synchronized'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add lib/database/generated lib/models/generated lib/providers/generated lib/l10n
+          git add lib test
           git commit -m 'build: sync generated Dart files [skip ci]'
           git push
