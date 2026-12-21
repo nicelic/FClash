@@ -525,7 +525,7 @@ jobs:
           if ($null -eq $compiler) {
             throw "Inno Setup $version installed successfully but ISCC.exe was not found. Checked: $($candidates -join ', ')"
           }
-          $installDir = Split-Path -LiteralPath $compiler -Parent
+          $installDir = [System.IO.Path]::GetDirectoryName([string]$compiler)
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
