@@ -1,5 +1,11 @@
 # Changelog
 
+## v0.9.3 (2026-12-22)
+
+**Bug Fixes**
+
+- **android** 禁用 Android 原生 TUN 路由控制 (ab53b0a)
+
 ## v0.9.2 (2026-12-21)
 
 **Features**
