@@ -9,8 +9,8 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
 	"github.com/metacubex/mihomo/log"
