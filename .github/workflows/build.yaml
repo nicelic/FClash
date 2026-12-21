@@ -513,9 +513,19 @@ jobs:
           $result = Start-Process -FilePath $installer -ArgumentList @(
             '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir"
           ) -Wait -PassThru
-          if ($result.ExitCode -ne 0 -or -not (Test-Path (Join-Path $installDir 'ISCC.exe'))) {
+          if ($result.ExitCode -ne 0) {
             throw "Inno Setup $version installation failed with exit code $($result.ExitCode)."
           }
+          $candidates = @(
+            (Join-Path $installDir 'ISCC.exe'),
+            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
+            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          )
+          $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          if ($null -eq $compiler) {
+            throw "Inno Setup $version installed successfully but ISCC.exe was not found. Checked: $($candidates -join ', ')"
+          }
+          $installDir = Split-Path -LiteralPath $compiler -Parent
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
