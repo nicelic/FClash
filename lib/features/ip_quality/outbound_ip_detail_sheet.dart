@@ -104,7 +104,7 @@ class _OutboundIpDetailSheet extends ConsumerWidget {
     final asn = risk?.asn.isNotEmpty == true
         ? risk!.asn
         : switch (quality?.asn) {
-            final value? => 'AS' + value.toString(),
+            final value? => 'AS${value.toString()}',
             null => '',
           };
     final organization = risk?.organization.isNotEmpty == true
@@ -226,7 +226,7 @@ class _RiskScore extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       children: [
         Text(
-          risk.score.toString() + ' / 100 · ' + label,
+          '${risk.score} / 100 · $label',
           style: TextStyle(color: color, fontWeight: FontWeight.w600),
         ),
         const SizedBox(height: 6),

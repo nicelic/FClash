@@ -62,7 +62,7 @@ final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   ref.onDispose(cancelToken.cancel);
   const timeout = Duration(seconds: 10);
   final response = await request.dio.get<List<int>>(
-    'https://scamalytics.com/ip/' + Uri.encodeComponent(ip),
+    'https://scamalytics.com/ip/${Uri.encodeComponent(ip)}',
     cancelToken: cancelToken,
     options: Options(
       responseType: ResponseType.bytes,
@@ -172,7 +172,7 @@ IpRiskReport? parseIpRiskReport(String ip, List<int> data) {
     countryCode: fields['Country Code'] ?? '',
     region: fields['State / Province'] ?? '',
     city: fields['City'] ?? '',
-    asn: asn.isEmpty || asn.startsWith('AS') ? asn : 'AS' + asn,
+    asn: asn.isEmpty || asn.startsWith('AS') ? asn : 'AS$asn',
     organization: fields['Organization Name'] ?? fields['ISP Name'] ?? '',
     checks: checks,
   );
