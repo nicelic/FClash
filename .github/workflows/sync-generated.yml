@@ -51,12 +51,12 @@ jobs:
           set -euo pipefail
           changed_dart=()
           while IFS= read -r path; do
-            if [[ \"$path\" == *.dart ]]; then
-              changed_dart+=(\"$path\")
+            if [[ "$path" == *.dart ]]; then
+              changed_dart+=("$path")
             fi
-          done < <(git diff-tree --no-commit-id --name-only -r \"$GITHUB_SHA\")
+          done < <(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")
           if ((${#changed_dart[@]})); then
-            dart format \"${changed_dart[@]}\"
+            dart format "${changed_dart[@]}"
           else
             echo 'No changed Dart sources require formatting'
           fi
