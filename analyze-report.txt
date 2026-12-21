@@ -105,11 +105,10 @@ Analyzing FClash...
    info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/features/ip_quality/ip_risk.dart:175:54 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/features/ip_quality/outbound_ip_detail_sheet.dart:107:29 • prefer_interpolation_to_compose_strings
    info • Use interpolation to compose strings and values. Try using string interpolation to build the composite string • lib/features/ip_quality/outbound_ip_detail_sheet.dart:229:11 • prefer_interpolation_to_compose_strings
-  error • The method 'ipQualityProvider' isn't defined for the type '_NetworkDetectionState'. Try correcting the name to the name of an existing method, or defining a method named 'ipQualityProvider' • lib/views/dashboard/widgets/network_detection.dart:42:22 • undefined_method
   error • Undefined name 'TunDnsMode'. Try correcting the name to one that is defined, or defining the name • test/models/tun_test.dart:34:25 • undefined_identifier
    info • Use 'const' with the constructor to improve performance. Try adding the 'const' keyword to the constructor invocation • test/tool/changelog_e2e_test.dart:102:22 • prefer_const_constructors
   error • The named parameter 'isDesktop' isn't defined. Try correcting the name to an existing named parameter's name, or defining a named parameter with the name 'isDesktop' • test/views/network_config_test.dart:175:9 • undefined_named_parameter
   error • The named parameter 'isLinux' isn't defined. Try correcting the name to an existing named parameter's name, or defining a named parameter with the name 'isLinux' • test/views/network_config_test.dart:176:9 • undefined_named_parameter
   error • The named parameter 'isWindows' isn't defined. Try correcting the name to an existing named parameter's name, or defining a named parameter with the name 'isWindows' • test/views/network_config_test.dart:177:9 • undefined_named_parameter
 
-10 issues found. (ran in 23.4s)
+9 issues found. (ran in 18.8s)
