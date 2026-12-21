@@ -483,9 +483,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(GeneralView), findsOneWidget);
 
-      container
-          .read(appSettingProvider.notifier)
-          .update((state) => state.copyWith(openLogs: true));
+      container.read(appSettingProvider.notifier).update(
+        (state) => state.copyWith(openLogs: true),
+      );
       await tester.pump();
 
       expect(container.read(appSettingProvider).openLogs, isTrue);

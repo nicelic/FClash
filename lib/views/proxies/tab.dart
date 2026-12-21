@@ -389,8 +389,7 @@ class ProxyGroupView extends ConsumerWidget {
           top: topPadding,
           left: 16,
           right: 16,
-          bottom:
-              16 +
+          bottom: 16 +
               (reserveProxyRow
                   ? max(bottomInset, getRowExtent(cardType))
                   : bottomInset),

@@ -139,7 +139,8 @@ class CommonScaffoldState extends State<CommonScaffold> {
       AppBarState(editState: widget.editState, searchState: widget.searchState),
     );
     _loadingNotifier.value = widget.isLoading;
-    _isFabExtendedNotifier.value = widget.floatingActionButtonExtended ?? true;
+    _isFabExtendedNotifier.value =
+        widget.floatingActionButtonExtended ?? true;
     HardwareKeyboard.instance.addHandler(_handleSearchShortcut);
   }
 
@@ -975,7 +976,10 @@ class _PrimaryActionFab extends StatelessWidget {
       child: CommonFloatingActionButton(
         onPressed: data.onPressed,
         icon: isLoading
-            ? const SizedBox.square(dimension: 24, child: CommonCircleLoading())
+            ? const SizedBox.square(
+                dimension: 24,
+                child: CommonCircleLoading(),
+              )
             : GlyphIcon(data.glyph, fill: 1),
         label: data.tooltip ?? '',
       ),

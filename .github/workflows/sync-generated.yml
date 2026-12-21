@@ -46,8 +46,20 @@ jobs:
           dart run build_runner build --delete-conflicting-outputs
           dart run intl_utils:generate
 
-      - name: Format synchronized Dart sources
-        run: dart format lib test
+      - name: Format changed Dart sources
+        run: |
+          set -euo pipefail
+          changed_dart=()
+          while IFS= read -r path; do
+            if [[ \"$path\" == *.dart ]]; then
+              changed_dart+=(\"$path\")
+            fi
+          done < <(git diff-tree --no-commit-id --name-only -r \"$GITHUB_SHA\")
+          if ((${#changed_dart[@]})); then
+            dart format \"${changed_dart[@]}\"
+          else
+            echo 'No changed Dart sources require formatting'
+          fi
 
       - name: Commit synchronized changes
         run: |

@@ -272,7 +272,9 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     strictRoute: tun.strictRoute,
     autoDetectInterface: tun.autoDetectInterface,
     interfaceName: tun.autoDetectInterface ? '' : clashConfig.interfaceName,
-    dnsHijack: tun.dnsMode == TunDnsMode.hijack ? forcedTunDnsHijack : const [],
+    dnsHijack: tun.dnsMode == TunDnsMode.hijack
+        ? forcedTunDnsHijack
+        : const [],
     dnsMode: tun.dnsMode.name,
     accessControlProps: vpnSetting.accessControlProps,
     allowBypass: vpnSetting.allowBypass,

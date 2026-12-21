@@ -1009,7 +1009,9 @@ abstract class Tun with _$Tun {
     @JsonKey(name: 'auto-detect-interface')
     @Default(true)
     bool autoDetectInterface,
-    @JsonKey(name: 'dns-mode') @Default(TunDnsMode.hijack) TunDnsMode dnsMode,
+    @JsonKey(name: 'dns-mode')
+    @Default(TunDnsMode.hijack)
+    TunDnsMode dnsMode,
     @JsonKey(name: 'dns-hijack')
     @Default(['0.0.0.0:53', '[::]:53'])
     List<String> dnsHijack,
@@ -1047,6 +1049,7 @@ String _congestionControllerFromJson(String value) =>
     value.isEmpty ? defaultCongestionController : value;
 
 extension TunExt on Tun {
+
   Tun get effective {
     final dnsEnabled = dnsMode == TunDnsMode.hijack && autoRoute;
     return copyWith(

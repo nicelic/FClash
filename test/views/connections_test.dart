@@ -147,7 +147,9 @@ void main() {
     await teardownView(tester);
   });
 
-  testWidgets('orders rows by newest creation time by default', (tester) async {
+  testWidgets('orders rows by newest creation time by default', (
+    tester,
+  ) async {
     when(core.getConnections).thenAnswer(
       (_) async => [
         _tracker(id: 'a', host: 'alpha.test', download: 100),

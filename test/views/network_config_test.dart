@@ -73,8 +73,7 @@ final _toggleCases = <_ToggleCase>[
   _ToggleCase(
     'icmp forwarding',
     const IcmpForwardingItem(),
-    (c) =>
-        !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
+    (c) => !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
     initial: true,
   ),
   _ToggleCase(
@@ -148,6 +147,7 @@ void main() {
 
       expect(container.read(patchClashConfigProvider).tun.stack, target);
     });
+
   });
 
   group('network options items', () {

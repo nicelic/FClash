@@ -169,23 +169,16 @@ void main() {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    globalContainer.read(viewSizeProvider.notifier).value = const Size(
-      400,
-      800,
-    );
+    globalContainer.read(viewSizeProvider.notifier).value = const Size(400, 800);
     globalContainer
         .read(_tabStateProvider.notifier)
-        .set(
-          _tabState([
-            Group(
-              type: GroupType.Selector,
-              name: 'B',
-              all: [
-                for (var i = 0; i < 6; i++) Proxy(name: 'B-$i', type: 'ss'),
-              ],
-            ),
-          ]),
-        );
+        .set(_tabState([
+          Group(
+            type: GroupType.Selector,
+            name: 'B',
+            all: [for (var i = 0; i < 6; i++) Proxy(name: 'B-$i', type: 'ss')],
+          ),
+        ]));
 
     await pumpTabView(tester);
 

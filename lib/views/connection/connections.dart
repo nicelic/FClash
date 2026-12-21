@@ -165,7 +165,9 @@ class _ConnectionSortButton extends StatelessWidget {
     return CommonPopupBox(
       targetBuilder: (open) => IconButton(
         tooltip: context.appLocalizations.sort,
-        onPressed: () => open(offset: Offset(0, context.isMobileView ? 0 : 20)),
+        onPressed: () => open(
+          offset: Offset(0, context.isMobileView ? 0 : 20),
+        ),
         icon: const GlyphIcon(AppGlyphs.sort),
       ),
       popupBuilder: (_) => CommonPopupMenu(
@@ -202,15 +204,15 @@ class _ConnectionSortButton extends StatelessWidget {
 
   String _label(BuildContext context, ConnectionSortOrder descendingOrder) {
     final label = switch (descendingOrder) {
-      ConnectionSortOrder.timeDesc ||
-      ConnectionSortOrder.timeAsc => context.appLocalizations.sortByTime,
-      ConnectionSortOrder.speedDesc ||
-      ConnectionSortOrder.speedAsc => context.appLocalizations.sortBySpeed,
-      ConnectionSortOrder.trafficDesc ||
-      ConnectionSortOrder.trafficAsc => context.appLocalizations.sortByTraffic,
+      ConnectionSortOrder.timeDesc || ConnectionSortOrder.timeAsc =>
+        context.appLocalizations.sortByTime,
+      ConnectionSortOrder.speedDesc || ConnectionSortOrder.speedAsc =>
+        context.appLocalizations.sortBySpeed,
+      ConnectionSortOrder.trafficDesc || ConnectionSortOrder.trafficAsc =>
+        context.appLocalizations.sortByTraffic,
     };
-    final direction =
-        _isSelected(descendingOrder) && sortOrder != descendingOrder
+    final direction = _isSelected(descendingOrder) &&
+            sortOrder != descendingOrder
         ? '↑'
         : '↓';
     return '$label $direction';
