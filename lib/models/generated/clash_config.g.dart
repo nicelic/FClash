@@ -260,13 +260,19 @@ Map<String, dynamic> _$SnifferConfigToJson(_SnifferConfig instance) =>
 _Tun _$TunFromJson(Map<String, dynamic> json) => _Tun(
   enable: json['enable'] as bool? ?? false,
   device: json['device'] as String? ?? appName,
-  autoRoute: json['auto-route'] as bool? ?? false,
+  autoRoute: json['auto-route'] as bool? ?? true,
   stack: $enumDecodeNullable(_$TunStackEnumMap, json['stack']) ?? TunStack.mips,
+  autoDetectInterface: json['auto-detect-interface'] as bool? ?? true,
+  dnsMode:
+      $enumDecodeNullable(_$TunDnsModeEnumMap, json['dns-mode']) ??
+      TunDnsMode.hijack,
   dnsHijack:
       (json['dns-hijack'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
-      const ['any:53'],
+      const ['0.0.0.0:53', '[::]:53'],
+  autoRedirect: json['auto-redirect'] as bool? ?? false,
+  disableIcmpForwarding: json['disable-icmp-forwarding'] as bool?,
   routeAddress:
       (json['route-address'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -278,7 +284,7 @@ _Tun _$TunFromJson(Map<String, dynamic> json) => _Tun(
   congestionController: json['congestion-controller'] == null
       ? defaultCongestionController
       : _congestionControllerFromJson(json['congestion-controller'] as String),
-  strictRoute: json['strict-route'] as bool? ?? false,
+  strictRoute: json['strict-route'] as bool? ?? true,
   routeExcludeAddress:
       (json['route-exclude-address'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -291,7 +297,11 @@ Map<String, dynamic> _$TunToJson(_Tun instance) => <String, dynamic>{
   'device': instance.device,
   'auto-route': instance.autoRoute,
   'stack': _$TunStackEnumMap[instance.stack]!,
+  'auto-detect-interface': instance.autoDetectInterface,
+  'dns-mode': _$TunDnsModeEnumMap[instance.dnsMode]!,
   'dns-hijack': instance.dnsHijack,
+  'auto-redirect': instance.autoRedirect,
+  'disable-icmp-forwarding': ?instance.disableIcmpForwarding,
   'route-address': instance.routeAddress,
   'mtu': instance.mtu,
   'congestion-controller': instance.congestionController,
@@ -304,6 +314,12 @@ const _$TunStackEnumMap = {
   TunStack.system: 'system',
   TunStack.mixed: 'mixed',
   TunStack.mips: 'mips',
+};
+
+const _$TunDnsModeEnumMap = {
+  TunDnsMode.disabled: 'disabled',
+  TunDnsMode.native: 'native',
+  TunDnsMode.hijack: 'hijack',
 };
 
 _FallbackFilter _$FallbackFilterFromJson(
@@ -362,13 +378,14 @@ _Dns _$DnsFromJson(Map<String, dynamic> json) => _Dns(
       (json['fake-ip-filter'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
-      const ['dns.msftnsci.com', 'www.msftnsci.com', 'www.msftconnecttest.com'],
+      const ['dns.msftncsi.com', 'www.msftncsi.com', 'www.msftconnecttest.com'],
   fakeIpFilterMode:
       $enumDecodeNullable(
         _$FakeIpFilterModeEnumMap,
         json['fake-ip-filter-mode'],
       ) ??
       FakeIpFilterMode.blacklist,
+  fakeIpDisableMapping: json['fake-ip-disable-mapping'] as bool? ?? false,
   fakeIpTtl: (json['fake-ip-ttl'] as num?)?.toInt() ?? 1,
   nameserverPolicy:
       (json['nameserver-policy'] as Map<String, dynamic>?)?.map(
@@ -426,6 +443,7 @@ Map<String, dynamic> _$DnsToJson(_Dns instance) => <String, dynamic>{
   'fake-ip-range6': instance.fakeIpRange6,
   'fake-ip-filter': instance.fakeIpFilter,
   'fake-ip-filter-mode': _$FakeIpFilterModeEnumMap[instance.fakeIpFilterMode]!,
+  'fake-ip-disable-mapping': instance.fakeIpDisableMapping,
   'fake-ip-ttl': instance.fakeIpTtl,
   'nameserver-policy': instance.nameserverPolicy,
   'nameserver': instance.nameserver,
@@ -565,6 +583,7 @@ const _$DnsOverrideKeyEnumMap = {
   DnsOverrideKey.fakeIpRange6: 'fake-ip-range6',
   DnsOverrideKey.fakeIpFilter: 'fake-ip-filter',
   DnsOverrideKey.fakeIpFilterMode: 'fake-ip-filter-mode',
+  DnsOverrideKey.fakeIpDisableMapping: 'fake-ip-disable-mapping',
   DnsOverrideKey.fakeIpTtl: 'fake-ip-ttl',
   DnsOverrideKey.defaultNameserver: 'default-nameserver',
   DnsOverrideKey.nameserverPolicy: 'nameserver-policy',

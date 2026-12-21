@@ -327,6 +327,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Автозакрытие соединений обрывает открытые соединения при смене прокси.",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("Автозапуск"),
+    "autoRoute": MessageLookupByLibrary.simpleMessage(
+      "Автоматическая маршрутизация",
+    ),
     "autoRun": MessageLookupByLibrary.simpleMessage("Автовключение"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage(
       "Автовключение запускает прокси при открытии приложения.",
@@ -563,6 +566,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "delay": MessageLookupByLibrary.simpleMessage("Задержка"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Сбой"),
     "delayTest": MessageLookupByLibrary.simpleMessage("Тест задержки"),
+    "delayTestButtonCompactDesc": MessageLookupByLibrary.simpleMessage(
+      "При включении показывается только значок теста задержки, при отключении — значок и текст.",
+    ),
     "delete": MessageLookupByLibrary.simpleMessage("Удалить"),
     "deleteMultipTip": m18,
     "deleteTip": m19,
@@ -894,6 +900,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "hoursAgo": m30,
     "hoursAgoShort": m31,
     "hoursCount": m32,
+    "icmpForwarding": MessageLookupByLibrary.simpleMessage("Пересылка ICMP"),
     "icon": MessageLookupByLibrary.simpleMessage("Значок"),
     "iconRecords": MessageLookupByLibrary.simpleMessage("История значков"),
     "iconSets": MessageLookupByLibrary.simpleMessage("Наборы значков"),
@@ -1164,6 +1171,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "monthsAgo": m45,
     "monthsAgoShort": m46,
     "more": MessageLookupByLibrary.simpleMessage("Ещё"),
+    "mtu": MessageLookupByLibrary.simpleMessage("MTU"),
     "name": MessageLookupByLibrary.simpleMessage("Название"),
     "navigationBarStyle": MessageLookupByLibrary.simpleMessage("Нижняя панель"),
     "network": MessageLookupByLibrary.simpleMessage("Сеть"),
@@ -1178,6 +1186,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkDetection": MessageLookupByLibrary.simpleMessage("Проверка сети"),
     "networkHostLookupError": MessageLookupByLibrary.simpleMessage(
       "Не удалось определить адрес сервера. Проверьте правильность URL и работу DNS",
+    ),
+    "networkInterface": MessageLookupByLibrary.simpleMessage(
+      "Сетевой интерфейс",
     ),
     "networkName": MessageLookupByLibrary.simpleMessage("Имя сети"),
     "networkNotFoundError": m49,
@@ -1720,6 +1731,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "socksPort": MessageLookupByLibrary.simpleMessage("Порт SOCKS"),
     "sort": MessageLookupByLibrary.simpleMessage("Сортировка"),
+    "sortBySpeed": MessageLookupByLibrary.simpleMessage("По скорости"),
+    "sortByTime": MessageLookupByLibrary.simpleMessage("По времени"),
+    "sortByTraffic": MessageLookupByLibrary.simpleMessage("По трафику"),
     "source": MessageLookupByLibrary.simpleMessage("Источник"),
     "sourceIp": MessageLookupByLibrary.simpleMessage("IP источника"),
     "specialProxy": MessageLookupByLibrary.simpleMessage("Специальный прокси"),

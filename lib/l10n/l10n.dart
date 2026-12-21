@@ -1460,6 +1460,26 @@ class AppLocalizations {
     return Intl.message('Sort', name: 'sort', desc: '', args: []);
   }
 
+  /// `By time`
+  String get sortByTime {
+    return Intl.message('By time', name: 'sortByTime', desc: '', args: []);
+  }
+
+  /// `By speed`
+  String get sortBySpeed {
+    return Intl.message('By speed', name: 'sortBySpeed', desc: '', args: []);
+  }
+
+  /// `By traffic`
+  String get sortByTraffic {
+    return Intl.message(
+      'By traffic',
+      name: 'sortByTraffic',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Columns`
   String get columns {
     return Intl.message('Columns', name: 'columns', desc: '', args: []);
@@ -4820,6 +4840,16 @@ class AppLocalizations {
     return Intl.message('Delay test', name: 'delayTest', desc: '', args: []);
   }
 
+  /// `When enabled, show only the delay-test icon; when disabled, show the icon and label.`
+  String get delayTestButtonCompactDesc {
+    return Intl.message(
+      'When enabled, show only the delay-test icon; when disabled, show the icon and label.',
+      name: 'delayTestButtonCompactDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Proxy group is empty`
   String get proxyGroupEmpty {
     return Intl.message(
@@ -7585,6 +7615,41 @@ class AppLocalizations {
       desc: '',
       args: [],
     );
+  }
+
+  /// `Automatic routing`
+  String get autoRoute {
+    return Intl.message(
+      'Automatic routing',
+      name: 'autoRoute',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `ICMP forwarding`
+  String get icmpForwarding {
+    return Intl.message(
+      'ICMP forwarding',
+      name: 'icmpForwarding',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Network interface`
+  String get networkInterface {
+    return Intl.message(
+      'Network interface',
+      name: 'networkInterface',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `MTU`
+  String get mtu {
+    return Intl.message('MTU', name: 'mtu', desc: '', args: []);
   }
 }
 

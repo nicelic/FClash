@@ -266,6 +266,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "プロキシを切り替えると、既存の接続を自動的に閉じます。",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("自動起動"),
+    "autoRoute": MessageLookupByLibrary.simpleMessage("自動ルーティング"),
     "autoRun": MessageLookupByLibrary.simpleMessage("自動実行"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage(
       "自動実行はアプリを開いたときにプロキシを開始します。",
@@ -460,6 +461,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "delay": MessageLookupByLibrary.simpleMessage("遅延"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("失敗"),
     "delayTest": MessageLookupByLibrary.simpleMessage("遅延テスト"),
+    "delayTestButtonCompactDesc": MessageLookupByLibrary.simpleMessage(
+      "オンにすると遅延テストのアイコンのみを表示し、オフにするとアイコンと文字を表示します。",
+    ),
     "delete": MessageLookupByLibrary.simpleMessage("削除"),
     "deleteMultipTip": m18,
     "deleteTip": m19,
@@ -725,6 +729,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "hoursAgo": m30,
     "hoursAgoShort": m31,
     "hoursCount": m32,
+    "icmpForwarding": MessageLookupByLibrary.simpleMessage("ICMP 転送"),
     "icon": MessageLookupByLibrary.simpleMessage("アイコン"),
     "iconRecords": MessageLookupByLibrary.simpleMessage("アイコン履歴"),
     "iconSets": MessageLookupByLibrary.simpleMessage("アイコンセット"),
@@ -952,6 +957,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "monthsAgo": m45,
     "monthsAgoShort": m46,
     "more": MessageLookupByLibrary.simpleMessage("その他"),
+    "mtu": MessageLookupByLibrary.simpleMessage("MTU"),
     "name": MessageLookupByLibrary.simpleMessage("名前"),
     "navigationBarStyle": MessageLookupByLibrary.simpleMessage("ボトムバー"),
     "network": MessageLookupByLibrary.simpleMessage("ネットワーク"),
@@ -967,6 +973,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "networkHostLookupError": MessageLookupByLibrary.simpleMessage(
       "サーバーのアドレスを解決できませんでした。URL が正しいこと、DNS が使えることを確認してください",
     ),
+    "networkInterface": MessageLookupByLibrary.simpleMessage("ネットワークインターフェース"),
     "networkName": MessageLookupByLibrary.simpleMessage("ネットワーク名"),
     "networkNotFoundError": m49,
     "networkRateLimitedError": MessageLookupByLibrary.simpleMessage(
@@ -1408,6 +1415,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "socksPort": MessageLookupByLibrary.simpleMessage("SOCKSポート"),
     "sort": MessageLookupByLibrary.simpleMessage("並べ替え"),
+    "sortBySpeed": MessageLookupByLibrary.simpleMessage("速度順"),
+    "sortByTime": MessageLookupByLibrary.simpleMessage("時間順"),
+    "sortByTraffic": MessageLookupByLibrary.simpleMessage("トラフィック順"),
     "source": MessageLookupByLibrary.simpleMessage("ソース"),
     "sourceIp": MessageLookupByLibrary.simpleMessage("送信元IP"),
     "specialProxy": MessageLookupByLibrary.simpleMessage("特殊プロキシ"),

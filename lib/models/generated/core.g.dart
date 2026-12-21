@@ -23,6 +23,7 @@ _UpdateParams _$UpdateParamsFromJson(Map<String, dynamic> json) =>
     _UpdateParams(
       tun: Tun.fromJson(json['tun'] as Map<String, dynamic>),
       mixedPort: (json['mixed-port'] as num).toInt(),
+      interfaceName: json['interface-name'] as String? ?? '',
       allowLan: json['allow-lan'] as bool,
       findProcessMode: $enumDecode(
         _$FindProcessModeEnumMap,
@@ -57,6 +58,7 @@ Map<String, dynamic> _$UpdateParamsToJson(_UpdateParams instance) =>
     <String, dynamic>{
       'tun': instance.tun,
       'mixed-port': instance.mixedPort,
+      'interface-name': instance.interfaceName,
       'allow-lan': instance.allowLan,
       'find-process-mode': _$FindProcessModeEnumMap[instance.findProcessMode]!,
       'mode': _$ModeEnumMap[instance.mode]!,
@@ -112,6 +114,15 @@ _VpnOptions _$VpnOptionsFromJson(Map<String, dynamic> json) => _VpnOptions(
       .map((e) => e as String)
       .toList(),
   stack: json['stack'] as String,
+  disableIcmpForwarding: json['disableIcmpForwarding'] as bool? ?? false,
+  autoRoute: json['autoRoute'] as bool? ?? true,
+  strictRoute: json['strictRoute'] as bool? ?? true,
+  autoDetectInterface: json['autoDetectInterface'] as bool? ?? true,
+  interfaceName: json['interfaceName'] as String? ?? '',
+  dnsHijack:
+      (json['dnsHijack'] as List<dynamic>?)?.map((e) => e as String).toList() ??
+      const [],
+  dnsMode: json['dnsMode'] as String? ?? 'hijack',
   routeAddress:
       (json['routeAddress'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -132,6 +143,13 @@ Map<String, dynamic> _$VpnOptionsToJson(_VpnOptions instance) =>
       'systemProxy': instance.systemProxy,
       'bypassDomain': instance.bypassDomain,
       'stack': instance.stack,
+      'disableIcmpForwarding': instance.disableIcmpForwarding,
+      'autoRoute': instance.autoRoute,
+      'strictRoute': instance.strictRoute,
+      'autoDetectInterface': instance.autoDetectInterface,
+      'interfaceName': instance.interfaceName,
+      'dnsHijack': instance.dnsHijack,
+      'dnsMode': instance.dnsMode,
       'routeAddress': instance.routeAddress,
       'mtu': instance.mtu,
       'congestionController': instance.congestionController,

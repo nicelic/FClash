@@ -29,6 +29,13 @@ _AppSettingProps _$AppSettingPropsFromJson(
   autoRun: json['autoRun'] as bool? ?? false,
   openLogs: json['openLogs'] as bool? ?? false,
   closeConnections: json['closeConnections'] as bool? ?? true,
+  connectionSortOrder:
+      $enumDecodeNullable(
+        _$ConnectionSortOrderEnumMap,
+        json['connectionSortOrder'],
+        unknownValue: ConnectionSortOrder.timeDesc,
+      ) ??
+      ConnectionSortOrder.timeDesc,
   testUrl: json['testUrl'] as String? ?? defaultTestUrl,
   tabAnimation:
       $enumDecodeNullable(
@@ -37,6 +44,7 @@ _AppSettingProps _$AppSettingPropsFromJson(
       ) ??
       TabAnimation.slide,
   floatingNavigationBar: json['floatingNavigationBar'] as bool? ?? true,
+  compactDelayTestButton: json['compactDelayTestButton'] as bool? ?? true,
   autoCheckUpdate: json['autoCheckUpdate'] as bool? ?? true,
   sidebarExpanded:
       _readSidebarExpanded(json, 'sidebarExpanded') as bool? ?? true,
@@ -93,9 +101,12 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'autoRun': instance.autoRun,
       'openLogs': instance.openLogs,
       'closeConnections': instance.closeConnections,
+      'connectionSortOrder':
+          _$ConnectionSortOrderEnumMap[instance.connectionSortOrder]!,
       'testUrl': instance.testUrl,
       'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
       'floatingNavigationBar': instance.floatingNavigationBar,
+      'compactDelayTestButton': instance.compactDelayTestButton,
       'autoCheckUpdate': instance.autoCheckUpdate,
       'sidebarExpanded': instance.sidebarExpanded,
       'acceptedDisclaimerVersion': instance.acceptedDisclaimerVersion,
@@ -116,6 +127,15 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'disabledServices': instance.disabledServices,
       'currentService': instance.currentService,
     };
+
+const _$ConnectionSortOrderEnumMap = {
+  ConnectionSortOrder.timeDesc: 'timeDesc',
+  ConnectionSortOrder.timeAsc: 'timeAsc',
+  ConnectionSortOrder.speedDesc: 'speedDesc',
+  ConnectionSortOrder.speedAsc: 'speedAsc',
+  ConnectionSortOrder.trafficDesc: 'trafficDesc',
+  ConnectionSortOrder.trafficAsc: 'trafficAsc',
+};
 
 const _$TabAnimationEnumMap = {
   TabAnimation.slide: 'slide',

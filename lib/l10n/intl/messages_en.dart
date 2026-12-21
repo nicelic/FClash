@@ -314,6 +314,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Auto close connections drops open connections when you switch proxies.",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("Auto launch"),
+    "autoRoute": MessageLookupByLibrary.simpleMessage("Automatic routing"),
     "autoRun": MessageLookupByLibrary.simpleMessage("Auto run"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage(
       "Auto run starts the proxy when the app opens.",
@@ -542,6 +543,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "delay": MessageLookupByLibrary.simpleMessage("Delay"),
     "delayFailed": MessageLookupByLibrary.simpleMessage("Failed"),
     "delayTest": MessageLookupByLibrary.simpleMessage("Delay test"),
+    "delayTestButtonCompactDesc": MessageLookupByLibrary.simpleMessage(
+      "When enabled, show only the delay-test icon; when disabled, show the icon and label.",
+    ),
     "delete": MessageLookupByLibrary.simpleMessage("Delete"),
     "deleteMultipTip": m18,
     "deleteTip": m19,
@@ -859,6 +863,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "hoursAgo": m30,
     "hoursAgoShort": m31,
     "hoursCount": m32,
+    "icmpForwarding": MessageLookupByLibrary.simpleMessage("ICMP forwarding"),
     "icon": MessageLookupByLibrary.simpleMessage("Icon"),
     "iconRecords": MessageLookupByLibrary.simpleMessage("Icon records"),
     "iconSets": MessageLookupByLibrary.simpleMessage("Icon sets"),
@@ -1111,6 +1116,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "monthsAgo": m45,
     "monthsAgoShort": m46,
     "more": MessageLookupByLibrary.simpleMessage("More"),
+    "mtu": MessageLookupByLibrary.simpleMessage("MTU"),
     "name": MessageLookupByLibrary.simpleMessage("Name"),
     "navigationBarStyle": MessageLookupByLibrary.simpleMessage("Bottom bar"),
     "network": MessageLookupByLibrary.simpleMessage("Network"),
@@ -1127,6 +1133,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "networkHostLookupError": MessageLookupByLibrary.simpleMessage(
       "Couldn\'t resolve the server address. Check that the URL is correct and DNS is working",
+    ),
+    "networkInterface": MessageLookupByLibrary.simpleMessage(
+      "Network interface",
     ),
     "networkName": MessageLookupByLibrary.simpleMessage("Network name"),
     "networkNotFoundError": m49,
@@ -1645,6 +1654,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "socksPort": MessageLookupByLibrary.simpleMessage("SOCKS port"),
     "sort": MessageLookupByLibrary.simpleMessage("Sort"),
+    "sortBySpeed": MessageLookupByLibrary.simpleMessage("By speed"),
+    "sortByTime": MessageLookupByLibrary.simpleMessage("By time"),
+    "sortByTraffic": MessageLookupByLibrary.simpleMessage("By traffic"),
     "source": MessageLookupByLibrary.simpleMessage("Source"),
     "sourceIp": MessageLookupByLibrary.simpleMessage("Source IP"),
     "specialProxy": MessageLookupByLibrary.simpleMessage("Special proxy"),
