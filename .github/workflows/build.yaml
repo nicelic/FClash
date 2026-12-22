@@ -384,7 +384,7 @@ jobs:
             os: ubuntu-latest
             arch: amd64
           - platform: macos
-            os: macos-latest
+            os: macos-15
             arch: arm64
           - platform: windows
             os: windows-latest
