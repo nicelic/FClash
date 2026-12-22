@@ -700,7 +700,13 @@ jobs:
               echo "::error::Android APK signature verification failed for $(basename "$apk")."
               exit 1
             fi
-            certificate="$(printf '%s\n' "$cert_output" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+            certificate="$(
+              printf '%s\n' "$cert_output" |
+                sed -nE 's/.*SHA-256 digest:[[:space:]]*([^[:space:]]+).*/\1/p' |
+                head -n 1 |
+                tr -d '\r[:space:]' |
+                tr '[:upper:]' '[:lower:]'
+            )"
             if [[ -z "$certificate" ]]; then
               echo "::error::No SHA-256 signing certificate was found for $(basename "$apk")."
               exit 1
