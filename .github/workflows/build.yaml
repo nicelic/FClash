@@ -589,6 +589,84 @@ jobs:
           dart setup.dart ${{ matrix.platform }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v 2>&1 |
             tee "setup-${{ matrix.platform }}-${{ matrix.arch || 'host' }}.log"
 
+      - name: Validate Android release identity
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          find_tool() {
+            local tool_name="$1"
+            if command -v "$tool_name" >/dev/null 2>&1; then
+              command -v "$tool_name"
+              return 0
+            fi
+            local sdk_root candidate
+            for sdk_root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
+              if [[ -n "$sdk_root" && -d "$sdk_root" ]]; then
+                candidate="$(find "$sdk_root" -type f -name "$tool_name" -perm -u+x -print -quit 2>/dev/null || true)"
+                if [[ -n "$candidate" ]]; then
+                  printf '%s\n' "$candidate"
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
+
+          apkanalyzer="$(find_tool apkanalyzer || true)"
+          aapt2="$(find_tool aapt2 || true)"
+          apksigner="$(find_tool apksigner || true)"
+          if [[ ( -z "$apkanalyzer" && -z "$aapt2" ) || -z "$apksigner" ]]; then
+            echo '::error::Android release identity tools are unavailable.'
+            exit 1
+          fi
+
+          read_application_id() {
+            local apk="$1"
+            if [[ -n "$apkanalyzer" ]]; then
+              "$apkanalyzer" manifest application-id "$apk"
+            else
+              "$aapt2" dump packagename "$apk"
+            fi
+          }
+
+          mapfile -d '' apks < <(find dist -type f -name '*.apk' -print0)
+          if (( ${#apks[@]} == 0 )); then
+            echo '::error::No Android APK was produced.'
+            exit 1
+          fi
+
+          expected_certificate=''
+          for apk in "${apks[@]}"; do
+            if ! package_name="$(read_application_id "$apk" 2>/dev/null | tr -d '\r\n')"; then
+              echo "::error::Unable to read the Android applicationId from $(basename "$apk")."
+              exit 1
+            fi
+            if [[ "$package_name" != 'com.follow.clash' ]]; then
+              echo "::error::Unexpected Android applicationId in $(basename "$apk"): $package_name"
+              exit 1
+            fi
+
+            if ! cert_output="$("$apksigner" verify --verbose --print-certs "$apk" 2>&1)"; then
+              echo "::error::Android APK signature verification failed for $(basename "$apk")."
+              exit 1
+            fi
+            certificate="$(printf '%s\n' "$cert_output" | awk -F': ' '/Signer #1 certificate SHA-256 digest:/ {print $2; exit}' | tr -d '\r' | tr '[:upper:]' '[:lower:]')"
+            if [[ -z "$certificate" ]]; then
+              echo "::error::No SHA-256 signing certificate was found for $(basename "$apk")."
+              exit 1
+            fi
+            if [[ -z "$expected_certificate" ]]; then
+              expected_certificate="$certificate"
+            elif [[ "$certificate" != "$expected_certificate" ]]; then
+              echo '::error::Android APKs were signed by different certificates.'
+              exit 1
+            fi
+          done
+
+          echo "Validated ${#apks[@]} Android APK(s) with applicationId com.follow.clash and one signing certificate."
+
       - name: Validate Windows installer
         if: matrix.platform == 'windows' && matrix.arch == 'amd64'
         shell: pwsh

@@ -24,9 +24,10 @@ val hasReleaseSigning = releaseStoreFile.exists() &&
     releaseStorePassword != null &&
     releaseKeyAlias != null &&
     releaseKeyPassword != null
+val productionApplicationId = "com.follow.clash"
 
 android {
-    namespace = "com.follow.clash"
+    namespace = productionApplicationId
     compileSdk = libs.versions.compileSdk.get().toInt()
     ndkVersion = libs.versions.ndkVersion.get()
 
@@ -36,7 +37,7 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.follow.clash"
+        applicationId = productionApplicationId
         minSdk = flutter.minSdkVersion
         targetSdk = libs.versions.targetSdk.get().toInt()
         versionCode = flutter.versionCode
@@ -72,9 +73,6 @@ android {
             isShrinkResources = true
             if (hasReleaseSigning) {
                 signingConfig = signingConfigs.getByName("release")
-            } else {
-                signingConfig = signingConfigs.getByName("debug")
-                applicationIdSuffix = ".dev"
             }
 
             proguardFiles(
@@ -95,7 +93,8 @@ android {
 }
 
 tasks.matching {
-    it.name == "assembleRelease" || it.name == "bundleRelease"
+    (it.name.startsWith("assemble") || it.name.startsWith("bundle")) &&
+        it.name.endsWith("Release")
 }.configureEach {
     doFirst {
         check(hasReleaseSigning) {
