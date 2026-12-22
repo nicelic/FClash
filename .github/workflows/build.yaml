@@ -498,11 +498,11 @@ jobs:
         if: matrix.platform == 'windows' && matrix.arch == 'amd64'
         shell: pwsh
         run: |
-          $version = '6.7.4'
+          $version = '6.6.1'
           $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
-          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_7_4/innosetup-$version.exe"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_6_1/innosetup-$version.exe"
           Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $installer
-          $expected = 'a549929319f9120716677c685535ca4671e4b937b5fdc87e2585f32d8eb30e8c'
+          $expected = 'd243ce440c02705530699554fb9612b9b2bd7a2a90629cdb7f41e66f5faeb91f'
           $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
           if ($actual -ne $expected) {
             throw "Inno Setup $version hash mismatch: $actual"
@@ -524,6 +524,11 @@ jobs:
             throw "Inno Setup $version installed successfully but ISCC.exe was not found. Checked: $($candidates -join ', ')"
           }
           $installDir = [System.IO.Path]::GetDirectoryName([string]$compiler)
+          $compilerVersion = (Get-Item -LiteralPath $compiler).VersionInfo.ProductVersion
+          if ([string]::IsNullOrWhiteSpace($compilerVersion) -or -not $compilerVersion.StartsWith($version, [StringComparison]::OrdinalIgnoreCase)) {
+            throw "Expected Inno Setup $version but selected $compilerVersion at $compiler."
+          }
+          "Using Inno Setup $compilerVersion at $compiler" | Write-Output
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
