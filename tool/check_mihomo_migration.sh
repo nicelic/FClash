@@ -42,7 +42,7 @@ check_runners() {
     value="${declaration#*"$kind:"}"
     value="${value##[[:space:]]}"
     case "$value" in
-      ubuntu-latest|windows-latest|macos-latest|'${{ matrix.os }}') ;;
+      ubuntu-latest|windows-latest|macos-latest|macos-15|'${{ matrix.os }}') ;;
       *)
         echo "workflow uses a non-standard $kind: $value" >&2
         exit 1
