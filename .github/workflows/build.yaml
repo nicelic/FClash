@@ -368,27 +368,8 @@ jobs:
           - platform: macos
             os: macos-15-intel
             arch: amd64
-          - platform: windows
-            os: windows-latest
-            arch: arm64
-          - platform: linux
-            os: ubuntu-latest
-            arch: arm64
 
     steps:
-      - name: Setup Rust cross target (Windows ARM64)
-        if: matrix.platform == 'windows' && matrix.arch == 'arm64'
-        shell: pwsh
-        run: rustup target add aarch64-pc-windows-msvc
-
-      - name: Setup Rust cross target (macOS Intel)
-        if: matrix.platform == 'macos' && matrix.arch == 'amd64'
-        run: rustup target add x86_64-apple-darwin
-
-      - name: Setup Rust cross target (Linux ARM64)
-        if: matrix.platform == 'linux' && matrix.arch == 'arm64'
-        run: rustup target add aarch64-unknown-linux-gnu
-
       - name: Checkout
         uses: actions/checkout@v4
         with:
@@ -546,8 +527,6 @@ jobs:
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
 
-      # Stable publishes no Windows or Linux arm64 archive; master makes the action
-      # clone the SDK at the pinned tag and let it fetch the host's own Dart SDK.
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -583,7 +562,12 @@ jobs:
       # See .agents/flutter-upgrade.md before bumping FLUTTER_VERSION.
       - name: Disable Impeller on Intel macOS
         if: matrix.platform == 'macos' && matrix.arch == 'amd64'
-        run: plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+        run: |
+          if plutil -extract FLTEnableImpeller raw macos/Runner/Info.plist >/dev/null 2>&1; then
+            plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+          else
+            plutil -insert FLTEnableImpeller -bool NO macos/Runner/Info.plist
+          fi
 
       - name: Setup
         timeout-minutes: 30

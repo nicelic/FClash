@@ -38,17 +38,19 @@ fi
 
 check_runners() {
   local kind="$1"
-  while IFS=: read -r _ _ declaration; do
+  local declaration value
+  while IFS= read -r declaration; do
+    declaration="${declaration//$'\r'/}"
     value="${declaration#*"$kind:"}"
-    value="${value##[[:space:]]}"
+    value="$(printf '%s\n' "$value" | sed -E 's/^[[:space:]]*//; s/[[:space:]]*$//')"
     case "$value" in
-      ubuntu-latest|windows-latest|macos-latest|macos-15|'${{ matrix.os }}') ;;
+      ubuntu-latest|windows-latest|macos-latest|macos-15|macos-15-intel|'${{ matrix.os }}') ;;
       *)
         echo "workflow uses a non-standard $kind: $value" >&2
         exit 1
         ;;
     esac
-  done < <(git grep -n -E "^[[:space:]]+$kind:" -- .github/workflows || true)
+  done < <(git grep -h -E "^[[:space:]]+$kind:" -- .github/workflows || true)
 }
 
 check_runners runs-on
