@@ -670,7 +670,7 @@ jobs:
               printf '%s\n' "$cert_output" |
                 sed -nE 's/.*SHA-256 digest:[[:space:]]*([^[:space:]]+).*/\1/p' |
                 head -n 1 |
-                tr -d '\r[:space:]' |
+                tr -d '[:space:]' |
                 tr '[:upper:]' '[:lower:]'
             )"
             if [[ -z "$certificate" ]]; then
@@ -748,6 +748,33 @@ jobs:
           path: ./dist/
           pattern: artifact-*
           merge-multiple: true
+
+      - name: Validate release manifest
+        if: ${{ env.IS_STABLE == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "FlClash-${version}-android-arm64-v8a.apk"
+            "FlClash-${version}-android-armeabi-v7a.apk"
+            "FlClash-${version}-android-x86_64.apk"
+            "FlClash-${version}-windows-amd64-setup.exe"
+            "FlClash-${version}-windows-amd64.zip"
+            "FlClash-${version}-macos-amd64.dmg"
+            "FlClash-${version}-linux-amd64.AppImage"
+            "FlClash-${version}-linux-amd64.deb"
+            "FlClash-${version}-linux-amd64.rpm"
+          )
+          missing=()
+          for file in "${expected[@]}"; do
+            [[ -f "dist/$file" ]] || missing+=("$file")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing release artifact: %s\n' "${missing[@]}"
+            exit 1
+          fi
+          printf 'Validated %d release artifacts for %s.\n' "${#expected[@]}" "$version"
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
