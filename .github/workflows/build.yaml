@@ -514,37 +514,52 @@ jobs:
           if ($result.ExitCode -ne 0) {
             throw "Inno Setup $version installation failed with exit code $($result.ExitCode)."
           }
-          $candidates = @(
-            (Join-Path $installDir 'ISCC.exe'),
-            (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
-            (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
+          $registryRoots = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
           )
-          $candidates = $candidates | Select-Object -Unique
+          $registryEntry = $registryRoots |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            ForEach-Object { Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue } |
+            ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue } |
+            Where-Object {
+              $_.DisplayName -like 'Inno Setup*' -and
+                [string]$_.DisplayVersion -eq $version -and
+                -not [string]::IsNullOrWhiteSpace([string]$_.InstallLocation)
+            } |
+            Select-Object -First 1
+
           $compiler = $null
           $compilerVersion = $null
+          $installCandidates = @()
+          if ($null -ne $registryEntry) {
+            $registryDir = [string]$registryEntry.InstallLocation
+            $installCandidates += [pscustomobject]@{
+              Path = Join-Path $registryDir 'ISCC.exe'
+              Version = [string]$registryEntry.DisplayVersion
+              Source = 'registry'
+            }
+          }
+          $installCandidates += [pscustomobject]@{
+            Path = Join-Path $installDir 'ISCC.exe'
+            Version = $version
+            Source = 'downloaded installer'
+          }
+
           $checked = [System.Collections.Generic.List[string]]::new()
-          foreach ($candidate in $candidates) {
-            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
-              [void]$checked.Add("$candidate => missing")
+          foreach ($candidate in $installCandidates) {
+            if (-not (Test-Path -LiteralPath $candidate.Path -PathType Leaf)) {
+              [void]$checked.Add("$($candidate.Source): $($candidate.Path) => missing")
               continue
             }
-            $reportedVersion = (& $candidate --version 2>$null | Select-Object -First 1)
-            $reportedVersion = if ($null -eq $reportedVersion) {
-              ''
-            } else {
-              ([string]$reportedVersion).Trim()
-            }
-            [void]$checked.Add("$candidate => $reportedVersion")
-            if ($reportedVersion -ieq $version) {
-              $compiler = $candidate
-              $compilerVersion = $reportedVersion
-              break
-            }
+            $compiler = [string]$candidate.Path
+            $compilerVersion = [string]$candidate.Version
+            break
           }
           if ($null -eq $compiler) {
-            throw "Inno Setup $version compiler not found. Checked: $($checked -join '; ')"
+            throw "Inno Setup $version compiler not found. Checked registry and downloaded installer paths: $($checked -join '; ')"
           }
-          $installDir = [System.IO.Path]::GetDirectoryName([string]$compiler)
+          $installDir = [System.IO.Path]::GetDirectoryName($compiler)
           "Using Inno Setup $compilerVersion at $compiler" | Write-Output
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
