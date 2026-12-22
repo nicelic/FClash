@@ -519,15 +519,32 @@ jobs:
             (Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'),
             (Join-Path $env:ProgramFiles 'Inno Setup 6\ISCC.exe')
           )
-          $compiler = $candidates | Where-Object { Test-Path -LiteralPath $_ } | Select-Object -First 1
+          $candidates = $candidates | Select-Object -Unique
+          $compiler = $null
+          $compilerVersion = $null
+          $checked = [System.Collections.Generic.List[string]]::new()
+          foreach ($candidate in $candidates) {
+            if (-not (Test-Path -LiteralPath $candidate -PathType Leaf)) {
+              [void]$checked.Add("$candidate => missing")
+              continue
+            }
+            $reportedVersion = (& $candidate --version 2>$null | Select-Object -First 1)
+            $reportedVersion = if ($null -eq $reportedVersion) {
+              ''
+            } else {
+              ([string]$reportedVersion).Trim()
+            }
+            [void]$checked.Add("$candidate => $reportedVersion")
+            if ($reportedVersion -ieq $version) {
+              $compiler = $candidate
+              $compilerVersion = $reportedVersion
+              break
+            }
+          }
           if ($null -eq $compiler) {
-            throw "Inno Setup $version installed successfully but ISCC.exe was not found. Checked: $($candidates -join ', ')"
+            throw "Inno Setup $version compiler not found. Checked: $($checked -join '; ')"
           }
           $installDir = [System.IO.Path]::GetDirectoryName([string]$compiler)
-          $compilerVersion = (Get-Item -LiteralPath $compiler).VersionInfo.ProductVersion
-          if ([string]::IsNullOrWhiteSpace($compilerVersion) -or -not $compilerVersion.StartsWith($version, [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Expected Inno Setup $version but selected $compilerVersion at $compiler."
-          }
           "Using Inno Setup $compilerVersion at $compiler" | Write-Output
           $env:INNO_SETUP_PATH = $installDir
           "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
