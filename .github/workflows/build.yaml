@@ -618,8 +618,24 @@ jobs:
           heartbeat &
           heartbeat_pid=$!
           trap 'kill "$heartbeat_pid" 2>/dev/null || true' EXIT
-          dart setup.dart ${{ matrix.platform }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v 2>&1 |
-            tee "setup-${{ matrix.platform }}-${{ matrix.arch || 'host' }}.log"
+          run_setup() {
+            dart setup.dart ${{ matrix.platform }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v 2>&1 |
+              tee "setup-${{ matrix.platform }}-${{ matrix.arch || 'host' }}.log"
+          }
+          if [[ '${{ matrix.platform }}' != 'android' ]]; then
+            run_setup
+            exit $?
+          fi
+          for attempt in 1 2 3; do
+            if run_setup; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Android release setup failed on attempt $attempt; retrying in 20 seconds"
+              sleep 20
+            fi
+          done
+          exit 1
 
       - name: Validate Android release identity
         if: matrix.platform == 'android'
