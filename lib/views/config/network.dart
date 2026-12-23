@@ -169,12 +169,14 @@ class DNSHijackingItem extends ConsumerWidget {
       value: enabled,
       onChanged: autoRoute
           ? (value) {
-              ref.read(patchClashConfigProvider.notifier).update(
-                (state) => state.copyWith.tun(
-                  dnsMode: value ? TunDnsMode.hijack : TunDnsMode.native,
-                  dnsHijack: value ? forcedTunDnsHijack : const [],
-                ),
-              );
+              ref
+                  .read(patchClashConfigProvider.notifier)
+                  .update(
+                    (state) => state.copyWith.tun(
+                      dnsMode: value ? TunDnsMode.hijack : TunDnsMode.native,
+                      dnsHijack: value ? forcedTunDnsHijack : const [],
+                    ),
+                  );
             }
           : null,
     );
@@ -199,9 +201,9 @@ class StrictRouteItem extends ConsumerWidget {
       value: strictRoute,
       onChanged: autoRoute
           ? (value) {
-              ref.read(patchClashConfigProvider.notifier).update(
-                (state) => state.copyWith.tun(strictRoute: value),
-              );
+              ref
+                  .read(patchClashConfigProvider.notifier)
+                  .update((state) => state.copyWith.tun(strictRoute: value));
             }
           : null,
     );
@@ -241,9 +243,7 @@ class IcmpForwardingItem extends ConsumerWidget {
         (state) => !(state.tun.disableIcmpForwarding ?? false),
       ),
       onChanged: _tunWriter(
-        (state, value) => state.copyWith.tun(
-          disableIcmpForwarding: !value,
-        ),
+        (state, value) => state.copyWith.tun(disableIcmpForwarding: !value),
       ),
     );
   }
@@ -312,7 +312,9 @@ class _NetworkInterfaceItemState extends ConsumerState<NetworkInterfaceItem> {
         }.toList();
         final addresses = {
           for (final item in interfaces)
-            item.name: item.addresses.map((address) => address.address).join(', '),
+            item.name: item.addresses
+                .map((address) => address.address)
+                .join(', '),
         };
         final value = await dialogs.showCommonDialog<String>(
           child: OptionsDialog<String>(
@@ -327,15 +329,17 @@ class _NetworkInterfaceItemState extends ConsumerState<NetworkInterfaceItem> {
         if (value == null || !mounted) {
           return;
         }
-        ref.read(patchClashConfigProvider.notifier).update(
-          (state) => state.copyWith(
-            interfaceName: value,
-            interfaceNameMode: value.isEmpty
-                ? InterfaceNameMode.clear
-                : InterfaceNameMode.custom,
-            tun: state.tun.copyWith(autoDetectInterface: value.isEmpty),
-          ),
-        );
+        ref
+            .read(patchClashConfigProvider.notifier)
+            .update(
+              (state) => state.copyWith(
+                interfaceName: value,
+                interfaceNameMode: value.isEmpty
+                    ? InterfaceNameMode.clear
+                    : InterfaceNameMode.custom,
+                tun: state.tun.copyWith(autoDetectInterface: value.isEmpty),
+              ),
+            );
       },
     );
   }
@@ -424,12 +428,7 @@ class LoopbackItem extends StatelessWidget {
 const _maxUint32 = 0xFFFFFFFF;
 
 // The congestion controls mipstack registers, bbr3 first as its default.
-const _congestionControllers = [
-  'cubic',
-  'reno',
-  'bbr',
-  'bbr3',
-];
+const _congestionControllers = ['cubic', 'reno', 'bbr', 'bbr3'];
 
 class _NumberItem extends ConsumerWidget {
   const _NumberItem({
@@ -485,10 +484,7 @@ class _NumberItem extends ConsumerWidget {
   }
 }
 
-List<Widget> tunItems({
-  required bool isAndroid,
-  required bool isMipsStack,
-}) {
+List<Widget> tunItems({required bool isAndroid, required bool isMipsStack}) {
   return [
     const DNSHijackingItem(),
     if (!isAndroid) const AutoRouteItem(),
@@ -542,10 +538,7 @@ class TunSection extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     return generateSectionV3(
       title: appLocalizations.tun,
-      items: tunItems(
-        isAndroid: system.isAndroid,
-        isMipsStack: isMipsStack,
-      ),
+      items: tunItems(isAndroid: system.isAndroid, isMipsStack: isMipsStack),
       footer: [
         if (!system.isAndroid) appLocalizations.strictRouteDesc,
         appLocalizations.bypassPrivateRouteDesc,

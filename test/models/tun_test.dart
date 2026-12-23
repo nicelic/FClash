@@ -57,40 +57,48 @@ void main() {
   });
 
   test('an explicit auto-route value is preserved', () {
-    final tun = const Tun(autoRoute: false).getRealTun(bypassPrivateRoute: false);
+    final tun = const Tun(
+      autoRoute: false,
+    ).getRealTun(bypassPrivateRoute: false);
 
     expect(Tun.fromJson({'auto-route': false}).autoRoute, isFalse);
     expect(tun.autoRoute, isFalse);
   });
 
-  test('Android disables native route controls while keeping desktop policy', () {
-    const tun = Tun(
-      autoRoute: true,
-      autoDetectInterface: true,
-      strictRoute: true,
-    );
+  test(
+    'Android disables native route controls while keeping desktop policy',
+    () {
+      const tun = Tun(
+        autoRoute: true,
+        autoDetectInterface: true,
+        strictRoute: true,
+      );
 
-    final effective = tun.effectiveForPlatform(
-      isAndroid: true,
-      isLinux: false,
-    );
+      final effective = tun.effectiveForPlatform(
+        isAndroid: true,
+        isLinux: false,
+      );
 
-    expect(effective.autoRoute, isFalse);
-    expect(effective.autoDetectInterface, isFalse);
-    expect(effective.strictRoute, isFalse);
-  });
+      expect(effective.autoRoute, isFalse);
+      expect(effective.autoDetectInterface, isFalse);
+      expect(effective.strictRoute, isFalse);
+    },
+  );
 
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));
-    expect(schemaKeys, containsAll([
-      'dns-mode',
-      'dns-hijack',
-      'auto-route',
-      'auto-detect-interface',
-      'auto-redirect',
-      'disable-icmp-forwarding',
-      'strict-route',
-    ]));
+    expect(
+      schemaKeys,
+      containsAll([
+        'dns-mode',
+        'dns-hijack',
+        'auto-route',
+        'auto-detect-interface',
+        'auto-redirect',
+        'disable-icmp-forwarding',
+        'strict-route',
+      ]),
+    );
   });
 }

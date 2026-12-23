@@ -73,7 +73,8 @@ final _toggleCases = <_ToggleCase>[
   _ToggleCase(
     'icmp forwarding',
     const IcmpForwardingItem(),
-    (c) => !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
+    (c) =>
+        !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
     initial: true,
   ),
   _ToggleCase(
@@ -147,7 +148,6 @@ void main() {
 
       expect(container.read(patchClashConfigProvider).tun.stack, target);
     });
-
   });
 
   group('network options items', () {
@@ -165,16 +165,15 @@ void main() {
   });
 
   group('tun settings', () {
-    List<Widget> items({
-      bool isAndroid = false,
-      bool isMipsStack = true,
-    }) {
+    List<Widget> items({bool isAndroid = false, bool isMipsStack = true}) {
       return tunItems(isAndroid: isAndroid, isMipsStack: isMipsStack);
     }
 
     test('Android hides native route rows', () {
       final desktopTypes = items().map((item) => item.runtimeType);
-      final androidTypes = items(isAndroid: true).map((item) => item.runtimeType);
+      final androidTypes = items(
+        isAndroid: true,
+      ).map((item) => item.runtimeType);
 
       expect(desktopTypes, contains(AutoRouteItem));
       expect(desktopTypes, contains(StrictRouteItem));

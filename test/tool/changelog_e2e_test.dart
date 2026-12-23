@@ -112,8 +112,10 @@ void main() {
 
     expect(generated.versions.map((version) => version.tag), ['v1.1.0']);
     expect(
-      mergeChangelog(generated, recorded).versions
-          .map((version) => version.tag),
+      mergeChangelog(
+        generated,
+        recorded,
+      ).versions.map((version) => version.tag),
       ['v1.1.0', 'v1.0.0'],
     );
   });

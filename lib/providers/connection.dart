@@ -14,8 +14,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 final connectionStoreProvider =
     NotifierProvider<ConnectionStore, ConnectionStoreState>(
-  ConnectionStore.new,
-);
+      ConnectionStore.new,
+    );
 
 class ConnectionStoreState {
   final List<TrackerInfo> trackerInfos;
@@ -110,14 +110,15 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     }
     ref
         .read(appSettingProvider.notifier)
-        .update((settings) => settings.copyWith(connectionSortOrder: sortOrder));
+        .update(
+          (settings) => settings.copyWith(connectionSortOrder: sortOrder),
+        );
   }
 
   Future<void> refresh() => _runPoll();
 
   bool get _shouldPoll {
-    return
-        _isForeground &&
+    return _isForeground &&
         ref.read(appVisibleProvider) &&
         _clients.values.any((active) => active);
   }

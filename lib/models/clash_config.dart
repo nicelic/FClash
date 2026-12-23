@@ -1009,9 +1009,7 @@ abstract class Tun with _$Tun {
     @JsonKey(name: 'auto-detect-interface')
     @Default(true)
     bool autoDetectInterface,
-    @JsonKey(name: 'dns-mode')
-    @Default(TunDnsMode.hijack)
-    TunDnsMode dnsMode,
+    @JsonKey(name: 'dns-mode') @Default(TunDnsMode.hijack) TunDnsMode dnsMode,
     @JsonKey(name: 'dns-hijack')
     @Default(['0.0.0.0:53', '[::]:53'])
     List<String> dnsHijack,
@@ -1054,10 +1052,7 @@ extension TunExt on Tun {
     isLinux: Platform.isLinux,
   );
 
-  Tun effectiveForPlatform({
-    required bool isAndroid,
-    required bool isLinux,
-  }) {
+  Tun effectiveForPlatform({required bool isAndroid, required bool isLinux}) {
     final dnsEnabled = dnsMode == TunDnsMode.hijack && autoRoute;
     return copyWith(
       autoRoute: isAndroid ? false : autoRoute,
@@ -2005,8 +2000,8 @@ extension PatchClashConfigExt on PatchClashConfig {
   }) {
     return UpdateParams(
       tun: tun.effective.getRealTun(bypassPrivateRoute: bypassPrivateRoute),
-      interfaceName: !Platform.isAndroid &&
-              interfaceNameMode == InterfaceNameMode.custom
+      interfaceName:
+          !Platform.isAndroid && interfaceNameMode == InterfaceNameMode.custom
           ? interfaceName
           : '',
       authentication: authentication,

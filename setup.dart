@@ -240,7 +240,8 @@ Future<int> _package(
 }
 
 Future<String> _patchRpmPackager() async {
-  final pubCache = Platform.environment['PUB_CACHE'] ??
+  final pubCache =
+      Platform.environment['PUB_CACHE'] ??
       p.join(Platform.environment['HOME'] ?? '', '.pub-cache');
   final gitCache = Directory(p.join(pubCache, 'git'));
   if (!gitCache.existsSync()) {
@@ -333,7 +334,6 @@ Future<String> _patchRpmPackager() async {
   stdout.writeln('Using the RPM path compatibility patch from a temp copy.');
   return p.join(localRepository, 'packages', 'flutter_distributor');
 }
-
 
 String _detectArch() {
   if (Platform.isWindows) {

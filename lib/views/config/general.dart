@@ -336,8 +336,7 @@ class GeneralView extends ConsumerWidget {
         title: (l) => l.delayTest,
         subtitle: (l) => l.delayTestButtonCompactDesc,
         select: (state) => state.compactDelayTestButton,
-        update: (state, value) =>
-            state.copyWith(compactDelayTestButton: value),
+        update: (state, value) => state.copyWith(compactDelayTestButton: value),
       ),
       _clashToggle(
         title: (l) => l.unifiedDelay,
