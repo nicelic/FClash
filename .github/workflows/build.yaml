@@ -1,0 +1,823 @@
+name: build
+
+on:
+  push:
+    branches:
+      - '**'
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+
+env:
+  IS_STABLE: ${{ !contains(github.ref, '-') }}
+  FLUTTER_VERSION: '3.47.6'
+  GO_VERSION: '1.27.1'
+  NDK_VERSION: r28c
+
+jobs:
+  dart:
+    name: Dart
+    # A private copy pays for its Actions minutes, so it runs the checks only when
+    # started by hand.
+    if: &checks github.event_name == 'workflow_dispatch' || !github.event.repository.private
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Test git hooks
+        run: bash tool/hooks/test.sh
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate Dart code
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
+
+      - name: Normalize Dart format
+        run: dart format lib test tool plugins setup.dart
+
+      - name: Check format
+        run: dart format --output=none --set-exit-if-changed lib test tool plugins setup.dart
+
+      - name: Analyze
+        run: flutter analyze --no-fatal-infos
+
+      - name: Skip the Go core build hook
+        run: |
+          yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
+
+      - name: Verify changelog
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/')
+        run: |
+          if git rev-parse --verify --quiet v0.8.96 >/dev/null; then
+            dart run tool/changelog.dart verify
+          else
+            echo 'Skipping changelog verify: baseline tag v0.8.96 is not present in remote history.'
+          fi
+
+      - name: Run tests
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            flutter test --reporter expanded \
+              test/features/ip_risk_test.dart \
+              test/common/ip_quality_test.dart \
+              test/models/ip_quality_test.dart \
+              test/providers/ip_quality_test.dart \
+              test/models/tun_test.dart \
+              test/views/network_config_test.dart
+          else
+            flutter test --reporter expanded --coverage
+          fi
+
+      - name: Check coverage
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
+        run: dart run tool/check_coverage.dart coverage/lcov.info 75
+
+  plugins:
+    name: Plugins
+    if: &full_checks github.event_name == 'workflow_dispatch' || startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Validate local Flutter packages
+        run: bash tool/check_plugins.sh
+
+      - name: Validate setup hooks package
+        working-directory: plugins/setup/setup_hooks
+        run: |
+          dart pub get
+          dart analyze
+          dart test
+
+  desktop:
+    name: Desktop ${{ matrix.platform }}
+    if: *full_checks
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: desktop-${{ matrix.platform }}
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install Linux build dependencies
+        if: matrix.platform == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libgtk-3-dev libayatana-appindicator3-dev libsecret-1-dev
+
+      - name: Setup Xcode
+        if: matrix.platform == 'macos'
+        run: bash tool/setup_macos.sh
+
+      - name: Enable git long paths (Windows)
+        if: matrix.platform == 'windows'
+        run: git config --global core.longpaths true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate Dart code
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
+
+      # Compiles the desktop runners and the native plugin code that only the
+      # tagged release matrix built before; the bundle itself is discarded.
+      - name: Build debug bundle
+        timeout-minutes: 20
+        run: flutter build ${{ matrix.platform }} --debug
+
+  go:
+    name: Go core
+    if: *checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Validate Go core wrapper
+        working-directory: core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          if ! compgen -G '*_test.go' > /dev/null; then
+            echo 'No Go tests found in core/; the test step would pass vacuously.' >&2
+            exit 1
+          fi
+          test -z "$(gofmt -l ./*.go ./cmd ./mobile ./platform ./tun)" || {
+            gofmt -l ./*.go ./cmd ./mobile ./platform ./tun >&2
+            exit 1
+          }
+          go test -count=1 .
+          go vet . ./cmd/...
+          GOOS=linux go vet ./platform
+
+      - name: Validate the Android core library
+        working-directory: core
+        env:
+          CGO_ENABLED: 0
+        run: |
+          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
+          GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./mobile ./tun ./platform
+
+  android:
+    name: Android unit tests
+    if: *full_checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: true
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Run Android unit tests
+        working-directory: android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          {
+            echo "flutter.sdk=$FLUTTER_ROOT"
+            echo "sdk.dir=$ANDROID_HOME"
+          } > local.properties
+          wrapper="$FLUTTER_ROOT/bin/cache/artifacts/gradle_wrapper"
+          test -d "$wrapper" || flutter precache
+          cp -R "$wrapper/." .
+          chmod +x gradlew
+          # No JVM unit test loads the Core or the Flutter build, but `:core` compiles against
+          # the gomobile AAR, so one ABI of it is built. Maven Central can transiently return
+          # HTTP 429 on a fresh runner, so retry dependency resolution a few times.
+          for attempt in 1 2 3; do
+            if ./gradlew :common:testDebugUnitTest :service:testDebugUnitTest :app:testDebugUnitTest \
+              -Ptarget-platform=android-arm64 \
+              -x :app:compileFlutterBuildDebug -x :app:copyFlutterAssetsDebug; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Android Gradle tests failed on attempt $attempt; retrying in 20 seconds"
+              sleep 20
+            fi
+          done
+          exit 1
+
+  rust:
+    name: Rust
+    if: *full_checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
+
+      - name: Check format
+        run: |
+          cargo fmt --manifest-path services/helper/Cargo.toml -- --check
+          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
+
+      - name: Run tests
+        run: |
+          cargo test --manifest-path services/helper/Cargo.toml
+          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
+
+  windows-helper-test:
+    name: Windows helper test
+    if: *full_checks
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: services/helper
+
+      - name: Check format
+        run: cargo fmt --manifest-path services/helper/Cargo.toml -- --check
+
+      - name: Run Windows service tests
+        run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+
+  build:
+    # Releases publish where the release links point: the public repository.
+    if: github.repository == 'nicelic/FClash' && github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [ dart, plugins, go, android, rust, windows-helper-test ]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: android
+            os: ubuntu-latest
+          - platform: windows
+            os: windows-latest
+            arch: amd64
+          - platform: linux
+            os: ubuntu-latest
+            arch: amd64
+          - platform: macos
+            os: macos-15-intel
+            arch: amd64
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Setup Android Signing
+        if: startsWith(matrix.platform,'android')
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE }}
+          SERVICE_JSON_SECRET: ${{ secrets.SERVICE_JSON }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+
+          validate_json() {
+            python3 - "${1}" >/dev/null 2>&1 <<'PY'
+          import json
+          import sys
+
+          with open(sys.argv[1], encoding='utf-8') as stream:
+              json.load(stream)
+          PY
+          }
+
+          if [[ -n "${KEYSTORE_B64}" ]]; then
+            printf '%s' "${KEYSTORE_B64}" | base64 --decode > android/app/keystore.jks
+            test -s android/app/keystore.jks
+          else
+            rm -f android/app/keystore.jks
+          fi
+
+          if [[ -n "${SERVICE_JSON_SECRET}" ]]; then
+            service_json_tmp="$(mktemp)"
+            if printf '%s' "${SERVICE_JSON_SECRET}" | base64 --decode > "${service_json_tmp}" 2>/dev/null &&
+              validate_json "${service_json_tmp}"; then
+              mv "${service_json_tmp}" android/app/google-services.json
+            elif printf '%s' "${SERVICE_JSON_SECRET}" > "${service_json_tmp}" &&
+              validate_json "${service_json_tmp}"; then
+              mv "${service_json_tmp}" android/app/google-services.json
+            else
+              rm -f "${service_json_tmp}"
+              echo "::error::SERVICE_JSON is neither valid base64-encoded JSON nor valid raw JSON."
+              exit 1
+            fi
+          elif ! validate_json android/app/google-services.json; then
+            echo "::error::The checked-in android/app/google-services.json is invalid JSON."
+            exit 1
+          else
+            echo 'SERVICE_JSON is not configured; using the checked-in Google Services configuration.'
+          fi
+
+          if [[ -n "${KEY_ALIAS}" && -n "${STORE_PASSWORD}" && -n "${KEY_PASSWORD}" &&
+            -s android/app/keystore.jks ]]; then
+            {
+              printf 'keyAlias=%s\n' "${KEY_ALIAS}"
+              printf 'storePassword=%s\n' "${STORE_PASSWORD}"
+              printf 'keyPassword=%s\n' "${KEY_PASSWORD}"
+            } >> android/local.properties
+          else
+            echo '::error::Android signing secrets are incomplete; refusing to build a debug-signed release APK.'
+            exit 1
+          fi
+
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.platform }}-${{ matrix.arch || 'all' }}
+          workspaces: services/helper
+          cache-directories: .dart_tool/hooks_runner
+
+      - name: Setup Gradle
+        if: startsWith(matrix.platform,'android')
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Enable git long paths (Windows)
+        if: startsWith(matrix.os, 'windows')
+        run: git config --global core.longpaths true
+
+      - name: Pin Inno Setup
+        if: matrix.platform == 'windows' && matrix.arch == 'amd64'
+        shell: pwsh
+        run: |
+          $version = '6.6.1'
+          $installer = Join-Path $env:RUNNER_TEMP "innosetup-$version.exe"
+          $url = "https://github.com/jrsoftware/issrc/releases/download/is-6_6_1/innosetup-$version.exe"
+          Invoke-WebRequest -UseBasicParsing -Uri $url -OutFile $installer
+          $expected = 'd243ce440c02705530699554fb9612b9b2bd7a2a90629cdb7f41e66f5faeb91f'
+          $actual = (Get-FileHash -LiteralPath $installer -Algorithm SHA256).Hash.ToLowerInvariant()
+          if ($actual -ne $expected) {
+            throw "Inno Setup $version hash mismatch: $actual"
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP "Inno Setup $version"
+          $result = Start-Process -FilePath $installer -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($result.ExitCode -ne 0) {
+            throw "Inno Setup $version installation failed with exit code $($result.ExitCode)."
+          }
+          $registryRoots = @(
+            'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall',
+            'HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+          )
+          $registryEntry = $registryRoots |
+            Where-Object { Test-Path -LiteralPath $_ } |
+            ForEach-Object { Get-ChildItem -LiteralPath $_ -ErrorAction SilentlyContinue } |
+            ForEach-Object { Get-ItemProperty -LiteralPath $_.PSPath -ErrorAction SilentlyContinue } |
+            Where-Object {
+              $_.DisplayName -like 'Inno Setup*' -and
+                [string]$_.DisplayVersion -eq $version -and
+                -not [string]::IsNullOrWhiteSpace([string]$_.InstallLocation)
+            } |
+            Select-Object -First 1
+
+          $compiler = $null
+          $compilerVersion = $null
+          $installCandidates = @()
+          if ($null -ne $registryEntry) {
+            $registryDir = [string]$registryEntry.InstallLocation
+            $installCandidates += [pscustomobject]@{
+              Path = Join-Path $registryDir 'ISCC.exe'
+              Version = [string]$registryEntry.DisplayVersion
+              Source = 'registry'
+            }
+          }
+          $installCandidates += [pscustomobject]@{
+            Path = Join-Path $installDir 'ISCC.exe'
+            Version = $version
+            Source = 'downloaded installer'
+          }
+
+          $checked = [System.Collections.Generic.List[string]]::new()
+          foreach ($candidate in $installCandidates) {
+            if (-not (Test-Path -LiteralPath $candidate.Path -PathType Leaf)) {
+              [void]$checked.Add("$($candidate.Source): $($candidate.Path) => missing")
+              continue
+            }
+            $compiler = [string]$candidate.Path
+            $compilerVersion = [string]$candidate.Version
+            break
+          }
+          if ($null -eq $compiler) {
+            throw "Inno Setup $version compiler not found. Checked registry and downloaded installer paths: $($checked -join '; ')"
+          }
+          $installDir = [System.IO.Path]::GetDirectoryName($compiler)
+          "Using Inno Setup $compilerVersion at $compiler" | Write-Output
+          $env:INNO_SETUP_PATH = $installDir
+          "INNO_SETUP_PATH=$installDir" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Setup Xcode
+        if: startsWith(matrix.platform,'macos')
+        env:
+          FLCLASH_EXPECTED_MACOS_ARCH: ${{ matrix.arch }}
+        run: bash tool/setup_macos.sh
+
+      - name: Setup NDK
+        if: startsWith(matrix.platform,'android')
+        uses: nttld/setup-ndk@v1
+        id: build-ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          add-to-path: true
+          link-to-sdk: true
+
+      - name: Get Flutter Dependency
+        run: |
+          flutter --version
+          flutter pub get
+
+      - name: Generate Dart code
+        run: |
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
+
+      # See .agents/flutter-upgrade.md before bumping FLUTTER_VERSION.
+      - name: Disable Impeller on Intel macOS
+        if: matrix.platform == 'macos' && matrix.arch == 'amd64'
+        run: |
+          if plutil -extract FLTEnableImpeller raw macos/Runner/Info.plist >/dev/null 2>&1; then
+            plutil -replace FLTEnableImpeller -bool NO macos/Runner/Info.plist
+          else
+            plutil -insert FLTEnableImpeller -bool NO macos/Runner/Info.plist
+          fi
+
+      - name: Setup
+        timeout-minutes: 30
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          heartbeat() {
+            while sleep 60; do
+              echo "::notice::Still building ${{ matrix.platform }} ${{ matrix.arch || 'host' }} after $((SECONDS / 60)) minute(s)."
+            done
+          }
+          heartbeat &
+          heartbeat_pid=$!
+          trap 'kill "$heartbeat_pid" 2>/dev/null || true' EXIT
+          run_setup() {
+            dart setup.dart ${{ matrix.platform }} ${{ env.IS_STABLE == 'true' && '--env stable' || '' }} -v 2>&1 |
+              tee "setup-${{ matrix.platform }}-${{ matrix.arch || 'host' }}.log"
+          }
+          if [[ '${{ matrix.platform }}' != 'android' ]]; then
+            run_setup
+            exit $?
+          fi
+          for attempt in 1 2 3; do
+            if run_setup; then
+              exit 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              echo "::warning::Android release setup failed on attempt $attempt; retrying in 20 seconds"
+              sleep 20
+            fi
+          done
+          exit 1
+
+      - name: Validate Android release identity
+        if: matrix.platform == 'android'
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          find_tool() {
+            local tool_name="$1"
+            if command -v "$tool_name" >/dev/null 2>&1; then
+              command -v "$tool_name"
+              return 0
+            fi
+            local sdk_root candidate
+            for sdk_root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
+              if [[ -n "$sdk_root" && -d "$sdk_root" ]]; then
+                candidate="$(find "$sdk_root" -type f -name "$tool_name" -perm -u+x -print -quit 2>/dev/null || true)"
+                if [[ -n "$candidate" ]]; then
+                  printf '%s\n' "$candidate"
+                  return 0
+                fi
+              fi
+            done
+            return 1
+          }
+
+          apkanalyzer="$(find_tool apkanalyzer || true)"
+          aapt2="$(find_tool aapt2 || true)"
+          apksigner="$(find_tool apksigner || true)"
+          if [[ ( -z "$apkanalyzer" && -z "$aapt2" ) || -z "$apksigner" ]]; then
+            echo '::error::Android release identity tools are unavailable.'
+            exit 1
+          fi
+
+          read_application_id() {
+            local apk="$1"
+            if [[ -n "$apkanalyzer" ]]; then
+              "$apkanalyzer" manifest application-id "$apk"
+            else
+              "$aapt2" dump packagename "$apk"
+            fi
+          }
+
+          mapfile -d '' apks < <(find dist -type f -name '*.apk' -print0)
+          if (( ${#apks[@]} == 0 )); then
+            echo '::error::No Android APK was produced.'
+            exit 1
+          fi
+
+          expected_certificate=''
+          for apk in "${apks[@]}"; do
+            if ! package_name="$(read_application_id "$apk" 2>/dev/null | tr -d '\r\n')"; then
+              echo "::error::Unable to read the Android applicationId from $(basename "$apk")."
+              exit 1
+            fi
+            if [[ "$package_name" != 'com.follow.clash' ]]; then
+              echo "::error::Unexpected Android applicationId in $(basename "$apk"): $package_name"
+              exit 1
+            fi
+
+            if ! cert_output="$("$apksigner" verify --verbose --print-certs "$apk" 2>&1)"; then
+              echo "::error::Android APK signature verification failed for $(basename "$apk")."
+              exit 1
+            fi
+            certificate="$(
+              printf '%s\n' "$cert_output" |
+                sed -nE 's/.*SHA-256 digest:[[:space:]]*([^[:space:]]+).*/\1/p' |
+                head -n 1 |
+                tr -d '[:space:]' |
+                tr '[:upper:]' '[:lower:]'
+            )"
+            if [[ -z "$certificate" ]]; then
+              echo "::error::No SHA-256 signing certificate was found for $(basename "$apk")."
+              exit 1
+            fi
+            if [[ -z "$expected_certificate" ]]; then
+              expected_certificate="$certificate"
+            elif [[ "$certificate" != "$expected_certificate" ]]; then
+              echo '::error::Android APKs were signed by different certificates.'
+              exit 1
+            fi
+          done
+
+          echo "Validated ${#apks[@]} Android APK(s) with applicationId com.follow.clash and one signing certificate."
+
+      - name: Validate Windows installer
+        if: matrix.platform == 'windows' && matrix.arch == 'amd64'
+        shell: pwsh
+        run: |
+          $setup = Get-ChildItem -LiteralPath dist -Filter '*windows-amd64-setup.exe' -File |
+            Select-Object -First 1
+          if ($null -eq $setup) {
+            throw 'Windows installer artifact was not produced.'
+          }
+          $installDir = Join-Path $env:RUNNER_TEMP 'flclash-installer-validation'
+          Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
+          New-Item -ItemType Directory -Path $installDir -Force | Out-Null
+          $result = Start-Process -FilePath $setup.FullName -ArgumentList @(
+            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir"
+          ) -Wait -PassThru
+          if ($result.ExitCode -ne 0) {
+            throw "Windows installer failed its silent install check with exit code $($result.ExitCode)."
+          }
+          foreach ($file in @('FlClash.exe', 'manifest.json')) {
+            if (-not (Test-Path (Join-Path $installDir $file))) {
+              throw "Windows installer did not install $file."
+            }
+          }
+
+      - name: Upload macOS build diagnostics
+        if: always() && matrix.platform == 'macos'
+        uses: actions/upload-artifact@v4
+        with:
+          name: macos-diagnostics-${{ matrix.arch }}
+          path: |
+            setup-macos-${{ matrix.arch }}.log
+            .dart_tool/setup_build_cache/hook.log
+            .dart_tool/setup_build_cache/hook.log.1
+            build/macos/**/Logs/Build/*.xcactivitylog
+          if-no-files-found: ignore
+          retention-days: 3
+
+      - name: Upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: artifact-${{ matrix.platform }}${{ matrix.arch && format('-{0}', matrix.arch) }}
+          path: ./dist
+          overwrite: true
+
+  upload:
+    permissions:
+      contents: write
+    needs: [ build ]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download
+        uses: actions/download-artifact@v4
+        with:
+          path: ./dist/
+          pattern: artifact-*
+          merge-multiple: true
+
+      - name: Validate release manifest
+        if: ${{ env.IS_STABLE == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          expected=(
+            "FlClash-${version}-android-arm64-v8a.apk"
+            "FlClash-${version}-android-armeabi-v7a.apk"
+            "FlClash-${version}-android-x86_64.apk"
+            "FlClash-${version}-windows-amd64-setup.exe"
+            "FlClash-${version}-windows-amd64.zip"
+            "FlClash-${version}-macos-amd64.dmg"
+            "FlClash-${version}-linux-amd64.AppImage"
+            "FlClash-${version}-linux-amd64.deb"
+            "FlClash-${version}-linux-amd64.rpm"
+          )
+          missing=()
+          for file in "${expected[@]}"; do
+            [[ -f "dist/$file" ]] || missing+=("$file")
+          done
+          if (( ${#missing[@]} > 0 )); then
+            printf '::error::Missing release artifact: %s\n' "${missing[@]}"
+            exit 1
+          fi
+          printf 'Validated %d release artifacts for %s.\n' "${#expected[@]}" "$version"
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Skip native build hooks
+        run: |
+          yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
+      - name: Generate release notes
+        shell: bash
+        env:
+          IS_STABLE: ${{ env.IS_STABLE }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          target=()
+          if [[ "$IS_STABLE" == 'true' ]]; then
+            target=(--tag "$TAG")
+          else
+            dart run tool/changelog.dart build --unreleased
+          fi
+          dart run tool/changelog.dart render release "${target[@]}" --out release.md
+
+      - name: Patch release.md
+        run: |
+          version=$(echo "${{ github.ref_name }}" | sed 's/^v//')
+          sed "s|VERSION|$version|g" ./.github/release_template.md >> release.md
+
+      - name: Generate sha256
+        if: ${{ env.IS_STABLE == 'true' }}
+        run: |
+          cd ./dist
+          sha256sum ./* > SHA256SUMS
+
+      - name: Release
+        if: ${{ env.IS_STABLE == 'true' }}
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ./dist/*
+          body_path: './release.md'

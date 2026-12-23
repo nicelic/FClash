@@ -1,0 +1,76 @@
+name: sync generated Dart files
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - '**'
+    paths:
+      - 'arb/**'
+      - 'lib/models/**'
+      - 'lib/providers/**'
+      - 'lib/database/**'
+      - 'build.yaml'
+      - 'pubspec.yaml'
+
+permissions:
+  contents: write
+
+env:
+  FLUTTER_VERSION: '3.47.6'
+
+jobs:
+  sync:
+    name: Sync generated Dart files
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          submodules: true
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Generate Dart sources
+        run: |
+          set -euo pipefail
+          dart run build_runner build --delete-conflicting-outputs
+          dart run intl_utils:generate
+
+      - name: Format changed Dart sources
+        run: |
+          set -euo pipefail
+          changed_dart=()
+          while IFS= read -r path; do
+            if [[ "$path" == *.dart ]]; then
+              changed_dart+=("$path")
+            fi
+          done < <(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")
+          if ((${#changed_dart[@]})); then
+            dart format "${changed_dart[@]}"
+          else
+            echo 'No changed Dart sources require formatting'
+          fi
+
+      - name: Commit synchronized changes
+        run: |
+          set -euo pipefail
+          sync_paths=(lib test)
+          if git diff --quiet -- "${sync_paths[@]}"; then
+            echo 'Dart sources are already synchronized'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add lib test
+          git commit -m 'build: sync generated Dart files [skip ci]'
+          git push
