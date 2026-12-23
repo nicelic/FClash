@@ -6,22 +6,31 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-mihomo-locks-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   GO_VERSION: '1.27.1'
 
 jobs:
   sync:
     name: Sync official mihomo Go locks
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
           submodules: recursive
 
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
+
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: core/go.sum
@@ -37,12 +46,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet -- core/go.mod core/go.sum; then
+          if [[ -z "$(git status --porcelain -- core/go.mod core/go.sum)" ]]; then
             echo 'Go locks are already synchronized'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add core/go.mod core/go.sum
+          git add -- core/go.mod core/go.sum
           git commit -m 'build(core): sync official mihomo Go locks [skip ci]'
-          git push
+          git push origin "HEAD:${GITHUB_REF_NAME}"

@@ -42,6 +42,9 @@ else
   cp "$root/CHANGELOG.md" "$out/CHANGELOG.md"
 fi
 
-node "$root/tool/render_site.mjs" "$out" "${SITE_URL:-https://nicelic.github.io/FClash}"
+owner="${repo%%/*}"
+name="${repo#*/}"
+default_site_url="https://${owner}.github.io/${name}"
+node "$root/tool/render_site.mjs" "$out" "${SITE_URL:-$default_site_url}"
 
 echo "site assembled in $out"

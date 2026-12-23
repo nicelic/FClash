@@ -11,19 +11,28 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: sync-release-changelog-${{ github.ref }}
+  cancel-in-progress: false
+
 env:
   FLUTTER_VERSION: '3.47.6'
 
 jobs:
   sync:
     name: Sync release changelog
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
           submodules: recursive
+
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
 
       - name: Fetch version tags
         run: git fetch --force --tags
@@ -38,6 +47,9 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Skip native build hooks
+        run: yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
       - name: Generate release changelog
         shell: bash
         env:
@@ -45,10 +57,15 @@ jobs:
         run: |
           set -euo pipefail
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || {
-            echo 'version must be MAJOR.MINOR.PATCH' >&2
+            echo '::error::version must be MAJOR.MINOR.PATCH'
             exit 1
           }
+          if ! git rev-parse --verify --quiet v0.8.96 >/dev/null; then
+            echo '::error::Baseline tag v0.8.96 is absent in git history; release.yml will auto-generate release notes from git log instead.'
+            exit 1
+          fi
           dart run tool/changelog.dart release --version "$VERSION"
+          git checkout -- pubspec.yaml
 
       - name: Commit release changelog
         shell: bash
@@ -56,12 +73,12 @@ jobs:
           VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          if git diff --quiet -- changelog.json CHANGELOG.md; then
+          if [[ -z "$(git status --porcelain -- changelog.json CHANGELOG.md)" ]]; then
             echo 'Release changelog is already synchronized'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add changelog.json CHANGELOG.md
-          git commit -m "docs(changelog): 发布 v$VERSION [skip ci]"
-          git push
+          git add -- changelog.json CHANGELOG.md
+          git commit -m "docs(changelog): release v$VERSION [skip ci]"
+          git push origin "HEAD:${GITHUB_REF_NAME}"

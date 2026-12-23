@@ -45,12 +45,12 @@ fi
 echo "Xcode developer directory: $(xcode-select -p)"
 xcodebuild -version
 df -h /
-for tool in go rustc; do
+for tool in go rustc node npm; do
   if command -v "$tool" >/dev/null 2>&1; then
     if [[ "$tool" == 'go' ]]; then
       go version | head -n 1
     else
-      rustc --version | head -n 1
+      "$tool" --version | head -n 1
     fi
   else
     echo "$tool is not available yet"

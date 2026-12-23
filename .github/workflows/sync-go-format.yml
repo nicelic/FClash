@@ -1,16 +1,14 @@
 name: sync Go formatting
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/sync-go-format.yml
-      - core/**/*.go
   workflow_dispatch:
 
 permissions:
   contents: write
+
+concurrency:
+  group: sync-go-format-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   GO_VERSION: '1.27.1'
@@ -18,31 +16,35 @@ env:
 jobs:
   sync:
     name: Sync Go formatting
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
 
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
 
-      - name: Format changed Go files
-        run: gofmt -w core/hub_test.go core/tun/tun.go core/protocol.go
+      - name: Format FlClash Go files
+        run: |
+          set -euo pipefail
+          gofmt -w core/*.go core/cmd core/mobile core/platform core/tun
 
       - name: Commit formatted changes
         shell: bash
         run: |
           set -euo pipefail
-          if git diff --quiet -- core/hub_test.go core/tun/tun.go core/protocol.go; then
+          if git diff --quiet -- core ':!core/Clash.Meta'; then
             echo 'Go files are already formatted'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add core/hub_test.go core/tun/tun.go core/protocol.go
+          git add -- core/*.go core/cmd core/mobile core/platform core/tun
           git commit -m 'chore(core): sync gofmt [skip ci]'
-          git push
+          git push origin "HEAD:${GITHUB_REF_NAME}"

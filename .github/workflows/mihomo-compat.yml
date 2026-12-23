@@ -19,63 +19,37 @@ jobs:
   verify:
     name: Verify official mihomo source
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
           submodules: recursive
 
-      - name: Setup Go
-        uses: actions/setup-go@v5
+      - name: Ensure and verify official mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
         with:
-          go-version: ${{ env.GO_VERSION }}
-          cache-dependency-path: core/go.sum
+          verify-remote: 'true'
 
-      - name: Verify version source and official submodule
+      - name: Assert optional MIHOMO_REF
         shell: bash
         env:
           MIHOMO_REF_INPUT: ${{ inputs.MIHOMO_REF }}
         run: |
           set -euo pipefail
           version="$(tr -d '[:space:]' < mihomo-version.txt)"
-          case "$version" in
-            v[0-9]*.[0-9]*.[0-9]*) ;;
-            *) echo 'mihomo-version.txt must contain a semantic version beginning with v' >&2; exit 1 ;;
-          esac
           requested="${MIHOMO_REF_INPUT:-$version}"
           test "$requested" = "$version" || {
             echo "MIHOMO_REF must match mihomo-version.txt ($version)" >&2
             exit 1
           }
 
-          url="$(git config -f .gitmodules --get submodule.core/Clash.Meta.url)"
-          test "$url" = 'https://github.com/MetaCubeX/mihomo.git' || {
-            echo "Unexpected mihomo submodule URL: $url" >&2
-            exit 1
-          }
-          test -z "$(git config -f .gitmodules --get submodule.core/Clash.Meta.branch || true)" || {
-            echo 'The mihomo submodule must not track a remote branch' >&2
-            exit 1
-          }
-          pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
-          tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"
-          if test -z "$tag_commit"; then
-            tag_commit="$(git ls-remote "$url" "refs/tags/$version" | awk 'NR == 1 { print $1 }')"
-          fi
-          test -n "$tag_commit" || { echo "Official mihomo tag not found: $version" >&2; exit 1; }
-          test "$pinned_commit" = "$tag_commit" || {
-            echo "Submodule commit $pinned_commit does not match $version ($tag_commit)" >&2
-            exit 1
-          }
-          git -C core/Clash.Meta fetch --depth=1 origin "refs/tags/$version:refs/tags/$version"
-          git -C core/Clash.Meta checkout --detach "refs/tags/$version"
-          fetched_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
-          test "$fetched_commit" = "$tag_commit"
-          test -z "$(git -C core/Clash.Meta status --porcelain)"
-
-          grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
-          ! grep -Eq '^core_version:' build_config.yaml
+      - name: Setup Go
+        uses: actions/setup-go@v6
+        with:
+          go-version: ${{ env.GO_VERSION }}
+          cache-dependency-path: core/go.sum
 
       - name: Validate Go wrapper
         working-directory: core
@@ -92,7 +66,7 @@ jobs:
             echo '### go mod tidy'
             go mod tidy
             if ! git diff --quiet -- go.mod go.sum; then
-              echo 'go.mod or go.sum changed after go mod tidy; sync the generated lock files from this artifact' >&2
+              echo 'go.mod or go.sum changed after go mod tidy; run sync-mihomo-locks.yml or sync from this artifact' >&2
               exit 1
             fi
             echo '### CGO_ENABLED=0 go test .'
@@ -110,13 +84,15 @@ jobs:
           set -euo pipefail
           mkdir -p mihomo-compat-artifacts
           tr -d '[:space:]' < mihomo-version.txt > mihomo-compat-artifacts/mihomo-version.txt
-          git -C core/Clash.Meta rev-parse HEAD > mihomo-compat-artifacts/mihomo-commit.txt
+          if [[ -d core/Clash.Meta/.git || -f core/Clash.Meta/.git ]]; then
+            git -C core/Clash.Meta rev-parse HEAD > mihomo-compat-artifacts/mihomo-commit.txt
+          fi
           git diff -- core/go.mod core/go.sum > mihomo-compat-artifacts/go-mod.diff || true
           cp core/go.mod core/go.sum mihomo-compat-artifacts/
 
       - name: Upload compatibility artifacts
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: mihomo-compatibility
           path: mihomo-compat-artifacts
@@ -125,6 +101,7 @@ jobs:
   desktop:
     name: Desktop core and helper (${{ matrix.platform }})
     runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -133,19 +110,30 @@ jobs:
             os: ubuntu-latest
             goos: linux
           - platform: macos
-            os: macos-latest
+            os: macos-15
             goos: darwin
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
+
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: core/go.sum
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: compat-${{ matrix.platform }}
+          workspaces: |
+            services/helper
+            plugins/rust_api/rust
 
       - name: Validate independent Core
         working-directory: core
@@ -168,17 +156,27 @@ jobs:
   windows:
     name: Windows Core and Helper
     runs-on: windows-latest
+    timeout-minutes: 30
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           submodules: recursive
 
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
+
       - name: Setup Go
-        uses: actions/setup-go@v5
+        uses: actions/setup-go@v6
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: core/go.sum
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: compat-windows
+          workspaces: services/helper
 
       - name: Validate Windows Core
         working-directory: core
@@ -187,12 +185,12 @@ jobs:
           CGO_ENABLED: 0
           GOOS: windows
         run: |
-          $ErrorActionPreference = "Stop"
+          $ErrorActionPreference = 'Stop'
           go test -count=1 .
           go vet . ./cmd/...
 
       - name: Validate Windows Helper and named-pipe support
         shell: pwsh
         run: |
-          $ErrorActionPreference = "Stop"
+          $ErrorActionPreference = 'Stop'
           cargo test --manifest-path services/helper/Cargo.toml --features windows-service

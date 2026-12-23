@@ -2,19 +2,19 @@ name: sync generated Dart files
 
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - '**'
-    paths:
-      - 'arb/**'
-      - 'lib/models/**'
-      - 'lib/providers/**'
-      - 'lib/database/**'
-      - 'build.yaml'
-      - 'pubspec.yaml'
+    inputs:
+      run_frb:
+        description: 'Also regenerate flutter_rust_bridge bindings in plugins/rust_api'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
+
+concurrency:
+  group: sync-generated-${{ github.ref }}
+  cancel-in-progress: false
 
 env:
   FLUTTER_VERSION: '3.47.6'
@@ -22,13 +22,18 @@ env:
 jobs:
   sync:
     name: Sync generated Dart files
+    if: github.actor != 'github-actions[bot]'
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          submodules: true
+          submodules: recursive
+
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
@@ -40,37 +45,49 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
 
+      - name: Skip native build hooks during codegen
+        run: yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
       - name: Generate Dart sources
         run: |
           set -euo pipefail
           dart run build_runner build --delete-conflicting-outputs
           dart run intl_utils:generate
+          git checkout -- pubspec.yaml
 
-      - name: Format changed Dart sources
+      - name: Regenerate FRB bindings
+        if: inputs.run_frb
         run: |
           set -euo pipefail
-          changed_dart=()
-          while IFS= read -r path; do
-            if [[ "$path" == *.dart ]]; then
-              changed_dart+=("$path")
-            fi
-          done < <(git diff-tree --no-commit-id --name-only -r "$GITHUB_SHA")
-          if ((${#changed_dart[@]})); then
-            dart format "${changed_dart[@]}"
-          else
-            echo 'No changed Dart sources require formatting'
+          frb_ver="$(sed -n 's/^  flutter_rust_bridge:[[:space:]]*//p' plugins/rust_api/pubspec.yaml | tr -d "'\"[:space:]")"
+          cargo install flutter_rust_bridge_codegen --version "$frb_ver" --locked
+          cd plugins/rust_api
+          flutter_rust_bridge_codegen generate
+
+      - name: Format generated Dart files
+        run: |
+          set -euo pipefail
+          dart format lib/l10n lib/models/generated lib/providers/generated lib/database/generated
+          if [[ "${{ inputs.run_frb }}" == 'true' ]]; then
+            dart format plugins/rust_api/lib/src/rust
           fi
 
       - name: Commit synchronized changes
+        shell: bash
+        env:
+          SYNC_FRB: ${{ inputs.run_frb }}
         run: |
           set -euo pipefail
           sync_paths=(lib test)
-          if git diff --quiet -- "${sync_paths[@]}"; then
-            echo 'Dart sources are already synchronized'
+          if [[ "$SYNC_FRB" == 'true' ]]; then
+            sync_paths+=(plugins/rust_api/lib/src/rust plugins/rust_api/rust/src/frb_generated.rs)
+          fi
+          if [[ -z "$(git status --porcelain -- "${sync_paths[@]}")" ]]; then
+            echo 'Generated files are already synchronized'
             exit 0
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add lib test
+          git add -- "${sync_paths[@]}"
           git commit -m 'build: sync generated Dart files [skip ci]'
-          git push
+          git push origin "HEAD:${GITHUB_REF_NAME}"

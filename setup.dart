@@ -229,12 +229,12 @@ Future<int> _package(
     runInShell: Platform.isWindows,
   );
 
-  process.stdout.listen((data) {
-    stdout.write(utf8.decode(data));
-  });
-  process.stderr.listen((data) {
-    stderr.write(utf8.decode(data));
-  });
+  process.stdout
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .listen(stdout.write);
+  process.stderr
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .listen(stderr.write);
   final exitCode = await process.exitCode;
   return exitCode;
 }
@@ -434,16 +434,21 @@ Future<int> _ensureLinuxDependencies() async {
   stdout.writeln('Downloading appimagetool...');
   final downloadName =
       'appimagetool-${appImageToolArch(_detectArch())}.AppImage';
+  const tempTool = '/usr/local/bin/.appimagetool.tmp';
   final dlResult = await Process.run('wget', [
     '-O',
-    appimagetool,
+    tempTool,
     'https://github.com/AppImage/AppImageKit/releases/download/continuous/$downloadName',
   ]);
   if (dlResult.exitCode != 0) {
+    if (File(tempTool).existsSync()) {
+      File(tempTool).deleteSync();
+    }
     stderr.write(dlResult.stderr);
     return dlResult.exitCode;
   }
-  await Process.run('chmod', ['+x', appimagetool]);
+  await Process.run('chmod', ['+x', tempTool]);
+  await File(tempTool).rename(appimagetool);
   return 0;
 }
 
@@ -451,9 +456,10 @@ String appImageToolArch(String arch) {
   return arch == 'arm64' ? 'aarch64' : 'x86_64';
 }
 
-/// Ubuntu 24.04 ships libfuse2 under its time64 name, which `dpkg -s libfuse2` cannot see.
+/// Ubuntu 24.04 ships libfuse2 under its time64 name and replaces locate with plocate.
 const _debianPackageAliases = <String, List<String>>{
   'libfuse2': ['libfuse2t64'],
+  'locate': ['plocate'],
 };
 
 Future<bool> _isDebianPackageInstalled(String pkg) async {
@@ -505,12 +511,12 @@ Future<int> _runLinuxDependencyCommand(List<String> command) async {
   ];
   stdout.writeln('exec: sudo ${sudoCommand.join(' ')}');
   final result = await Process.start('sudo', sudoCommand);
-  result.stdout.listen((data) {
-    stdout.write(utf8.decode(data));
-  });
-  result.stderr.listen((data) {
-    stderr.write(utf8.decode(data));
-  });
+  result.stdout
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .listen(stdout.write);
+  result.stderr
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .listen(stderr.write);
   final exitCode = await result.exitCode;
   if (exitCode != 0) {
     stderr.writeln('Linux dependency command failed with exit code $exitCode.');

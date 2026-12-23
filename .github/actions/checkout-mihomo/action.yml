@@ -1,0 +1,65 @@
+name: Checkout and verify mihomo submodule
+description: Checks out core/Clash.Meta at the tag pinned in mihomo-version.txt when the gitlink checkout is missing or incomplete.
+
+inputs:
+  verify-remote:
+    description: Assert HEAD matches the official remote tag commit.
+    required: false
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Ensure official mihomo submodule
+      shell: bash
+      env:
+        VERIFY_REMOTE: ${{ inputs.verify-remote }}
+      run: |
+        set -euo pipefail
+        version="$(tr -d '[:space:]' < mihomo-version.txt)"
+        case "$version" in
+          v[0-9]*.[0-9]*.[0-9]*) ;;
+          *)
+            echo "::error::mihomo-version.txt must contain vMAJOR.MINOR.PATCH, got: $version"
+            exit 1
+            ;;
+        esac
+
+        url="$(git config -f .gitmodules --get submodule.core/Clash.Meta.url)"
+        if [[ "$url" != 'https://github.com/MetaCubeX/mihomo.git' ]]; then
+          echo "::error::Unexpected mihomo submodule URL: $url"
+          exit 1
+        fi
+        if [[ -n "$(git config -f .gitmodules --get submodule.core/Clash.Meta.branch || true)" ]]; then
+          echo "::error::core/Clash.Meta must be pinned by gitlink/tag, not a remote branch"
+          exit 1
+        fi
+
+        if [[ ! -f core/Clash.Meta/go.mod ]]; then
+          echo "core/Clash.Meta/go.mod missing after checkout; cloning official tag $version."
+          rm -rf core/Clash.Meta
+          git clone --depth 1 --branch "$version" "$url" core/Clash.Meta
+        fi
+
+        if [[ "$VERIFY_REMOTE" == 'true' ]]; then
+          pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
+          tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"
+          if [[ -z "$tag_commit" ]]; then
+            tag_commit="$(git ls-remote "$url" "refs/tags/$version" | awk 'NR == 1 { print $1 }')"
+          fi
+          if [[ -z "$tag_commit" ]]; then
+            echo "::error::Official mihomo tag not found: $version"
+            exit 1
+          fi
+          if [[ "$pinned_commit" != "$tag_commit" ]]; then
+            echo "::error::Submodule commit $pinned_commit does not match $version ($tag_commit)"
+            exit 1
+          fi
+        fi
+
+        grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
+        if grep -Eq '^core_version:' build_config.yaml; then
+          echo '::error::build_config.yaml must not declare core_version'
+          exit 1
+        fi
+        echo "mihomo submodule ready: $version ($(git -C core/Clash.Meta rev-parse --short HEAD))"

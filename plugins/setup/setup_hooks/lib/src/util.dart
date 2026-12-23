@@ -89,16 +89,18 @@ Future<void> runCommandStream(
     includeParentEnvironment: true,
     runInShell: Platform.isWindows,
   );
-  process.stdout.transform(utf8.decoder).transform(const LineSplitter()).listen(
-    (line) {
-      if (line.isNotEmpty) _log.info(line);
-    },
-  );
-  process.stderr.transform(utf8.decoder).transform(const LineSplitter()).listen(
-    (line) {
-      if (line.isNotEmpty) _log.warning(line);
-    },
-  );
+  process.stdout
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .transform(const LineSplitter())
+      .listen((line) {
+        if (line.isNotEmpty) _log.info(line);
+      });
+  process.stderr
+      .transform(const Utf8Decoder(allowMalformed: true))
+      .transform(const LineSplitter())
+      .listen((line) {
+        if (line.isNotEmpty) _log.warning(line);
+      });
   final exitCode = await process.exitCode;
   if (exitCode != 0) {
     throw CommandFailedException(
