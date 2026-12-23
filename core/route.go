@@ -2,11 +2,20 @@ package core
 
 import (
 	"context"
+	"io"
 	"maps"
 	"slices"
 	"sync"
 	"time"
+
+	cp "github.com/metacubex/mihomo/constant/provider"
+	"github.com/metacubex/mihomo/tunnel"
 )
+
+type providerKey struct {
+	kind string
+	name string
+}
 
 // mihomo has no hook for a health check moving a URLTest or Fallback pick, so
 // the picks are re-read on this timer while the host watches.
@@ -17,7 +26,7 @@ type routeTracker struct {
 	epoch            uint64
 	picksVersion     uint64
 	picks            map[string]string
-	providerVersions map[string]uint32
+	providerVersions map[providerKey]uint32
 	ruleSets         map[string]any
 	watched          bool
 	watchSeq         uint64
@@ -43,15 +52,23 @@ func publishLoadedProviders(names []string) {
 const providerPollInterval = time.Second
 
 var providerPoller struct {
-	mu     sync.Mutex
-	cancel context.CancelFunc
+	mu      sync.Mutex
+	cancel  context.CancelFunc
+	ruleSub io.Closer
 }
 
 func startProviderPoller() {
 	stopProviderPoller()
 	ctx, cancel := context.WithCancel(context.Background())
+	sub := tunnel.RuleUpdateCallback().Register(func(updated cp.RuleProvider) {
+		if !isRunning.Load() || updated == nil || updated.VehicleType() == cp.Compatible {
+			return
+		}
+		safeGo("rule provider update", refreshRoute)
+	})
 	providerPoller.mu.Lock()
 	providerPoller.cancel = cancel
+	providerPoller.ruleSub = sub
 	providerPoller.mu.Unlock()
 	safeGo("provider poller", func() {
 		ticker := time.NewTicker(providerPollInterval)
@@ -69,10 +86,16 @@ func startProviderPoller() {
 
 func stopProviderPoller() {
 	providerPoller.mu.Lock()
-	defer providerPoller.mu.Unlock()
-	if providerPoller.cancel != nil {
-		providerPoller.cancel()
-		providerPoller.cancel = nil
+	cancel := providerPoller.cancel
+	sub := providerPoller.ruleSub
+	providerPoller.cancel = nil
+	providerPoller.ruleSub = nil
+	providerPoller.mu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+	if sub != nil {
+		_ = sub.Close()
 	}
 }
 
@@ -90,16 +113,20 @@ func pollProviderVersions() {
 		selectMu.Unlock()
 		return
 	}
-	changed := make([]string, 0)
-	for name, version := range versions {
-		if old, ok := previous[name]; !ok || old != version {
-			changed = append(changed, name)
+	changedSet := make(map[string]struct{})
+	for key, version := range versions {
+		if old, ok := previous[key]; !ok || old != version {
+			changedSet[key.name] = struct{}{}
 		}
 	}
-	for name := range previous {
-		if _, ok := versions[name]; !ok {
-			changed = append(changed, name)
+	for key := range previous {
+		if _, ok := versions[key]; !ok {
+			changedSet[key.name] = struct{}{}
 		}
+	}
+	changed := make([]string, 0, len(changedSet))
+	for name := range changedSet {
+		changed = append(changed, name)
 	}
 	slices.Sort(changed)
 	currentRoute.providerVersions = versions
@@ -134,15 +161,15 @@ func routeStamp() (epoch, picksVersion uint64) {
 	return currentRoute.epoch, currentRoute.picksVersion
 }
 
-func readProviderVersions() map[string]uint32 {
+func readProviderVersions() map[providerKey]uint32 {
 	providers := proxyProviders()
 	ruleProvidersMap := ruleProviders()
-	versions := make(map[string]uint32, len(providers)+len(ruleProvidersMap))
+	versions := make(map[providerKey]uint32, len(providers)+len(ruleProvidersMap))
 	for name, p := range providers {
-		versions[name] = providerVersion(p)
+		versions[providerKey{kind: "proxy", name: name}] = providerVersion(p)
 	}
 	for name, p := range ruleProvidersMap {
-		versions[name] = providerVersion(p)
+		versions[providerKey{kind: "rule", name: name}] = providerVersion(p)
 	}
 	return versions
 }
@@ -157,7 +184,7 @@ func providerVersion(provider any) uint32 {
 	return 0
 }
 
-func readPicks() (map[string]string, map[string]uint32) {
+func readPicks() (map[string]string, map[providerKey]uint32) {
 	picks := map[string]string{}
 	for name, proxy := range allProxies() {
 		if group, ok := adapterAs[pickableGroup](proxy); ok {
@@ -186,20 +213,36 @@ func refreshRouteLocked(structural bool) {
 
 	currentRoute.mu.Lock()
 	previousVersions := currentRoute.providerVersions
-	changedProviders := make([]string, 0)
+	changedSet := make(map[string]struct{})
 	if previousVersions != nil {
-		for name, version := range versions {
-			if previous, ok := previousVersions[name]; !ok || previous != version {
-				changedProviders = append(changedProviders, name)
+		for key, version := range versions {
+			if previous, ok := previousVersions[key]; !ok || previous != version {
+				changedSet[key.name] = struct{}{}
 			}
 		}
-		for name := range previousVersions {
-			if _, ok := versions[name]; !ok {
-				changedProviders = append(changedProviders, name)
+		for key := range previousVersions {
+			if _, ok := versions[key]; !ok {
+				changedSet[key.name] = struct{}{}
 			}
 		}
-		slices.Sort(changedProviders)
 	}
+	if currentRoute.ruleSets != nil {
+		for name, strategy := range ruleSets {
+			if previous, ok := currentRoute.ruleSets[name]; !ok || previous != strategy {
+				changedSet[name] = struct{}{}
+			}
+		}
+		for name := range currentRoute.ruleSets {
+			if _, ok := ruleSets[name]; !ok {
+				changedSet[name] = struct{}{}
+			}
+		}
+	}
+	changedProviders := make([]string, 0, len(changedSet))
+	for name := range changedSet {
+		changedProviders = append(changedProviders, name)
+	}
+	slices.Sort(changedProviders)
 	if previousVersions != nil && !maps.Equal(versions, previousVersions) {
 		structural = true
 	}
@@ -261,7 +304,7 @@ func handleWatchRoute(watch bool, seq uint64) RouteState {
 	if watch && currentRoute.stopPoll == nil {
 		ctx, cancel := context.WithCancel(context.Background())
 		currentRoute.stopPoll = cancel
-		go pollRoute(ctx)
+		safeGo("route poller", func() { pollRoute(ctx) })
 	}
 	if !watch {
 		stopRoutePollLocked()
@@ -277,6 +320,14 @@ func stopRouteWatch() {
 	currentRoute.watchSeq = max(currentRoute.watchSeq, methodCallSeq.Add(1))
 	currentRoute.watched = false
 	stopRoutePollLocked()
+}
+
+func resetRouteState() {
+	currentRoute.mu.Lock()
+	defer currentRoute.mu.Unlock()
+	currentRoute.providerVersions = nil
+	currentRoute.ruleSets = nil
+	currentRoute.picks = nil
 }
 
 func stopRoutePollLocked() {

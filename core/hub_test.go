@@ -469,9 +469,7 @@ func TestHandleValidateConfigReportsMalformedYaml(t *testing.T) {
 	}
 }
 
-// The provider entry has to win, because that is the one handleGetProxies
-// reports under the shared name and the one the host is asking about.
-func TestLookupProxyPrefersTheProviderEntry(t *testing.T) {
+func TestLookupProxyPrefersTheConfigEntry(t *testing.T) {
 	base := namedProxy("shared")
 	fromProvider := newCachingProvider("subscription", "shared", "node-a")
 
@@ -481,13 +479,13 @@ func TestLookupProxyPrefersTheProviderEntry(t *testing.T) {
 	)
 	t.Cleanup(func() { tunnel.UpdateProxies(nil, nil) })
 
-	if got := lookupProxy("shared"); got == base {
-		t.Error("lookupProxy(shared) returned the base entry, want the provider one")
+	if got := lookupProxy("shared"); got != base {
+		t.Error("lookupProxy(shared) returned the provider entry, want the config one")
 	}
 	if got := lookupProxy("node-a"); got == nil {
 		t.Error("lookupProxy(node-a) = nil, want the provider entry")
 	}
-	if got := lookupProxy("DIRECT"); got != base && got == nil {
+	if lookupProxy("DIRECT") == nil {
 		t.Error("lookupProxy(DIRECT) = nil, want the base entry")
 	}
 	if got := lookupProxy("missing"); got != nil {
@@ -1149,5 +1147,22 @@ func TestDumpRuleSetRejectsText(t *testing.T) {
 	}
 	if _, err := handleDumpRuleSet(path); err == nil {
 		t.Fatal("dumping a text rule set succeeded")
+	}
+}
+
+func TestEmitDialerLoopFallbackMatchesOfficialLoopbackAndBoundsCache(t *testing.T) {
+	t.Cleanup(clearDialerLoopCache)
+	clearDialerLoopCache()
+	if !isLoopLogMessage("reject loopback connection to: 127.0.0.1:7890") {
+		t.Fatal("official loopback rejection message was not recognized")
+	}
+	for i := 0; i < maxDialerLoopEntries+10; i++ {
+		emitDialerLoopFallback(fmt.Sprintf("reject loopback connection to: 127.0.0.1:%d", 1000+i))
+	}
+	dialerLoopMu.Lock()
+	size := len(dialerLoopLast)
+	dialerLoopMu.Unlock()
+	if size > maxDialerLoopEntries {
+		t.Fatalf("dialerLoopLast grew to %d entries, want <= %d", size, maxDialerLoopEntries)
 	}
 }

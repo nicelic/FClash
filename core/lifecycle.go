@@ -42,6 +42,7 @@ func handleStartListener() bool {
 	defer configMu.Unlock()
 	isRunning.Store(true)
 	updateListeners(currentConfig)
+	applyRouteServer(currentConfig)
 	resolver.ResetConnection()
 	refreshRoute()
 	startRequestPoller()
@@ -60,13 +61,8 @@ func handleStopListener() bool {
 	return true
 }
 
-func updateListeners(cfg *config.Config) {
-	if cfg == nil || !isRunning.Load() {
-		return
-	}
+func applyPortAndAuthListeners(cfg *config.Config) {
 	general := cfg.General
-	listener.PatchInboundListeners(cfg.Listeners, tunnel.Tunnel, true)
-
 	listener.SetAllowLan(general.AllowLan)
 	inbound.SetSkipAuthPrefixes(general.SkipAuthPrefixes)
 	inbound.SetAllowedIPs(general.LanAllowedIPs)
@@ -81,8 +77,17 @@ func updateListeners(cfg *config.Config) {
 	listener.ReCreateShadowSocks(general.ShadowSocksConfig, tunnel.Tunnel)
 	listener.ReCreateVmess(general.VmessConfig, tunnel.Tunnel)
 	listener.ReCreateTuic(general.TuicServer, tunnel.Tunnel)
+}
+
+func updateListeners(cfg *config.Config) {
+	if cfg == nil || !isRunning.Load() {
+		return
+	}
+	listener.PatchInboundListeners(cfg.Listeners, tunnel.Tunnel, true)
+	listener.PatchTunnel(cfg.Tunnels, tunnel.Tunnel)
+	applyPortAndAuthListeners(cfg)
 	if runtime.GOOS != "android" {
-		listener.ReCreateTun(general.Tun, tunnel.Tunnel)
+		listener.ReCreateTun(cfg.General.Tun, tunnel.Tunnel)
 	}
 }
 
@@ -91,6 +96,10 @@ func handleShutdown() bool {
 	stopRequestPoller()
 	stopProviderPoller()
 	stopRouteWatch()
+	cancelLoadMemoryRelease()
+	resetRouteState()
+	clearPendingProbeRoutes()
+	clearDialerLoopCache()
 
 	configMu.Lock()
 	isRunning.Store(false)
@@ -98,6 +107,7 @@ func handleShutdown() bool {
 	stopGeoScheduler()
 	executor.Shutdown()
 	currentConfig = nil
+	savedSkipAuthPrefixes = nil
 	isInit.Store(false)
 	configMu.Unlock()
 
@@ -126,6 +136,15 @@ func scheduleLoadMemoryRelease() {
 		return
 	}
 	loadReleaseTimer.Reset(loadReleaseDelay)
+}
+
+func cancelLoadMemoryRelease() {
+	loadReleaseMu.Lock()
+	defer loadReleaseMu.Unlock()
+	if loadReleaseTimer != nil {
+		loadReleaseTimer.Stop()
+		loadReleaseTimer = nil
+	}
 }
 
 // HeapIdle still counts spans the runtime has already handed back to the OS,

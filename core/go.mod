@@ -151,6 +151,9 @@ tool (
 	golang.org/x/mobile/cmd/gomobile
 )
 
+// for https://github.com/golang/protobuf/issues/1704
+replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
+
 godebug (
 	rsa1024min=0
 	x509negativeserial=1

@@ -55,8 +55,8 @@ ProcessResult runCommand(
     workingDirectory: workingDirectory,
     environment: _withToolSearchPath(environment),
     includeParentEnvironment: includeParentEnvironment,
-    stdoutEncoding: systemEncoding,
-    stderrEncoding: systemEncoding,
+    stdoutEncoding: const Utf8Codec(allowMalformed: true),
+    stderrEncoding: const Utf8Codec(allowMalformed: true),
   );
   final out = (result.stdout as String).trim();
   final err = (result.stderr as String).trim();

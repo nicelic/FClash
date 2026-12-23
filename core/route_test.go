@@ -305,3 +305,84 @@ func TestStopRouteWatchOutranksEarlierWatches(t *testing.T) {
 		t.Error("a watch issued after the stop was ignored")
 	}
 }
+
+func TestProviderVersionsKeepSameNameProxyAndRuleSeparate(t *testing.T) {
+	const shared = "shared"
+	proxyProvider := newCachingProvider(shared, "node-a")
+	ruleProvider := rp.NewRuleSetProvider(
+		shared, cp.Domain, cp.YamlRule, 0,
+		resource.NewFileVehicle(filepath.Join(t.TempDir(), "rules.yaml")),
+		nil, nil, rules.ParseRule,
+	).(*rp.RuleSetProvider)
+	withTunnelProviders(
+		t,
+		map[string]cp.ProxyProvider{shared: proxyProvider},
+		map[string]cp.RuleProvider{shared: ruleProvider},
+	)
+
+	versions := readProviderVersions()
+	if _, ok := versions[providerKey{kind: "proxy", name: shared}]; !ok {
+		t.Fatalf("missing proxy provider version key in %+v", versions)
+	}
+	if _, ok := versions[providerKey{kind: "rule", name: shared}]; !ok {
+		t.Fatalf("missing rule provider version key in %+v", versions)
+	}
+}
+
+func TestToExternalProviderCarriesPathAndUpdatedAt(t *testing.T) {
+	rp.SetTunnel(tunnel.Tunnel)
+	rulePath := filepath.Join(t.TempDir(), "ruleset.yaml")
+	ruleSet := rp.NewRuleSetProvider(
+		"ruleset", cp.Domain, cp.YamlRule, 0,
+		resource.NewFileVehicle(rulePath),
+		nil, nil, rules.ParseRule,
+	).(*rp.RuleSetProvider)
+	if _, _, err := ruleSet.SideUpdate([]byte("payload:\n  - example.com\n")); err != nil {
+		t.Fatalf("SideUpdate: %v", err)
+	}
+
+	got, err := toExternalProvider(ruleSet)
+	if err != nil {
+		t.Fatalf("toExternalProvider: %v", err)
+	}
+	if got.Path != rulePath {
+		t.Errorf("Path = %q, want %q", got.Path, rulePath)
+	}
+	if got.UpdateAt.IsZero() {
+		t.Error("UpdateAt remained zero after SideUpdate")
+	}
+}
+
+func TestHandleGetExternalProvidersKeepsSameNameProxyAndRule(t *testing.T) {
+	const shared = "shared"
+	dir := t.TempDir()
+	proxyProvider, err := provider.NewProxySetProvider(
+		shared, 0, nil,
+		func([]byte) ([]constant.Proxy, error) { return nil, nil },
+		resource.NewFileVehicle(filepath.Join(dir, "proxies.yaml")),
+		provider.NewHealthCheck(nil, "", 0, 0, true, nil),
+	)
+	if err != nil {
+		t.Fatalf("NewProxySetProvider: %v", err)
+	}
+	t.Cleanup(func() { _ = proxyProvider.Close() })
+	ruleProvider := rp.NewRuleSetProvider(
+		shared, cp.Domain, cp.YamlRule, 0,
+		resource.NewFileVehicle(filepath.Join(dir, "rules.yaml")),
+		nil, nil, rules.ParseRule,
+	).(*rp.RuleSetProvider)
+	t.Cleanup(func() { _ = ruleProvider.Close() })
+	withTunnelProviders(
+		t,
+		map[string]cp.ProxyProvider{shared: proxyProvider},
+		map[string]cp.RuleProvider{shared: ruleProvider},
+	)
+
+	eps := handleGetExternalProviders()
+	if len(eps) != 2 {
+		t.Fatalf("got %d providers, want 2: %+v", len(eps), eps)
+	}
+	if eps[0].Type == eps[1].Type {
+		t.Fatalf("expected distinct Proxy and Rule entries, got %+v", eps)
+	}
+}

@@ -55,6 +55,12 @@ jobs:
           dart run intl_utils:generate
           git checkout -- pubspec.yaml
 
+      - name: Setup Rust toolchain for FRB
+        if: inputs.run_frb
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.0'
+
       - name: Regenerate FRB bindings
         if: inputs.run_frb
         run: |

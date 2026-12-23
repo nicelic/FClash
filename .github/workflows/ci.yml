@@ -69,9 +69,6 @@ jobs:
       - name: Skip Go core build hook
         run: yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
 
-      - name: Normalize Dart format
-        run: dart format lib test tool plugins setup.dart
-
       - name: Check format
         run: dart format --output=none --set-exit-if-changed lib test tool plugins setup.dart
 
@@ -138,6 +135,9 @@ jobs:
         with:
           go-version: ${{ env.GO_VERSION }}
           cache-dependency-path: core/go.sum
+
+      - name: Verify mihomo migration
+        run: bash tool/check_mihomo_migration.sh
 
       - name: Validate Go core wrapper
         working-directory: core

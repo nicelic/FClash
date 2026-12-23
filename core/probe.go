@@ -9,6 +9,7 @@ import (
 	"io"
 	"net"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	N "github.com/metacubex/mihomo/common/net"
@@ -113,6 +114,9 @@ func (d *probeDialer) route() *probeRoute {
 	if last == nil {
 		return nil
 	}
+	if !last.settled.Load() {
+		settleProbeRouteFromManager(last)
+	}
 	if route := last.resolve(); route != nil {
 		chains := append([]string(nil), route.chains...)
 		if len(chains) == 0 {
@@ -123,14 +127,21 @@ func (d *probeDialer) route() *probeRoute {
 	return &probeRoute{chains: []string{"DIRECT"}}
 }
 
-// The tunnel registers the tracker, which settles the route, before it relays
-// the first byte back, so the request never has to wait for the route.
 type routedConn struct {
 	net.Conn
 	metadata *constant.Metadata
 
-	mu    sync.Mutex
-	route *probeRoute
+	settled atomic.Bool
+	mu      sync.Mutex
+	route   *probeRoute
+}
+
+func (c *routedConn) Read(p []byte) (int, error) {
+	n, err := c.Conn.Read(p)
+	if !c.settled.Load() {
+		settleProbeRouteFromManager(c)
+	}
+	return n, err
 }
 
 func (c *routedConn) Close() error {
@@ -146,8 +157,32 @@ func (c *routedConn) resolve() *probeRoute {
 
 func (c *routedConn) settle(route *probeRoute) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.route = route
+	c.settled.Store(true)
+	c.mu.Unlock()
+}
+
+func settleProbeRouteFromManager(routed *routedConn) {
+	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
+		info := tracker.Info()
+		if info.Metadata != routed.metadata {
+			return true
+		}
+		routed.settle(&probeRoute{
+			chains:      append([]string(nil), info.Chain...),
+			rule:        info.Rule,
+			rulePayload: info.RulePayload,
+		})
+		pendingProbeRoutes.CompareAndDelete(routed.metadata, routed)
+		return false
+	})
+}
+
+func clearPendingProbeRoutes() {
+	pendingProbeRoutes.Range(func(key, _ any) bool {
+		pendingProbeRoutes.Delete(key)
+		return true
+	})
 }
 
 func notifyProbeRoute(tracker statistic.Tracker) {

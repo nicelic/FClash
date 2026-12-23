@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -17,7 +18,6 @@ import (
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/hub/route"
 	authStore "github.com/metacubex/mihomo/listener/auth"
@@ -27,8 +27,9 @@ import (
 )
 
 var (
-	configMu      sync.Mutex
-	currentConfig *config.Config
+	configMu              sync.Mutex
+	currentConfig         *config.Config
+	savedSkipAuthPrefixes *[]netip.Prefix
 
 	// mihomo exposes runtime proxies through maps; keep the raw profile order for UI enumeration.
 	configuredProxyGroupNames []string
@@ -168,15 +169,72 @@ func applyConfig(params *SetupParams) error {
 		cfg = fallback
 	}
 
+	savedSkipAuthPrefixes = nil
 	configuredProxyGroupNames = groupNames
 	currentConfig = cfg
-	hub.ApplyConfig(cfg)
+	applyEffectiveConfig(cfg, isRunning.Load())
 	patchSelectGroup(params.SelectedMap)
 	bumpRouteEpoch()
-	updateListeners(cfg)
 	reconcileGeoUpdater()
 	scheduleLoadMemoryRelease()
 	return err
+}
+
+func canApplyIPTables(cfg *config.Config, tunEnabled bool) bool {
+	if runtime.GOOS != "linux" || cfg.IPTables == nil || !cfg.IPTables.Enable || tunEnabled || os.Geteuid() != 0 {
+		return false
+	}
+	if cfg.General.TProxyPort <= 0 {
+		return false
+	}
+	if cfg.IPTables.DnsRedirect {
+		if cfg.DNS == nil || !cfg.DNS.Enable {
+			return false
+		}
+		if _, err := netip.ParseAddrPort(cfg.DNS.Listen); err != nil {
+			return false
+		}
+	}
+	return true
+}
+
+func applyRouteServer(cfg *config.Config) {
+	if cfg == nil || cfg.Controller == nil {
+		return
+	}
+	if cfg.Controller.ExternalUI != "" {
+		route.SetUIPath(cfg.Controller.ExternalUI)
+	}
+	route.ReCreateServer(routeConfig(cfg))
+}
+
+func applyEffectiveConfig(cfg *config.Config, running bool) {
+	effectiveCfg := *cfg
+	effectiveGeneral := *cfg.General
+	effectiveCfg.General = &effectiveGeneral
+	if runtime.GOOS == "android" || !running {
+		effectiveGeneral.Tun.Enable = false
+	}
+	if !running {
+		effectiveCfg.Listeners = nil
+		effectiveCfg.Tunnels = nil
+		if effectiveCfg.Controller != nil {
+			controller := *effectiveCfg.Controller
+			controller.ExternalUIURL = ""
+			effectiveCfg.Controller = &controller
+		}
+	}
+	if effectiveCfg.IPTables != nil && effectiveCfg.IPTables.Enable && !canApplyIPTables(&effectiveCfg, effectiveGeneral.Tun.Enable) {
+		log.Warnln("iptables ignored: prerequisites not met for safe core execution")
+		iptables := *effectiveCfg.IPTables
+		iptables.Enable = false
+		effectiveCfg.IPTables = &iptables
+	}
+	executor.ApplyConfig(&effectiveCfg, false)
+	if running {
+		applyPortAndAuthListeners(cfg)
+		applyRouteServer(cfg)
+	}
 }
 
 func updateConfig(params *UpdateParams) error {
@@ -341,8 +399,18 @@ func applyAuthentication(cfg *config.Config, authentication []string) {
 	cfg.Users = users
 	authStore.Default.SetAuthenticator(auth.NewAuthenticator(users))
 	if len(users) > 0 {
-		// A loopback exemption would let any local app bypass the credentials.
+		if savedSkipAuthPrefixes == nil {
+			copied := append([]netip.Prefix(nil), cfg.General.SkipAuthPrefixes...)
+			savedSkipAuthPrefixes = &copied
+		}
 		cfg.General.SkipAuthPrefixes = nil
 		inbound.SetSkipAuthPrefixes(nil)
+		return
+	}
+	if savedSkipAuthPrefixes != nil {
+		restored := append([]netip.Prefix(nil), (*savedSkipAuthPrefixes)...)
+		cfg.General.SkipAuthPrefixes = restored
+		inbound.SetSkipAuthPrefixes(restored)
+		savedSkipAuthPrefixes = nil
 	}
 }

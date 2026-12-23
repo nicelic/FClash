@@ -52,24 +52,47 @@ func lookupExternalProvider(name string) (cp.Provider, bool) {
 	return nil, false
 }
 
+func externalProviderMeta(p cp.Provider) (path string, updateAt time.Time) {
+	if f, ok := p.(interface {
+		Vehicle() cp.Vehicle
+		UpdatedAt() time.Time
+	}); ok {
+		if vehicle := f.Vehicle(); vehicle != nil {
+			path = vehicle.Path()
+		}
+		updateAt = f.UpdatedAt()
+	}
+	return path, updateAt
+}
+
 func toExternalProvider(p cp.Provider) (*ExternalProvider, error) {
 	switch typed := p.(type) {
 	case *provider.ProxySetProvider:
+		if typed == nil {
+			return nil, errNotExternalProvider
+		}
+		path, updateAt := externalProviderMeta(typed)
 		return &ExternalProvider{
 			Name:             typed.Name(),
 			Type:             typed.Type().String(),
 			VehicleType:      typed.VehicleType().String(),
 			Count:            typed.Count(),
-			UpdateAt:         time.Time{},
+			Path:             path,
+			UpdateAt:         updateAt,
 			SubscriptionInfo: subscriptionInfo(typed.Name()),
 		}, nil
 	case *rp.RuleSetProvider:
+		if typed == nil {
+			return nil, errNotExternalProvider
+		}
+		path, updateAt := externalProviderMeta(typed)
 		return &ExternalProvider{
 			Name:        typed.Name(),
 			Type:        typed.Type().String(),
 			VehicleType: typed.VehicleType().String(),
 			Count:       typed.Count(),
-			UpdateAt:    time.Time{},
+			Path:        path,
+			UpdateAt:    updateAt,
 		}, nil
 	default:
 		return nil, errNotExternalProvider
@@ -90,15 +113,30 @@ func sideUpdateExternalProvider(p cp.Provider, data []byte) error {
 }
 
 func handleGetExternalProviders() []ExternalProvider {
-	providers := externalProviders()
-	eps := make([]ExternalProvider, 0, len(providers))
-	for _, p := range providers {
+	proxyMap := proxyProviders()
+	ruleMap := ruleProviders()
+	eps := make([]ExternalProvider, 0, len(proxyMap)+len(ruleMap))
+	for _, p := range proxyMap {
+		if p.VehicleType() == cp.Compatible {
+			continue
+		}
+		if externalProvider, err := toExternalProvider(p); err == nil {
+			eps = append(eps, *externalProvider)
+		}
+	}
+	for _, p := range ruleMap {
+		if p.VehicleType() == cp.Compatible {
+			continue
+		}
 		if externalProvider, err := toExternalProvider(p); err == nil {
 			eps = append(eps, *externalProvider)
 		}
 	}
 	slices.SortFunc(eps, func(a, b ExternalProvider) int {
-		return cmp.Compare(a.Name, b.Name)
+		if c := cmp.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.Type, b.Type)
 	})
 	return eps
 }

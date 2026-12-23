@@ -25,7 +25,7 @@ var (
 	dnsResultLog       = regexp.MustCompile("^\\[DNS\\]\\s+(.+?)\\s+-->\\s+(.+?)\\s+from\\s+(.+)$")
 	dnsResultNoSource  = regexp.MustCompile("^\\[DNS\\]\\s+(.+?)\\s+-->\\s+(.+)$")
 	dnsCacheLog        = regexp.MustCompile("^\\[DNS\\]\\s+cache hit\\s+(.+?)\\s+-->\\s+(.+?),\\s+expire at\\s+(.+)$")
-	dnsErrorLog        = regexp.MustCompile("^\\[DNS Server\\]\\s+Exchange\\s+(\\S+)\\s+failed:\\s+(.+)$")
+	dnsErrorLog        = regexp.MustCompile("^\\[DNS Server\\]\\s+Exchange\\s+(.+?)\\s+failed:\\s+(.+)$")
 )
 
 func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
@@ -41,19 +41,19 @@ func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
 	case dnsResolveLog.MatchString(payload):
 		match := dnsResolveLog.FindStringSubmatch(payload)
 		return DnsQuery{
-			Domain:    trimDnsName(match[1]),
-			Type:      strings.ToUpper(match[2]),
-			Initiator: strings.TrimSpace(match[3]),
-			Answers:   []string{},
-			Time:      now,
+			Domain:   trimDnsName(match[1]),
+			Type:     strings.ToUpper(match[2]),
+			Upstream: strings.TrimSpace(match[3]),
+			Answers:  []string{},
+			Time:     now,
 		}, true
 	case dnsResultLog.MatchString(payload):
 		match := dnsResultLog.FindStringSubmatch(payload)
 		return DnsQuery{
-			Domain:    trimDnsName(match[1]),
-			Initiator: strings.TrimSpace(match[3]),
-			Answers:   splitDnsAnswers(match[2]),
-			Time:      now,
+			Domain:   trimDnsName(match[1]),
+			Upstream: strings.TrimSpace(match[3]),
+			Answers:  splitDnsAnswers(match[2]),
+			Time:     now,
 		}, true
 	case dnsCacheLog.MatchString(payload):
 		match := dnsCacheLog.FindStringSubmatch(payload)
@@ -72,8 +72,10 @@ func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
 		}, true
 	case dnsErrorLog.MatchString(payload):
 		match := dnsErrorLog.FindStringSubmatch(payload)
+		domain, qType := parseDnsQuestion(match[1])
 		return DnsQuery{
-			Domain:  trimDnsName(match[1]),
+			Domain:  domain,
+			Type:    qType,
 			Answers: []string{},
 			Error:   strings.TrimSpace(match[2]),
 			Time:    now,
@@ -81,6 +83,19 @@ func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
 	default:
 		return DnsQuery{}, false
 	}
+}
+
+func parseDnsQuestion(raw string) (domain, qType string) {
+	cleaned := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(raw), ";"))
+	fields := strings.Fields(cleaned)
+	if len(fields) == 0 {
+		return "", ""
+	}
+	domain = trimDnsName(fields[0])
+	if len(fields) >= 3 {
+		qType = strings.ToUpper(fields[len(fields)-1])
+	}
+	return domain, qType
 }
 
 func trimDnsName(name string) string {

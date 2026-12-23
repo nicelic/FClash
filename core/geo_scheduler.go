@@ -69,8 +69,11 @@ func updateGeoResource(geoType string) {
 	}
 	status := GeoUpdateStatus{Type: geoType, Updating: true}
 	sendMessage(GeoUpdateMessage, status)
-	err := resource.update()
-	releaseGeoUpdate(geoType)
+	var err error
+	func() {
+		defer releaseGeoUpdate(geoType)
+		err = resource.update()
+	}()
 	scheduleReclaimOwnership()
 	status.Updating = false
 	if err != nil {

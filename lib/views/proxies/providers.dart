@@ -419,7 +419,7 @@ Future<void> _sideLoadProvider(
   List<int> bytes,
 ) async {
   final path = provider.path;
-  if (path == null) return;
+  if (path == null || path.isEmpty) return;
   final data = _decodeProviderFile(bytes);
   final message = await ref
       .read(proxiesActionProvider.notifier)

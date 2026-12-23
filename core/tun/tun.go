@@ -82,6 +82,11 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		if _, after, ok := strings.Cut(d, "://"); ok {
 			d = after
 		}
+		if d == "any" {
+			d = "0.0.0.0"
+		} else if strings.HasPrefix(d, "any:") {
+			d = "0.0.0.0" + d[len("any"):]
+		}
 		addrPort, err := netip.ParseAddrPort(d)
 		if err != nil {
 			addrPort, err = netip.ParseAddrPort(net.JoinHostPort(d, "53"))

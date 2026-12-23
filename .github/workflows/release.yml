@@ -58,6 +58,8 @@ jobs:
 
       - name: Ensure mihomo submodule
         uses: ./.github/actions/checkout-mihomo
+        with:
+          verify-remote: 'true'
 
       - name: Validate release metadata and select matrix
         id: meta

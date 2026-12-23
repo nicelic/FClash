@@ -29,7 +29,15 @@ type logPump struct {
 	stopped      atomic.Bool
 }
 
-var dialerLoopLast sync.Map
+const (
+	dialerLoopCooldown   = 3 * time.Second
+	maxDialerLoopEntries = 64
+)
+
+var (
+	dialerLoopMu   sync.Mutex
+	dialerLoopLast = map[string]time.Time{}
+)
 
 func (pump *logPump) run() {
 	for event := range pump.subscription {
@@ -47,17 +55,40 @@ func (pump *logPump) run() {
 	}
 }
 
+func isLoopLogMessage(lower string) bool {
+	return strings.Contains(lower, "reject loopback connection") ||
+		strings.Contains(lower, "dialer loop") ||
+		strings.Contains(lower, "proxy loop")
+}
+
+func clearDialerLoopCache() {
+	dialerLoopMu.Lock()
+	clear(dialerLoopLast)
+	dialerLoopMu.Unlock()
+}
+
 func emitDialerLoopFallback(payload string) {
 	trimmed := strings.TrimSpace(payload)
 	lower := strings.ToLower(trimmed)
-	if !strings.Contains(lower, "dialer loop") && !strings.Contains(lower, "proxy loop") {
+	if !isLoopLogMessage(lower) {
 		return
 	}
 	now := time.Now()
-	if previous, loaded := dialerLoopLast.Load(trimmed); loaded && now.Sub(previous.(time.Time)) < 3*time.Second {
+	dialerLoopMu.Lock()
+	for key, last := range dialerLoopLast {
+		if now.Sub(last) >= dialerLoopCooldown {
+			delete(dialerLoopLast, key)
+		}
+	}
+	if last, exists := dialerLoopLast[trimmed]; exists && now.Sub(last) < dialerLoopCooldown {
+		dialerLoopMu.Unlock()
 		return
 	}
-	dialerLoopLast.Store(trimmed, now)
+	if len(dialerLoopLast) >= maxDialerLoopEntries {
+		clear(dialerLoopLast)
+	}
+	dialerLoopLast[trimmed] = now
+	dialerLoopMu.Unlock()
 	sendMessage(DialerLoopMessage, trimmed)
 }
 

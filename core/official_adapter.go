@@ -7,6 +7,7 @@ import (
 	"github.com/metacubex/mihomo/component/profile/cachefile"
 	"github.com/metacubex/mihomo/constant"
 	cp "github.com/metacubex/mihomo/constant/provider"
+	"github.com/metacubex/mihomo/hub/route"
 	"github.com/metacubex/mihomo/listener"
 	listenerConfig "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/tunnel"
@@ -17,17 +18,17 @@ import (
 // table, matching mihomo's name resolution order.
 func allProxies() map[string]constant.Proxy {
 	proxies := make(map[string]constant.Proxy)
+	for name, proxy := range tunnel.Proxies() {
+		if proxy != nil {
+			proxies[name] = proxy
+		}
+	}
 	for _, proxyProvider := range tunnel.Providers() {
 		for _, proxy := range proxyProvider.Proxies() {
 			if proxy != nil {
-				proxies[proxy.Name()] = proxy
-			}
-		}
-	}
-	for name, proxy := range tunnel.Proxies() {
-		if proxy != nil {
-			if _, exists := proxies[name]; !exists {
-				proxies[name] = proxy
+				if _, exists := proxies[proxy.Name()]; !exists {
+					proxies[proxy.Name()] = proxy
+				}
 			}
 		}
 	}
@@ -89,6 +90,7 @@ func subscriptionInfo(name string) *provider.SubscriptionInfo {
 
 func stopListeners() {
 	listener.PatchInboundListeners(nil, tunnel.Tunnel, true)
+	listener.PatchTunnel(nil, tunnel.Tunnel)
 	listener.ReCreateHTTP(0, tunnel.Tunnel)
 	listener.ReCreateSocks(0, tunnel.Tunnel)
 	listener.ReCreateRedir(0, tunnel.Tunnel)
@@ -98,4 +100,5 @@ func stopListeners() {
 	listener.ReCreateVmess("", tunnel.Tunnel)
 	listener.ReCreateTuic(listenerConfig.TuicServer{}, tunnel.Tunnel)
 	listener.ReCreateTun(listenerConfig.Tun{}, tunnel.Tunnel)
+	route.ReCreateServer(&route.Config{})
 }

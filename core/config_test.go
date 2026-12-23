@@ -220,6 +220,23 @@ func TestUpdateConfigAppliesAuthenticationAndClearsLoopbackExemptions(t *testing
 	if authStore.Default.Authenticator() != nil {
 		t.Error("authenticator survived an empty authentication list")
 	}
+	if !inbound.SkipAuthRemoteAddress("127.0.0.1:1234") {
+		t.Error("loopback exemption was not restored after clearing authentication")
+	}
+}
+
+func TestCanApplyIPTablesRejectsUnsafeConfigs(t *testing.T) {
+	cfg := &config.Config{
+		General:  &config.General{TProxyPort: 0},
+		IPTables: &config.IPTables{Enable: true, DnsRedirect: true},
+		DNS:      &config.DNS{Enable: false},
+	}
+	if canApplyIPTables(cfg, true) {
+		t.Error("iptables allowed alongside tun")
+	}
+	if canApplyIPTables(cfg, false) {
+		t.Error("iptables allowed without tproxy port or DNS server")
+	}
 }
 
 func TestUpdateConfigPatchesOnlyTheTunFieldsItWasGiven(t *testing.T) {

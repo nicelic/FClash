@@ -195,7 +195,7 @@ func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options
 	tunLock.Lock()
 	defer tunLock.Unlock()
 	stopTunLocked()
-	if fd == 0 {
+	if fd <= 0 {
 		logError("startTun was handed no tun descriptor")
 		return false
 	}
@@ -298,11 +298,11 @@ func QuickSetup(initParamsString, setupParamsString string, answer func(string))
 			answer(err.Error())
 			return
 		}
-		isRunning.Store(true)
 		if err := handleSetupConfig(setupParams); err != nil {
 			answer(err.Error())
 			return
 		}
+		handleStartListener()
 		answer("")
 	}()
 }

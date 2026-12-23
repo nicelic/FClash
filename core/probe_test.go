@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -10,8 +11,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/metacubex/mihomo/adapter/outbound"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
 func probeServer(t *testing.T, handler http.HandlerFunc) *httptest.Server {
@@ -324,5 +327,43 @@ func TestHandleProbeTimesOutWhileTheTunnelStaysSuspended(t *testing.T) {
 
 	if result == nil || result.Error != probeErrorTimeout {
 		t.Fatalf("result = %+v, want a timeout", result)
+	}
+}
+
+func TestRoutedConnReadSettlesRouteWithoutPoller(t *testing.T) {
+	stopRequestPoller()
+	clientConn, serverConn := net.Pipe()
+	t.Cleanup(func() {
+		_ = clientConn.Close()
+		_ = serverConn.Close()
+	})
+	metadata := &constant.Metadata{}
+	routed := &routedConn{Conn: clientConn, metadata: metadata}
+	pendingProbeRoutes.Store(metadata, routed)
+	t.Cleanup(func() { pendingProbeRoutes.CompareAndDelete(metadata, routed) })
+
+	direct := outbound.NewDirectWithOption(outbound.DirectOption{Name: "HK"})
+	tracker := statistic.NewTCPTracker(
+		outbound.NewConn(serverConn, direct),
+		statistic.DefaultManager,
+		metadata,
+		nil,
+		0,
+		0,
+		true,
+	)
+	t.Cleanup(func() { _ = tracker.Close() })
+
+	go func() {
+		_, _ = serverConn.Write([]byte("ok"))
+	}()
+
+	buf := make([]byte, 2)
+	if _, err := routed.Read(buf); err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	got := routed.resolve()
+	if got == nil || !slices.Equal(got.chains, []string{"HK"}) {
+		t.Fatalf("resolved route = %+v, want chains [HK]", got)
 	}
 }

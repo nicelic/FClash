@@ -53,8 +53,11 @@ func handleUpdateGeoData(geoType string) error {
 	}
 	safeGo("updateGeoData("+geoType+")", func() {
 		sendMessage(GeoUpdateMessage, GeoUpdateStatus{Type: geoType, Updating: true})
-		err := resource.update()
-		releaseGeoUpdate(geoType)
+		var err error
+		func() {
+			defer releaseGeoUpdate(geoType)
+			err = resource.update()
+		}()
 		scheduleReclaimOwnership()
 		status := GeoUpdateStatus{Type: geoType, Updating: false}
 		if err != nil {

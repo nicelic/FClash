@@ -9,11 +9,11 @@ import (
 
 func TestParseDnsResolveLog(t *testing.T) {
 	now := time.Date(2026, 12, 19, 8, 0, 0, 0, time.UTC)
-	query, ok := parseDnsLog("[DNS] resolve www.example.com A from app", now)
+	query, ok := parseDnsLog("[DNS] resolve www.example.com A from tls://1.1.1.1:853", now)
 	if !ok {
 		t.Fatal("resolve log was not parsed")
 	}
-	if query.Domain != "www.example.com" || query.Type != "A" || query.Initiator != "app" {
+	if query.Domain != "www.example.com" || query.Type != "A" || query.Upstream != "tls://1.1.1.1:853" || query.Initiator != "" {
 		t.Fatalf("query = %+v", query)
 	}
 	if !query.Time.Equal(now) || len(query.Answers) != 0 {
@@ -22,11 +22,11 @@ func TestParseDnsResolveLog(t *testing.T) {
 }
 
 func TestParseDnsResultLog(t *testing.T) {
-	query, ok := parseDnsLog("[DNS] www.example.com --> 93.184.216.34, edge.example.net. from tun", time.Now())
+	query, ok := parseDnsLog("[DNS] www.example.com --> 93.184.216.34, edge.example.net. from https://dns.google/dns-query", time.Now())
 	if !ok {
 		t.Fatal("result log was not parsed")
 	}
-	if query.Domain != "www.example.com" || query.Initiator != "tun" {
+	if query.Domain != "www.example.com" || query.Upstream != "https://dns.google/dns-query" || query.Initiator != "" {
 		t.Fatalf("query = %+v", query)
 	}
 	want := []string{"93.184.216.34", "edge.example.net"}
@@ -48,8 +48,8 @@ func TestParseDnsCacheAndErrorLogs(t *testing.T) {
 	if !ok || !cached.Cached || cached.Domain != "example.com" || !reflect.DeepEqual(cached.Answers, []string{"1.2.3.4"}) {
 		t.Fatalf("cached = %+v, parsed = %v", cached, ok)
 	}
-	failure, ok := parseDnsLog("[DNS Server] Exchange example.com failed: i/o timeout", time.Now())
-	if !ok || failure.Error != "i/o timeout" || failure.Domain != "example.com" {
+	failure, ok := parseDnsLog("[DNS Server] Exchange ;example.com.\tIN\t AAAA failed: i/o timeout", time.Now())
+	if !ok || failure.Error != "i/o timeout" || failure.Domain != "example.com" || failure.Type != "AAAA" {
 		t.Fatalf("failure = %+v, parsed = %v", failure, ok)
 	}
 	data, err := json.Marshal(failure)
