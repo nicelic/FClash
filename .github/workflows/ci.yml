@@ -27,7 +27,7 @@ concurrency:
 
 env:
   FLUTTER_VERSION: '3.47.6'
-  GO_VERSION: '1.27.1'
+  GO_VERSION: '1.27.5'
   NDK_VERSION: r28c
 
 jobs:
