@@ -1,7 +1,7 @@
 name: fl_clash
 description: A multi-platform proxy client based on the official mihomo core, simple and easy to use, open-source and ad-free.
 publish_to: 'none'
-version: 0.9.5+2026122403
+version: 0.9.5+2026122404
 environment:
   sdk: '>=3.10.0 <4.0.0'
 
