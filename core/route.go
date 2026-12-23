@@ -60,7 +60,7 @@ var providerPoller struct {
 func startProviderPoller() {
 	stopProviderPoller()
 	ctx, cancel := context.WithCancel(context.Background())
-	sub := tunnel.RuleUpdateCallback().Register(func(updated cp.RuleProvider) {
+	sub := tunnel.Tunnel.RuleUpdateCallback().Register(func(updated cp.RuleProvider) {
 		if !isRunning.Load() || updated == nil || updated.VehicleType() == cp.Compatible {
 			return
 		}
