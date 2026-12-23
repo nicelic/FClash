@@ -88,11 +88,44 @@ From a computer, the same works over adb:
 adb shell am start -a com.follow.clash.action.TOGGLE
 ```
 
+## Tech stack and CI build environment
+
+FlClash is a client application with no standalone remote backend. The versions below reflect the GitHub Actions
+release configuration in [`.github/workflows/release.yml`](.github/workflows/release.yml).
+
+### Frontend / UI and build orchestration
+
+| Component | Language / tool | Version | Notes |
+| --- | --- | --- | --- |
+| UI & app logic | Flutter / Dart | Flutter `3.47.6` (`stable`) | Dart comes with Flutter `3.47.6`; root `pubspec.yaml` specifies `>=3.10.0 <4.0.0`, and `plugins/code_forge` requires at least Dart `3.13.2` (Flutter `3.47.2`). |
+| Code generation | Dart dev tools | `build_runner ^2.16.1`, `intl_utils ^2.8.16`, `freezed ^4.0.1`, `json_serializable ^6.14.1`, `riverpod_generator ^4.0.9`, `drift_dev ^2.35.1` | Run in the CI `codegen` job; `yq` temporarily skips native build hooks. |
+| Packaging | `setup.dart` / `flutter_distributor` | `v0.6.11-flclash.3` | Orchestrates per-platform builds and installers. |
+
+### Local backend / native core and services
+
+| Module | Language | Version | Notes |
+| --- | --- | --- | --- |
+| Proxy core (`core/`) | Go | `1.27.5` (CI) / `go 1.27.0` (`core/go.mod`) | Built on official `mihomo` `v1.19.35`. Desktop uses `CGO_ENABLED=0` (`with_gvisor`); Android builds an AAR via `gomobile` with the extra `cmfa` tag. |
+| FFI native library (`plugins/rust_api/rust`) | Rust | `1.99.0` (Edition `2021`) | Pinned in `plugins/rust_api/rust/rust-toolchain.toml` with `flutter_rust_bridge = "=2.13.0"`. Powers the editor (`ropey`), override scripts (`rquickjs`), desktop IPC, and global hotkeys. |
+| Privileged helper (`services/helper`) | Rust | Unpinned (Edition `2021`) | Windows and Linux only; uses the runner/host preinstalled toolchain (`--features windows-service` on Windows). |
+
+### Platform hosts and GitHub Actions runners
+
+| Platform | Runner | Host language / toolchain | Packaging dependencies |
+| --- | --- | --- | --- |
+| Android | `ubuntu-latest` | Kotlin `2.4.20` (no Java sources), Temurin JDK `17`, Gradle `9.8.0`, AGP `9.4.1`, `compileSdk`/`targetSdk` `37`, `minSdk` `24` (`app` uses `flutter.minSdkVersion`), NDK `r28c` (`28.2.13676358`) | `google-services 4.5.0`, `firebase.crashlytics 3.0.8`; `rquickjs` bindgen uses NDK `libclang`. |
+| Windows (`amd64`) | `windows-latest` | C++17, CMake `>=3.14`, MSVC (runner-preinstalled), `pwsh` | Inno Setup `6.6.1`. |
+| Linux (`amd64`) | `ubuntu-latest` | C++14, CMake `>=3.13` | `ninja-build`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libsecret-1-dev`, `plocate`, `rpm`, `patchelf`, `libfuse2t64`, `appimagetool`. |
+| macOS (`arm64` / `amd64`) | `macos-15` / `macos-15-intel` | Swift (`Package.swift` `swift-tools-version: 5.9`, min `.macOS(.v11)`), Xcode (runner-preinstalled) | Node.js / `npm`, `appdmg`. Intel release builds temporarily set `FLTEnableImpeller = NO`. |
+
+Auxiliary CI scripts use runner-preinstalled Python 3, Bash, `yq`, and `sha256sum`. The separate GitHub Pages workflow
+([`.github/workflows/pages.yaml`](.github/workflows/pages.yaml)) additionally uses Node.js and `gh` CLI.
+
 ## Build from source
 
 You need [Flutter](https://docs.flutter.dev/get-started/install) 3.47 (release builds use 3.47.6),
-[Go](https://go.dev/dl/) 1.27 and [Rust](https://rustup.rs/) installed through rustup. Each platform builds on its own
-host, except Android, which builds anywhere.
+[Go](https://go.dev/dl/) 1.27 (CI uses 1.27.5) and [Rust](https://rustup.rs/) installed through rustup
+(`plugins/rust_api` pins 1.99.0). Each platform builds on its own host, except Android, which builds anywhere.
 
 ```bash
 git clone --recursive https://github.com/nicelic/FClash.git

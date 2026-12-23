@@ -82,10 +82,44 @@ com.follow.clash.action.TOGGLE
 adb shell am start -a com.follow.clash.action.TOGGLE
 ```
 
+## 技术栈与 CI 打包环境
+
+FlClash 是纯客户端应用，无独立远程后端。以下版本以 GitHub Actions 正式打包配置
+[`.github/workflows/release.yml`](.github/workflows/release.yml) 为准。
+
+### 前端 / UI 与打包编排
+
+| 模块 | 语言 / 工具 | 版本 | 说明 |
+| --- | --- | --- | --- |
+| UI 与应用逻辑 | Flutter / Dart | Flutter `3.47.6`（`stable`） | Dart 随 Flutter `3.47.6` 内置；根 `pubspec.yaml` 约束 `>=3.10.0 <4.0.0`，`plugins/code_forge` 最低需要 Dart `3.13.2`（Flutter `3.47.2`）。 |
+| 代码生成 | Dart 开发工具 | `build_runner ^2.16.1`、`intl_utils ^2.8.16`、`freezed ^4.0.1`、`json_serializable ^6.14.1`、`riverpod_generator ^4.0.9`、`drift_dev ^2.35.1` | 在 CI 的 `codegen` 任务中运行，期间通过 `yq` 临时跳过原生构建 hook。 |
+| 打包编排 | `setup.dart` / `flutter_distributor` | `v0.6.11-flclash.3` | 负责调度各平台编译与安装包制作。 |
+
+### 本地后端 / 原生核心与服务
+
+| 模块 | 语言 | 版本 | 说明 |
+| --- | --- | --- | --- |
+| 代理核心（`core/`） | Go | `1.27.5`（CI）/ `go 1.27.0`（`core/go.mod`） | 基于官方 `mihomo` `v1.19.35`。桌面端使用 `CGO_ENABLED=0`（tag `with_gvisor`）；Android 通过 `gomobile` 额外加 `cmfa` tag 编译 AAR。 |
+| FFI 原生库（`plugins/rust_api/rust`） | Rust | `1.99.0`（Edition `2021`） | 在 `plugins/rust_api/rust/rust-toolchain.toml` 中固定，使用 `flutter_rust_bridge = "=2.13.0"`。承担编辑器（`ropey`）、覆写脚本（`rquickjs`）、桌面 IPC 与全局热键。 |
+| 提权服务（`services/helper`） | Rust | 未固定（Edition `2021`） | 仅 Windows / Linux 使用，直接采用 runner/本机预装工具链（Windows 启用 `--features windows-service`）。 |
+
+### 各平台宿主与 GitHub Actions Runner
+
+| 平台 | Runner | 宿主语言 / 工具链 | 打包依赖 |
+| --- | --- | --- | --- |
+| Android | `ubuntu-latest` | Kotlin `2.4.20`（无 Java 源码）、Temurin JDK `17`、Gradle `9.8.0`、AGP `9.4.1`、`compileSdk`/`targetSdk` `37`、`minSdk` `24`（`app` 使用 `flutter.minSdkVersion`）、NDK `r28c`（`28.2.13676358`） | `google-services 4.5.0`、`firebase.crashlytics 3.0.8`；`rquickjs` 的 bindgen 使用 NDK `libclang`。 |
+| Windows（`amd64`） | `windows-latest` | C++17、CMake `>=3.14`、MSVC（runner 预装）、`pwsh` | Inno Setup `6.6.1`。 |
+| Linux（`amd64`） | `ubuntu-latest` | C++14、CMake `>=3.13` | `ninja-build`、`libgtk-3-dev`、`libayatana-appindicator3-dev`、`libsecret-1-dev`、`plocate`、`rpm`、`patchelf`、`libfuse2t64`、`appimagetool`。 |
+| macOS（`arm64` / `amd64`） | `macos-15` / `macos-15-intel` | Swift（本地插件 `Package.swift` 为 `swift-tools-version: 5.9`，最低 `.macOS(.v11)`）、Xcode（runner 预装） | Node.js / `npm`、`appdmg`。Intel 正式包临时设置 `FLTEnableImpeller = NO`。 |
+
+CI 辅助脚本使用 runner 预装的 Python 3、Bash、`yq` 与 `sha256sum`；独立的站点部署工作流
+（[`.github/workflows/pages.yaml`](.github/workflows/pages.yaml)）另需 Node.js 与 `gh` CLI。
+
 ## 从源码构建
 
-需要 [Flutter](https://docs.flutter.dev/get-started/install) 3.47（正式版构建使用 3.47.6）、[Go](https://go.dev/dl/) 1.27，
-以及通过 rustup 安装的 [Rust](https://rustup.rs/)。桌面端需要在对应系统上构建，Android 在任意系统上都能构建。
+需要 [Flutter](https://docs.flutter.dev/get-started/install) 3.47（正式版构建使用 3.47.6）、[Go](https://go.dev/dl/) 1.27
+（CI 使用 1.27.5），以及通过 rustup 安装的 [Rust](https://rustup.rs/)（`plugins/rust_api` 固定为 1.99.0）。
+桌面端需要在对应系统上构建，Android 在任意系统上都能构建。
 
 ```bash
 git clone --recursive https://github.com/nicelic/FClash.git
