@@ -8,6 +8,11 @@ on:
         required: false
         default: false
         type: boolean
+      format_all:
+        description: 'Run dart format across lib, test, tool, plugins, and setup.dart'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -71,22 +76,33 @@ jobs:
           flutter_rust_bridge_codegen generate
 
       - name: Format generated Dart files
+        env:
+          SYNC_FRB: ${{ inputs.run_frb }}
+          FORMAT_ALL: ${{ inputs.format_all }}
         run: |
           set -euo pipefail
-          dart format lib/l10n lib/models/generated lib/providers/generated lib/database/generated
-          if [[ "${{ inputs.run_frb }}" == 'true' ]]; then
-            dart format plugins/rust_api/lib/src/rust
+          if [[ "$FORMAT_ALL" == 'true' ]]; then
+            dart format lib test tool plugins setup.dart
+          else
+            dart format lib/l10n lib/models/generated lib/providers/generated lib/database/generated
+            if [[ "$SYNC_FRB" == 'true' ]]; then
+              dart format plugins/rust_api/lib/src/rust
+            fi
           fi
 
       - name: Commit synchronized changes
         shell: bash
         env:
           SYNC_FRB: ${{ inputs.run_frb }}
+          FORMAT_ALL: ${{ inputs.format_all }}
         run: |
           set -euo pipefail
           sync_paths=(lib test)
           if [[ "$SYNC_FRB" == 'true' ]]; then
             sync_paths+=(plugins/rust_api/lib/src/rust plugins/rust_api/rust/src/frb_generated.rs)
+          fi
+          if [[ "$FORMAT_ALL" == 'true' ]]; then
+            sync_paths+=(tool plugins setup.dart)
           fi
           if [[ -z "$(git status --porcelain -- "${sync_paths[@]}")" ]]; then
             echo 'Generated files are already synchronized'
