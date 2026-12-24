@@ -167,7 +167,10 @@ class TrackerInfoItem extends ConsumerWidget {
           ?action,
         ],
       ),
-      children: [_LiveTrackerTime(start: trackerInfo.start), network],
+      children: [
+        _LiveTrackerTime(start: trackerInfo.start),
+        network,
+      ],
     );
   }
 }

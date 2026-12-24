@@ -293,9 +293,9 @@ void main() {
           message: 'unknown method',
         ),
       );
-      when(() => core.getConnections()).thenAnswer(
-        (_) async => [_tracker(id: 'a', host: 'alpha.test')],
-      );
+      when(
+        () => core.getConnections(),
+      ).thenAnswer((_) async => [_tracker(id: 'a', host: 'alpha.test')]);
 
       final container = ProviderContainer(
         overrides: [
