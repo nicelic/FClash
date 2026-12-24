@@ -119,8 +119,11 @@ class ProxiesAction extends _$ProxiesAction {
             proxiesStyleSettingProvider.select((state) => state.sortType),
           );
           final delayMap = ref.read(delayDataSourceProvider);
-          final testUrl = ref.read(
-            appSettingProvider.select((state) => state.testUrl),
+          final testUrlSetting = ref.read(
+            appSettingProvider.select(
+              (state) =>
+                  (testUrl: state.testUrl, override: state.overrideTestUrl),
+            ),
           );
           final selectedMap = ref.read(
             currentProfileProvider.select((state) => state?.selectedMap ?? {}),
@@ -130,7 +133,8 @@ class ProxiesAction extends _$ProxiesAction {
               selectedMap: selectedMap,
               sortType: sortType,
               delayMap: delayMap,
-              defaultTestUrl: testUrl,
+              defaultTestUrl: testUrlSetting.testUrl,
+              overrideTestUrl: testUrlSetting.override,
             );
           } catch (e) {
             commonPrint.log(
@@ -333,6 +337,9 @@ class ProxiesAction extends _$ProxiesAction {
     final selectedMap = ref.read(
       currentProfileProvider.select((state) => state?.selectedMap ?? {}),
     );
+    final overrideTestUrl = ref.read(
+      appSettingProvider.select((state) => state.overrideTestUrl),
+    );
     final seen = <String>{};
     final targets = <_DelayTestTarget>[];
     for (final batch in batches) {
@@ -346,7 +353,9 @@ class ProxiesAction extends _$ProxiesAction {
         if (state.proxyName.isEmpty) {
           continue;
         }
-        final currentTestUrl = state.testUrl.takeFirstValid([fallbackTestUrl]);
+        final currentTestUrl = overrideTestUrl
+            ? fallbackTestUrl
+            : state.testUrl.takeFirstValid([fallbackTestUrl]);
         final key = delayTestKey(currentTestUrl, state.proxyName);
         if (!seen.add(key)) {
           continue;

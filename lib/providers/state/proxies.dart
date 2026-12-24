@@ -99,6 +99,9 @@ GroupsState visibleGroupsState(Ref ref) {
       delayMap: ref.watch(delaysAtLastTestBatchProvider),
       selectedMap: ref.watch(selectedMapProvider),
       defaultTestUrl: ref.watch(realTestUrlProvider()),
+      overrideTestUrl: ref.watch(
+        appSettingProvider.select((state) => state.overrideTestUrl),
+      ),
     ),
   );
 }
@@ -206,15 +209,26 @@ ProxyGroupSelectorState proxyGroupSelectorState(
 
 @riverpod
 String realTestUrl(Ref ref, [String? testUrl]) {
-  final currentTestUrl = ref.watch(appSettingProvider).testUrl;
-  return testUrl.takeFirstValid([currentTestUrl]);
+  final setting = ref.watch(
+    appSettingProvider.select(
+      (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
+    ),
+  );
+  return setting.override
+      ? setting.testUrl
+      : testUrl.takeFirstValid([setting.testUrl]);
 }
 
 @riverpod
 int? delay(Ref ref, {required String proxyName, String? testUrl}) {
   final currentTestUrl = ref.watch(realTestUrlProvider(testUrl));
+  final overrideTestUrl = ref.watch(
+    appSettingProvider.select((state) => state.overrideTestUrl),
+  );
   final proxyState = ref.watch(realSelectedProxyStateProvider(proxyName));
-  final effectiveTestUrl = proxyState.testUrl.takeFirstValid([currentTestUrl]);
+  final effectiveTestUrl = overrideTestUrl
+      ? currentTestUrl
+      : proxyState.testUrl.takeFirstValid([currentTestUrl]);
   final effectiveProxyName = proxyState.proxyName;
   return ref.watch(
     delayDataSourceProvider.select(
@@ -230,8 +244,13 @@ DelayTestPhase? delayTestPhase(
   String? testUrl,
 }) {
   final currentTestUrl = ref.watch(realTestUrlProvider(testUrl));
+  final overrideTestUrl = ref.watch(
+    appSettingProvider.select((state) => state.overrideTestUrl),
+  );
   final proxyState = ref.watch(realSelectedProxyStateProvider(proxyName));
-  final effectiveTestUrl = proxyState.testUrl.takeFirstValid([currentTestUrl]);
+  final effectiveTestUrl = overrideTestUrl
+      ? currentTestUrl
+      : proxyState.testUrl.takeFirstValid([currentTestUrl]);
   final key = delayTestKey(effectiveTestUrl, proxyState.proxyName);
   return ref.watch(pendingDelayTestsProvider.select((state) => state[key]));
 }

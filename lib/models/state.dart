@@ -324,6 +324,7 @@ abstract class ComputeGroupsState with _$ComputeGroupsState {
     required DelayMap delayMap,
     required Map<String, String> selectedMap,
     required String defaultTestUrl,
+    @Default(false) bool overrideTestUrl,
   }) = _ComputeGroupsState;
 }
 
@@ -349,6 +350,7 @@ abstract class MakeRealProfileState with _$MakeRealProfileState {
     @Default([]) List<ProxyChain> proxyChains,
     String? matchTarget,
     @Default(false) bool safeMode,
+    @Default('') String testUrlOverride,
   }) = _MakeRealProfileState;
 }
 

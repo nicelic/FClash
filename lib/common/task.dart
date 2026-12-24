@@ -86,6 +86,7 @@ Future<List<Group>> buildGroups(ComputeGroupsState state) async {
     delayMap: delayMap,
     selectedMap: selectedMap,
     defaultTestUrl: defaultTestUrl,
+    overrideTestUrl: state.overrideTestUrl,
   );
 }
 
@@ -381,8 +382,64 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
           Map<String, dynamic>.from(rawConfig),
           data.proxyChains,
         );
+  _applyTestUrlOverride(nextConfig, data.testUrlOverride);
   final yaml = await _encodeYaml(nextConfig);
   return (yaml: yaml, md5: yaml.toMd5());
+}
+
+const _autoTestGroupTypes = {'url-test', 'fallback', 'load-balance'};
+
+void _applyTestUrlOverride(Map<String, dynamic> config, String testUrl) {
+  if (testUrl.isEmpty) {
+    return;
+  }
+  final rawGroups = config['proxy-groups'];
+  if (rawGroups is List) {
+    config['proxy-groups'] = [
+      for (final item in rawGroups)
+        if (item is Map)
+          _overrideGroupTestUrl(Map<String, dynamic>.from(item), testUrl)
+        else
+          item,
+    ];
+  }
+  final rawProviders = config['proxy-providers'];
+  if (rawProviders is Map) {
+    config['proxy-providers'] = {
+      for (final entry in rawProviders.entries)
+        entry.key: _overrideProviderEntry(entry.value, testUrl),
+    };
+  }
+}
+
+Map<String, dynamic> _overrideGroupTestUrl(
+  Map<String, dynamic> group,
+  String testUrl,
+) {
+  if (group.containsKey('url') || _autoTestGroupTypes.contains(group['type'])) {
+    group['url'] = testUrl;
+    group.remove('expected-status');
+  }
+  return group;
+}
+
+dynamic _overrideProviderEntry(dynamic entry, String testUrl) {
+  if (entry is! Map) {
+    return entry;
+  }
+  final healthCheck = entry['health-check'];
+  if (healthCheck is! Map) {
+    return entry;
+  }
+  if (healthCheck['enable'] != true && !healthCheck.containsKey('url')) {
+    return entry;
+  }
+  final provider = Map<String, dynamic>.from(entry);
+  final nextHealthCheck = Map<String, dynamic>.from(healthCheck)
+    ..['url'] = testUrl
+    ..remove('expected-status');
+  provider['health-check'] = nextHealthCheck;
+  return provider;
 }
 
 typedef ShakingStoreArgs = ({

@@ -986,5 +986,7 @@
   "selectProfile": "Select profile",
   "profileGroupMembersEmpty": "Select a main profile",
   "profileGroupNoOtherProfiles": "No available profiles yet. Add a profile first.",
-  "profileGroupAgeKeyTooltip": "Set age secret key for this link"
+  "profileGroupAgeKeyTooltip": "Set age secret key for this link",
+  "overrideConfig": "Override profile",
+  "customUrl": "Custom URL"
 }

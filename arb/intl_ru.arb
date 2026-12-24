@@ -986,5 +986,7 @@
   "selectProfile": "Выбрать профиль",
   "profileGroupMembersEmpty": "Выберите основной профиль",
   "profileGroupNoOtherProfiles": "Нет доступных профилей. Сначала добавьте профиль.",
-  "profileGroupAgeKeyTooltip": "Указать приватный ключ age для этой ссылки"
+  "profileGroupAgeKeyTooltip": "Указать приватный ключ age для этой ссылки",
+  "overrideConfig": "Переопределить конфиг",
+  "customUrl": "Свой URL"
 }

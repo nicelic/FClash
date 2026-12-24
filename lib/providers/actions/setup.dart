@@ -2,7 +2,7 @@ part of '../action.dart';
 
 enum _SetupTaskResult { completed, handoffToCoreRestart, failed }
 
-typedef _SetupInputs = (SetupState, PatchClashConfig, NetworkProps);
+typedef _SetupInputs = (SetupState, PatchClashConfig, NetworkProps, String);
 
 class _RunRequest {
   final bool running;
@@ -346,8 +346,15 @@ class SetupAction extends _$SetupAction {
           setupState,
           _effectivePatchConfig(ref.read(patchClashConfigProvider)),
           ref.read(networkSettingProvider),
+          _testUrlOverride,
         );
   }
+
+  String get _testUrlOverride => ref.read(
+    appSettingProvider.select(
+      (state) => state.overrideTestUrl ? state.testUrl : '',
+    ),
+  );
 
   // False means building the profile, the config write, or the Core setup
   // step failed; a profile that fails to build is still pushed to the Core
@@ -403,6 +410,7 @@ class SetupAction extends _$SetupAction {
   Future<({String yaml, String md5})> getProfile({
     required SetupState setupState,
     required PatchClashConfig patchConfig,
+    String? testUrlOverride,
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) return (yaml: '', md5: '');
@@ -466,6 +474,7 @@ class SetupAction extends _$SetupAction {
         authentication: networkSetting.authentication.credentials,
         matchTarget: setupState.matchTarget,
         safeMode: ref.read(safeModeProvider),
+        testUrlOverride: testUrlOverride ?? _testUrlOverride,
       ),
     );
     return res;
@@ -640,11 +649,16 @@ class SetupAction extends _$SetupAction {
     }
     final realPatchConfig = _effectivePatchConfig(patchConfig);
     final networkSetting = ref.read(networkSettingProvider);
+    final testUrlOverride = _testUrlOverride;
     SetupState? setupState;
     final realProfile = await globalState.safeRun(() async {
       final state = await ref.read(setupStateProvider(profile?.id).future);
       setupState = state;
-      return getProfile(setupState: state, patchConfig: realPatchConfig);
+      return getProfile(
+        setupState: state,
+        patchConfig: realPatchConfig,
+        testUrlOverride: testUrlOverride,
+      );
     }, title: 'build profile');
     final profileFailed = realProfile == null;
     final inputs = switch (setupState) {
@@ -652,6 +666,7 @@ class SetupAction extends _$SetupAction {
         state,
         realPatchConfig,
         networkSetting,
+        testUrlOverride,
       ),
       _ => null,
     };

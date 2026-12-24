@@ -46,7 +46,7 @@ const defaultGeoXUrl = {
 
 const defaultMixedPort = 7890;
 const defaultKeepAliveInterval = 30;
-const defaultTunMtu = 9000;
+const defaultTunMtu = 1470;
 const minTunMtu = 1280;
 const maxTunMtu = 9000;
 const tunCongestionControllers = ['cubic', 'reno', 'bbr', 'bbr3'];
@@ -1003,7 +1003,7 @@ Map<Object?, Object?> _rawSniff(Map<String, dynamic> raw) {
 @freezed
 abstract class Tun with _$Tun {
   const factory Tun({
-    @Default(false) bool enable,
+    @Default(true) bool enable,
     @Default(appName) String device,
     @JsonKey(name: 'auto-route') @Default(true) bool autoRoute,
     @Default(TunStack.mips) TunStack stack,
@@ -1952,8 +1952,8 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(Mode.rule) Mode mode,
     @Default(false) @JsonKey(name: 'allow-lan') bool allowLan,
     @Default(LogLevel.error) @JsonKey(name: 'log-level') LogLevel logLevel,
-    @Default(false) bool ipv6,
-    @Default(FindProcessMode.off)
+    @Default(true) bool ipv6,
+    @Default(FindProcessMode.always)
     @JsonKey(name: 'find-process-mode', unknownEnumValue: FindProcessMode.off)
     FindProcessMode findProcessMode,
     @Default(InterfaceNameMode.clear)
@@ -1970,7 +1970,7 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(false) @JsonKey(name: 'disable-keep-alive') bool disableKeepAlive,
     @Default(0) @JsonKey(name: 'routing-mark') int routingMark,
     @Default(true) @JsonKey(name: 'unified-delay') bool unifiedDelay,
-    @Default(true) @JsonKey(name: 'tcp-concurrent') bool tcpConcurrent,
+    @Default(false) @JsonKey(name: 'tcp-concurrent') bool tcpConcurrent,
     @Default(defaultTun) @JsonKey(fromJson: Tun.safeFormJson) Tun tun,
     @Default(defaultDns) @JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,
     @Default({})
@@ -1983,7 +1983,7 @@ abstract class PatchClashConfig with _$PatchClashConfig {
       toJson: _geoXUrlToJson,
     )
     Map<GeoResource, String> geoXUrl,
-    @Default(GeodataLoader.memconservative)
+    @Default(GeodataLoader.standard)
     @JsonKey(name: 'geodata-loader')
     GeodataLoader geodataLoader,
     @JsonKey(name: 'global-ua') String? globalUa,

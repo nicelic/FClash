@@ -27,12 +27,12 @@ final _cardCases = <_CardCase>[
     'TUN',
     const TUNButton(),
     (container) => container.read(patchClashConfigProvider).tun.enable,
+    initial: true,
   ),
   _CardCase(
     'system proxy',
     const SystemProxyButton(),
     (container) => container.read(networkSettingProvider).systemProxy,
-    initial: true,
   ),
   _CardCase(
     'VPN',

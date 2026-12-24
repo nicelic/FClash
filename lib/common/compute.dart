@@ -8,6 +8,7 @@ List<Group> computeSort({
   required DelayMap delayMap,
   required Map<String, String> selectedMap,
   required String defaultTestUrl,
+  bool overrideTestUrl = false,
 }) {
   List<Proxy> sortOfDelay({
     required List<Group> groups,
@@ -24,6 +25,7 @@ List<Group> computeSort({
           groups: groups,
           selectedMap: selectedMap,
           delayMap: delayMap,
+          overrideTestUrl: overrideTestUrl,
         ),
     };
     return List.of(proxies)
@@ -43,7 +45,9 @@ List<Group> computeSort({
         proxies: proxies,
         delayMap: delayMap,
         selectedMap: selectedMap,
-        testUrl: group.testUrl.takeFirstValid([defaultTestUrl]),
+        testUrl: overrideTestUrl
+            ? defaultTestUrl
+            : group.testUrl.takeFirstValid([defaultTestUrl]),
       ),
       ProxiesSortType.name => sortOfName(proxies),
     };
@@ -68,6 +72,7 @@ List<Group> computeHideTimeout({
   required DelayMap delayMap,
   required Map<String, String> selectedMap,
   required String defaultTestUrl,
+  bool overrideTestUrl = false,
 }) {
   final realStates = <String, SelectedProxyState>{};
   final proxyTypes = {
@@ -75,7 +80,9 @@ List<Group> computeHideTimeout({
       for (final proxy in group.all) proxy.name: proxy.type,
   };
   return groups.map((group) {
-    final groupTestUrl = group.testUrl.takeFirstValid([defaultTestUrl]);
+    final groupTestUrl = overrideTestUrl
+        ? defaultTestUrl
+        : group.testUrl.takeFirstValid([defaultTestUrl]);
     final groupWithNow = allGroups.getGroup(group.name) ?? group;
     final selectedName = groupWithNow.getCurrentSelectedName(
       selectedMap[group.name] ?? '',
@@ -95,7 +102,9 @@ List<Group> computeHideTimeout({
       if (_unprobeableProxyTypes.contains(proxyTypes[state.proxyName])) {
         return true;
       }
-      final testUrl = state.testUrl.takeFirstValid([groupTestUrl]);
+      final testUrl = overrideTestUrl
+          ? defaultTestUrl
+          : state.testUrl.takeFirstValid([groupTestUrl]);
       final delay = delayMap[testUrl]?[state.proxyName];
       return delay == null || delay > 0;
     }).toList();
@@ -148,6 +157,7 @@ DelayState computeProxyDelayState({
   required List<Group> groups,
   required Map<String, String> selectedMap,
   required DelayMap delayMap,
+  bool overrideTestUrl = false,
 }) {
   final state = computeRealSelectedProxyState(
     proxyName,
@@ -155,7 +165,10 @@ DelayState computeProxyDelayState({
     selectedMap: selectedMap,
   );
   final currentDelayMap =
-      delayMap[state.testUrl.takeFirstValid([testUrl])] ?? {};
+      delayMap[overrideTestUrl
+          ? testUrl
+          : state.testUrl.takeFirstValid([testUrl])] ??
+      {};
   final delay = currentDelayMap[state.proxyName];
   return DelayState(delay: delay ?? 0, group: state.group);
 }

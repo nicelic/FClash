@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -10,6 +11,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 part 'general/port_dialog.dart';
+part 'general/test_url_dialog.dart';
 
 class LogLevelItem extends ConsumerWidget {
   const LogLevelItem({super.key});
@@ -48,36 +50,24 @@ class UaItem extends ConsumerWidget {
 class TestUrlItem extends ConsumerWidget {
   const TestUrlItem({super.key});
 
+  Future<void> _showTestUrlDialog() async {
+    await dialogs.showCommonDialog(child: const _TestUrlDialog());
+  }
+
   @override
   Widget build(BuildContext context, ref) {
     final appLocalizations = context.appLocalizations;
     final testUrl = ref.watch(
       appSettingProvider.select((state) => state.testUrl),
     );
-    return ListItem.input(
+    return ListItem(
       title: Text(appLocalizations.testUrl),
-      subtitle: Text(testUrl),
-      resetValue: defaultTestUrl,
-      dialogTitle: appLocalizations.testUrl,
-      value: testUrl,
-      maxLength: TextInputLimits.url,
-      validator: (String? value) {
-        if (value == null || value.isEmpty) {
-          return appLocalizations.emptyTip(appLocalizations.testUrl);
-        }
-        if (!value.isUrl) {
-          return appLocalizations.urlTip(appLocalizations.testUrl);
-        }
-        return null;
-      },
-      onChanged: (String? value) {
-        if (value == null) {
-          return;
-        }
-        ref
-            .read(appSettingProvider.notifier)
-            .update((state) => state.copyWith(testUrl: value));
-      },
+      subtitle: Text(
+        testUrl,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+      ),
+      onTap: _showTestUrlDialog,
     );
   }
 }

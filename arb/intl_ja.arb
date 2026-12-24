@@ -986,5 +986,7 @@
   "selectProfile": "プロファイルを選択",
   "profileGroupMembersEmpty": "メインプロファイルを選択してください",
   "profileGroupNoOtherProfiles": "利用可能なプロファイルがありません。先に追加してください。",
-  "profileGroupAgeKeyTooltip": "このリンクの age 秘密鍵を設定"
+  "profileGroupAgeKeyTooltip": "このリンクの age 秘密鍵を設定",
+  "overrideConfig": "設定を上書き",
+  "customUrl": "カスタムURL"
 }

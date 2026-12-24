@@ -10,11 +10,6 @@ part 'generated/config.freezed.dart';
 part 'generated/config.g.dart';
 
 const defaultBypassDomain = [
-  '*zhihu.com',
-  '*zhimg.com',
-  '*jd.com',
-  '100ime-iat-api.xfyun.cn',
-  '*360buyimg.com',
   'localhost',
   '*.local',
   '127.*',
@@ -189,6 +184,8 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(ConnectionSortOrder.timeDesc)
     ConnectionSortOrder connectionSortOrder,
     @Default(defaultTestUrl) String testUrl,
+    @Default(false) bool overrideTestUrl,
+    @Default([]) List<String> customTestUrls,
     @Default(TabAnimation.slide)
     @JsonKey(readValue: _readTabAnimation)
     TabAnimation tabAnimation,
@@ -285,8 +282,8 @@ extension WindowPropsExt on WindowProps {
 abstract class VpnProps with _$VpnProps {
   const factory VpnProps({
     @Default(true) bool enable,
-    @Default(true) bool systemProxy,
-    @Default(false) bool ipv6,
+    @Default(false) bool systemProxy,
+    @Default(true) bool ipv6,
     @Default(true) bool allowBypass,
     // Kept for backward-compatible state decoding; TUN DNS hijacking is canonical.
     @Default(false) bool dnsHijacking,
@@ -319,9 +316,9 @@ extension AuthenticationPropsExt on AuthenticationProps {
 @freezed
 abstract class NetworkProps with _$NetworkProps {
   const factory NetworkProps({
-    @Default(true) bool systemProxy,
+    @Default(false) bool systemProxy,
     @Default(defaultBypassDomain) List<String> bypassDomain,
-    @Default(true) bool bypassPrivateRoute,
+    @Default(false) bool bypassPrivateRoute,
     @Default(true) bool autoSetSystemDns,
     @Default(false) bool appendSystemDns,
     @Default(defaultAuthenticationProps) AuthenticationProps authentication,

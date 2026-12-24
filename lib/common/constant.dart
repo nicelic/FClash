@@ -133,7 +133,16 @@ const double dialogCommonWidth = 300;
 const repository = 'nicelic/FClash';
 const maxMobileWidth = 600;
 const maxLaptopWidth = 840;
-const defaultTestUrl = 'https://www.gstatic.com/generate_204';
+const defaultTestUrl = 'http://1.1.1.1';
+const defaultTestUrls = [
+  defaultTestUrl,
+  'https://1.1.1.1',
+  'https://g.cn/generate_204',
+  'https://www.gstatic.com/generate_204',
+  'https://www.google.com/generate_204',
+  'https://cp.cloudflare.com/generate_204',
+  'https://www.apple.com/library/test/success.html',
+];
 
 const shareLinkSchemes = {
   'hysteria',

@@ -32,6 +32,7 @@ final _toggleCases = <_ToggleCase>[
     'TUN',
     const TUNItem(),
     (c) => c.read(patchClashConfigProvider).tun.enable,
+    initial: true,
   ),
   _ToggleCase(
     'allow bypass',
@@ -43,15 +44,18 @@ final _toggleCases = <_ToggleCase>[
     'vpn system proxy',
     const VpnSystemProxyItem(),
     (c) => c.read(vpnSettingProvider).systemProxy,
-    initial: true,
   ),
   _ToggleCase(
     'system proxy',
     const SystemProxyItem(),
     (c) => c.read(networkSettingProvider).systemProxy,
+  ),
+  _ToggleCase(
+    'ipv6',
+    const Ipv6Item(),
+    (c) => c.read(vpnSettingProvider).ipv6,
     initial: true,
   ),
-  _ToggleCase('ipv6', const Ipv6Item(), (c) => c.read(vpnSettingProvider).ipv6),
   _ToggleCase(
     'auto set system dns',
     const AutoSetSystemDnsItem(),
@@ -80,7 +84,6 @@ final _toggleCases = <_ToggleCase>[
     'bypass private route',
     const BypassPrivateRouteItem(),
     (c) => c.read(networkSettingProvider).bypassPrivateRoute,
-    initial: true,
   ),
 ];
 
@@ -193,7 +196,7 @@ void main() {
     ) async {
       await pumpItem(tester, items().elementAt(3));
       final l = currentAppLocalizations;
-      expect(find.text('9000'), findsOneWidget);
+      expect(find.text('1470'), findsOneWidget);
 
       await tester.tap(find.text('MTU'));
       await tester.pumpAndSettle();
@@ -206,7 +209,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.reset));
       await tester.pumpAndSettle();
-      expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
+      expect(container.read(patchClashConfigProvider).tun.mtu, 1470);
     });
 
     testWidgets(
@@ -266,12 +269,12 @@ void main() {
       await tester.enterText(find.byType(TextField), '1279');
       await tester.tap(find.text(l.submit));
       await tester.pumpAndSettle();
-      expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
+      expect(container.read(patchClashConfigProvider).tun.mtu, 1470);
 
       await tester.enterText(find.byType(TextField), '9001');
       await tester.tap(find.text(l.submit));
       await tester.pumpAndSettle();
-      expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
+      expect(container.read(patchClashConfigProvider).tun.mtu, 1470);
     });
 
     test('keep-alive rows stay off Android and the mark is Linux only', () {

@@ -876,6 +876,9 @@ void main() {
   // VpnService.setHttpProxy cannot carry credentials.
   test('local authentication withholds the VPN system proxy', () async {
     await AppLocalizations.load(const Locale('en'));
+    container
+        .read(vpnSettingProvider.notifier)
+        .update((state) => state.copyWith(systemProxy: true));
     container.listen(sharedStateProvider, (_, _) {});
     await container.read(vpnOptionsProvider.future);
     expect(container.read(sharedStateProvider).vpnOptions?.systemProxy, true);
@@ -933,7 +936,20 @@ void main() {
         .update(
           (state) => state.copyWith(appendSystemDns: !state.appendSystemDns),
         );
-    expect(container.read(setupPatchProvider), isNot(withHosts));
+    final withSystemDns = container.read(setupPatchProvider);
+    expect(withSystemDns, isNot(withHosts));
+
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(testUrl: 'https://1.1.1.1'));
+    expect(container.read(setupPatchProvider), withSystemDns);
+
+    container
+        .read(appSettingProvider.notifier)
+        .update((state) => state.copyWith(overrideTestUrl: true));
+    final withOverride = container.read(setupPatchProvider);
+    expect(withOverride.testUrlOverride, 'https://1.1.1.1');
+    expect(withOverride, isNot(withSystemDns));
   });
 
   test('shared state carries the notification stop action switch', () async {

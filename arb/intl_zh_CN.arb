@@ -986,5 +986,7 @@
   "selectProfile": "选择配置",
   "profileGroupMembersEmpty": "请至少选择主配置",
   "profileGroupNoOtherProfiles": "暂无可选配置，请先添加配置",
-  "profileGroupAgeKeyTooltip": "设置此链接的 age 私钥"
+  "profileGroupAgeKeyTooltip": "设置此链接的 age 私钥",
+  "overrideConfig": "覆盖配置",
+  "customUrl": "自定义URL"
 }

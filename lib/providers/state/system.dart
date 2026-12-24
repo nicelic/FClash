@@ -23,7 +23,13 @@ UpdateParams updateParams(Ref ref) {
 }
 
 @riverpod
-({PatchClashConfig patchConfig, bool appendSystemDns}) setupPatch(Ref ref) {
+({PatchClashConfig patchConfig, bool appendSystemDns, String testUrlOverride})
+setupPatch(Ref ref) {
+  final testUrlOverride = ref.watch(
+    appSettingProvider.select(
+      (state) => state.overrideTestUrl ? state.testUrl : '',
+    ),
+  );
   return (
     patchConfig: ref.watch(
       patchClashConfigProvider.select((state) => state.setupOnly),
@@ -31,6 +37,7 @@ UpdateParams updateParams(Ref ref) {
     appendSystemDns: ref.watch(
       networkSettingProvider.select((state) => state.appendSystemDns),
     ),
+    testUrlOverride: testUrlOverride,
   );
 }
 
@@ -96,12 +103,16 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
   final groups = ref.watch(currentGroupsStateProvider).value;
   final allGroups = ref.watch(groupsProvider);
   final selectedMap = ref.watch(selectedMapProvider);
-  final defaultTestUrl = ref.watch(
-    appSettingProvider.select((state) => state.testUrl),
+  final setting = ref.watch(
+    appSettingProvider.select(
+      (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
+    ),
   );
   final delays = <String, Map<String, int>>{};
   for (final group in groups) {
-    final testUrl = group.testUrl.takeFirstValid([defaultTestUrl]);
+    final testUrl = setting.override
+        ? setting.testUrl
+        : group.testUrl.takeFirstValid([setting.testUrl]);
     final groupDelays = <String, int>{};
     for (final proxy in group.all) {
       final delay = computeProxyDelayState(
@@ -110,6 +121,7 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
         groups: allGroups,
         selectedMap: selectedMap,
         delayMap: delayMap,
+        overrideTestUrl: setting.override,
       ).delay;
       if (delay != 0) {
         groupDelays[proxy.name] = delay;

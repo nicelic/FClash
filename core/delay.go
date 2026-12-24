@@ -10,7 +10,7 @@ import (
 
 const (
 	delayTestConcurrency    = 50
-	defaultTestURL          = "https://www.gstatic.com/generate_204"
+	defaultTestURL          = "http://1.1.1.1"
 	defaultDelayTestTimeout = 5 * time.Second
 )
 

@@ -451,6 +451,19 @@ void main() {
         ).single.all.map((proxy) => proxy.name),
         ['fast'],
       );
+      expect(
+        computeHideTimeout(
+          groups: [withTestUrl],
+          allGroups: [withTestUrl],
+          delayMap: {
+            defaultTestUrl: {'slow': -1},
+          },
+          selectedMap: const {},
+          defaultTestUrl: defaultTestUrl,
+          overrideTestUrl: true,
+        ).single.all.map((proxy) => proxy.name),
+        ['fast'],
+      );
     });
   });
 }
