@@ -8,10 +8,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 void showProxyChainsSheet(BuildContext context) {
-  showSheet<void>(
-    context: context,
-    builder: (_) => const ProxyChainsView(),
-  );
+  showSheet<void>(context: context, builder: (_) => const ProxyChainsView());
 }
 
 class ProxyChainsView extends ConsumerStatefulWidget {
@@ -144,7 +141,8 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
 
     final isLoading =
         isSupported &&
-        ((chainsAsync?.isLoading ?? false) && !(chainsAsync?.hasValue ?? false) ||
+        ((chainsAsync?.isLoading ?? false) &&
+                !(chainsAsync?.hasValue ?? false) ||
             (rawConfigAsync?.isLoading ?? false) &&
                 !(rawConfigAsync?.hasValue ?? false));
 
@@ -412,18 +410,22 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       setState(() => _errorText = appLocalizations.proxyChainDualLimitTip);
       return;
     }
-    final interval = (int.tryParse(_intervalController.text.trim()) ??
-            proxyChainDefaultIntervalSeconds)
-        .clamp(proxyChainMinIntervalSeconds, 86400);
-    final timeout = (int.tryParse(_timeoutController.text.trim()) ??
-            proxyChainDefaultTimeoutMillis)
-        .clamp(proxyChainMinTimeoutMillis, proxyChainMaxTimeoutMillis);
-    final maxFailedTimes = (int.tryParse(_maxFailedController.text.trim()) ??
-            proxyChainMinMaxFailedTimes)
-        .clamp(proxyChainMinMaxFailedTimes, 100);
-    final tolerance = (int.tryParse(_toleranceController.text.trim()) ??
-            proxyChainDefaultToleranceMillis)
-        .clamp(0, 10000);
+    final interval =
+        (int.tryParse(_intervalController.text.trim()) ??
+                proxyChainDefaultIntervalSeconds)
+            .clamp(proxyChainMinIntervalSeconds, 86400);
+    final timeout =
+        (int.tryParse(_timeoutController.text.trim()) ??
+                proxyChainDefaultTimeoutMillis)
+            .clamp(proxyChainMinTimeoutMillis, proxyChainMaxTimeoutMillis);
+    final maxFailedTimes =
+        (int.tryParse(_maxFailedController.text.trim()) ??
+                proxyChainMinMaxFailedTimes)
+            .clamp(proxyChainMinMaxFailedTimes, 100);
+    final tolerance =
+        (int.tryParse(_toleranceController.text.trim()) ??
+                proxyChainDefaultToleranceMillis)
+            .clamp(0, 10000);
     final testUrl = _urlController.text.trim();
     widget.onSave(
       widget.chain.copyWith(
@@ -629,8 +631,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                   controller: _intervalController,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText:
-                                        appLocalizations.proxyChainIntervalSeconds,
+                                    labelText: appLocalizations
+                                        .proxyChainIntervalSeconds,
                                     isDense: true,
                                   ),
                                   onChanged: (_) => setState(() {}),
@@ -642,8 +644,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                   controller: _timeoutController,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText:
-                                        appLocalizations.proxyChainTimeoutMillis,
+                                    labelText: appLocalizations
+                                        .proxyChainTimeoutMillis,
                                     isDense: true,
                                   ),
                                   onChanged: (_) => setState(() {}),
@@ -952,7 +954,8 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
                   itemCount: filtered.length,
                   itemBuilder: (_, index) {
                     final name = filtered[index];
-                    final type = widget.proxyMap[name]?['type']?.toString() ?? '';
+                    final type =
+                        widget.proxyMap[name]?['type']?.toString() ?? '';
                     final isSelected = _selected.contains(name);
                     return CheckboxListTile(
                       shape: AppShape.md,

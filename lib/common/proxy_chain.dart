@@ -61,7 +61,9 @@ Set<String> extractRawProxyNames(Map<String, dynamic> rawConfig) {
       continue;
     }
     final name = entry['name'];
-    if (name is String && name.isNotEmpty && !name.startsWith(proxyChainDerivedPrefix)) {
+    if (name is String &&
+        name.isNotEmpty &&
+        !name.startsWith(proxyChainDerivedPrefix)) {
       names.add(name);
     }
   }
@@ -95,18 +97,23 @@ ProxyChainReconcileResult reconcileProxyChains({
       keptChains: chains,
       removedChains: const [],
       removedNodesByChain: const {},
-      skippedEmptySubscription: chains.isNotEmpty && availableProxyNames.isEmpty,
+      skippedEmptySubscription:
+          chains.isNotEmpty && availableProxyNames.isEmpty,
     );
   }
   final kept = <ProxyChain>[];
   final removed = <ProxyChain>[];
   final removedNodesByChain = <String, List<String>>{};
   for (final chain in chains) {
-    final validLandings = _dedupeExisting(chain.landingNodes, availableProxyNames);
+    final validLandings = _dedupeExisting(
+      chain.landingNodes,
+      availableProxyNames,
+    );
     final landingSet = validLandings.toSet();
-    final validRelays = _dedupeExisting(chain.relayNodes, availableProxyNames)
-        .where((name) => !landingSet.contains(name))
-        .toList();
+    final validRelays = _dedupeExisting(
+      chain.relayNodes,
+      availableProxyNames,
+    ).where((name) => !landingSet.contains(name)).toList();
     final removedNodes = <String>[
       for (final name in chain.relayNodes)
         if (!validRelays.contains(name)) name,
@@ -121,10 +128,7 @@ ProxyChainReconcileResult reconcileProxyChains({
       removedNodesByChain[chain.name] = removedNodes.toSet().toList();
     }
     kept.add(
-      chain.copyWith(
-        relayNodes: validRelays,
-        landingNodes: validLandings,
-      ),
+      chain.copyWith(relayNodes: validRelays, landingNodes: validLandings),
     );
   }
   return ProxyChainReconcileResult(
@@ -141,7 +145,8 @@ bool proxyChainHasUdpMismatch({
 }) {
   final hasUdpLanding = landingNodes.any((name) {
     final type = proxyMap[name]?['type'];
-    return type is String && _udpDependentProxyTypes.contains(type.toLowerCase());
+    return type is String &&
+        _udpDependentProxyTypes.contains(type.toLowerCase());
   });
   if (!hasUdpLanding) {
     return false;
@@ -149,7 +154,8 @@ bool proxyChainHasUdpMismatch({
   return relayNodes.any((name) {
     final proxy = proxyMap[name];
     final type = proxy?['type'];
-    if (type is String && _udpDependentProxyTypes.contains(type.toLowerCase())) {
+    if (type is String &&
+        _udpDependentProxyTypes.contains(type.toLowerCase())) {
       return false;
     }
     return proxy?['udp'] != true;
@@ -211,9 +217,10 @@ Map<String, dynamic> applyProxyChainsToConfig(
   for (final chain in chains) {
     var landings = _dedupeExisting(chain.landingNodes, availableNames);
     final landingSet = landings.toSet();
-    var relays = _dedupeExisting(chain.relayNodes, availableNames)
-        .where((name) => !landingSet.contains(name))
-        .toList();
+    var relays = _dedupeExisting(
+      chain.relayNodes,
+      availableNames,
+    ).where((name) => !landingSet.contains(name)).toList();
     if (relays.isEmpty || landings.isEmpty) {
       continue;
     }
@@ -306,7 +313,9 @@ Map<String, dynamic> applyProxyChainsToConfig(
     final isAuto = type is String && _autoGroupTypes.contains(type);
     if (!isAuto && !isHidden && name != 'GLOBAL') {
       final proxies = group['proxies'] is List
-          ? List<String>.from((group['proxies'] as List).map((e) => e.toString()))
+          ? List<String>.from(
+              (group['proxies'] as List).map((e) => e.toString()),
+            )
           : <String>[];
       for (final chainName in exposedGroupNames) {
         if (!proxies.contains(chainName)) {
@@ -319,14 +328,8 @@ Map<String, dynamic> applyProxyChainsToConfig(
   }
 
   final nextConfig = Map<String, dynamic>.from(rawConfig);
-  nextConfig['proxies'] = [
-    ...rawProxies,
-    ...addedProxies,
-  ];
-  nextConfig['proxy-groups'] = [
-    ...updatedGroups,
-    ...addedGroups,
-  ];
+  nextConfig['proxies'] = [...rawProxies, ...addedProxies];
+  nextConfig['proxy-groups'] = [...updatedGroups, ...addedGroups];
   return nextConfig;
 }
 
@@ -390,14 +393,16 @@ Profile renameProxyChainInProfile(
   }
   final nextSelected = <String, String>{
     for (final entry in profile.selectedMap.entries)
-      entry.key == oldName ? newName : entry.key:
-          entry.value == oldName ? newName : entry.value,
+      entry.key == oldName ? newName : entry.key: entry.value == oldName
+          ? newName
+          : entry.value,
   };
   final nextUnfold = {
     for (final name in profile.unfoldSet) name == oldName ? newName : name,
   };
-  final nextCurrentGroup =
-      profile.currentGroupName == oldName ? newName : profile.currentGroupName;
+  final nextCurrentGroup = profile.currentGroupName == oldName
+      ? newName
+      : profile.currentGroupName;
   return profile.copyWith(
     selectedMap: nextSelected,
     unfoldSet: nextUnfold,

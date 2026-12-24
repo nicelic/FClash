@@ -25,7 +25,8 @@ extension ProxyChainStrategyL10n on ProxyChainStrategy {
   String get label {
     final appLocalizations = currentAppLocalizations;
     return switch (this) {
-      ProxyChainStrategy.fallback => appLocalizations.proxyChainStrategyFallback,
+      ProxyChainStrategy.fallback =>
+        appLocalizations.proxyChainStrategyFallback,
       ProxyChainStrategy.urlTest => appLocalizations.proxyChainStrategyUrlTest,
     };
   }

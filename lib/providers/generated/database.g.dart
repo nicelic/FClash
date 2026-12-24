@@ -942,3 +942,93 @@ abstract class _$ProfileDisabledRuleIds extends $StreamNotifier<List<int>> {
     return element.handleCreate(ref, () => build(_$args));
   }
 }
+
+@ProviderFor(ProxyChains)
+final proxyChainsProvider = ProxyChainsFamily._();
+
+final class ProxyChainsProvider
+    extends $StreamNotifierProvider<ProxyChains, List<ProxyChain>> {
+  ProxyChainsProvider._({
+    required ProxyChainsFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'proxyChainsProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$proxyChainsHash();
+
+  @override
+  String toString() {
+    return r'proxyChainsProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  ProxyChains create() => ProxyChains();
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProxyChainsProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$proxyChainsHash() => r'ae58e1eccd0663d699ca94a1bb689f0471072060';
+
+final class ProxyChainsFamily extends $Family
+    with
+        $ClassFamilyOverride<
+          ProxyChains,
+          AsyncValue<List<ProxyChain>>,
+          List<ProxyChain>,
+          Stream<List<ProxyChain>>,
+          int
+        > {
+  ProxyChainsFamily._()
+    : super(
+        retry: null,
+        name: r'proxyChainsProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  ProxyChainsProvider call(int profileId) =>
+      ProxyChainsProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'proxyChainsProvider';
+}
+
+abstract class _$ProxyChains extends $StreamNotifier<List<ProxyChain>> {
+  late final _$args = ref.$arg as int;
+  int get profileId => _$args;
+
+  Stream<List<ProxyChain>> build(int profileId);
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AsyncValue<List<ProxyChain>>, List<ProxyChain>>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AsyncValue<List<ProxyChain>>, List<ProxyChain>>,
+              AsyncValue<List<ProxyChain>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, () => build(_$args));
+  }
+}

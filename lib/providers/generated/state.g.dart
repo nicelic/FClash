@@ -3687,7 +3687,7 @@ final class ClashConfigProvider
   }
 }
 
-String _$clashConfigHash() => r'5380d3193f9b1fe8fd1f810babb92de70b2d2f89';
+String _$clashConfigHash() => r'945e7b4c621b58a6717300608aab94830bfaf9ca';
 
 final class ClashConfigFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<ClashConfig>, int> {
@@ -3705,6 +3705,83 @@ final class ClashConfigFamily extends $Family
 
   @override
   String toString() => r'clashConfigProvider';
+}
+
+@ProviderFor(rawProfileConfig)
+final rawProfileConfigProvider = RawProfileConfigFamily._();
+
+final class RawProfileConfigProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<String, dynamic>>,
+          Map<String, dynamic>,
+          FutureOr<Map<String, dynamic>>
+        >
+    with
+        $FutureModifier<Map<String, dynamic>>,
+        $FutureProvider<Map<String, dynamic>> {
+  RawProfileConfigProvider._({
+    required RawProfileConfigFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'rawProfileConfigProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$rawProfileConfigHash();
+
+  @override
+  String toString() {
+    return r'rawProfileConfigProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<Map<String, dynamic>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<Map<String, dynamic>> create(Ref ref) {
+    final argument = this.argument as int;
+    return rawProfileConfig(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is RawProfileConfigProvider && other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$rawProfileConfigHash() => r'913a565b4da51df4587077c4e98dcc1018489bed';
+
+final class RawProfileConfigFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<Map<String, dynamic>>, int> {
+  RawProfileConfigFamily._()
+    : super(
+        retry: null,
+        name: r'rawProfileConfigProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  RawProfileConfigProvider call(int profileId) =>
+      RawProfileConfigProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'rawProfileConfigProvider';
 }
 
 @ProviderFor(setupState)
@@ -3761,7 +3838,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'aa74b203b75682d0dbe067377d985378adb63709';
+String _$setupStateHash() => r'15df54dc0ba59904d0a63416b2e99b08e58985f6';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {

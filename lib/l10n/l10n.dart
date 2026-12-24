@@ -4095,9 +4095,14 @@ class AppLocalizations {
     );
   }
 
-  /// `Proxy chain`
+  /// `Chained proxies`
   String get proxyChains {
-    return Intl.message('Proxy chain', name: 'proxyChains', desc: '', args: []);
+    return Intl.message(
+      'Chained proxies',
+      name: 'proxyChains',
+      desc: '',
+      args: [],
+    );
   }
 
   /// `Log`
@@ -7822,6 +7827,341 @@ class AppLocalizations {
     return Intl.message(
       'unavailable',
       name: 'networkInterfaceUnavailable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Chain name`
+  String get proxyChainName {
+    return Intl.message(
+      'Chain name',
+      name: 'proxyChainName',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Relay nodes`
+  String get proxyChainRelayNodes {
+    return Intl.message(
+      'Relay nodes',
+      name: 'proxyChainRelayNodes',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Landing nodes`
+  String get proxyChainLandingNodes {
+    return Intl.message(
+      'Landing nodes',
+      name: 'proxyChainLandingNodes',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add chain`
+  String get proxyChainAdd {
+    return Intl.message('Add chain', name: 'proxyChainAdd', desc: '', args: []);
+  }
+
+  /// `No chained proxies for this profile`
+  String get proxyChainEmpty {
+    return Intl.message(
+      'No chained proxies for this profile',
+      name: 'proxyChainEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add or select a profile first`
+  String get proxyChainNoProfile {
+    return Intl.message(
+      'Add or select a profile first',
+      name: 'proxyChainNoProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Custom profiles configure dialer proxies directly in the profile editor.`
+  String get proxyChainCustomUnsupported {
+    return Intl.message(
+      'Custom profiles configure dialer proxies directly in the profile editor.',
+      name: 'proxyChainCustomUnsupported',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{count} chains`
+  String proxyChainCount(Object count) {
+    return Intl.message(
+      '$count chains',
+      name: 'proxyChainCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Selection strategy`
+  String get proxyChainStrategy {
+    return Intl.message(
+      'Selection strategy',
+      name: 'proxyChainStrategy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Fallback (in order)`
+  String get proxyChainStrategyFallback {
+    return Intl.message(
+      'Fallback (in order)',
+      name: 'proxyChainStrategyFallback',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `URL test (lowest delay)`
+  String get proxyChainStrategyUrlTest {
+    return Intl.message(
+      'URL test (lowest delay)',
+      name: 'proxyChainStrategyUrlTest',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Test settings`
+  String get proxyChainTestSettings {
+    return Intl.message(
+      'Test settings',
+      name: 'proxyChainTestSettings',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `With 2 or more nodes, mihomo automatically enables URL health checks using the settings below.`
+  String get proxyChainAutoCheckHint {
+    return Intl.message(
+      'With 2 or more nodes, mihomo automatically enables URL health checks using the settings below.',
+      name: 'proxyChainAutoCheckHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `A single relay and landing node skips automatic URL health checks.`
+  String get proxyChainSingleNodeHint {
+    return Intl.message(
+      'A single relay and landing node skips automatic URL health checks.',
+      name: 'proxyChainSingleNodeHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `When both sides have more than 1 node, each side is capped at 10. Remove extra nodes on the other side first.`
+  String get proxyChainDualLimitTip {
+    return Intl.message(
+      'When both sides have more than 1 node, each side is capped at 10. Remove extra nodes on the other side first.',
+      name: 'proxyChainDualLimitTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select nodes`
+  String get proxyChainSelectNodes {
+    return Intl.message(
+      'Select nodes',
+      name: 'proxyChainSelectNodes',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{count} selected`
+  String proxyChainSelectedCount(Object count) {
+    return Intl.message(
+      '$count selected',
+      name: 'proxyChainSelectedCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `A selected landing node uses UDP transport, while some selected relay nodes do not report UDP support.`
+  String get proxyChainUdpWarning {
+    return Intl.message(
+      'A selected landing node uses UDP transport, while some selected relay nodes do not report UDP support.',
+      name: 'proxyChainUdpWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `An interval under 15s increases battery usage and sends frequent probes to your landing server.`
+  String get proxyChainIntervalWarning {
+    return Intl.message(
+      'An interval under 15s increases battery usage and sends frequent probes to your landing server.',
+      name: 'proxyChainIntervalWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Timeout exceeds the check interval; slow failures may delay switching.`
+  String get proxyChainTimeoutWarning {
+    return Intl.message(
+      'Timeout exceeds the check interval; slow failures may delay switching.',
+      name: 'proxyChainTimeoutWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `HTTPS is recommended; some providers hijack repeated HTTP probe requests.`
+  String get proxyChainHttpUrlWarning {
+    return Intl.message(
+      'HTTPS is recommended; some providers hijack repeated HTTP probe requests.',
+      name: 'proxyChainHttpUrlWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Lazy check`
+  String get proxyChainLazy {
+    return Intl.message(
+      'Lazy check',
+      name: 'proxyChainLazy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Skip periodic checks while idle until new traffic arrives`
+  String get proxyChainLazyDesc {
+    return Intl.message(
+      'Skip periodic checks while idle until new traffic arrives',
+      name: 'proxyChainLazyDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Interval (s)`
+  String get proxyChainIntervalSeconds {
+    return Intl.message(
+      'Interval (s)',
+      name: 'proxyChainIntervalSeconds',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Timeout (ms)`
+  String get proxyChainTimeoutMillis {
+    return Intl.message(
+      'Timeout (ms)',
+      name: 'proxyChainTimeoutMillis',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Tolerance (ms)`
+  String get proxyChainToleranceMillis {
+    return Intl.message(
+      'Tolerance (ms)',
+      name: 'proxyChainToleranceMillis',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enter a chain name`
+  String get proxyChainNameRequired {
+    return Intl.message(
+      'Enter a chain name',
+      name: 'proxyChainNameRequired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Name conflicts with an existing chain, node, or group`
+  String get proxyChainNameDuplicate {
+    return Intl.message(
+      'Name conflicts with an existing chain, node, or group',
+      name: 'proxyChainNameDuplicate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select at least one relay node and one landing node`
+  String get proxyChainNodesRequired {
+    return Intl.message(
+      'Select at least one relay node and one landing node',
+      name: 'proxyChainNodesRequired',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Delete chained proxy "{name}" and clear its selections?`
+  String proxyChainDeleteConfirm(Object name) {
+    return Intl.message(
+      'Delete chained proxy "$name" and clear its selections?',
+      name: 'proxyChainDeleteConfirm',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Subscription returned no proxies; existing chained proxies were kept.`
+  String get proxyChainSkippedEmptyTip {
+    return Intl.message(
+      'Subscription returned no proxies; existing chained proxies were kept.',
+      name: 'proxyChainSkippedEmptyTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Removed chained proxies with no available nodes: {names}.`
+  String proxyChainAutoRemovedTip(Object names) {
+    return Intl.message(
+      'Removed chained proxies with no available nodes: $names.',
+      name: 'proxyChainAutoRemovedTip',
+      desc: '',
+      args: [names],
+    );
+  }
+
+  /// `Removed missing nodes from chained proxies: {details}.`
+  String proxyChainNodesPrunedTip(Object details) {
+    return Intl.message(
+      'Removed missing nodes from chained proxies: $details.',
+      name: 'proxyChainNodesPrunedTip',
+      desc: '',
+      args: [details],
+    );
+  }
+
+  /// `Large node count may take longer per probe round; consider a larger interval.`
+  String get proxyChainHighCountTip {
+    return Intl.message(
+      'Large node count may take longer per probe round; consider a larger interval.',
+      name: 'proxyChainHighCountTip',
       desc: '',
       args: [],
     );

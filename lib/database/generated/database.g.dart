@@ -4332,6 +4332,867 @@ class ProxyDialersCompanion extends UpdateCompanion<RawProxyDialer> {
   }
 }
 
+class $ProxyChainsTable extends ProxyChains
+    with TableInfo<$ProxyChainsTable, RawProxyChain> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProxyChainsTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _profileIdMeta = const VerificationMeta(
+    'profileId',
+  );
+  @override
+  late final GeneratedColumn<int> profileId = GeneratedColumn<int>(
+    'profile_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES profiles (id) ON DELETE CASCADE',
+    ),
+  );
+  static const VerificationMeta _nameMeta = const VerificationMeta('name');
+  @override
+  late final GeneratedColumn<String> name = GeneratedColumn<String>(
+    'name',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String> relayNodes =
+      GeneratedColumn<String>(
+        'relay_nodes',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<List<String>>($ProxyChainsTable.$converterrelayNodes);
+  @override
+  late final GeneratedColumnWithTypeConverter<List<String>, String>
+  landingNodes = GeneratedColumn<String>(
+    'landing_nodes',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  ).withConverter<List<String>>($ProxyChainsTable.$converterlandingNodes);
+  @override
+  late final GeneratedColumnWithTypeConverter<ProxyChainStrategy, String>
+  strategy = GeneratedColumn<String>(
+    'strategy',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  ).withConverter<ProxyChainStrategy>($ProxyChainsTable.$converterstrategy);
+  static const VerificationMeta _testUrlMeta = const VerificationMeta(
+    'testUrl',
+  );
+  @override
+  late final GeneratedColumn<String> testUrl = GeneratedColumn<String>(
+    'test_url',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _intervalMeta = const VerificationMeta(
+    'interval',
+  );
+  @override
+  late final GeneratedColumn<int> interval = GeneratedColumn<int>(
+    'interval',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _timeoutMeta = const VerificationMeta(
+    'timeout',
+  );
+  @override
+  late final GeneratedColumn<int> timeout = GeneratedColumn<int>(
+    'timeout',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _maxFailedTimesMeta = const VerificationMeta(
+    'maxFailedTimes',
+  );
+  @override
+  late final GeneratedColumn<int> maxFailedTimes = GeneratedColumn<int>(
+    'max_failed_times',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _lazyMeta = const VerificationMeta('lazy');
+  @override
+  late final GeneratedColumn<bool> lazy = GeneratedColumn<bool>(
+    'lazy',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("lazy" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _toleranceMeta = const VerificationMeta(
+    'tolerance',
+  );
+  @override
+  late final GeneratedColumn<int> tolerance = GeneratedColumn<int>(
+    'tolerance',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _expectedStatusMeta = const VerificationMeta(
+    'expectedStatus',
+  );
+  @override
+  late final GeneratedColumn<String> expectedStatus = GeneratedColumn<String>(
+    'expected_status',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _disableUdpMeta = const VerificationMeta(
+    'disableUdp',
+  );
+  @override
+  late final GeneratedColumn<bool> disableUdp = GeneratedColumn<bool>(
+    'disable_udp',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("disable_udp" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _orderMeta = const VerificationMeta('order');
+  @override
+  late final GeneratedColumn<int> order = GeneratedColumn<int>(
+    'order',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    profileId,
+    name,
+    relayNodes,
+    landingNodes,
+    strategy,
+    testUrl,
+    interval,
+    timeout,
+    maxFailedTimes,
+    lazy,
+    tolerance,
+    expectedStatus,
+    disableUdp,
+    order,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'proxy_chains';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RawProxyChain> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('profile_id')) {
+      context.handle(
+        _profileIdMeta,
+        profileId.isAcceptableOrUnknown(data['profile_id']!, _profileIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_profileIdMeta);
+    }
+    if (data.containsKey('name')) {
+      context.handle(
+        _nameMeta,
+        name.isAcceptableOrUnknown(data['name']!, _nameMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_nameMeta);
+    }
+    if (data.containsKey('test_url')) {
+      context.handle(
+        _testUrlMeta,
+        testUrl.isAcceptableOrUnknown(data['test_url']!, _testUrlMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_testUrlMeta);
+    }
+    if (data.containsKey('interval')) {
+      context.handle(
+        _intervalMeta,
+        interval.isAcceptableOrUnknown(data['interval']!, _intervalMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_intervalMeta);
+    }
+    if (data.containsKey('timeout')) {
+      context.handle(
+        _timeoutMeta,
+        timeout.isAcceptableOrUnknown(data['timeout']!, _timeoutMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_timeoutMeta);
+    }
+    if (data.containsKey('max_failed_times')) {
+      context.handle(
+        _maxFailedTimesMeta,
+        maxFailedTimes.isAcceptableOrUnknown(
+          data['max_failed_times']!,
+          _maxFailedTimesMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_maxFailedTimesMeta);
+    }
+    if (data.containsKey('lazy')) {
+      context.handle(
+        _lazyMeta,
+        lazy.isAcceptableOrUnknown(data['lazy']!, _lazyMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_lazyMeta);
+    }
+    if (data.containsKey('tolerance')) {
+      context.handle(
+        _toleranceMeta,
+        tolerance.isAcceptableOrUnknown(data['tolerance']!, _toleranceMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_toleranceMeta);
+    }
+    if (data.containsKey('expected_status')) {
+      context.handle(
+        _expectedStatusMeta,
+        expectedStatus.isAcceptableOrUnknown(
+          data['expected_status']!,
+          _expectedStatusMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_expectedStatusMeta);
+    }
+    if (data.containsKey('disable_udp')) {
+      context.handle(
+        _disableUdpMeta,
+        disableUdp.isAcceptableOrUnknown(data['disable_udp']!, _disableUdpMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_disableUdpMeta);
+    }
+    if (data.containsKey('order')) {
+      context.handle(
+        _orderMeta,
+        order.isAcceptableOrUnknown(data['order']!, _orderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  RawProxyChain map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RawProxyChain(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      profileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}profile_id'],
+      )!,
+      name: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}name'],
+      )!,
+      relayNodes: $ProxyChainsTable.$converterrelayNodes.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}relay_nodes'],
+        )!,
+      ),
+      landingNodes: $ProxyChainsTable.$converterlandingNodes.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}landing_nodes'],
+        )!,
+      ),
+      strategy: $ProxyChainsTable.$converterstrategy.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}strategy'],
+        )!,
+      ),
+      testUrl: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}test_url'],
+      )!,
+      interval: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}interval'],
+      )!,
+      timeout: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}timeout'],
+      )!,
+      maxFailedTimes: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}max_failed_times'],
+      )!,
+      lazy: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}lazy'],
+      )!,
+      tolerance: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}tolerance'],
+      )!,
+      expectedStatus: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}expected_status'],
+      )!,
+      disableUdp: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}disable_udp'],
+      )!,
+      order: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order'],
+      ),
+    );
+  }
+
+  @override
+  $ProxyChainsTable createAlias(String alias) {
+    return $ProxyChainsTable(attachedDatabase, alias);
+  }
+
+  static TypeConverter<List<String>, String> $converterrelayNodes =
+      const StringListConverter();
+  static TypeConverter<List<String>, String> $converterlandingNodes =
+      const StringListConverter();
+  static JsonTypeConverter2<ProxyChainStrategy, String, String>
+  $converterstrategy = const EnumNameConverter<ProxyChainStrategy>(
+    ProxyChainStrategy.values,
+  );
+}
+
+class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
+  final int id;
+  final int profileId;
+  final String name;
+  final List<String> relayNodes;
+  final List<String> landingNodes;
+  final ProxyChainStrategy strategy;
+  final String testUrl;
+  final int interval;
+  final int timeout;
+  final int maxFailedTimes;
+  final bool lazy;
+  final int tolerance;
+  final String expectedStatus;
+  final bool disableUdp;
+  final int? order;
+  const RawProxyChain({
+    required this.id,
+    required this.profileId,
+    required this.name,
+    required this.relayNodes,
+    required this.landingNodes,
+    required this.strategy,
+    required this.testUrl,
+    required this.interval,
+    required this.timeout,
+    required this.maxFailedTimes,
+    required this.lazy,
+    required this.tolerance,
+    required this.expectedStatus,
+    required this.disableUdp,
+    this.order,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['profile_id'] = Variable<int>(profileId);
+    map['name'] = Variable<String>(name);
+    {
+      map['relay_nodes'] = Variable<String>(
+        $ProxyChainsTable.$converterrelayNodes.toSql(relayNodes),
+      );
+    }
+    {
+      map['landing_nodes'] = Variable<String>(
+        $ProxyChainsTable.$converterlandingNodes.toSql(landingNodes),
+      );
+    }
+    {
+      map['strategy'] = Variable<String>(
+        $ProxyChainsTable.$converterstrategy.toSql(strategy),
+      );
+    }
+    map['test_url'] = Variable<String>(testUrl);
+    map['interval'] = Variable<int>(interval);
+    map['timeout'] = Variable<int>(timeout);
+    map['max_failed_times'] = Variable<int>(maxFailedTimes);
+    map['lazy'] = Variable<bool>(lazy);
+    map['tolerance'] = Variable<int>(tolerance);
+    map['expected_status'] = Variable<String>(expectedStatus);
+    map['disable_udp'] = Variable<bool>(disableUdp);
+    if (!nullToAbsent || order != null) {
+      map['order'] = Variable<int>(order);
+    }
+    return map;
+  }
+
+  ProxyChainsCompanion toCompanion(bool nullToAbsent) {
+    return ProxyChainsCompanion(
+      id: Value(id),
+      profileId: Value(profileId),
+      name: Value(name),
+      relayNodes: Value(relayNodes),
+      landingNodes: Value(landingNodes),
+      strategy: Value(strategy),
+      testUrl: Value(testUrl),
+      interval: Value(interval),
+      timeout: Value(timeout),
+      maxFailedTimes: Value(maxFailedTimes),
+      lazy: Value(lazy),
+      tolerance: Value(tolerance),
+      expectedStatus: Value(expectedStatus),
+      disableUdp: Value(disableUdp),
+      order: order == null && nullToAbsent
+          ? const Value.absent()
+          : Value(order),
+    );
+  }
+
+  factory RawProxyChain.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RawProxyChain(
+      id: serializer.fromJson<int>(json['id']),
+      profileId: serializer.fromJson<int>(json['profileId']),
+      name: serializer.fromJson<String>(json['name']),
+      relayNodes: serializer.fromJson<List<String>>(json['relayNodes']),
+      landingNodes: serializer.fromJson<List<String>>(json['landingNodes']),
+      strategy: $ProxyChainsTable.$converterstrategy.fromJson(
+        serializer.fromJson<String>(json['strategy']),
+      ),
+      testUrl: serializer.fromJson<String>(json['testUrl']),
+      interval: serializer.fromJson<int>(json['interval']),
+      timeout: serializer.fromJson<int>(json['timeout']),
+      maxFailedTimes: serializer.fromJson<int>(json['maxFailedTimes']),
+      lazy: serializer.fromJson<bool>(json['lazy']),
+      tolerance: serializer.fromJson<int>(json['tolerance']),
+      expectedStatus: serializer.fromJson<String>(json['expectedStatus']),
+      disableUdp: serializer.fromJson<bool>(json['disableUdp']),
+      order: serializer.fromJson<int?>(json['order']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'profileId': serializer.toJson<int>(profileId),
+      'name': serializer.toJson<String>(name),
+      'relayNodes': serializer.toJson<List<String>>(relayNodes),
+      'landingNodes': serializer.toJson<List<String>>(landingNodes),
+      'strategy': serializer.toJson<String>(
+        $ProxyChainsTable.$converterstrategy.toJson(strategy),
+      ),
+      'testUrl': serializer.toJson<String>(testUrl),
+      'interval': serializer.toJson<int>(interval),
+      'timeout': serializer.toJson<int>(timeout),
+      'maxFailedTimes': serializer.toJson<int>(maxFailedTimes),
+      'lazy': serializer.toJson<bool>(lazy),
+      'tolerance': serializer.toJson<int>(tolerance),
+      'expectedStatus': serializer.toJson<String>(expectedStatus),
+      'disableUdp': serializer.toJson<bool>(disableUdp),
+      'order': serializer.toJson<int?>(order),
+    };
+  }
+
+  RawProxyChain copyWith({
+    int? id,
+    int? profileId,
+    String? name,
+    List<String>? relayNodes,
+    List<String>? landingNodes,
+    ProxyChainStrategy? strategy,
+    String? testUrl,
+    int? interval,
+    int? timeout,
+    int? maxFailedTimes,
+    bool? lazy,
+    int? tolerance,
+    String? expectedStatus,
+    bool? disableUdp,
+    Value<int?> order = const Value.absent(),
+  }) => RawProxyChain(
+    id: id ?? this.id,
+    profileId: profileId ?? this.profileId,
+    name: name ?? this.name,
+    relayNodes: relayNodes ?? this.relayNodes,
+    landingNodes: landingNodes ?? this.landingNodes,
+    strategy: strategy ?? this.strategy,
+    testUrl: testUrl ?? this.testUrl,
+    interval: interval ?? this.interval,
+    timeout: timeout ?? this.timeout,
+    maxFailedTimes: maxFailedTimes ?? this.maxFailedTimes,
+    lazy: lazy ?? this.lazy,
+    tolerance: tolerance ?? this.tolerance,
+    expectedStatus: expectedStatus ?? this.expectedStatus,
+    disableUdp: disableUdp ?? this.disableUdp,
+    order: order.present ? order.value : this.order,
+  );
+  RawProxyChain copyWithCompanion(ProxyChainsCompanion data) {
+    return RawProxyChain(
+      id: data.id.present ? data.id.value : this.id,
+      profileId: data.profileId.present ? data.profileId.value : this.profileId,
+      name: data.name.present ? data.name.value : this.name,
+      relayNodes: data.relayNodes.present
+          ? data.relayNodes.value
+          : this.relayNodes,
+      landingNodes: data.landingNodes.present
+          ? data.landingNodes.value
+          : this.landingNodes,
+      strategy: data.strategy.present ? data.strategy.value : this.strategy,
+      testUrl: data.testUrl.present ? data.testUrl.value : this.testUrl,
+      interval: data.interval.present ? data.interval.value : this.interval,
+      timeout: data.timeout.present ? data.timeout.value : this.timeout,
+      maxFailedTimes: data.maxFailedTimes.present
+          ? data.maxFailedTimes.value
+          : this.maxFailedTimes,
+      lazy: data.lazy.present ? data.lazy.value : this.lazy,
+      tolerance: data.tolerance.present ? data.tolerance.value : this.tolerance,
+      expectedStatus: data.expectedStatus.present
+          ? data.expectedStatus.value
+          : this.expectedStatus,
+      disableUdp: data.disableUdp.present
+          ? data.disableUdp.value
+          : this.disableUdp,
+      order: data.order.present ? data.order.value : this.order,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RawProxyChain(')
+          ..write('id: $id, ')
+          ..write('profileId: $profileId, ')
+          ..write('name: $name, ')
+          ..write('relayNodes: $relayNodes, ')
+          ..write('landingNodes: $landingNodes, ')
+          ..write('strategy: $strategy, ')
+          ..write('testUrl: $testUrl, ')
+          ..write('interval: $interval, ')
+          ..write('timeout: $timeout, ')
+          ..write('maxFailedTimes: $maxFailedTimes, ')
+          ..write('lazy: $lazy, ')
+          ..write('tolerance: $tolerance, ')
+          ..write('expectedStatus: $expectedStatus, ')
+          ..write('disableUdp: $disableUdp, ')
+          ..write('order: $order')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    profileId,
+    name,
+    relayNodes,
+    landingNodes,
+    strategy,
+    testUrl,
+    interval,
+    timeout,
+    maxFailedTimes,
+    lazy,
+    tolerance,
+    expectedStatus,
+    disableUdp,
+    order,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RawProxyChain &&
+          other.id == this.id &&
+          other.profileId == this.profileId &&
+          other.name == this.name &&
+          other.relayNodes == this.relayNodes &&
+          other.landingNodes == this.landingNodes &&
+          other.strategy == this.strategy &&
+          other.testUrl == this.testUrl &&
+          other.interval == this.interval &&
+          other.timeout == this.timeout &&
+          other.maxFailedTimes == this.maxFailedTimes &&
+          other.lazy == this.lazy &&
+          other.tolerance == this.tolerance &&
+          other.expectedStatus == this.expectedStatus &&
+          other.disableUdp == this.disableUdp &&
+          other.order == this.order);
+}
+
+class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
+  final Value<int> id;
+  final Value<int> profileId;
+  final Value<String> name;
+  final Value<List<String>> relayNodes;
+  final Value<List<String>> landingNodes;
+  final Value<ProxyChainStrategy> strategy;
+  final Value<String> testUrl;
+  final Value<int> interval;
+  final Value<int> timeout;
+  final Value<int> maxFailedTimes;
+  final Value<bool> lazy;
+  final Value<int> tolerance;
+  final Value<String> expectedStatus;
+  final Value<bool> disableUdp;
+  final Value<int?> order;
+  const ProxyChainsCompanion({
+    this.id = const Value.absent(),
+    this.profileId = const Value.absent(),
+    this.name = const Value.absent(),
+    this.relayNodes = const Value.absent(),
+    this.landingNodes = const Value.absent(),
+    this.strategy = const Value.absent(),
+    this.testUrl = const Value.absent(),
+    this.interval = const Value.absent(),
+    this.timeout = const Value.absent(),
+    this.maxFailedTimes = const Value.absent(),
+    this.lazy = const Value.absent(),
+    this.tolerance = const Value.absent(),
+    this.expectedStatus = const Value.absent(),
+    this.disableUdp = const Value.absent(),
+    this.order = const Value.absent(),
+  });
+  ProxyChainsCompanion.insert({
+    this.id = const Value.absent(),
+    required int profileId,
+    required String name,
+    required List<String> relayNodes,
+    required List<String> landingNodes,
+    required ProxyChainStrategy strategy,
+    required String testUrl,
+    required int interval,
+    required int timeout,
+    required int maxFailedTimes,
+    required bool lazy,
+    required int tolerance,
+    required String expectedStatus,
+    required bool disableUdp,
+    this.order = const Value.absent(),
+  }) : profileId = Value(profileId),
+       name = Value(name),
+       relayNodes = Value(relayNodes),
+       landingNodes = Value(landingNodes),
+       strategy = Value(strategy),
+       testUrl = Value(testUrl),
+       interval = Value(interval),
+       timeout = Value(timeout),
+       maxFailedTimes = Value(maxFailedTimes),
+       lazy = Value(lazy),
+       tolerance = Value(tolerance),
+       expectedStatus = Value(expectedStatus),
+       disableUdp = Value(disableUdp);
+  static Insertable<RawProxyChain> custom({
+    Expression<int>? id,
+    Expression<int>? profileId,
+    Expression<String>? name,
+    Expression<String>? relayNodes,
+    Expression<String>? landingNodes,
+    Expression<String>? strategy,
+    Expression<String>? testUrl,
+    Expression<int>? interval,
+    Expression<int>? timeout,
+    Expression<int>? maxFailedTimes,
+    Expression<bool>? lazy,
+    Expression<int>? tolerance,
+    Expression<String>? expectedStatus,
+    Expression<bool>? disableUdp,
+    Expression<int>? order,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (profileId != null) 'profile_id': profileId,
+      if (name != null) 'name': name,
+      if (relayNodes != null) 'relay_nodes': relayNodes,
+      if (landingNodes != null) 'landing_nodes': landingNodes,
+      if (strategy != null) 'strategy': strategy,
+      if (testUrl != null) 'test_url': testUrl,
+      if (interval != null) 'interval': interval,
+      if (timeout != null) 'timeout': timeout,
+      if (maxFailedTimes != null) 'max_failed_times': maxFailedTimes,
+      if (lazy != null) 'lazy': lazy,
+      if (tolerance != null) 'tolerance': tolerance,
+      if (expectedStatus != null) 'expected_status': expectedStatus,
+      if (disableUdp != null) 'disable_udp': disableUdp,
+      if (order != null) 'order': order,
+    });
+  }
+
+  ProxyChainsCompanion copyWith({
+    Value<int>? id,
+    Value<int>? profileId,
+    Value<String>? name,
+    Value<List<String>>? relayNodes,
+    Value<List<String>>? landingNodes,
+    Value<ProxyChainStrategy>? strategy,
+    Value<String>? testUrl,
+    Value<int>? interval,
+    Value<int>? timeout,
+    Value<int>? maxFailedTimes,
+    Value<bool>? lazy,
+    Value<int>? tolerance,
+    Value<String>? expectedStatus,
+    Value<bool>? disableUdp,
+    Value<int?>? order,
+  }) {
+    return ProxyChainsCompanion(
+      id: id ?? this.id,
+      profileId: profileId ?? this.profileId,
+      name: name ?? this.name,
+      relayNodes: relayNodes ?? this.relayNodes,
+      landingNodes: landingNodes ?? this.landingNodes,
+      strategy: strategy ?? this.strategy,
+      testUrl: testUrl ?? this.testUrl,
+      interval: interval ?? this.interval,
+      timeout: timeout ?? this.timeout,
+      maxFailedTimes: maxFailedTimes ?? this.maxFailedTimes,
+      lazy: lazy ?? this.lazy,
+      tolerance: tolerance ?? this.tolerance,
+      expectedStatus: expectedStatus ?? this.expectedStatus,
+      disableUdp: disableUdp ?? this.disableUdp,
+      order: order ?? this.order,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (profileId.present) {
+      map['profile_id'] = Variable<int>(profileId.value);
+    }
+    if (name.present) {
+      map['name'] = Variable<String>(name.value);
+    }
+    if (relayNodes.present) {
+      map['relay_nodes'] = Variable<String>(
+        $ProxyChainsTable.$converterrelayNodes.toSql(relayNodes.value),
+      );
+    }
+    if (landingNodes.present) {
+      map['landing_nodes'] = Variable<String>(
+        $ProxyChainsTable.$converterlandingNodes.toSql(landingNodes.value),
+      );
+    }
+    if (strategy.present) {
+      map['strategy'] = Variable<String>(
+        $ProxyChainsTable.$converterstrategy.toSql(strategy.value),
+      );
+    }
+    if (testUrl.present) {
+      map['test_url'] = Variable<String>(testUrl.value);
+    }
+    if (interval.present) {
+      map['interval'] = Variable<int>(interval.value);
+    }
+    if (timeout.present) {
+      map['timeout'] = Variable<int>(timeout.value);
+    }
+    if (maxFailedTimes.present) {
+      map['max_failed_times'] = Variable<int>(maxFailedTimes.value);
+    }
+    if (lazy.present) {
+      map['lazy'] = Variable<bool>(lazy.value);
+    }
+    if (tolerance.present) {
+      map['tolerance'] = Variable<int>(tolerance.value);
+    }
+    if (expectedStatus.present) {
+      map['expected_status'] = Variable<String>(expectedStatus.value);
+    }
+    if (disableUdp.present) {
+      map['disable_udp'] = Variable<bool>(disableUdp.value);
+    }
+    if (order.present) {
+      map['order'] = Variable<int>(order.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProxyChainsCompanion(')
+          ..write('id: $id, ')
+          ..write('profileId: $profileId, ')
+          ..write('name: $name, ')
+          ..write('relayNodes: $relayNodes, ')
+          ..write('landingNodes: $landingNodes, ')
+          ..write('strategy: $strategy, ')
+          ..write('testUrl: $testUrl, ')
+          ..write('interval: $interval, ')
+          ..write('timeout: $timeout, ')
+          ..write('maxFailedTimes: $maxFailedTimes, ')
+          ..write('lazy: $lazy, ')
+          ..write('tolerance: $tolerance, ')
+          ..write('expectedStatus: $expectedStatus, ')
+          ..write('disableUdp: $disableUdp, ')
+          ..write('order: $order')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$Database extends GeneratedDatabase {
   _$Database(QueryExecutor e) : super(e);
   $DatabaseManager get managers => $DatabaseManager(this);
@@ -4345,6 +5206,7 @@ abstract class _$Database extends GeneratedDatabase {
   late final $ClashProvidersTable clashProviders = $ClashProvidersTable(this);
   late final $CustomProxiesTable customProxies = $CustomProxiesTable(this);
   late final $ProxyDialersTable proxyDialers = $ProxyDialersTable(this);
+  late final $ProxyChainsTable proxyChains = $ProxyChainsTable(this);
   late final Index idxRuleTarget = Index(
     'idx_rule_target',
     'CREATE INDEX idx_rule_target ON rules (rule_target)',
@@ -4361,6 +5223,10 @@ abstract class _$Database extends GeneratedDatabase {
     'last_accessed_url',
     'CREATE INDEX last_accessed_url ON icon_records (last_accessed, url)',
   );
+  late final Index idxProxyChainsProfileOrder = Index(
+    'idx_proxy_chains_profile_order',
+    'CREATE INDEX idx_proxy_chains_profile_order ON proxy_chains (profile_id, "order")',
+  );
   late final ProfilesDao profilesDao = ProfilesDao(this as Database);
   late final ScriptsDao scriptsDao = ScriptsDao(this as Database);
   late final RulesDao rulesDao = RulesDao(this as Database);
@@ -4376,6 +5242,7 @@ abstract class _$Database extends GeneratedDatabase {
   late final ProxyDialersDao proxyDialersDao = ProxyDialersDao(
     this as Database,
   );
+  late final ProxyChainsDao proxyChainsDao = ProxyChainsDao(this as Database);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -4391,10 +5258,12 @@ abstract class _$Database extends GeneratedDatabase {
     clashProviders,
     customProxies,
     proxyDialers,
+    proxyChains,
     idxRuleTarget,
     idxRulesProfileOrder,
     idxProxyGroupsProfileOrder,
     lastAccessedUrl,
+    idxProxyChainsProfileOrder,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -4439,6 +5308,13 @@ abstract class _$Database extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('proxy_dialers', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'profiles',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [TableUpdate('proxy_chains', kind: UpdateKind.delete)],
     ),
   ]);
 }
@@ -4556,6 +5432,24 @@ final class $$ProfilesTableReferences
     ).filter((f) => f.profileId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_proxyDialersRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<$ProxyChainsTable, List<RawProxyChain>>
+  _proxyChainsRefsTable(_$Database db) => MultiTypedResultKey.fromTable(
+    db.proxyChains,
+    aliasName: 'profiles__id__proxy_chains__profile_id',
+  );
+
+  $$ProxyChainsTableProcessedTableManager get proxyChainsRefs {
+    final manager = $$ProxyChainsTableTableManager(
+      $_db,
+      $_db.proxyChains,
+    ).filter((f) => f.profileId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(_proxyChainsRefsTable($_db));
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -4757,6 +5651,31 @@ class $$ProfilesTableFilterComposer
           }) => $$ProxyDialersTableFilterComposer(
             $db: $db,
             $table: $db.proxyDialers,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
+
+  Expression<bool> proxyChainsRefs(
+    Expression<bool> Function($$ProxyChainsTableFilterComposer f) f,
+  ) {
+    final $$ProxyChainsTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.proxyChains,
+      getReferencedColumn: (t) => t.profileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProxyChainsTableFilterComposer(
+            $db: $db,
+            $table: $db.proxyChains,
             $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
             joinBuilder: joinBuilder,
             $removeJoinBuilderFromRootComposer:
@@ -5042,6 +5961,31 @@ class $$ProfilesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> proxyChainsRefs<T extends Object>(
+    Expression<T> Function($$ProxyChainsTableAnnotationComposer a) f,
+  ) {
+    final $$ProxyChainsTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.id,
+      referencedTable: $db.proxyChains,
+      getReferencedColumn: (t) => t.profileId,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProxyChainsTableAnnotationComposer(
+            $db: $db,
+            $table: $db.proxyChains,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return f(composer);
+  }
 }
 
 class $$ProfilesTableTableManager
@@ -5062,6 +6006,7 @@ class $$ProfilesTableTableManager
             bool disabledRulesRefs,
             bool proxyGroupsRefs,
             bool proxyDialersRefs,
+            bool proxyChainsRefs,
           })
         > {
   $$ProfilesTableTableManager(_$Database db, $ProfilesTable table)
@@ -5167,6 +6112,7 @@ class $$ProfilesTableTableManager
                 disabledRulesRefs = false,
                 proxyGroupsRefs = false,
                 proxyDialersRefs = false,
+                proxyChainsRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -5175,6 +6121,7 @@ class $$ProfilesTableTableManager
                     if (disabledRulesRefs) db.disabledRules,
                     if (proxyGroupsRefs) db.proxyGroups,
                     if (proxyDialersRefs) db.proxyDialers,
+                    if (proxyChainsRefs) db.proxyChains,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -5263,6 +6210,27 @@ class $$ProfilesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (proxyChainsRefs)
+                        await $_getPrefetchedData<
+                          RawProfile,
+                          $ProfilesTable,
+                          RawProxyChain
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProfilesTableReferences
+                              ._proxyChainsRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProfilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).proxyChainsRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.profileId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -5288,6 +6256,7 @@ typedef $$ProfilesTableProcessedTableManager =
         bool disabledRulesRefs,
         bool proxyGroupsRefs,
         bool proxyDialersRefs,
+        bool proxyChainsRefs,
       })
     >;
 typedef $$ScriptsTableCreateCompanionBuilder =
@@ -7994,6 +8963,522 @@ typedef $$ProxyDialersTableProcessedTableManager =
       RawProxyDialer,
       PrefetchHooks Function({bool profileId, bool proxyId})
     >;
+typedef $$ProxyChainsTableCreateCompanionBuilder =
+    ProxyChainsCompanion Function({
+      Value<int> id,
+      required int profileId,
+      required String name,
+      required List<String> relayNodes,
+      required List<String> landingNodes,
+      required ProxyChainStrategy strategy,
+      required String testUrl,
+      required int interval,
+      required int timeout,
+      required int maxFailedTimes,
+      required bool lazy,
+      required int tolerance,
+      required String expectedStatus,
+      required bool disableUdp,
+      Value<int?> order,
+    });
+typedef $$ProxyChainsTableUpdateCompanionBuilder =
+    ProxyChainsCompanion Function({
+      Value<int> id,
+      Value<int> profileId,
+      Value<String> name,
+      Value<List<String>> relayNodes,
+      Value<List<String>> landingNodes,
+      Value<ProxyChainStrategy> strategy,
+      Value<String> testUrl,
+      Value<int> interval,
+      Value<int> timeout,
+      Value<int> maxFailedTimes,
+      Value<bool> lazy,
+      Value<int> tolerance,
+      Value<String> expectedStatus,
+      Value<bool> disableUdp,
+      Value<int?> order,
+    });
+
+final class $$ProxyChainsTableReferences
+    extends BaseReferences<_$Database, $ProxyChainsTable, RawProxyChain> {
+  $$ProxyChainsTableReferences(super.$_db, super.$_table, super.$_typedResult);
+
+  static $ProfilesTable _profileIdTable(_$Database db) =>
+      db.profiles.createAlias('proxy_chains__profile_id__profiles__id');
+
+  $$ProfilesTableProcessedTableManager get profileId {
+    final $_column = $_itemColumn<int>('profile_id')!;
+
+    final manager = $$ProfilesTableTableManager(
+      $_db,
+      $_db.profiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_profileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ProxyChainsTableFilterComposer
+    extends Composer<_$Database, $ProxyChainsTable> {
+  $$ProxyChainsTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get relayNodes => $composableBuilder(
+    column: $table.relayNodes,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<String>, List<String>, String>
+  get landingNodes => $composableBuilder(
+    column: $table.landingNodes,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ProxyChainStrategy, ProxyChainStrategy, String>
+  get strategy => $composableBuilder(
+    column: $table.strategy,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<String> get testUrl => $composableBuilder(
+    column: $table.testUrl,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get interval => $composableBuilder(
+    column: $table.interval,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get timeout => $composableBuilder(
+    column: $table.timeout,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get maxFailedTimes => $composableBuilder(
+    column: $table.maxFailedTimes,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get lazy => $composableBuilder(
+    column: $table.lazy,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get tolerance => $composableBuilder(
+    column: $table.tolerance,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get expectedStatus => $composableBuilder(
+    column: $table.expectedStatus,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get disableUdp => $composableBuilder(
+    column: $table.disableUdp,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get order => $composableBuilder(
+    column: $table.order,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProfilesTableFilterComposer get profileId {
+    final $$ProfilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableFilterComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProxyChainsTableOrderingComposer
+    extends Composer<_$Database, $ProxyChainsTable> {
+  $$ProxyChainsTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get name => $composableBuilder(
+    column: $table.name,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get relayNodes => $composableBuilder(
+    column: $table.relayNodes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get landingNodes => $composableBuilder(
+    column: $table.landingNodes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get strategy => $composableBuilder(
+    column: $table.strategy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get testUrl => $composableBuilder(
+    column: $table.testUrl,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get interval => $composableBuilder(
+    column: $table.interval,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get timeout => $composableBuilder(
+    column: $table.timeout,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get maxFailedTimes => $composableBuilder(
+    column: $table.maxFailedTimes,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get lazy => $composableBuilder(
+    column: $table.lazy,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get tolerance => $composableBuilder(
+    column: $table.tolerance,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get expectedStatus => $composableBuilder(
+    column: $table.expectedStatus,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get disableUdp => $composableBuilder(
+    column: $table.disableUdp,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get order => $composableBuilder(
+    column: $table.order,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProfilesTableOrderingComposer get profileId {
+    final $$ProfilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProxyChainsTableAnnotationComposer
+    extends Composer<_$Database, $ProxyChainsTable> {
+  $$ProxyChainsTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get name =>
+      $composableBuilder(column: $table.name, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get relayNodes =>
+      $composableBuilder(
+        column: $table.relayNodes,
+        builder: (column) => column,
+      );
+
+  GeneratedColumnWithTypeConverter<List<String>, String> get landingNodes =>
+      $composableBuilder(
+        column: $table.landingNodes,
+        builder: (column) => column,
+      );
+
+  GeneratedColumnWithTypeConverter<ProxyChainStrategy, String> get strategy =>
+      $composableBuilder(column: $table.strategy, builder: (column) => column);
+
+  GeneratedColumn<String> get testUrl =>
+      $composableBuilder(column: $table.testUrl, builder: (column) => column);
+
+  GeneratedColumn<int> get interval =>
+      $composableBuilder(column: $table.interval, builder: (column) => column);
+
+  GeneratedColumn<int> get timeout =>
+      $composableBuilder(column: $table.timeout, builder: (column) => column);
+
+  GeneratedColumn<int> get maxFailedTimes => $composableBuilder(
+    column: $table.maxFailedTimes,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get lazy =>
+      $composableBuilder(column: $table.lazy, builder: (column) => column);
+
+  GeneratedColumn<int> get tolerance =>
+      $composableBuilder(column: $table.tolerance, builder: (column) => column);
+
+  GeneratedColumn<String> get expectedStatus => $composableBuilder(
+    column: $table.expectedStatus,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<bool> get disableUdp => $composableBuilder(
+    column: $table.disableUdp,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get order =>
+      $composableBuilder(column: $table.order, builder: (column) => column);
+
+  $$ProfilesTableAnnotationComposer get profileId {
+    final $$ProfilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProxyChainsTableTableManager
+    extends
+        RootTableManager<
+          _$Database,
+          $ProxyChainsTable,
+          RawProxyChain,
+          $$ProxyChainsTableFilterComposer,
+          $$ProxyChainsTableOrderingComposer,
+          $$ProxyChainsTableAnnotationComposer,
+          $$ProxyChainsTableCreateCompanionBuilder,
+          $$ProxyChainsTableUpdateCompanionBuilder,
+          (RawProxyChain, $$ProxyChainsTableReferences),
+          RawProxyChain,
+          PrefetchHooks Function({bool profileId})
+        > {
+  $$ProxyChainsTableTableManager(_$Database db, $ProxyChainsTable table)
+    : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProxyChainsTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$ProxyChainsTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$ProxyChainsTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> profileId = const Value.absent(),
+                Value<String> name = const Value.absent(),
+                Value<List<String>> relayNodes = const Value.absent(),
+                Value<List<String>> landingNodes = const Value.absent(),
+                Value<ProxyChainStrategy> strategy = const Value.absent(),
+                Value<String> testUrl = const Value.absent(),
+                Value<int> interval = const Value.absent(),
+                Value<int> timeout = const Value.absent(),
+                Value<int> maxFailedTimes = const Value.absent(),
+                Value<bool> lazy = const Value.absent(),
+                Value<int> tolerance = const Value.absent(),
+                Value<String> expectedStatus = const Value.absent(),
+                Value<bool> disableUdp = const Value.absent(),
+                Value<int?> order = const Value.absent(),
+              }) => ProxyChainsCompanion(
+                id: id,
+                profileId: profileId,
+                name: name,
+                relayNodes: relayNodes,
+                landingNodes: landingNodes,
+                strategy: strategy,
+                testUrl: testUrl,
+                interval: interval,
+                timeout: timeout,
+                maxFailedTimes: maxFailedTimes,
+                lazy: lazy,
+                tolerance: tolerance,
+                expectedStatus: expectedStatus,
+                disableUdp: disableUdp,
+                order: order,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int profileId,
+                required String name,
+                required List<String> relayNodes,
+                required List<String> landingNodes,
+                required ProxyChainStrategy strategy,
+                required String testUrl,
+                required int interval,
+                required int timeout,
+                required int maxFailedTimes,
+                required bool lazy,
+                required int tolerance,
+                required String expectedStatus,
+                required bool disableUdp,
+                Value<int?> order = const Value.absent(),
+              }) => ProxyChainsCompanion.insert(
+                id: id,
+                profileId: profileId,
+                name: name,
+                relayNodes: relayNodes,
+                landingNodes: landingNodes,
+                strategy: strategy,
+                testUrl: testUrl,
+                interval: interval,
+                timeout: timeout,
+                maxFailedTimes: maxFailedTimes,
+                lazy: lazy,
+                tolerance: tolerance,
+                expectedStatus: expectedStatus,
+                disableUdp: disableUdp,
+                order: order,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<$ProxyChainsTable, RawProxyChain>(table),
+                  $$ProxyChainsTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({profileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (profileId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.profileId,
+                                referencedTable: $$ProxyChainsTableReferences
+                                    ._profileIdTable(db),
+                                referencedColumn: $$ProxyChainsTableReferences
+                                    ._profileIdTable(db)
+                                    .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ProxyChainsTableProcessedTableManager =
+    ProcessedTableManager<
+      _$Database,
+      $ProxyChainsTable,
+      RawProxyChain,
+      $$ProxyChainsTableFilterComposer,
+      $$ProxyChainsTableOrderingComposer,
+      $$ProxyChainsTableAnnotationComposer,
+      $$ProxyChainsTableCreateCompanionBuilder,
+      $$ProxyChainsTableUpdateCompanionBuilder,
+      (RawProxyChain, $$ProxyChainsTableReferences),
+      RawProxyChain,
+      PrefetchHooks Function({bool profileId})
+    >;
 
 class $DatabaseManager {
   final _$Database _db;
@@ -8018,6 +9503,8 @@ class $DatabaseManager {
       $$CustomProxiesTableTableManager(_db, _db.customProxies);
   $$ProxyDialersTableTableManager get proxyDialers =>
       $$ProxyDialersTableTableManager(_db, _db.proxyDialers);
+  $$ProxyChainsTableTableManager get proxyChains =>
+      $$ProxyChainsTableTableManager(_db, _db.proxyChains);
 }
 
 mixin _$ProfilesDaoMixin on DatabaseAccessor<Database> {
@@ -8144,4 +9631,19 @@ class ProxyDialersDaoManager {
       $$CustomProxiesTableTableManager(_db.attachedDatabase, _db.customProxies);
   $$ProxyDialersTableTableManager get proxyDialers =>
       $$ProxyDialersTableTableManager(_db.attachedDatabase, _db.proxyDialers);
+}
+
+mixin _$ProxyChainsDaoMixin on DatabaseAccessor<Database> {
+  $ProfilesTable get profiles => attachedDatabase.profiles;
+  $ProxyChainsTable get proxyChains => attachedDatabase.proxyChains;
+  ProxyChainsDaoManager get managers => ProxyChainsDaoManager(this);
+}
+
+class ProxyChainsDaoManager {
+  final _$ProxyChainsDaoMixin _db;
+  ProxyChainsDaoManager(this._db);
+  $$ProfilesTableTableManager get profiles =>
+      $$ProfilesTableTableManager(_db.attachedDatabase, _db.profiles);
+  $$ProxyChainsTableTableManager get proxyChains =>
+      $$ProxyChainsTableTableManager(_db.attachedDatabase, _db.proxyChains);
 }
