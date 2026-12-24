@@ -523,6 +523,17 @@ enum DashboardWidget {
   const DashboardWidget({this.platforms = SupportPlatform.values});
 }
 
+enum DashboardTileSize {
+  small(1, 1),
+  wide(2, 1),
+  tall(1, 2);
+
+  final int cross;
+  final int rows;
+
+  const DashboardTileSize(this.cross, this.rows);
+}
+
 enum ProxyChainStrategy {
   fallback('fallback'),
   urlTest('url-test');

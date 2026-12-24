@@ -149,11 +149,65 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     _isEditNotifier.value = false;
   }
 
-  void _saveDashboardWidgets(List<GridItem> items) {
-    final dashboardWidgets = items.map(dashboardWidgetOf).toList();
+  Map<String, String> _currentSizes() {
+    final appSetting = ref.read(appSettingProvider);
+    return system.isAndroid
+        ? appSetting.mobileDashboardSizes
+        : appSetting.desktopDashboardSizes;
+  }
+
+  void _saveSizes(Map<String, String> sizes) {
     ref
         .read(appSettingProvider.notifier)
-        .update((state) => state.copyWith(dashboardWidgets: dashboardWidgets));
+        .update(
+          (state) => system.isAndroid
+              ? state.copyWith(mobileDashboardSizes: sizes)
+              : state.copyWith(desktopDashboardSizes: sizes),
+        );
+  }
+
+  void _resizeWidget(Key key) {
+    if (key is! ValueKey<DashboardWidget>) {
+      return;
+    }
+    final widget = key.value;
+    final sizes = dashboardWidgetSizes(widget);
+    if (sizes.length <= 1) {
+      return;
+    }
+    final currentSizes = _currentSizes();
+    final current = resolveDashboardSize(widget, currentSizes);
+    final next = sizes[(sizes.indexOf(current) + 1) % sizes.length];
+    final nextSizes = Map<String, String>.of(currentSizes);
+    if (next == DashboardTileSize.small) {
+      nextSizes.remove(widget.name);
+    } else {
+      nextSizes[widget.name] = next.name;
+    }
+    _saveSizes(nextSizes);
+  }
+
+  void _saveDashboardWidgets(List<GridItem> items) {
+    final dashboardWidgets = items.map(dashboardWidgetOf).toList();
+    final kept = {for (final widget in dashboardWidgets) widget.name};
+    final currentSizes = _currentSizes();
+    final nextSizes = {
+      for (final entry in currentSizes.entries)
+        if (kept.contains(entry.key)) entry.key: entry.value,
+    };
+    ref
+        .read(appSettingProvider.notifier)
+        .update(
+          (state) => system.isAndroid
+              ? state.copyWith(
+                  dashboardWidgets: dashboardWidgets,
+                  mobileDashboardSizes: nextSizes,
+                )
+              : state.copyWith(
+                  dashboardWidgets: dashboardWidgets,
+                  desktopDashboardSizes: nextSizes,
+                ),
+        );
   }
 
   @override
@@ -162,13 +216,24 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
     final hasProfile = ref.watch(
       profilesProvider.select((state) => state.isNotEmpty),
     );
+    final dashboardSizes = ref.watch(
+      appSettingProvider.select(
+        (state) => system.isAndroid
+            ? state.mobileDashboardSizes
+            : state.desktopDashboardSizes,
+      ),
+    );
     final spacing = cardSpacing;
     final children = [
       ...dashboardState.dashboardWidgets
           .where(
             (item) => item.platforms.contains(SupportPlatform.currentPlatform),
           )
-          .map((item) => item.widget),
+          .map(
+            (item) => item.buildWidget(
+              size: resolveDashboardSize(item, dashboardSizes),
+            ),
+          ),
     ];
     return _buildIsEdit(
       (isEdit) => CommonScaffold(
@@ -196,37 +261,85 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
                           constraints: BoxConstraints(
                             maxWidth: dashboardMaxGridWidth,
                           ),
-                          child: LayoutBuilder(
-                            builder: (_, constraints) {
-                              final band = DashboardGridBand.of(
-                                constraints.maxWidth,
-                              );
-                              final columns = band.columns;
-                              final grid = SuperGrid(
-                                key: key,
-                                editing: isEdit,
-                                crossAxisCount: columns,
-                                crossAxisSpacing: spacing,
-                                mainAxisSpacing: spacing,
-                                onChanged: _saveDashboardWidgets,
-                                revealPadding: padding.copyWith(
-                                  left: 0,
-                                  right: 0,
-                                ),
-                                children: children,
-                              );
-                              return DashboardWidgetMetrics(
-                                unitHeight: dashboardUnitHeight(
-                                  constraints.maxWidth,
-                                ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              AnimatedSize(
+                                duration: commonDuration,
+                                curve: Curves.easeOutCubic,
+                                alignment: Alignment.topCenter,
                                 child: isEdit
-                                    ? BackLayerScope(
-                                        onBack: _handleExitEdit,
-                                        child: grid,
+                                    ? Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 12,
+                                        ),
+                                        child: Row(
+                                          children: [
+                                            GlyphIcon(
+                                              AppGlyphs.dragHandle,
+                                              size: 16,
+                                              color: context
+                                                  .colorScheme
+                                                  .onSurfaceVariant,
+                                            ),
+                                            const SizedBox(width: 6),
+                                            Flexible(
+                                              child: Text(
+                                                context
+                                                    .appLocalizations
+                                                    .editDashboardHint,
+                                                style: context
+                                                    .textTheme
+                                                    .bodySmall
+                                                    ?.copyWith(
+                                                      color: context
+                                                          .colorScheme
+                                                          .onSurfaceVariant,
+                                                    ),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
                                       )
-                                    : grid,
-                              );
-                            },
+                                    : const SizedBox(width: double.infinity),
+                              ),
+                              LayoutBuilder(
+                                builder: (_, constraints) {
+                                  final band = DashboardGridBand.of(
+                                    constraints.maxWidth,
+                                  );
+                                  final columns = band.columns;
+                                  final grid = SuperGrid(
+                                    key: key,
+                                    editing: isEdit,
+                                    crossAxisCount: columns,
+                                    crossAxisSpacing: spacing,
+                                    mainAxisSpacing: spacing,
+                                    onChanged: _saveDashboardWidgets,
+                                    canResize: (itemKey) =>
+                                        itemKey is ValueKey<DashboardWidget> &&
+                                        canResizeDashboardWidget(itemKey.value),
+                                    onResize: _resizeWidget,
+                                    revealPadding: padding.copyWith(
+                                      left: 0,
+                                      right: 0,
+                                    ),
+                                    children: children,
+                                  );
+                                  return DashboardWidgetMetrics(
+                                    unitHeight: dashboardUnitHeight(
+                                      constraints.maxWidth,
+                                    ),
+                                    child: isEdit
+                                        ? BackLayerScope(
+                                            onBack: _handleExitEdit,
+                                            child: grid,
+                                          )
+                                        : grid,
+                                  );
+                                },
+                              ),
+                            ],
                           ),
                         ),
                       ),

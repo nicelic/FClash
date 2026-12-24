@@ -505,6 +505,70 @@ abstract final class AppGlyphs {
     GlyphCircle(12, 16.5, 1.4, role: GlyphRole.detail, solid: true),
   ]);
 
+  static const circleOutline = Glyph([
+    GlyphCircle(12, 12, 8.2, role: GlyphRole.line),
+  ]);
+
+  static const swapHorizontal = Glyph([
+    GlyphPolyline([
+      GlyphVertex(5, 8.5),
+      GlyphVertex(19, 8.5),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(15.2, 4.8),
+      GlyphVertex(19, 8.5, 0.4),
+      GlyphVertex(15.2, 12.2),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(19, 15.5),
+      GlyphVertex(5, 15.5),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(8.8, 11.8),
+      GlyphVertex(5, 15.5, 0.4),
+      GlyphVertex(8.8, 19.2),
+    ], role: GlyphRole.line),
+  ], matchTextDirection: true);
+
+  static const flag = Glyph([
+    GlyphPolyline([
+      GlyphVertex(5.5, 20.5),
+      GlyphVertex(5.5, 3.8),
+    ], role: GlyphRole.line),
+    GlyphPolyline([
+      GlyphVertex(5.5, 4.5),
+      GlyphVertex(19, 4.5, 1),
+      GlyphVertex(19, 13.5, 1),
+      GlyphVertex(5.5, 13.5),
+    ]),
+  ], matchTextDirection: true);
+
+  static const building = Glyph([
+    GlyphBox(4.5, 3.5, 19.5, 20.5, 2.2),
+    GlyphPolyline([
+      GlyphVertex(9, 8),
+      GlyphVertex(11, 8),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(13, 8),
+      GlyphVertex(15, 8),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(9, 12),
+      GlyphVertex(11, 12),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(13, 12),
+      GlyphVertex(15, 12),
+    ], role: GlyphRole.detail),
+    GlyphPolyline([
+      GlyphVertex(10, 20.5),
+      GlyphVertex(10, 16, 0.8),
+      GlyphVertex(14, 16, 0.8),
+      GlyphVertex(14, 20.5),
+    ], role: GlyphRole.detail),
+  ]);
+
   static const more = Glyph([
     GlyphCircle(12, 5.5, 1.4, role: GlyphRole.line, solid: true),
     GlyphCircle(12, 12, 1.4, role: GlyphRole.line, solid: true),

@@ -12,6 +12,7 @@ import 'package:fl_clash/widgets/grid.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 /// Keeps its own order while the user edits and reports each committed change
@@ -24,6 +25,8 @@ class SuperGrid extends StatefulWidget {
   final double crossAxisSpacing;
   final int crossAxisCount;
   final ValueChanged<List<GridItem>>? onChanged;
+  final bool Function(Key key)? canResize;
+  final ValueChanged<Key>? onResize;
 
   /// What the page floats over the viewport's edges, kept clear on reveal.
   final EdgeInsets revealPadding;
@@ -36,6 +39,8 @@ class SuperGrid extends StatefulWidget {
     this.mainAxisSpacing = 0,
     this.crossAxisSpacing = 0,
     this.onChanged,
+    this.canResize,
+    this.onResize,
     this.revealPadding = EdgeInsets.zero,
   });
 
@@ -437,10 +442,22 @@ class SuperGridState extends State<SuperGrid> with TickerProviderStateMixin {
 
   Widget _buildEditable(GridItem item, Widget content, int index) {
     final key = item.key!;
+    final resizable =
+        widget.onResize != null && (widget.canResize?.call(key) ?? false);
+    final editableContent = resizable
+        ? GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              widget.onResize!(key);
+            },
+            child: AbsorbPointer(child: content),
+          )
+        : AbsorbPointer(child: content);
     // onDragEnd resolves the drop from the live order, so this target never
     // accepts; it only reports which item the pointer is over.
     final target = DragTarget<Key>(
-      builder: (_, _, _) => AbsorbPointer(child: content),
+      builder: (_, _, _) => editableContent,
       onWillAcceptWithDetails: (details) {
         if (details.data != key) {
           _scheduleHover(key);

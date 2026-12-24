@@ -3,8 +3,44 @@ import 'package:fl_clash/views/dashboard/widgets/widgets.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 
+const List<DashboardTileSize> _networkDetectionSizes = [
+  DashboardTileSize.small,
+  DashboardTileSize.wide,
+  DashboardTileSize.tall,
+];
+
+List<DashboardTileSize> dashboardWidgetSizes(DashboardWidget widget) {
+  return switch (widget) {
+    DashboardWidget.networkDetection => _networkDetectionSizes,
+    _ => const [DashboardTileSize.small],
+  };
+}
+
+bool canResizeDashboardWidget(DashboardWidget widget) {
+  return dashboardWidgetSizes(widget).length > 1;
+}
+
+DashboardTileSize resolveDashboardSize(
+  DashboardWidget widget,
+  Map<String, String> sizes,
+) {
+  final saved = sizes[widget.name];
+  final supported = dashboardWidgetSizes(widget);
+  if (saved == null || supported.length <= 1) {
+    return supported.first;
+  }
+  for (final size in supported) {
+    if (size.name == saved) {
+      return size;
+    }
+  }
+  return supported.first;
+}
+
 extension DashboardWidgetView on DashboardWidget {
-  GridItem get widget => switch (this) {
+  GridItem get widget => buildWidget();
+
+  GridItem buildWidget({DashboardTileSize? size}) => switch (this) {
     DashboardWidget.networkSpeed => const GridItem(
       key: ValueKey(DashboardWidget.networkSpeed),
       crossAxisCellCount: 8,
@@ -20,11 +56,24 @@ extension DashboardWidgetView on DashboardWidget {
       crossAxisCellCount: 4,
       child: TrafficUsage(),
     ),
-    DashboardWidget.networkDetection => const GridItem(
-      key: ValueKey(DashboardWidget.networkDetection),
-      crossAxisCellCount: 4,
-      child: NetworkDetection(),
-    ),
+    DashboardWidget.networkDetection => switch (size ??
+        DashboardTileSize.small) {
+      DashboardTileSize.small => const GridItem(
+        key: ValueKey(DashboardWidget.networkDetection),
+        crossAxisCellCount: 4,
+        child: NetworkDetection(size: DashboardTileSize.small),
+      ),
+      DashboardTileSize.wide => const GridItem(
+        key: ValueKey(DashboardWidget.networkDetection),
+        crossAxisCellCount: 8,
+        child: NetworkDetection(size: DashboardTileSize.wide),
+      ),
+      DashboardTileSize.tall => const GridItem(
+        key: ValueKey(DashboardWidget.networkDetection),
+        crossAxisCellCount: 4,
+        child: NetworkDetection(size: DashboardTileSize.tall),
+      ),
+    },
     DashboardWidget.tunButton => const GridItem(
       key: ValueKey(DashboardWidget.tunButton),
       crossAxisCellCount: 4,

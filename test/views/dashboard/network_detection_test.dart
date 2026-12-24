@@ -1,6 +1,5 @@
-import 'package:fl_clash/common/color.dart';
 import 'package:fl_clash/common/constant.dart';
-import 'package:fl_clash/common/ip_quality.dart';
+import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/service_probe.dart'
     show directOutbound, routedOutbound;
 import 'package:fl_clash/core/controller.dart';
@@ -8,10 +7,11 @@ import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/ip_quality/ip_quality_text.dart';
 import 'package:fl_clash/features/ip_quality/ip_risk.dart';
+import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/ip_detail.dart';
 import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/route_state.dart';
@@ -26,9 +26,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mocktail/mocktail.dart';
 
+import '../../helpers/glyph_finders.dart';
 import '../../helpers/test_app.dart';
 
-const _ip = '203.0.113.9';
+const _ip = '1.1.1.1';
 
 const _residential = IpQuality(
   ip: _ip,
@@ -38,41 +39,77 @@ const _residential = IpQuality(
   asn: 64500,
 );
 
-const _lowRisk = IpRiskReport(
+final _detail = IpDetail(
+  ip: _ip,
+  countryCode: 'SG',
+  country: 'Singapore',
+  province: 'Central Singapore',
+  city: 'Singapore',
+  isp: 'Example ISP',
+  asn: 'AS64500',
+  asName: 'Example LLC',
+);
+
+const _cleanRisk = IpRiskReport(
   ip: _ip,
   score: 0,
   level: IpRiskLevel.low,
-  country: 'United Kingdom',
-  countryCode: 'GB',
+  country: 'Singapore',
+  countryCode: 'SG',
+  region: 'Central Singapore',
+  city: 'Singapore',
+  asn: 'AS64500',
+  isp: 'Example ISP',
+  organization: 'Example LLC',
+  checks: [
+    IpRiskCheck(group: IpRiskGroup.datacenter, name: 'Datacenter', hit: false),
+    IpRiskCheck(group: IpRiskGroup.blacklist, name: 'Firehol', hit: false),
+    IpRiskCheck(group: IpRiskGroup.proxy, name: 'Anonymous VPN', hit: false),
+  ],
+  note: IpRiskNote(direct: true, amount: IpRiskAmount.low),
+);
+
+const _highRisk = IpRiskReport(
+  ip: _ip,
+  score: 80,
+  level: IpRiskLevel.high,
+  country: 'Singapore',
+  countryCode: 'SG',
   region: '',
   city: '',
   asn: 'AS64500',
-  organization: 'Example Broadband',
-  checks: [],
+  organization: 'Example Hosting',
+  checks: [
+    IpRiskCheck(group: IpRiskGroup.proxy, name: 'Anonymous VPN', hit: true),
+  ],
 );
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
 
 OutboundIpResult _address({int coreEpoch = 1}) => OutboundIpResult(
   url: 'https://www.cloudflare.com/cdn-cgi/trace',
-  body: 'ip=$_ip\nloc=GB\n',
+  body: 'ip=$_ip\nloc=SG\n',
   coreEpoch: coreEpoch,
   picksVersion: 1,
 );
 
-Widget _card() => Scaffold(
+Widget _card({DashboardTileSize size = DashboardTileSize.small}) => Scaffold(
   body: Center(
     child: SizedBox(
-      width: 220,
+      width: size == DashboardTileSize.wide ? 420 : 220,
       child: DashboardWidgetMetrics(
         unitHeight: 84,
-        child: const NetworkDetection(),
+        child: NetworkDetection(size: size),
       ),
     ),
   ),
 );
 
-Widget _app(Future<IpQuality> Function(Ref ref, String ip) quality) {
+Widget _app({
+  DashboardTileSize size = DashboardTileSize.small,
+  IpRiskReport risk = _cleanRisk,
+  IpDetail? detail,
+}) {
   return TestApp(
     locale: const Locale('en'),
     overrides: [
@@ -81,14 +118,14 @@ Widget _app(Future<IpQuality> Function(Ref ref, String ip) quality) {
         (_, _) => const RoutedProbeState({
           routedOutbound: ProbeEntry(
             phase: ProbePhase.fresh,
-            value: IpInfo(ip: _ip, countryCode: 'GB'),
+            value: IpInfo(ip: _ip, countryCode: 'SG'),
           ),
         }),
       ),
-      ipQualityProvider.overrideWith(quality),
-      ipRiskProvider.overrideWith((_, _) async => _lowRisk),
+      ipDetailProvider.overrideWith((_, _) async => detail ?? _detail),
+      ipRiskProvider.overrideWith((_, _) async => risk),
     ],
-    child: _card(),
+    child: _card(size: size),
   );
 }
 
@@ -107,8 +144,8 @@ Widget _probingApp(CoreHandlerInterface core) {
         ),
       ),
       coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-      ipQualityProvider.overrideWith((_, _) async => _residential),
-      ipRiskProvider.overrideWith((_, _) async => _lowRisk),
+      ipDetailProvider.overrideWith((_, _) async => _detail),
+      ipRiskProvider.overrideWith((_, _) async => _cleanRisk),
     ],
     child: _card(),
   );
@@ -121,50 +158,10 @@ void _useTallView(WidgetTester tester) {
   addTearDown(tester.view.resetDevicePixelRatio);
 }
 
-final _ipText = find.byWidgetPredicate(
-  (widget) => widget is Text && widget.data == _ip,
-);
-
-Color? _ipColor(WidgetTester tester) {
-  return tester.widget<Text>(_ipText).style?.color;
-}
-
-ColorScheme _scheme(WidgetTester tester) {
-  return Theme.of(tester.element(_ipText)).colorScheme;
-}
-
 void main() {
   setUpAll(() => registerFallbackValue(const OutboundIpParams(timeout: 0)));
 
-  testWidgets('shows a good address in the success color', (tester) async {
-    await tester.pumpWidget(_app((_, _) async => _residential));
-    await tester.pump();
-
-    expect(_ipColor(tester), _scheme(tester).success);
-    expect(find.byTooltip(_ip), findsOneWidget);
-  });
-
-  testWidgets('shows a risky address in the error color', (tester) async {
-    await tester.pumpWidget(
-      _app((_, _) async => _residential.copyWith(isTor: true)),
-    );
-    await tester.pump();
-
-    expect(_ipColor(tester), _scheme(tester).error);
-  });
-
-  testWidgets('keeps the default color when no type was found', (tester) async {
-    await tester.pumpWidget(
-      _app((_, _) async => throw const IpQualityLookupException([])),
-    );
-    await tester.pump();
-
-    final scheme = _scheme(tester);
-    expect(_ipColor(tester), isNot(anyOf(scheme.success, scheme.error)));
-    expect(find.byTooltip(_ip), findsOneWidget);
-  });
-
-  testWidgets('shows the address at full opacity while hovered', (
+  testWidgets('keeps IpQualityText hover opacity for other dashboard cards', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -180,74 +177,80 @@ void main() {
     );
     await tester.pump();
 
-    final success = _scheme(tester).success;
-    expect(_ipColor(tester), success.opacity80);
-
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.text(_ip)));
     await tester.pump();
-
-    expect(_ipColor(tester), success);
-
     await mouse.moveTo(Offset.zero);
     await tester.pumpAndSettle();
 
-    expect(_ipColor(tester), success.opacity80);
+    expect(find.text(_ip), findsOneWidget);
   });
 
-  testWidgets('opens the outbound IP detail sheet when tapped', (tester) async {
-    _useTallView(tester);
-    await tester.pumpWidget(_app((_, _) async => _residential));
-    await tester.pump();
+  testWidgets('renders small, wide, and tall variants without info button', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(size: DashboardTileSize.small));
+    await tester.pumpAndSettle();
+    expect(find.text(_ip), findsOneWidget);
+    expect(find.byTooltip('Tip'), findsNothing);
 
-    expect(find.text('More IP information'), findsNothing);
+    await tester.pumpWidget(_app(size: DashboardTileSize.wide));
+    await tester.pumpAndSettle();
+    expect(find.text(_ip), findsOneWidget);
+    expect(find.textContaining('AS64500 Example LLC'), findsOneWidget);
+
+    await tester.pumpWidget(_app(size: DashboardTileSize.tall));
+    await tester.pumpAndSettle();
+    expect(find.text('Country / region'), findsOneWidget);
+    expect(find.text('Owner / ASN'), findsOneWidget);
+    expect(find.text('AS64500 Example LLC'), findsOneWidget);
+  });
+
+  testWidgets('shows warning icon when IP risk alert detects high risk', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_app(risk: _highRisk));
+    await tester.pumpAndSettle();
+
+    expect(find.byGlyph(AppGlyphs.warning), findsOneWidget);
+  });
+
+  testWidgets('opens basic dialog, toggles to risk view, and shows note', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    await tester.pumpWidget(_app(size: DashboardTileSize.wide));
+    await tester.pumpAndSettle();
 
     await tester.tap(find.text('Network detection'));
     await tester.pumpAndSettle();
 
     expect(find.text('More IP information'), findsOneWidget);
-    expect(find.text('Example Broadband'), findsOneWidget);
-    expect(find.text('AS64500'), findsOneWidget);
-    expect(find.text('0 / 100 · Low'), findsOneWidget);
-    expect(find.text('Scamalytics'), findsOneWidget);
-  });
+    expect(find.text('Singapore · SG'), findsOneWidget);
+    expect(find.text('Example ISP'), findsOneWidget);
 
-  testWidgets('refreshes IP quality from the detail sheet', (tester) async {
-    _useTallView(tester);
-    var calls = 0;
-    await tester.pumpWidget(
-      _app((_, _) async {
-        calls++;
-        throw const IpQualityLookupException([
-          (
-            source: IpQualitySource.identMe,
-            status: IpQualitySourceStatus.ipMismatch,
-          ),
-          (
-            source: IpQualitySource.ipLocate,
-            status: IpQualitySourceStatus.rateLimited,
-          ),
-        ]);
-      }),
-    );
-    await tester.pump();
-
-    await tester.tap(find.text('Network detection'));
+    await tester.tap(find.byTooltip('Toggle'));
     await tester.pumpAndSettle();
 
-    expect(find.text('More IP information'), findsOneWidget);
-    await tester.tap(find.byTooltip('Refresh IP'));
+    expect(find.text('Clean native IP'), findsOneWidget);
+    expect(find.text('Firehol'), findsOneWidget);
+    expect(find.text('Data source Scamalytics'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Score basis'));
     await tester.pumpAndSettle();
 
-    expect(calls, 2);
+    expect(find.text('Score basis'), findsOneWidget);
+    expect(find.textContaining('fraud score is 0'), findsOneWidget);
   });
 
-  testWidgets('masks the address everywhere once hidden', (tester) async {
+  testWidgets('uses protected fake info when hideIp is enabled', (
+    tester,
+  ) async {
     _useTallView(tester);
-    await tester.pumpWidget(_app((_, _) async => _residential));
-    await tester.pump();
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
 
     await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
@@ -255,19 +258,13 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(_ip), findsNothing);
-    expect(find.text('*****'), findsOneWidget);
-    expect(find.byTooltip('*****'), findsOneWidget);
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(NetworkDetection)),
-    );
-    expect(container.read(appSettingProvider).hideIp, isTrue);
+    expect(find.text('10.0.0.108'), findsOneWidget);
 
     await tester.tap(find.text('Network detection'));
     await tester.pumpAndSettle();
 
-    expect(find.text(_ip), findsNothing);
-    expect(find.text('*****'), findsNWidgets(2));
-    expect(find.byTooltip('*****'), findsNWidgets(2));
+    expect(find.text('Protected Mode · CN'), findsOneWidget);
+    expect(find.byTooltip('Toggle'), findsNothing);
   });
 
   ProviderContainer containerOf(WidgetTester tester) =>

@@ -78,6 +78,17 @@ _AppSettingProps _$AppSettingPropsFromJson(
       defaultFilters,
   hideIp: json['hideIp'] as bool? ?? false,
   ipRiskAlert: json['ipRiskAlert'] as bool? ?? true,
+  ipRiskDetail: json['ipRiskDetail'] as bool? ?? false,
+  desktopDashboardSizes:
+      (json['desktopDashboardSizes'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as String),
+      ) ??
+      const {},
+  mobileDashboardSizes:
+      (json['mobileDashboardSizes'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, e as String),
+      ) ??
+      const {},
   editorLineWrap: json['editorLineWrap'] as bool? ?? false,
   editorFontSize:
       $enumDecodeNullable(_$EditorFontSizeEnumMap, json['editorFontSize']) ??
@@ -131,6 +142,9 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'filters': instance.filters,
       'hideIp': instance.hideIp,
       'ipRiskAlert': instance.ipRiskAlert,
+      'ipRiskDetail': instance.ipRiskDetail,
+      'desktopDashboardSizes': instance.desktopDashboardSizes,
+      'mobileDashboardSizes': instance.mobileDashboardSizes,
       'editorLineWrap': instance.editorLineWrap,
       'editorFontSize': _$EditorFontSizeEnumMap[instance.editorFontSize]!,
       'serviceOrder': instance.serviceOrder,

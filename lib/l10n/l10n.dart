@@ -8351,6 +8351,381 @@ class AppLocalizations {
   String get customUrl {
     return Intl.message('Custom URL', name: 'customUrl', desc: '', args: []);
   }
+
+  /// `Tap a card to resize it, drag to reorder`
+  String get editDashboardHint {
+    return Intl.message(
+      'Tap a card to resize it, drag to reorder',
+      name: 'editDashboardHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Owner / ASN`
+  String get operatorOrAsn {
+    return Intl.message(
+      'Owner / ASN',
+      name: 'operatorOrAsn',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `ISP`
+  String get isp {
+    return Intl.message('ISP', name: 'isp', desc: '', args: []);
+  }
+
+  /// `Domain`
+  String get organizationDomain {
+    return Intl.message(
+      'Domain',
+      name: 'organizationDomain',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Virtual adapter address`
+  String get tunVirtualAddress {
+    return Intl.message(
+      'Virtual adapter address',
+      name: 'tunVirtualAddress',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Private IP`
+  String get privateIp {
+    return Intl.message('Private IP', name: 'privateIp', desc: '', args: []);
+  }
+
+  /// `Network error, please try again later`
+  String get networkErrorRetryLater {
+    return Intl.message(
+      'Network error, please try again later',
+      name: 'networkErrorRetryLater',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Please enter a valid public IP address`
+  String get ipRiskInvalid {
+    return Intl.message(
+      'Please enter a valid public IP address',
+      name: 'ipRiskInvalid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enter a public IP to check risk`
+  String get ipRiskHint {
+    return Intl.message(
+      'Enter a public IP to check risk',
+      name: 'ipRiskHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Hostname`
+  String get ipRiskHostname {
+    return Intl.message('Hostname', name: 'ipRiskHostname', desc: '', args: []);
+  }
+
+  /// `Hosting or proxy`
+  String get ipRiskHostingOrProxy {
+    return Intl.message(
+      'Hosting or proxy',
+      name: 'ipRiskHostingOrProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clean native IP`
+  String get ipRiskHomeBroadband {
+    return Intl.message(
+      'Clean native IP',
+      name: 'ipRiskHomeBroadband',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Datacenter`
+  String get ipRiskDatacenter {
+    return Intl.message(
+      'Datacenter',
+      name: 'ipRiskDatacenter',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Anonymous VPN`
+  String get ipRiskAnonymousVpn {
+    return Intl.message(
+      'Anonymous VPN',
+      name: 'ipRiskAnonymousVpn',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Tor exit node`
+  String get ipRiskTorExit {
+    return Intl.message(
+      'Tor exit node',
+      name: 'ipRiskTorExit',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Server`
+  String get ipRiskServer {
+    return Intl.message('Server', name: 'ipRiskServer', desc: '', args: []);
+  }
+
+  /// `Public proxy`
+  String get ipRiskPublicProxy {
+    return Intl.message(
+      'Public proxy',
+      name: 'ipRiskPublicProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Web proxy`
+  String get ipRiskWebProxy {
+    return Intl.message(
+      'Web proxy',
+      name: 'ipRiskWebProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Search engine robot`
+  String get ipRiskSearchRobot {
+    return Intl.message(
+      'Search engine robot',
+      name: 'ipRiskSearchRobot',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Residential proxy`
+  String get ipRiskResidentialProxy {
+    return Intl.message(
+      'Residential proxy',
+      name: 'ipRiskResidentialProxy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Score basis`
+  String get ipRiskNoteTitle {
+    return Intl.message(
+      'Score basis',
+      name: 'ipRiskNoteTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Based on direct traffic observations for this IP, the fraud score is {score}.`
+  String ipRiskNoteDirect(Object score) {
+    return Intl.message(
+      'Based on direct traffic observations for this IP, the fraud score is $score.',
+      name: 'ipRiskNoteDirect',
+      desc: '',
+      args: [score],
+    );
+  }
+
+  /// `No direct traffic data for this IP; using the overall risk score {score} of network {isp}.`
+  String ipRiskNoteIndirect(Object score, Object isp) {
+    return Intl.message(
+      'No direct traffic data for this IP; using the overall risk score $score of network $isp.',
+      name: 'ipRiskNoteIndirect',
+      desc: '',
+      args: [score, isp],
+    );
+  }
+
+  /// `Assessed from network ownership, hosting attributes, proxy flags, and blacklist matches.`
+  String get ipRiskNoteGeneric {
+    return Intl.message(
+      'Assessed from network ownership, hosting attributes, proxy flags, and blacklist matches.',
+      name: 'ipRiskNoteGeneric',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Traffic risk level`
+  String get ipRiskNoteAmount {
+    return Intl.message(
+      'Traffic risk level',
+      name: 'ipRiskNoteAmount',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Network risk level`
+  String get ipRiskNoteAmountIsp {
+    return Intl.message(
+      'Network risk level',
+      name: 'ipRiskNoteAmountIsp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy / flagged share`
+  String get ipRiskNoteShare {
+    return Intl.message(
+      'Proxy / flagged share',
+      name: 'ipRiskNoteShare',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP owner`
+  String get ipRiskNoteOwner {
+    return Intl.message(
+      'IP owner',
+      name: 'ipRiskNoteOwner',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connection type`
+  String get ipRiskNoteConnection {
+    return Intl.message(
+      'Connection type',
+      name: 'ipRiskNoteConnection',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connections of this type may forward or proxy traffic for others.`
+  String get ipRiskNoteProxying {
+    return Intl.message(
+      'Connections of this type may forward or proxy traffic for others.',
+      name: 'ipRiskNoteProxying',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Low`
+  String get ipRiskNoteAmountLow {
+    return Intl.message('Low', name: 'ipRiskNoteAmountLow', desc: '', args: []);
+  }
+
+  /// `Medium`
+  String get ipRiskNoteAmountMedium {
+    return Intl.message(
+      'Medium',
+      name: 'ipRiskNoteAmountMedium',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `High`
+  String get ipRiskNoteAmountHigh {
+    return Intl.message(
+      'High',
+      name: 'ipRiskNoteAmountHigh',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Little`
+  String get ipRiskNoteShareLittle {
+    return Intl.message(
+      'Little',
+      name: 'ipRiskNoteShareLittle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Some`
+  String get ipRiskNoteShareSome {
+    return Intl.message(
+      'Some',
+      name: 'ipRiskNoteShareSome',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Almost all`
+  String get ipRiskNoteShareAlmostAll {
+    return Intl.message(
+      'Almost all',
+      name: 'ipRiskNoteShareAlmostAll',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Commercial server`
+  String get ipRiskNoteCommercialServer {
+    return Intl.message(
+      'Commercial server',
+      name: 'ipRiskNoteCommercialServer',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This IP carries a high risk of fraud or abuse.`
+  String get ipRiskNoteWarningHigh {
+    return Intl.message(
+      'This IP carries a high risk of fraud or abuse.',
+      name: 'ipRiskNoteWarningHigh',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This IP carries a very high risk of fraud or abuse.`
+  String get ipRiskNoteWarningVeryHigh {
+    return Intl.message(
+      'This IP carries a very high risk of fraud or abuse.',
+      name: 'ipRiskNoteWarningVeryHigh',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Data provided by Scamalytics for reference only.`
+  String get ipRiskNoteFootnote {
+    return Intl.message(
+      'Data provided by Scamalytics for reference only.',
+      name: 'ipRiskNoteFootnote',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

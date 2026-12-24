@@ -13,6 +13,8 @@ class CommonDialog extends ConsumerWidget {
   final EdgeInsets? padding;
   final bool overrideScroll;
   final Color? backgroundColor;
+  final double maxWidth;
+  final double maxHeight;
 
   const CommonDialog({
     super.key,
@@ -23,11 +25,16 @@ class CommonDialog extends ConsumerWidget {
     this.padding,
     this.overrideScroll = false,
     this.backgroundColor,
+    this.maxWidth = 300,
+    this.maxHeight = 500,
   });
 
   @override
   Widget build(BuildContext context, ref) {
-    final size = ref.watch(viewSizeProvider);
+    final viewSize = ref.watch(viewSizeProvider);
+    final size = viewSize.isEmpty ? MediaQuery.sizeOf(context) : viewSize;
+    final availableWidth = max(0.0, size.width - 40);
+    final availableHeight = max(0.0, size.height - 40);
     return AlertDialog(
       title: trailing == null
           ? Text(title)
@@ -43,10 +50,10 @@ class CommonDialog extends ConsumerWidget {
       backgroundColor: backgroundColor,
       content: Container(
         constraints: BoxConstraints(
-          maxHeight: min(size.height - 40, 500),
-          maxWidth: 300,
+          maxHeight: min(availableHeight, maxHeight),
+          maxWidth: min(availableWidth, maxWidth),
         ),
-        width: size.width - 40,
+        width: availableWidth,
         child: !overrideScroll ? SingleChildScrollView(child: child) : child,
       ),
     );
