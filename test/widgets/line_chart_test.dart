@@ -114,9 +114,20 @@ void main() {
     await tester.pumpWidget(
       _chart(
         const [
-          LineChartSeries(values: [16, 0, 0, 0], color: _totalColor),
+          LineChartSeries(values: [16, 0, 0], color: _totalColor),
         ],
         revision: 4,
+        capacity: 3,
+      ),
+    );
+    expect(_strokeBounds(tester).top, closeTo(3, 0.01));
+
+    await tester.pumpWidget(
+      _chart(
+        const [
+          LineChartSeries(values: [0, 0, 0], color: _totalColor),
+        ],
+        revision: 5,
         capacity: 3,
       ),
     );
