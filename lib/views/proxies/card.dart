@@ -8,6 +8,8 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'common.dart';
+
 void selectGroupProxy(
   WidgetRef ref, {
   required String groupName,
@@ -77,7 +79,8 @@ class ProxyCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final measure = globalState.measure;
-    final delayText = _DelayText(proxy: proxy, testUrl: testUrl, type: type);
+    final statusRowHeight = getProxyStatusRowHeight();
+    final delayText = _DelayText(proxy: proxy, testUrl: testUrl);
     final proxyNameText = _buildProxyNameText(context);
     return Stack(
       children: [
@@ -111,41 +114,37 @@ class ProxyCard extends ConsumerWidget {
               children: [
                 proxyNameText,
                 const SizedBox(height: 8),
-                if (type == ProxyCardType.expand) ...[
-                  SizedBox(
-                    height: measure.bodySmallHeight,
-                    child: _ProxyDesc(proxy: proxy),
+                SizedBox(
+                  height: statusRowHeight,
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      _ProxyFlag(
+                        proxyName: proxy.name,
+                        height: statusRowHeight,
+                      ),
+                      delayText,
+                    ],
                   ),
-                  const SizedBox(height: 6),
-                  delayText,
-                ] else
-                  SizedBox(
-                    height: measure.bodySmallHeight,
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Flexible(
-                          flex: 1,
-                          child: TooltipText(
-                            text: Text(
-                              proxy.type,
-                              maxLines: 1,
-                              style: context.textTheme.bodySmall?.copyWith(
-                                overflow: TextOverflow.ellipsis,
-                                color: context
-                                    .textTheme
-                                    .bodySmall
-                                    ?.color
-                                    ?.opacity80,
-                              ),
+                ),
+                const SizedBox(height: 6),
+                SizedBox(
+                  height: measure.bodySmallHeight,
+                  child: type == ProxyCardType.expand
+                      ? _ProxyDesc(proxy: proxy)
+                      : TooltipText(
+                          text: Text(
+                            proxy.type,
+                            maxLines: 1,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              overflow: TextOverflow.ellipsis,
+                              color:
+                                  context.textTheme.bodySmall?.color?.opacity80,
                             ),
                           ),
                         ),
-                        delayText,
-                      ],
-                    ),
-                  ),
+                ),
               ],
             ),
           ),
@@ -162,15 +161,10 @@ class ProxyCard extends ConsumerWidget {
 }
 
 class _DelayText extends ConsumerStatefulWidget {
-  const _DelayText({
-    required this.proxy,
-    required this.testUrl,
-    required this.type,
-  });
+  const _DelayText({required this.proxy, required this.testUrl});
 
   final Proxy proxy;
   final String? testUrl;
-  final ProxyCardType type;
 
   @override
   ConsumerState<_DelayText> createState() => _DelayTextState();
@@ -266,9 +260,7 @@ class _DelayTextState extends ConsumerState<_DelayText> {
         child: SizedBox(
           height: measure.labelSmallHeight,
           child: FadeBox(
-            alignment: widget.type == ProxyCardType.expand
-                ? Alignment.centerLeft
-                : Alignment.centerRight,
+            alignment: Alignment.centerRight,
             child: phase != null || delay == null
                 ? SizedBox(
                     height: measure.labelSmallHeight,
@@ -305,6 +297,41 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                       ),
                     ),
                   ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProxyFlag extends ConsumerWidget {
+  const _ProxyFlag({required this.proxyName, required this.height});
+
+  final String proxyName;
+  final double height;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final profileId = ref.watch(currentProfileIdProvider);
+    if (profileId == null) {
+      return const SizedBox.shrink();
+    }
+    final key = nodeRegionKey(profileId, proxyName);
+    final countryCode = ref.watch(
+      nodeRegionProvider.select((state) => state[key]),
+    );
+    if (countryCode == null) {
+      return const SizedBox.shrink();
+    }
+    return SizedBox(
+      height: height,
+      child: Center(
+        child: Text(
+          countryCode.countryFlagEmoji,
+          style: TextStyle(
+            fontFamily: FontFamily.twEmoji.value,
+            fontSize: height * 0.9,
+            height: 1,
           ),
         ),
       ),

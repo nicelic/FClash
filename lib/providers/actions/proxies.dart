@@ -1,15 +1,19 @@
 part of '../action.dart';
 
+typedef _RegionProbeTarget = ({String name, String type});
+
 class _DelayTestTarget {
   const _DelayTestTarget({
     required this.proxyName,
     required this.testUrl,
     required this.key,
+    required this.regionTargets,
   });
 
   final String proxyName;
   final String testUrl;
   final String key;
+  final Set<_RegionProbeTarget> regionTargets;
 }
 
 typedef _DelayTestBatch = ({List<Proxy> proxies, String? testUrl});
@@ -39,6 +43,8 @@ class ProxiesAction extends _$ProxiesAction {
   Timer? _delayFlushTimer;
 
   final Map<String, String> _pendingSelectedRollback = {};
+
+  final Set<int> _pendingAutoTestProfileIds = {};
 
   @override
   void build() {
@@ -298,6 +304,29 @@ class ProxiesAction extends _$ProxiesAction {
     ref.read(sortNumProvider.notifier).add();
   }
 
+  void markPendingAutoDelayTest(int profileId) {
+    _pendingAutoTestProfileIds.add(profileId);
+  }
+
+  void clearPendingAutoDelayTest(int profileId) {
+    _pendingAutoTestProfileIds.remove(profileId);
+  }
+
+  void consumePendingAutoDelayTest(int? profileId) {
+    if (profileId == null || !_pendingAutoTestProfileIds.contains(profileId)) {
+      return;
+    }
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      return;
+    }
+    final groups = ref.read(currentGroupsStateProvider).value;
+    if (groups.isEmpty) {
+      return;
+    }
+    _pendingAutoTestProfileIds.remove(profileId);
+    unawaited(delayTestGroups(groups));
+  }
+
   Future<void> delayTestGroups(List<Group> groups) async {
     await _runDelayTests([
       for (final group in groups) (proxies: group.all, testUrl: group.testUrl),
@@ -340,7 +369,7 @@ class ProxiesAction extends _$ProxiesAction {
     final overrideTestUrl = ref.read(
       appSettingProvider.select((state) => state.overrideTestUrl),
     );
-    final seen = <String>{};
+    final byKey = <String, _DelayTestTarget>{};
     final targets = <_DelayTestTarget>[];
     for (final batch in batches) {
       final fallbackTestUrl = ref.read(realTestUrlProvider(batch.testUrl));
@@ -357,16 +386,20 @@ class ProxiesAction extends _$ProxiesAction {
             ? fallbackTestUrl
             : state.testUrl.takeFirstValid([fallbackTestUrl]);
         final key = delayTestKey(currentTestUrl, state.proxyName);
-        if (!seen.add(key)) {
+        final regionTarget = (name: proxy.name, type: proxy.type);
+        final existing = byKey[key];
+        if (existing != null) {
+          existing.regionTargets.add(regionTarget);
           continue;
         }
-        targets.add(
-          _DelayTestTarget(
-            proxyName: state.proxyName,
-            testUrl: currentTestUrl,
-            key: key,
-          ),
+        final target = _DelayTestTarget(
+          proxyName: state.proxyName,
+          testUrl: currentTestUrl,
+          key: key,
+          regionTargets: {regionTarget},
         );
+        byKey[key] = target;
+        targets.add(target);
       }
     }
     return targets;
@@ -417,6 +450,14 @@ class ProxiesAction extends _$ProxiesAction {
       final delay = await _core.getDelay(target.testUrl, target.proxyName);
       if (delay != null && !job.cancelled) {
         setDelay(delay);
+        if (delay.value > 0) {
+          final profileId = ref.read(currentProfileIdProvider);
+          if (profileId != null) {
+            ref
+                .read(nodeRegionProvider.notifier)
+                .enqueue(profileId: profileId, targets: target.regionTargets);
+          }
+        }
       }
     } catch (error) {
       if (error is CoreMethodException && error.isCoreUnavailable) {

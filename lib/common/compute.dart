@@ -56,7 +56,7 @@ List<Group> computeSort({
 }
 
 /// Built-in adapters whose delay probe always fails, so a timeout says nothing.
-const _unprobeableProxyTypes = {
+const unprobeableProxyTypes = {
   'Reject',
   'RejectDrop',
   'Pass',
@@ -99,7 +99,7 @@ List<Group> computeHideTimeout({
           selectedMap: selectedMap,
         ),
       );
-      if (_unprobeableProxyTypes.contains(proxyTypes[state.proxyName])) {
+      if (unprobeableProxyTypes.contains(proxyTypes[state.proxyName])) {
         return true;
       }
       final testUrl = overrideTestUrl

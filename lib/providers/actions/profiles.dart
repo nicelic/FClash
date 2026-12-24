@@ -32,6 +32,8 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> deleteProfile(int id) async {
     await ref.read(profilesProvider.notifier).del(id);
+    ref.read(proxiesActionProvider.notifier).clearPendingAutoDelayTest(id);
+    ref.read(nodeRegionProvider.notifier).removeProfile(id);
     await clearEffect(id);
     final currentProfileId = ref.read(currentProfileIdProvider);
     if (currentProfileId == id) {
@@ -73,7 +75,15 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   void putProfile(Profile profile) {
+    final isNew = !ref
+        .read(profilesProvider)
+        .any((item) => item.id == profile.id);
     ref.read(profilesProvider.notifier).put(profile);
+    if (isNew && profile.type != ProfileType.custom) {
+      ref
+          .read(proxiesActionProvider.notifier)
+          .markPendingAutoDelayTest(profile.id);
+    }
     if (ref.read(currentProfileIdProvider) != null) return;
     ref.read(currentProfileIdProvider.notifier).value = profile.id;
   }

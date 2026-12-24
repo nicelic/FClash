@@ -386,6 +386,9 @@ class SetupAction extends _$SetupAction {
         onUpdated: () async {
           await ref.read(proxiesActionProvider.notifier).updateGroups();
           await ref.read(providersProvider.notifier).syncProviders();
+          ref
+              .read(proxiesActionProvider.notifier)
+              .consumePendingAutoDelayTest(ref.read(currentProfileIdProvider));
         },
       );
     });

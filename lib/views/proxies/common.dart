@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/state.dart';
@@ -10,12 +12,23 @@ double get listHeaderHeight {
   return 20 + measure.titleSmallHeight + 2 + measure.labelSmallHeight + 2;
 }
 
+double getProxyStatusRowHeight() {
+  final measure = globalState.measure;
+  return max(measure.labelSmallHeight, measure.bodySmallHeight);
+}
+
 double getItemHeight(ProxyCardType proxyCardType) {
   final measure = globalState.measure;
   final baseHeight =
-      16 + measure.bodyMediumHeight * 2 + measure.bodySmallHeight + 8 + 4;
+      16 +
+      measure.bodyMediumHeight * 2 +
+      getProxyStatusRowHeight() +
+      measure.bodySmallHeight +
+      8 +
+      6 +
+      4;
   return switch (proxyCardType) {
-    ProxyCardType.expand => baseHeight + measure.labelSmallHeight + 6,
+    ProxyCardType.expand => baseHeight,
     ProxyCardType.shrink => baseHeight,
     ProxyCardType.min => baseHeight - measure.bodyMediumHeight,
   };
