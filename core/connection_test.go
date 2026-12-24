@@ -49,7 +49,12 @@ func TestTrafficUsesOfficialTotals(t *testing.T) {
 	statistic.DefaultManager.ResetStatistic()
 }
 
-func newTestTracker(t *testing.T, proxy constant.ProxyAdapter) (statistic.Tracker, net.Conn) {
+type testTracker interface {
+	statistic.Tracker
+	io.Writer
+}
+
+func newTestTracker(t *testing.T, proxy constant.ProxyAdapter) (testTracker, net.Conn) {
 	t.Helper()
 	local, remote := net.Pipe()
 	go func() { _, _ = io.Copy(io.Discard, remote) }()

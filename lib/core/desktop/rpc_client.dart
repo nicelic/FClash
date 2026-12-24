@@ -176,9 +176,9 @@ final class CoreRpcClient implements CoreRpcChannel {
     final worker = _decodeWorker;
     if (frame.length >= _backgroundDecodeThresholdBytes ||
         (worker != null && worker.hasInFlight)) {
-      (_decodeWorker ??= _FrameDecodeWorker(_handleDecodedFrame)).enqueue(
-        frame,
-      );
+      final nextWorker = worker ?? _FrameDecodeWorker(_handleDecodedFrame);
+      _decodeWorker = nextWorker;
+      nextWorker.enqueue(frame);
       return;
     }
     try {

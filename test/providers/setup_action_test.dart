@@ -381,28 +381,25 @@ void main() {
       await setup.setRunning(false);
     });
 
-    testWidgets(
-      'pauses traffic polling while another page is shown off macOS',
-      (tester) async {
-        final setup = buildScoped();
-        await setup.setRunning(true);
-        expect(trafficUpdates(), 1);
+    testWidgets('pauses traffic polling off dashboard outside macOS', (
+      tester,
+    ) async {
+      final setup = buildScoped();
+      await setup.setRunning(true);
+      expect(trafficUpdates(), 1);
 
-        scoped
-            .read(currentPageLabelProvider.notifier)
-            .value = PageLabel.connections;
-        await tester.pump(const Duration(seconds: 3));
-        expect(trafficUpdates(), 1);
+      scoped.read(currentPageLabelProvider.notifier).value =
+          PageLabel.connections;
+      await tester.pump(const Duration(seconds: 3));
+      expect(trafficUpdates(), 1);
 
-        scoped
-            .read(currentPageLabelProvider.notifier)
-            .value = PageLabel.dashboard;
-        await tester.pump();
-        expect(trafficUpdates(), 2);
+      scoped.read(currentPageLabelProvider.notifier).value =
+          PageLabel.dashboard;
+      await tester.pump();
+      expect(trafficUpdates(), 2);
 
-        await setup.setRunning(false);
-      },
-    );
+      await setup.setRunning(false);
+    });
   });
 
   group('suspend', () {

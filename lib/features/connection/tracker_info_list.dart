@@ -164,7 +164,7 @@ class _TrackerInfoAnimatedListState extends State<TrackerInfoAnimatedList>
 
   @override
   Widget build(BuildContext context) {
-    return RelativeTimeTickScope(
+    return TimeTickScope(
       tick: _minuteTick,
       child: KeyedAnimatedList<TrackerInfo>(
         controller: widget.controller,

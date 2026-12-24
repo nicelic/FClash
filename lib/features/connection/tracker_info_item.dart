@@ -8,23 +8,17 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class RelativeTimeTickScope extends InheritedWidget {
+class TimeTickScope extends InheritedWidget {
   final ValueListenable<int> tick;
 
-  const RelativeTimeTickScope({
-    super.key,
-    required this.tick,
-    required super.child,
-  });
+  const TimeTickScope({super.key, required this.tick, required super.child});
 
   static ValueListenable<int>? maybeOf(BuildContext context) {
-    return context
-        .dependOnInheritedWidgetOfExactType<RelativeTimeTickScope>()
-        ?.tick;
+    return context.dependOnInheritedWidgetOfExactType<TimeTickScope>()?.tick;
   }
 
   @override
-  bool updateShouldNotify(RelativeTimeTickScope oldWidget) {
+  bool updateShouldNotify(TimeTickScope oldWidget) {
     return !identical(tick, oldWidget.tick);
   }
 }
@@ -69,14 +63,15 @@ class _LiveTrackerTime extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final tick = RelativeTimeTickScope.maybeOf(context);
+    final tick = TimeTickScope.maybeOf(context);
     if (tick == null) {
       return Text(start.getLastUpdateTimeDesc(context, compact: true));
     }
     return ValueListenableBuilder<int>(
       valueListenable: tick,
-      builder: (context, _, _) =>
-          Text(start.getLastUpdateTimeDesc(context, compact: true)),
+      builder: (context, _, _) {
+        return Text(start.getLastUpdateTimeDesc(context, compact: true));
+      },
     );
   }
 }

@@ -57,10 +57,7 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    final isForeground = allowsLivePolling(
-      state,
-      isWindows: pollWhileInactive,
-    );
+    final isForeground = allowsLivePolling(state, isWindows: pollWhileInactive);
     if (_isForeground == isForeground) {
       return;
     }

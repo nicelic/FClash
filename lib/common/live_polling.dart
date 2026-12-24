@@ -1,9 +1,6 @@
 import 'package:flutter/widgets.dart';
 
-bool allowsLivePolling(
-  AppLifecycleState? state, {
-  required bool isWindows,
-}) {
+bool allowsLivePolling(AppLifecycleState? state, {required bool isWindows}) {
   return switch (state) {
     null || AppLifecycleState.resumed => true,
     AppLifecycleState.inactive => isWindows,

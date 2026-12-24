@@ -203,14 +203,8 @@ void main() {
       final t0 = DateTime.utc(2026);
       final t1 = t0.add(const Duration(seconds: 1));
 
-      final first = ranker.rankFull(
-        [_tracker(id: 'a', download: 100)],
-        t0,
-      );
-      final second = ranker.rankFull(
-        [_tracker(id: 'a', download: 100)],
-        t1,
-      );
+      final first = ranker.rankFull([_tracker(id: 'a', download: 100)], t0);
+      final second = ranker.rankFull([_tracker(id: 'a', download: 100)], t1);
       expect(first.changed, isTrue);
       expect(second.changed, isFalse);
       expect(identical(second.trackerInfos, first.trackerInfos), isTrue);
@@ -240,9 +234,7 @@ void main() {
       final core = _MockCoreHandlerInterface();
       final requests = <ConnectionsDeltaRequest>[];
       var call = 0;
-      when(() => core.getConnectionsDelta(any())).thenAnswer((
-        invocation,
-      ) async {
+      Future<ConnectionsDelta?> answerDelta(Invocation invocation) async {
         final request =
             invocation.positionalArguments.single as ConnectionsDeltaRequest;
         requests.add(request);
@@ -259,7 +251,9 @@ void main() {
           );
         }
         return const ConnectionsDelta(epoch: 9, total: 1);
-      });
+      }
+
+      when(() => core.getConnectionsDelta(any())).thenAnswer(answerDelta);
 
       final container = ProviderContainer(
         overrides: [
