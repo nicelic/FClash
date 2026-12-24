@@ -7796,6 +7796,36 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.`
+  String get dnsHijackingDesc {
+    return Intl.message(
+      'Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.',
+      name: 'dnsHijackingDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `TCP congestion control applies only when using the mips stack.`
+  String get congestionControllerDesc {
+    return Intl.message(
+      'TCP congestion control applies only when using the mips stack.',
+      name: 'congestionControllerDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `unavailable`
+  String get networkInterfaceUnavailable {
+    return Intl.message(
+      'unavailable',
+      name: 'networkInterfaceUnavailable',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

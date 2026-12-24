@@ -352,6 +352,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "confirmForceCrashCore": MessageLookupByLibrary.simpleMessage("确定要强制崩溃核心？"),
     "congestionControl": MessageLookupByLibrary.simpleMessage("拥塞控制"),
     "congestionController": MessageLookupByLibrary.simpleMessage("TCP 拥塞控制"),
+    "congestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "TCP 拥塞控制仅在使用 mips 协议栈时生效。",
+    ),
     "connected": MessageLookupByLibrary.simpleMessage("已连接"),
     "connecting": MessageLookupByLibrary.simpleMessage("连接中…"),
     "connection": MessageLookupByLibrary.simpleMessage("连接"),
@@ -539,7 +542,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "disclaimerWarrantyTitle": MessageLookupByLibrary.simpleMessage("无担保声明"),
     "disconnected": MessageLookupByLibrary.simpleMessage("已断开"),
     "discoverNewVersion": MessageLookupByLibrary.simpleMessage("发现新版本"),
-    "dnsHijacking": MessageLookupByLibrary.simpleMessage("DNS劫持"),
+    "dnsHijacking": MessageLookupByLibrary.simpleMessage("DNS 劫持"),
+    "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
+      "关闭后仅不再接管发往外部 IP 的 53 端口查询，虚拟网卡自身 DNS 仍由核心接管。",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS模式"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "添加的项会覆写所有 URL 和文件配置的 DNS，未添加的项沿用配置自身的设置。自定义配置的 DNS 在其内容中设置。",
@@ -901,6 +907,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "无法解析服务器地址，请确认链接正确且 DNS 可用",
     ),
     "networkInterface": MessageLookupByLibrary.simpleMessage("网卡选择"),
+    "networkInterfaceUnavailable": MessageLookupByLibrary.simpleMessage("不可用"),
     "networkName": MessageLookupByLibrary.simpleMessage("网络名称"),
     "networkNotFoundError": m49,
     "networkRateLimitedError": MessageLookupByLibrary.simpleMessage(

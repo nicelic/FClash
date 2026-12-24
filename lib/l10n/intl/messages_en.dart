@@ -455,6 +455,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "congestionController": MessageLookupByLibrary.simpleMessage(
       "TCP congestion control",
     ),
+    "congestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "TCP congestion control applies only when using the mips stack.",
+    ),
     "connected": MessageLookupByLibrary.simpleMessage("Connected"),
     "connecting": MessageLookupByLibrary.simpleMessage("Connecting…"),
     "connection": MessageLookupByLibrary.simpleMessage("Connection"),
@@ -697,6 +700,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "New version found",
     ),
     "dnsHijacking": MessageLookupByLibrary.simpleMessage("DNS hijacking"),
+    "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
+      "Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS mode"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "Entries added here replace the DNS of every URL and file profile; anything not added keeps the profile\'s own setting. Custom profiles set their DNS in their content.",
@@ -1158,6 +1164,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "networkInterface": MessageLookupByLibrary.simpleMessage(
       "Network interface",
+    ),
+    "networkInterfaceUnavailable": MessageLookupByLibrary.simpleMessage(
+      "unavailable",
     ),
     "networkName": MessageLookupByLibrary.simpleMessage("Network name"),
     "networkNotFoundError": m49,

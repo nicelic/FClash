@@ -478,6 +478,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "congestionController": MessageLookupByLibrary.simpleMessage(
       "Управление перегрузкой TCP",
     ),
+    "congestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "Управление перегрузкой TCP действует только при использовании стека mips.",
+    ),
     "connected": MessageLookupByLibrary.simpleMessage("Подключено"),
     "connecting": MessageLookupByLibrary.simpleMessage("Подключение…"),
     "connection": MessageLookupByLibrary.simpleMessage("Соединение"),
@@ -726,6 +729,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Доступна новая версия",
     ),
     "dnsHijacking": MessageLookupByLibrary.simpleMessage("Перехват DNS"),
+    "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
+      "Отключение прекращает перехват только запросов на порт 53 к внешним IP; виртуальный DNS TUN по-прежнему обрабатывается ядром.",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("Режим DNS"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "Добавленные здесь параметры заменяют DNS всех профилей из URL и файлов; остальные остаются такими, как в профиле. DNS пользовательского профиля задаётся в его содержимом.",
@@ -1215,6 +1221,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "networkInterface": MessageLookupByLibrary.simpleMessage(
       "Сетевой интерфейс",
+    ),
+    "networkInterfaceUnavailable": MessageLookupByLibrary.simpleMessage(
+      "недоступен",
     ),
     "networkName": MessageLookupByLibrary.simpleMessage("Имя сети"),
     "networkNotFoundError": m49,

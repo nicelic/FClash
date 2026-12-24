@@ -272,7 +272,7 @@ _Tun _$TunFromJson(Map<String, dynamic> json) => _Tun(
           .toList() ??
       const ['0.0.0.0:53', '[::]:53'],
   autoRedirect: json['auto-redirect'] as bool? ?? false,
-  disableIcmpForwarding: json['disable-icmp-forwarding'] as bool?,
+  disableIcmpForwarding: json['disable-icmp-forwarding'] as bool? ?? false,
   routeAddress:
       (json['route-address'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -301,7 +301,7 @@ Map<String, dynamic> _$TunToJson(_Tun instance) => <String, dynamic>{
   'dns-mode': _$TunDnsModeEnumMap[instance.dnsMode]!,
   'dns-hijack': instance.dnsHijack,
   'auto-redirect': instance.autoRedirect,
-  'disable-icmp-forwarding': ?instance.disableIcmpForwarding,
+  'disable-icmp-forwarding': instance.disableIcmpForwarding,
   'route-address': instance.routeAddress,
   'mtu': instance.mtu,
   'congestion-controller': instance.congestionController,

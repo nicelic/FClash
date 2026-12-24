@@ -383,6 +383,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "congestionControl": MessageLookupByLibrary.simpleMessage("輻輳制御"),
     "congestionController": MessageLookupByLibrary.simpleMessage("TCP 輻輳制御"),
+    "congestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "TCP 輻輳制御は mips スタック使用時のみ有効です。",
+    ),
     "connected": MessageLookupByLibrary.simpleMessage("接続済み"),
     "connecting": MessageLookupByLibrary.simpleMessage("接続中…"),
     "connection": MessageLookupByLibrary.simpleMessage("接続"),
@@ -591,6 +594,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "新しいバージョンが見つかりました",
     ),
     "dnsHijacking": MessageLookupByLibrary.simpleMessage("DNSハイジャック"),
+    "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
+      "オフにしても外部 IP の 53 番ポートへのクエリのみ横取りを停止し、TUN 自身の仮想 DNS は引き続きコアが処理します。",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNSモード"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "ここで追加した項目は、すべての URL・ファイルプロファイルの DNS を上書きします。追加していない項目はプロファイル自身の設定のままです。カスタムプロファイルの DNS はその内容で設定します。",
@@ -992,6 +998,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "サーバーのアドレスを解決できませんでした。URL が正しいこと、DNS が使えることを確認してください",
     ),
     "networkInterface": MessageLookupByLibrary.simpleMessage("ネットワークインターフェース"),
+    "networkInterfaceUnavailable": MessageLookupByLibrary.simpleMessage("利用不可"),
     "networkName": MessageLookupByLibrary.simpleMessage("ネットワーク名"),
     "networkNotFoundError": m49,
     "networkRateLimitedError": MessageLookupByLibrary.simpleMessage(
