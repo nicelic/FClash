@@ -103,15 +103,38 @@ class _NetworkSheet extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isSideSheet = SheetProvider.of(context)?.type == SheetType.sideSheet;
     return CommonScaffold(
       title: title,
       body: Builder(
-        builder: (context) => ListView(
-          padding: const EdgeInsets.symmetric(
-            horizontal: 16,
-          ).copyWith(top: context.contentTopPadding, bottom: 16),
-          children: sections,
-        ),
+        builder: (context) {
+          final list = ListView(
+            padding: const EdgeInsets.symmetric(horizontal: 16).copyWith(
+              top: isSideSheet ? 12 : context.contentTopPadding,
+              bottom: 16,
+            ),
+            children: sections,
+          );
+          if (!isSideSheet) {
+            return list;
+          }
+          final topInset =
+              MediaQuery.paddingOf(context).top + pageToolbarHeight;
+          return Column(
+            children: [
+              Container(height: topInset, color: context.colorScheme.surface),
+              Expanded(
+                child: ClipRect(
+                  child: MediaQuery.removePadding(
+                    context: context,
+                    removeTop: true,
+                    child: list,
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -171,7 +194,7 @@ class VpnButton extends StatelessWidget {
       glyph: AppGlyphs.vpn,
       sheetBuilder: (_) => const _NetworkSheet(
         title: 'VPN',
-        sections: [VpnSections(), NetworkOptionsSection()],
+        sections: [VpnSections(), NetworkOptionsSection(), TunSection()],
       ),
       selector: vpnSettingProvider.select((state) => state.enable),
       onChanged: (ref, value) {

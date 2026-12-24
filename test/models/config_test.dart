@@ -425,6 +425,13 @@ void main() {
 
       expect(restored.interfaceNameMode, InterfaceNameMode.clear);
     });
+
+    test('legacy interface-name without mode restores as custom', () {
+      final restored = PatchClashConfig.fromJson({'interface-name': 'eth0'});
+
+      expect(restored.interfaceNameMode, InterfaceNameMode.custom);
+      expect(restored.interfaceName, 'eth0');
+    });
   });
 
   group('PatchClashConfig.ensureControllerSecret', () {

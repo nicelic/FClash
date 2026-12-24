@@ -49,6 +49,7 @@ const defaultKeepAliveInterval = 30;
 const defaultTunMtu = 9000;
 const minTunMtu = 1280;
 const maxTunMtu = 9000;
+const tunCongestionControllers = ['cubic', 'reno', 'bbr', 'bbr3'];
 const defaultCongestionController = 'bbr3';
 
 const privateRouteAddress = [
@@ -1014,8 +1015,9 @@ abstract class Tun with _$Tun {
     @Default(['0.0.0.0:53', '[::]:53'])
     List<String> dnsHijack,
     @JsonKey(name: 'auto-redirect') @Default(false) bool autoRedirect,
-    @JsonKey(name: 'disable-icmp-forwarding', includeIfNull: false)
-    bool? disableIcmpForwarding,
+    @JsonKey(name: 'disable-icmp-forwarding')
+    @Default(false)
+    bool disableIcmpForwarding,
     @JsonKey(name: 'route-address') @Default([]) List<String> routeAddress,
     @JsonKey(fromJson: _mtuFromJson) @Default(defaultTunMtu) int mtu,
     @JsonKey(
@@ -1044,7 +1046,9 @@ int _mtuFromJson(int value) =>
     value > 0 ? value.clamp(minTunMtu, maxTunMtu) : defaultTunMtu;
 
 String _congestionControllerFromJson(String value) =>
-    value.isEmpty ? defaultCongestionController : value;
+    tunCongestionControllers.contains(value)
+    ? value
+    : defaultCongestionController;
 
 extension TunExt on Tun {
   Tun get effective => effectiveForPlatform(
@@ -1053,13 +1057,13 @@ extension TunExt on Tun {
   );
 
   Tun effectiveForPlatform({required bool isAndroid, required bool isLinux}) {
-    final dnsEnabled = dnsMode == TunDnsMode.hijack && autoRoute;
+    final dnsEnabled = dnsMode == TunDnsMode.hijack && (isAndroid || autoRoute);
     return copyWith(
       autoRoute: isAndroid ? false : autoRoute,
       autoDetectInterface: isAndroid ? false : autoDetectInterface,
       dnsMode: dnsEnabled ? TunDnsMode.hijack : TunDnsMode.native,
       dnsHijack: dnsEnabled ? forcedTunDnsHijack : const [],
-      autoRedirect: isLinux && dnsEnabled,
+      autoRedirect: false,
       strictRoute: isAndroid ? false : autoRoute && strictRoute,
     );
   }
@@ -1213,6 +1217,17 @@ Map<String, Object?> _withLegacyDnsOverrideKeys(Map<String, Object?> json) {
       for (final key in _legacyDnsOverrideKeys) key.path,
     ],
   };
+}
+
+Map<String, Object?> _withLegacyInterfaceNameMode(Map<String, Object?> json) {
+  if (json.containsKey('interface-name-mode')) {
+    return json;
+  }
+  final name = json['interface-name'];
+  if (name is! String || name.isEmpty) {
+    return json;
+  }
+  return {...json, 'interface-name-mode': InterfaceNameMode.custom.name};
 }
 
 extension DnsOverrideExt on Dns {
@@ -1982,7 +1997,9 @@ abstract class PatchClashConfig with _$PatchClashConfig {
   }) = _PatchClashConfig;
 
   factory PatchClashConfig.fromJson(Map<String, Object?> json) =>
-      _$PatchClashConfigFromJson(_withLegacyDnsOverrideKeys(json));
+      _$PatchClashConfigFromJson(
+        _withLegacyInterfaceNameMode(_withLegacyDnsOverrideKeys(json)),
+      );
 
   factory PatchClashConfig.safeFormJson(Map<String, Object?>? json) {
     if (json == null) {

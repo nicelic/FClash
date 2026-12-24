@@ -5,7 +5,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
-import 'package:fl_clash/views/config/tun.dart';
 import 'package:fl_clash/views/profiles/add.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
 import 'package:fl_clash/views/profiles/custom/providers.dart';
@@ -347,23 +346,7 @@ void main() {
       expect(state(l.dialerProxy, l.none), findsOneWidget);
       expect(state('NTP', l.enabled), findsOneWidget);
       expect(state(l.sniffer, l.disabled), findsOneWidget);
-      expect(state(l.tun, l.defaultText), findsOneWidget);
-
-      final container = globalState.container;
-      container
-          .read(profilesProvider.notifier)
-          .updateProfile(
-            container.read(currentProfileIdProvider)!,
-            (profile) => profile.copyWith.overrides(
-              tunOverrideKeys: {TunOverrideKey.excludeInterface},
-            ),
-          );
-      await tester.pump();
-      expect(state(l.tun, l.settingsCount(1)), findsOneWidget);
-
-      await tester.tap(row(l.tun));
-      await tester.pumpAndSettle();
-      expect(find.byType(TunView), findsOneWidget);
+      expect(row(l.tun), findsNothing);
     });
   });
 

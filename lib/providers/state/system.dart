@@ -267,7 +267,7 @@ Future<VpnOptions> vpnOptions(Ref ref) async {
     port: clashConfig.mixedPort,
     ipv6: vpnSetting.ipv6,
     dnsHijacking: tun.dnsMode == TunDnsMode.hijack,
-    disableIcmpForwarding: tun.disableIcmpForwarding ?? false,
+    disableIcmpForwarding: tun.disableIcmpForwarding,
     autoRoute: tun.autoRoute,
     strictRoute: tun.strictRoute,
     autoDetectInterface: tun.autoDetectInterface,

@@ -930,5 +930,8 @@
   "ipRiskHigh": "高",
   "ipRiskVeryHigh": "非常に高い",
   "countryOrRegion": "国 / 地域",
-  "provinceOrCity": "都道府県 / 市区町村"
+  "provinceOrCity": "都道府県 / 市区町村",
+  "dnsHijackingDesc": "オフにしても外部 IP の 53 番ポートへのクエリのみ横取りを停止し、TUN 自身の仮想 DNS は引き続きコアが処理します。",
+  "congestionControllerDesc": "TCP 輻輳制御は mips スタック使用時のみ有効です。",
+  "networkInterfaceUnavailable": "利用不可"
 }

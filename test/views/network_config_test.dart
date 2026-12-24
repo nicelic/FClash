@@ -73,8 +73,7 @@ final _toggleCases = <_ToggleCase>[
   _ToggleCase(
     'icmp forwarding',
     const IcmpForwardingItem(),
-    (c) =>
-        !(c.read(patchClashConfigProvider).tun.disableIcmpForwarding ?? false),
+    (c) => !c.read(patchClashConfigProvider).tun.disableIcmpForwarding,
     initial: true,
   ),
   _ToggleCase(
@@ -206,6 +205,59 @@ void main() {
       await tester.tap(find.text('MTU'));
       await tester.pumpAndSettle();
       await tester.tap(find.text(l.reset));
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
+    });
+
+    testWidgets('toggling auto route off and on preserves strict route and DNS', (
+      tester,
+    ) async {
+      await pumpItem(tester, const AutoRouteItem());
+      expect(container.read(patchClashConfigProvider).tun.autoRoute, isTrue);
+      expect(container.read(patchClashConfigProvider).tun.strictRoute, isTrue);
+      expect(
+        container.read(patchClashConfigProvider).tun.dnsMode,
+        TunDnsMode.hijack,
+      );
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).tun.autoRoute, isFalse);
+      expect(container.read(patchClashConfigProvider).tun.strictRoute, isTrue);
+      expect(
+        container.read(patchClashConfigProvider).tun.dnsMode,
+        TunDnsMode.hijack,
+      );
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).tun.autoRoute, isTrue);
+      expect(container.read(patchClashConfigProvider).tun.strictRoute, isTrue);
+      expect(
+        container.read(patchClashConfigProvider).tun.dnsMode,
+        TunDnsMode.hijack,
+      );
+    });
+
+    testWidgets('MTU input accepts only digits inside 1280-9000', (tester) async {
+      await pumpItem(tester, items().elementAt(3));
+      final l = currentAppLocalizations;
+
+      await tester.tap(find.text('MTU'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), '+15a00');
+      expect(
+        tester.widget<TextField>(find.byType(TextField)).controller?.text,
+        '1500',
+      );
+
+      await tester.enterText(find.byType(TextField), '1279');
+      await tester.tap(find.text(l.submit));
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
+
+      await tester.enterText(find.byType(TextField), '9001');
+      await tester.tap(find.text(l.submit));
       await tester.pumpAndSettle();
       expect(container.read(patchClashConfigProvider).tun.mtu, 9000);
     });

@@ -164,10 +164,11 @@ class DNSHijackingItem extends ConsumerWidget {
         (state) => state.tun.effective.dnsMode == TunDnsMode.hijack,
       ),
     );
+    final canToggle = system.isAndroid || autoRoute;
     return ListItem.toggle(
       title: Text(context.appLocalizations.dnsHijacking),
       value: enabled,
-      onChanged: autoRoute
+      onChanged: canToggle
           ? (value) {
               ref
                   .read(patchClashConfigProvider.notifier)
@@ -219,14 +220,7 @@ class AutoRouteItem extends ConsumerWidget {
       title: (l) => l.autoRoute,
       selector: patchClashConfigProvider.select((state) => state.tun.autoRoute),
       onChanged: _tunWriter(
-        (state, value) => state.copyWith.tun(
-          autoRoute: value,
-          strictRoute: value && state.tun.strictRoute,
-          dnsMode: value ? state.tun.dnsMode : TunDnsMode.native,
-          dnsHijack: value && state.tun.dnsMode == TunDnsMode.hijack
-              ? forcedTunDnsHijack
-              : const [],
-        ),
+        (state, value) => state.copyWith.tun(autoRoute: value),
       ),
     );
   }
@@ -240,7 +234,7 @@ class IcmpForwardingItem extends ConsumerWidget {
     return ConfigToggleItem(
       title: (l) => l.icmpForwarding,
       selector: patchClashConfigProvider.select(
-        (state) => !(state.tun.disableIcmpForwarding ?? false),
+        (state) => !state.tun.disableIcmpForwarding,
       ),
       onChanged: _tunWriter(
         (state, value) => state.copyWith.tun(disableIcmpForwarding: !value),
@@ -305,13 +299,21 @@ class _NetworkInterfaceItemState extends ConsumerState<NetworkInterfaceItem> {
         if (!mounted) {
           return;
         }
+        final tunDevice = ref.read(
+          patchClashConfigProvider.select((state) => state.tun.device),
+        );
+        final available = [
+          for (final item in interfaces)
+            if (!isSelfTunInterface(item.name, device: tunDevice)) item,
+        ];
+        final availableNames = {for (final item in available) item.name};
         final names = <String>{
           '',
-          ...interfaces.map((item) => item.name),
+          ...availableNames,
           if (current.isNotEmpty) current,
         }.toList();
         final addresses = {
-          for (final item in interfaces)
+          for (final item in available)
             item.name: item.addresses
                 .map((address) => address.address)
                 .join(', '),
@@ -321,9 +323,18 @@ class _NetworkInterfaceItemState extends ConsumerState<NetworkInterfaceItem> {
             title: appLocalizations.networkInterface,
             options: names,
             value: current,
-            textBuilder: (name) => name.isEmpty
-                ? appLocalizations.auto
-                : '$name${addresses[name]?.isEmpty == true ? '' : '\n${addresses[name]}'}',
+            textBuilder: (name) {
+              if (name.isEmpty) {
+                return appLocalizations.auto;
+              }
+              if (!availableNames.contains(name)) {
+                return '$name (${appLocalizations.networkInterfaceUnavailable})';
+              }
+              final address = addresses[name];
+              return address == null || address.isEmpty
+                  ? name
+                  : '$name\n$address';
+            },
           ),
         );
         if (value == null || !mounted) {
@@ -427,9 +438,6 @@ class LoopbackItem extends StatelessWidget {
 
 const _maxUint32 = 0xFFFFFFFF;
 
-// The congestion controls mipstack registers, bbr3 first as its default.
-const _congestionControllers = ['cubic', 'reno', 'bbr', 'bbr3'];
-
 class _NumberItem extends ConsumerWidget {
   const _NumberItem({
     required this.title,
@@ -438,6 +446,7 @@ class _NumberItem extends ConsumerWidget {
     this.isSeconds = false,
     this.min = 0,
     this.max = _maxUint32,
+    this.maxLength,
   });
 
   final ConfigLabel title;
@@ -446,11 +455,13 @@ class _NumberItem extends ConsumerWidget {
   final bool isSeconds;
   final int min;
   final int max;
+  final int? maxLength;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final label = title(appLocalizations);
+    final limit = maxLength ?? TextInputLimits.number;
     final value = ref.watch(patchClashConfigProvider.select(select));
     return ListItem.input(
       title: Text(label),
@@ -461,10 +472,14 @@ class _NumberItem extends ConsumerWidget {
       value: '$value',
       resetValue: '${select(defaultClashConfig)}',
       suffixText: isSeconds ? appLocalizations.seconds : null,
-      maxLength: TextInputLimits.number,
+      maxLength: limit,
+      inputFormatters: TextInputLimits.digitsOnly(limit),
       keyboardType: TextInputType.number,
       validator: (value) {
-        final number = int.tryParse(value?.trim() ?? '');
+        final trimmed = value?.trim() ?? '';
+        final number = RegExp(r'^\d+$').hasMatch(trimmed)
+            ? int.tryParse(trimmed)
+            : null;
         if (number == null) {
           return appLocalizations.numberTip(label);
         }
@@ -493,13 +508,14 @@ List<Widget> tunItems({required bool isAndroid, required bool isMipsStack}) {
       title: (l) => l.mtu,
       min: minTunMtu,
       max: maxTunMtu,
+      maxLength: 5,
       select: (state) => state.tun.mtu,
       update: (state, value) => state.copyWith.tun(mtu: value),
     ),
     if (isMipsStack)
       ConfigOptionsItem<String>(
         title: (l) => l.congestionController,
-        options: _congestionControllers,
+        options: tunCongestionControllers,
         textBuilder: (value) => value,
         selector: patchClashConfigProvider.select(
           (state) => state.tun.congestionController,
@@ -540,6 +556,8 @@ class TunSection extends ConsumerWidget {
       title: appLocalizations.tun,
       items: tunItems(isAndroid: system.isAndroid, isMipsStack: isMipsStack),
       footer: [
+        appLocalizations.dnsHijackingDesc,
+        appLocalizations.congestionControllerDesc,
         if (!system.isAndroid) appLocalizations.strictRouteDesc,
         appLocalizations.bypassPrivateRouteDesc,
       ].join('\n'),

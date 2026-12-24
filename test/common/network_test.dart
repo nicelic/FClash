@@ -128,4 +128,44 @@ void main() {
       expect(asked, isFalse);
     });
   });
+
+  group('network interface filtering', () {
+    test('detects self TUN interface names', () {
+      for (final name in [
+        'FlClash',
+        'flclash',
+        'Meta',
+        'tun0',
+        'utun4',
+        'Wintun',
+        'CustomTun',
+      ]) {
+        expect(
+          isSelfTunInterface(name, device: 'CustomTun'),
+          isTrue,
+          reason: name,
+        );
+      }
+      for (final name in ['eth0', 'wlan0', 'en0', 'Ethernet', '']) {
+        expect(
+          isSelfTunInterface(name, device: 'CustomTun'),
+          isFalse,
+          reason: name,
+        );
+      }
+    });
+
+    test('excludes requested interface names case-insensitively', () async {
+      listing([
+        _FakeInterface('FlClash', [_v4('198.18.0.1')]),
+        _FakeInterface('eth0', [_v4('192.168.1.2')]),
+      ]);
+
+      final result = await listAvailableNetworkInterfaces(
+        excludeNames: {'flclash'},
+      );
+
+      expect(result.map((item) => item.name), ['eth0']);
+    });
+  });
 }

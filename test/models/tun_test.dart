@@ -85,6 +85,37 @@ void main() {
     },
   );
 
+  test('Android keeps DNS hijacking available when auto-route is false', () {
+    const tun = Tun(autoRoute: false, dnsMode: TunDnsMode.hijack);
+
+    final effective = tun.effectiveForPlatform(isAndroid: true, isLinux: false);
+
+    expect(effective.dnsMode, TunDnsMode.hijack);
+    expect(effective.dnsHijack, forcedTunDnsHijack);
+    expect(effective.autoRedirect, isFalse);
+  });
+
+  test('Linux leaves auto-redirect disabled by default', () {
+    const tun = Tun(autoRoute: true, dnsMode: TunDnsMode.hijack);
+
+    final effective = tun.effectiveForPlatform(isAndroid: false, isLinux: true);
+
+    expect(effective.autoRedirect, isFalse);
+  });
+
+  test('default Tun serializes disable-icmp-forwarding as false', () {
+    final json = const Tun().toJson();
+
+    expect(json.containsKey('disable-icmp-forwarding'), isTrue);
+    expect(json['disable-icmp-forwarding'], isFalse);
+  });
+
+  test('unsupported congestion-controller falls back to default', () {
+    final tun = Tun.fromJson({'congestion-controller': 'westwood'});
+
+    expect(tun.congestionController, defaultCongestionController);
+  });
+
   test('a config update patches every Tun key on desktop', () {
     final schemaKeys = _keysOf('core/protocol.go', 'tunSchema', 'json');
     expect(schemaKeys, containsAll(tunKeys));

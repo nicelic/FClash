@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/inbound"
+	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
@@ -960,5 +961,42 @@ func TestTestDelayStopsQueueingOnceTheTimeoutIsSpent(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("handleTestDelay outlived the timeout it was given, waiting for a slot")
+	}
+}
+
+func TestUpdateConfigReportsFailureWhenTunDidNotStart(t *testing.T) {
+	withCurrentConfig(t, &config.Config{
+		General:    &config.General{},
+		Controller: &config.Controller{},
+	})
+	wasRunning := isRunning.Swap(true)
+	t.Cleanup(func() { isRunning.Store(wasRunning) })
+	prevCheck := checkTunStarted
+	checkTunStarted = func(bool) bool { return false }
+	t.Cleanup(func() { checkTunStarted = prevCheck })
+
+	err := updateConfig(&UpdateParams{Tun: &tunSchema{Enable: false}})
+	if !errors.Is(err, errTunStartFailed) {
+		t.Fatalf("updateConfig error = %v, want %v", err, errTunStartFailed)
+	}
+}
+
+func TestUpdateConfigSwitchesCustomInterface(t *testing.T) {
+	withCurrentConfig(t, &config.Config{
+		General:    &config.General{Interface: "eth0"},
+		Controller: &config.Controller{},
+	})
+	prevInterface := dialer.DefaultInterface.Load()
+	t.Cleanup(func() { dialer.DefaultInterface.Store(prevInterface) })
+
+	next := "wlan0"
+	if err := updateConfig(&UpdateParams{InterfaceName: &next}); err != nil {
+		t.Fatalf("updateConfig error: %v", err)
+	}
+	if currentConfig.General.Interface != next {
+		t.Errorf("General.Interface = %q, want %q", currentConfig.General.Interface, next)
+	}
+	if got := dialer.DefaultInterface.Load(); got != next {
+		t.Errorf("dialer.DefaultInterface = %q, want %q", got, next)
 	}
 }

@@ -3,6 +3,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/dashboard/widgets/quick_options.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -152,6 +153,19 @@ void main() {
       );
 
       Navigator.of(tester.element(sheet)).pop();
+      await tester.pumpAndSettle();
+    }
+  });
+
+  testWidgets('TUN and VPN quick cards expose TunSection', (tester) async {
+    for (final card in const <Widget>[TUNButton(), VpnButton()]) {
+      await pumpCard(tester, card);
+      await tester.tap(find.byType(CommonCard));
+      await tester.pumpAndSettle();
+
+      expect(find.byType(TunSection), findsOneWidget);
+
+      Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
       await tester.pumpAndSettle();
     }
   });

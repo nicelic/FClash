@@ -1,6 +1,7 @@
 package core
 
 import (
+	"errors"
 	"runtime"
 	"runtime/debug"
 	"sync"
@@ -13,6 +14,7 @@ import (
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/listener"
+	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -79,16 +81,32 @@ func applyPortAndAuthListeners(cfg *config.Config) {
 	listener.ReCreateTuic(general.TuicServer, tunnel.Tunnel)
 }
 
+var errTunStartFailed = errors.New("tun listener failed to start; check privileges, driver, or kernel redirect support")
+
+var checkTunStarted = func(expected bool) bool {
+	return !expected || listener.LastTunConf.Enable
+}
+
 func updateListeners(cfg *config.Config) {
+	if err := updateListenersErr(cfg); err != nil {
+		log.Errorln("%s", err.Error())
+	}
+}
+
+func updateListenersErr(cfg *config.Config) error {
 	if cfg == nil || !isRunning.Load() {
-		return
+		return nil
 	}
 	listener.PatchInboundListeners(cfg.Listeners, tunnel.Tunnel, true)
 	listener.PatchTunnel(cfg.Tunnels, tunnel.Tunnel)
 	applyPortAndAuthListeners(cfg)
 	if runtime.GOOS != "android" {
 		listener.ReCreateTun(cfg.General.Tun, tunnel.Tunnel)
+		if !checkTunStarted(cfg.General.Tun.Enable) {
+			return errTunStartFailed
+		}
 	}
+	return nil
 }
 
 func handleShutdown() bool {

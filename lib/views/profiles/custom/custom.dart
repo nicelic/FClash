@@ -13,7 +13,6 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/dns.dart';
 import 'package:fl_clash/views/config/ntp.dart';
 import 'package:fl_clash/views/config/sniffer.dart';
-import 'package:fl_clash/views/config/tun.dart';
 import 'package:fl_clash/views/profiles/edit.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -63,7 +62,7 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
   late SetupAction _setupAction;
   late ProfilesAction _profilesAction;
   late final Profile? _initialProfile;
-  late final _overview = _Overview(showsTun: system.isDesktop);
+  late final _overview = const _Overview();
   late final _groups = CustomProxyGroupsSection(widget.profileId);
   var _discarded = false;
   var _discardOnDispose = false;
@@ -309,9 +308,7 @@ class _CustomProfileViewState extends ConsumerState<CustomProfileView>
 }
 
 class _Overview extends ConsumerWidget {
-  const _Overview({required this.showsTun});
-
-  final bool showsTun;
+  const _Overview();
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -325,11 +322,7 @@ class _Overview extends ConsumerWidget {
         CustomProvidersView(profileId),
       ),
       (AppGlyphs.dns, 'DNS', DnsView.profile(profileId)),
-      (
-        AppGlyphs.sliders,
-        appLocalizations.more,
-        _MoreSectionsView(profileId, showsTun: showsTun),
-      ),
+      (AppGlyphs.sliders, appLocalizations.more, _MoreSectionsView(profileId)),
     ];
     Widget tile(int index, Widget value, {bool invalid = false}) {
       final (glyph, label, view) = sections[index];
@@ -382,7 +375,6 @@ class _Overview extends ConsumerWidget {
       dialerCount > 0,
       status.ntp,
       status.sniffer,
-      showsTun && status.tunSettings > 0,
     ].where((inEffect) => inEffect).length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -432,7 +424,7 @@ class _Overview extends ConsumerWidget {
   }
 }
 
-typedef _SectionStatus = ({bool dns, bool ntp, bool sniffer, int tunSettings});
+typedef _SectionStatus = ({bool dns, bool ntp, bool sniffer});
 
 ProviderListenable<_SectionStatus> _sectionStatus(int profileId) =>
     profileProvider(profileId).select((profile) {
@@ -441,7 +433,6 @@ ProviderListenable<_SectionStatus> _sectionStatus(int profileId) =>
         dns: overrides.customDnsEnabled,
         ntp: overrides.customNtpEnabled,
         sniffer: overrides.customSnifferEnabled,
-        tunSettings: overrides.tunOverrideKeys.length,
       );
     });
 
@@ -456,10 +447,9 @@ String _enabledText(AppLocalizations l, bool enabled) =>
     enabled ? l.enabled : l.disabled;
 
 class _MoreSectionsView extends ConsumerWidget {
-  const _MoreSectionsView(this.profileId, {required this.showsTun});
+  const _MoreSectionsView(this.profileId);
 
   final int profileId;
-  final bool showsTun;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -525,17 +515,6 @@ class _MoreSectionsView extends ConsumerWidget {
                 Text(_enabledText(appLocalizations, status.sniffer)),
                 SnifferView(profileId),
               ),
-              if (showsTun)
-                section(
-                  AppGlyphs.vpn,
-                  appLocalizations.tun,
-                  Text(
-                    status.tunSettings > 0
-                        ? appLocalizations.settingsCount(status.tunSettings)
-                        : appLocalizations.defaultText,
-                  ),
-                  TunView(profileId),
-                ),
             ],
           ),
         ],

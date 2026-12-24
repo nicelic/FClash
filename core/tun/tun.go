@@ -9,7 +9,6 @@ import (
 	"strings"
 	"syscall"
 
-	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/constant"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/listener/sing_tun"
@@ -44,7 +43,6 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 		_ = syscall.Close(fd)
 		return nil
 	}
-	dialer.DefaultInterface.Store(settings.InterfaceName)
 	var prefix4 []netip.Prefix
 	var prefix6 []netip.Prefix
 	tunStack, ok := constant.StackTypeMapping[strings.ToLower(stack)]
@@ -70,9 +68,12 @@ func Start(fd int, stack, address, dns, rawOptions string) *sing_tun.Listener {
 	}
 
 	var dnsHijack []string
-	dnsTargets := settings.DNSHijack
-	if len(dnsTargets) == 0 && settings.DNSHijacking {
-		dnsTargets = strings.Split(dns, ",")
+	var dnsTargets []string
+	if settings.DNSHijacking {
+		dnsTargets = settings.DNSHijack
+		if len(dnsTargets) == 0 {
+			dnsTargets = strings.Split(dns, ",")
+		}
 	}
 	for _, d := range dnsTargets {
 		d = strings.TrimSpace(d)

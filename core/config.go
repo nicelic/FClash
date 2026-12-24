@@ -15,6 +15,7 @@ import (
 	"github.com/metacubex/mihomo/component/age"
 	"github.com/metacubex/mihomo/component/auth"
 	"github.com/metacubex/mihomo/component/dialer"
+	"github.com/metacubex/mihomo/component/iface"
 	"github.com/metacubex/mihomo/component/resolver"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/constant"
@@ -282,7 +283,9 @@ func updateConfig(params *UpdateParams) error {
 	if params.Tun != nil {
 		patchTun(&general.Tun, params.Tun)
 	}
+	interfaceChanged := false
 	if params.InterfaceName != nil {
+		interfaceChanged = general.Interface != *params.InterfaceName
 		dialer.DefaultInterface.Store(*params.InterfaceName)
 		general.Interface = *params.InterfaceName
 	}
@@ -292,7 +295,13 @@ func updateConfig(params *UpdateParams) error {
 	}
 	// Official mihomo has no global certificate-skip setter. Per-proxy, provider,
 	// and DNS server skip-cert-verify fields remain part of the profile itself.
-	updateListeners(currentConfig)
+	if err := updateListenersErr(currentConfig); err != nil {
+		return err
+	}
+	if interfaceChanged {
+		iface.FlushCache()
+		resolver.ResetConnection()
+	}
 	for geoType, link := range params.GeoXUrl {
 		setGeoResourceUrl(geoType, link)
 	}

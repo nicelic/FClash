@@ -515,7 +515,7 @@
   "connecting": "连接中…",
   "restartCoreTip": "您确定要重启核心吗？",
   "forceRestartCoreTip": "您确定要强制重启核心吗？",
-  "dnsHijacking": "DNS劫持",
+  "dnsHijacking": "DNS 劫持",
   "coreStatus": "核心状态",
   "dataCollectionTip": "数据收集说明",
   "dataCollectionContent": "本应用使用 Firebase Crashlytics 收集崩溃信息以改进应用稳定性。\n收集的数据包括设备信息和崩溃详情，不包含个人敏感数据。\n您可以在设置中关闭此功能。",
@@ -930,5 +930,8 @@
   "ipRiskHigh": "高风险",
   "ipRiskVeryHigh": "极高风险",
   "countryOrRegion": "国家 / 地区",
-  "provinceOrCity": "省份 / 城市"
+  "provinceOrCity": "省份 / 城市",
+  "dnsHijackingDesc": "关闭后仅不再接管发往外部 IP 的 53 端口查询，虚拟网卡自身 DNS 仍由核心接管。",
+  "congestionControllerDesc": "TCP 拥塞控制仅在使用 mips 协议栈时生效。",
+  "networkInterfaceUnavailable": "不可用"
 }

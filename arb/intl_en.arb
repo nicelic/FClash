@@ -930,5 +930,8 @@
   "ipRiskHigh": "High",
   "ipRiskVeryHigh": "Very high",
   "countryOrRegion": "Country / region",
-  "provinceOrCity": "Province / city"
+  "provinceOrCity": "Province / city",
+  "dnsHijackingDesc": "Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.",
+  "congestionControllerDesc": "TCP congestion control applies only when using the mips stack.",
+  "networkInterfaceUnavailable": "unavailable"
 }

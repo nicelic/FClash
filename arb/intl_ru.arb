@@ -930,5 +930,8 @@
   "ipRiskHigh": "Высокий",
   "ipRiskVeryHigh": "Очень высокий",
   "countryOrRegion": "Страна / регион",
-  "provinceOrCity": "Область / город"
+  "provinceOrCity": "Область / город",
+  "dnsHijackingDesc": "Отключение прекращает перехват только запросов на порт 53 к внешним IP; виртуальный DNS TUN по-прежнему обрабатывается ядром.",
+  "congestionControllerDesc": "Управление перегрузкой TCP действует только при использовании стека mips.",
+  "networkInterfaceUnavailable": "недоступен"
 }
