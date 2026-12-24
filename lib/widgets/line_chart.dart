@@ -1,59 +1,123 @@
 import 'dart:math' as math;
 
-import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:material_ui/material_ui.dart';
+
+@immutable
+class LineChartSeries {
+  const LineChartSeries({
+    required this.values,
+    required this.color,
+    this.strokeWidth = 2.0,
+    this.fill = false,
+  }) : assert(strokeWidth > 0);
+
+  final List<double> values;
+  final Color color;
+  final double strokeWidth;
+  final bool fill;
+}
 
 class LineChart extends StatefulWidget {
   const LineChart({
     super.key,
-    required this.values,
+    required this.series,
     required this.revision,
     required this.capacity,
     required this.minScale,
-    required this.color,
+    this.axisWidth = 0,
+    this.axisGap = 8,
+    this.bottomPadding = 0,
+    this.axisLabelStyle,
+    this.gridColor,
+    this.textScaler = TextScaler.noScaling,
+    this.textDirection = TextDirection.ltr,
   }) : assert(capacity > 1),
-       assert(minScale > 0);
+       assert(minScale > 0),
+       assert(axisWidth >= 0),
+       assert(axisGap >= 0),
+       assert(bottomPadding >= 0);
 
-  final List<double> values;
+  final List<LineChartSeries> series;
 
-  /// Advances by one for each sample appended to [values]. Any other change,
-  /// such as a clear, starts the chart over.
+  /// Advances by one for each sample appended to each series. Any other
+  /// change, such as a clear, starts the chart over.
   final int revision;
 
   final int capacity;
 
-  /// The least value the top stands for, so idle noise stays near the baseline.
+  /// Least ceiling value used when the visible window stays idle.
   final double minScale;
 
-  final Color color;
+  final double axisWidth;
+  final double axisGap;
+  final double bottomPadding;
+  final TextStyle? axisLabelStyle;
+  final Color? gridColor;
+  final TextScaler textScaler;
+  final TextDirection textDirection;
+
+  static double binarySpeedCeiling(double value, double minScale) {
+    final finite = value.isFinite && value > 0 ? value : 0.0;
+    final target = math.max(minScale, finite);
+    var ceiling = 1.0;
+    while (ceiling < target) {
+      ceiling *= 2;
+    }
+    return ceiling;
+  }
+
+  static String formatSpeedTick(double value) {
+    if (!value.isFinite || value <= 0) {
+      return '0';
+    }
+    const units = TrafficUnit.values;
+    var scaled = value;
+    var unitIndex = 0;
+    while (scaled >= 1024 && unitIndex < units.length - 1) {
+      scaled /= 1024;
+      unitIndex++;
+    }
+    final number = scaled >= 10 || scaled == scaled.roundToDouble()
+        ? scaled.round().toString()
+        : scaled.toStringAsFixed(1);
+    return '$number${units[unitIndex].name}/s';
+  }
 
   @override
   State<LineChart> createState() => _LineChartState();
 }
 
 class _LineChartState extends State<LineChart> {
-  late _Series _series;
+  late List<List<double>> _windows;
 
   @override
   void initState() {
     super.initState();
-    _series = _Series.of(widget.values, _seriesLength);
+    _windows = _buildWindows(widget.series, widget.capacity);
   }
-
-  int get _seriesLength => widget.capacity + _Series.radius + 1;
 
   @override
   void didUpdateWidget(LineChart oldWidget) {
     super.didUpdateWidget(oldWidget);
     final appended = widget.revision - oldWidget.revision;
+    final minLength = _minValuesLength(widget.series);
     if (widget.capacity != oldWidget.capacity ||
+        widget.series.length != oldWidget.series.length ||
         appended < 0 ||
-        appended > widget.values.length) {
-      _series = _Series.of(widget.values, _seriesLength);
+        appended > minLength) {
+      _windows = _buildWindows(widget.series, widget.capacity);
     } else if (appended > 0) {
-      _series = _series.append(
-        widget.values.sublist(widget.values.length - appended),
-      );
+      _windows = [
+        for (var i = 0; i < widget.series.length; i++)
+          _appendWindow(
+            _windows[i],
+            widget.series[i].values.sublist(
+              widget.series[i].values.length - appended,
+            ),
+            widget.capacity,
+          ),
+      ];
     }
   }
 
@@ -63,10 +127,17 @@ class _LineChartState extends State<LineChart> {
       child: SizedBox.expand(
         child: CustomPaint(
           painter: _LineChartPainter(
-            series: _series,
+            series: widget.series,
+            windows: _windows,
             capacity: widget.capacity,
             minScale: widget.minScale,
-            color: widget.color,
+            axisWidth: widget.axisWidth,
+            axisGap: widget.axisGap,
+            bottomPadding: widget.bottomPadding,
+            axisLabelStyle: widget.axisLabelStyle,
+            gridColor: widget.gridColor,
+            textScaler: widget.textScaler,
+            textDirection: widget.textDirection,
           ),
         ),
       ),
@@ -74,146 +145,262 @@ class _LineChartState extends State<LineChart> {
   }
 }
 
-@immutable
-class _Series {
-  _Series._(this.values) : heights = _blur(values);
+List<List<double>> _buildWindows(List<LineChartSeries> series, int capacity) {
+  return [for (final item in series) _padWindow(item.values, capacity)];
+}
 
-  factory _Series.of(List<double> window, int length) {
-    final count = math.min(window.length, length);
-    return _Series._(
-      List.filled(length, 0.0)
-        ..setAll(length - count, window.sublist(window.length - count)),
-    );
+List<double> _padWindow(List<double> values, int capacity) {
+  final count = math.min(values.length, capacity);
+  return List.filled(capacity, 0.0)
+    ..setAll(capacity - count, values.sublist(values.length - count));
+}
+
+List<double> _appendWindow(
+  List<double> current,
+  List<double> appended,
+  int capacity,
+) {
+  final next = [...current, ...appended];
+  return next.sublist(next.length - capacity);
+}
+
+int _minValuesLength(List<LineChartSeries> series) {
+  if (series.isEmpty) {
+    return 0;
   }
-
-  static const _sigma = 1.5;
-  static final radius = (_sigma * 2.5).ceil();
-  static final _kernel = [
-    for (var d = 0; d <= radius; d++) math.exp(-d * d / (2 * _sigma * _sigma)),
-  ];
-
-  final List<double> values;
-
-  final List<double> heights;
-
-  _Series append(List<double> samples) {
-    final next = [...values, ...samples];
-    return _Series._(next.sublist(next.length - values.length));
+  var minLength = series[0].values.length;
+  for (var i = 1; i < series.length; i++) {
+    minLength = math.min(minLength, series[i].values.length);
   }
+  return minLength;
+}
 
-  static List<double> _blur(List<double> values) {
-    return [for (var i = 0; i < values.length; i++) _blurAt(values, i)];
+bool _seriesStyleDiffers(List<LineChartSeries> a, List<LineChartSeries> b) {
+  if (a.length != b.length) {
+    return true;
   }
-
-  static double _blurAt(List<double> values, int i) {
-    var sum = 0.0;
-    var weight = 0.0;
-    final from = math.max(i - radius, 0);
-    final to = math.min(i + radius, values.length - 1);
-    for (var j = from; j <= to; j++) {
-      final w = _kernel[(j - i).abs()];
-      sum += w * values[j];
-      weight += w;
+  for (var i = 0; i < a.length; i++) {
+    if (a[i].color != b[i].color ||
+        a[i].strokeWidth != b[i].strokeWidth ||
+        a[i].fill != b[i].fill) {
+      return true;
     }
-    return sum / weight;
   }
-
-  /// Catmull-Rom slopes, clamped so no control point and no curve dips below 0.
-  static List<double> slopesOf(List<double> values) {
-    final last = values.length - 1;
-    return [
-      for (var i = 0; i <= last; i++)
-        i == 0 || i == last
-            ? 0.0
-            : ((values[i + 1] - values[i - 1]) / 2).clamp(
-                -3 * values[i],
-                3 * values[i],
-              ),
-    ];
-  }
+  return false;
 }
 
 class _LineChartPainter extends CustomPainter {
-  _LineChartPainter({
+  const _LineChartPainter({
     required this.series,
+    required this.windows,
     required this.capacity,
     required this.minScale,
-    required this.color,
-  }) : _strokePaint = Paint()
-         ..color = color
-         ..strokeWidth = _strokeWidth
-         ..strokeCap = StrokeCap.round
-         ..strokeJoin = StrokeJoin.round
-         ..style = PaintingStyle.stroke;
+    required this.axisWidth,
+    required this.axisGap,
+    required this.bottomPadding,
+    required this.axisLabelStyle,
+    required this.gridColor,
+    required this.textScaler,
+    required this.textDirection,
+  });
 
-  static const _strokeWidth = 2.0;
-
-  /// Keeps the zero line clear of the card's rounded bottom corners.
-  static const _baselineRatio = 0.7;
-
-  final _Series series;
+  final List<LineChartSeries> series;
+  final List<List<double>> windows;
   final int capacity;
   final double minScale;
-  final Color color;
-
-  final Paint _strokePaint;
+  final double axisWidth;
+  final double axisGap;
+  final double bottomPadding;
+  final TextStyle? axisLabelStyle;
+  final Color? gridColor;
+  final TextScaler textScaler;
+  final TextDirection textDirection;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final step = size.width / (capacity - 1);
-    final baseline = size.height * _baselineRatio;
-    final heights = series.heights;
-    final slopes = _Series.slopesOf(heights);
-    final firstX = size.width - (heights.length - 1) * step;
-
-    var x = firstX;
-    var y = -heights[0];
-    final curve = Path()..moveTo(x, y);
-    for (var i = 1; i < heights.length; i++) {
-      final nextX = x + step;
-      final nextY = -heights[i];
-      curve.cubicTo(
-        x + step / 3,
-        y - slopes[i - 1] / 3,
-        nextX - step / 3,
-        nextY + slopes[i] / 3,
-        nextX,
-        nextY,
-      );
-      x = nextX;
-      y = nextY;
-    }
-    final top = math.max(minScale, -curve.getBounds().top);
-    final yScale = (baseline - _strokeWidth) / top;
-    final line = curve.transform(
-      (Matrix4.identity()
-            ..translateByDouble(0, baseline, 0, 1)
-            ..scaleByDouble(1, yScale, 1, 1))
-          .storage,
+    final plotLeft = axisWidth > 0 ? axisWidth + axisGap : 0.0;
+    final maxStroke = series.fold(
+      0.0,
+      (width, item) => math.max(width, item.strokeWidth),
     );
-    final area = Path.from(line)
-      ..lineTo(x, size.height)
-      ..lineTo(firstX, size.height)
-      ..close();
-    final fillPaint = Paint()
-      ..shader = LinearGradient(
-        begin: Alignment.topCenter,
-        end: Alignment.bottomCenter,
-        colors: [color.opacity38, color.opacity10],
-      ).createShader(Offset.zero & size);
-    canvas
-      ..save()
-      ..clipRect(Offset.zero & size)
-      ..drawPath(area, fillPaint)
-      ..drawPath(line, _strokePaint)
-      ..restore();
+    final plotStart = plotLeft + maxStroke / 2;
+    final plotEnd = size.width - maxStroke / 2;
+    final plotWidth = plotEnd - plotStart;
+    if (plotWidth <= 0) {
+      return;
+    }
+
+    var maxSample = 0.0;
+    for (final values in windows) {
+      for (final value in values) {
+        if (value.isFinite && value > maxSample) {
+          maxSample = value;
+        }
+      }
+    }
+    final ceiling = LineChart.binarySpeedCeiling(maxSample, minScale);
+    final showsAxis = axisWidth > 0 && axisLabelStyle != null;
+    final painters = showsAxis
+        ? [
+            _layoutTick(LineChart.formatSpeedTick(ceiling)),
+            _layoutTick(LineChart.formatSpeedTick(ceiling / 2)),
+            _layoutTick('0'),
+          ]
+        : const <TextPainter>[];
+
+    try {
+      var labelHeight = 0.0;
+      for (final painter in painters) {
+        labelHeight = math.max(labelHeight, painter.height);
+      }
+      final topY = math.max(labelHeight / 2, maxStroke + 1);
+      final bottomMargin = math.max(labelHeight / 2, maxStroke / 2);
+      final baseline = size.height - bottomPadding - bottomMargin;
+      final plotHeight = baseline - topY;
+      if (plotHeight <= 0) {
+        return;
+      }
+      final midY = topY + plotHeight / 2;
+
+      if (gridColor != null) {
+        final gridPaint = Paint()
+          ..color = gridColor!
+          ..strokeWidth = 1.0;
+        canvas
+          ..drawLine(
+            Offset(plotLeft, topY),
+            Offset(size.width, topY),
+            gridPaint,
+          )
+          ..drawLine(
+            Offset(plotLeft, midY),
+            Offset(size.width, midY),
+            gridPaint,
+          )
+          ..drawLine(
+            Offset(plotLeft, baseline),
+            Offset(size.width, baseline),
+            gridPaint,
+          );
+      }
+
+      if (painters.isNotEmpty) {
+        final tickYs = [topY, midY, baseline];
+        for (var i = 0; i < painters.length; i++) {
+          final painter = painters[i];
+          painter.paint(
+            canvas,
+            Offset(axisWidth - painter.width, tickYs[i] - painter.height / 2),
+          );
+        }
+      }
+
+      if (series.isEmpty) {
+        return;
+      }
+      final step = plotWidth / (capacity - 1);
+      final paths = [
+        for (var s = 0; s < series.length; s++)
+          _buildPath(
+            windows[s],
+            plotStart,
+            step,
+            ceiling,
+            baseline,
+            plotHeight,
+          ),
+      ];
+      final fillRect = Rect.fromLTWH(plotStart, topY, plotWidth, plotHeight);
+
+      for (var s = 0; s < series.length; s++) {
+        final spec = series[s];
+        if (!spec.fill) {
+          continue;
+        }
+        final area = Path.from(paths[s])
+          ..lineTo(plotEnd, baseline)
+          ..lineTo(plotStart, baseline)
+          ..close();
+        final fillPaint = Paint()
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              spec.color.withValues(alpha: 0.28),
+              spec.color.withValues(alpha: 0.03),
+            ],
+          ).createShader(fillRect);
+        canvas.drawPath(area, fillPaint);
+      }
+
+      for (var s = 0; s < series.length; s++) {
+        final spec = series[s];
+        final strokePaint = Paint()
+          ..color = spec.color
+          ..strokeWidth = spec.strokeWidth
+          ..strokeCap = StrokeCap.round
+          ..strokeJoin = StrokeJoin.round
+          ..style = PaintingStyle.stroke;
+        canvas.drawPath(paths[s], strokePaint);
+      }
+    } finally {
+      for (final painter in painters) {
+        painter.dispose();
+      }
+    }
+  }
+
+  TextPainter _layoutTick(String text) {
+    return TextPainter(
+      text: TextSpan(text: text, style: axisLabelStyle),
+      textAlign: TextAlign.right,
+      textDirection: textDirection,
+      textScaler: textScaler,
+      maxLines: 1,
+    )..layout(maxWidth: axisWidth);
+  }
+
+  Path _buildPath(
+    List<double> values,
+    double plotStart,
+    double step,
+    double ceiling,
+    double baseline,
+    double plotHeight,
+  ) {
+    final path = Path()
+      ..moveTo(plotStart, _yFor(values[0], ceiling, baseline, plotHeight));
+    for (var i = 1; i < values.length; i++) {
+      path.lineTo(
+        plotStart + i * step,
+        _yFor(values[i], ceiling, baseline, plotHeight),
+      );
+    }
+    return path;
+  }
+
+  double _yFor(
+    double value,
+    double ceiling,
+    double baseline,
+    double plotHeight,
+  ) {
+    final safe = value.isFinite && value > 0 ? value : 0.0;
+    return baseline - (safe / ceiling) * plotHeight;
   }
 
   @override
   bool shouldRepaint(_LineChartPainter oldDelegate) {
-    return oldDelegate.series != series ||
+    return !identical(oldDelegate.windows, windows) ||
         oldDelegate.capacity != capacity ||
         oldDelegate.minScale != minScale ||
-        oldDelegate.color != color;
+        oldDelegate.axisWidth != axisWidth ||
+        oldDelegate.axisGap != axisGap ||
+        oldDelegate.bottomPadding != bottomPadding ||
+        oldDelegate.axisLabelStyle != axisLabelStyle ||
+        oldDelegate.gridColor != gridColor ||
+        oldDelegate.textScaler != textScaler ||
+        oldDelegate.textDirection != textDirection ||
+        _seriesStyleDiffers(oldDelegate.series, series);
   }
 }
