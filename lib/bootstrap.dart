@@ -181,8 +181,10 @@ class Bootstrap {
     }
     await _showCrashRecoveryTip();
     await _showCrashlyticsTip();
-    await _container.read(coreActionProvider.notifier).startCore();
-    if (!_bootDecision.isDegraded) {
+    final coreReady = await _container
+        .read(coreActionProvider.notifier)
+        .startCore();
+    if (coreReady && !_bootDecision.isDegraded) {
       await _container.read(setupActionProvider.notifier).initStatus();
     }
     _container.read(initProvider.notifier).value = true;

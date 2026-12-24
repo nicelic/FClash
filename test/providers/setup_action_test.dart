@@ -1548,5 +1548,39 @@ void main() {
         verify(() => core.setupConfig(any())).called(1);
       },
     );
+
+    test('skips pushing config when core initialization fails', () async {
+      final core = _MockCoreHandlerInterface();
+      when(() => core.setupConfig(any())).thenAnswer((_) async => '');
+      final initCompleter = Completer<bool>()..complete(false);
+      final scoped = ProviderContainer(
+        overrides: [
+          currentProfileProvider.overrideWithValue(null),
+          setupStateProvider.overrideWith((_, _) => nullProfileSetupState),
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          coreActionProvider.overrideWith(
+            () => _PendingInitCoreAction(initCompleter),
+          ),
+          setupActionProvider.overrideWith(SetupAction.new),
+        ],
+      );
+      addTearDown(scoped.dispose);
+
+      final succeeded = await scoped
+          .read(setupActionProvider.notifier)
+          .applyProfile(force: true);
+
+      expect(succeeded, isFalse);
+      verifyNever(() => core.setupConfig(any()));
+    });
   });
+}
+
+class _PendingInitCoreAction extends CoreAction {
+  final Completer<bool> initCompleter;
+
+  _PendingInitCoreAction(this.initCompleter);
+
+  @override
+  Future<bool> waitForCoreInit() => initCompleter.future;
 }

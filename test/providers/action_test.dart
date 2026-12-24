@@ -533,6 +533,73 @@ void main() {
       expect(coreAction.initCoreCount, 1);
       expect(container.read(coreStatusProvider), CoreStatus.connected);
     });
+
+    test('startCore reports failure when core init returns false', () async {
+      final core = _MockCoreController();
+      when(() => core.isInit).thenAnswer((_) async => false);
+      when(() => core.init(any())).thenAnswer((_) async => false);
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(core),
+          coreActionProvider.overrideWith(_StartOnlyCoreAction.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final coreAction = container.read(coreActionProvider.notifier);
+
+      expect(await coreAction.startCore(), isFalse);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+    });
+
+    test('waitForCoreInit waits until restart finishes initCore', () async {
+      final container = ProviderContainer(
+        overrides: [
+          coreActionProvider.overrideWith(_TestCoreAction.new),
+          setupActionProvider.overrideWith(_TestSetupAction.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final coreAction =
+          container.read(coreActionProvider.notifier) as _TestCoreAction;
+      final initCoreCompleter = Completer<void>();
+      coreAction.initCoreCompleter = initCoreCompleter;
+
+      final restart = coreAction.restartCore();
+      final waiter = coreAction.waitForCoreInit();
+      var waiterDone = false;
+      unawaited(waiter.then((_) => waiterDone = true));
+      await Future<void>.delayed(Duration.zero);
+
+      expect(coreAction.initCoreCount, 1);
+      expect(waiterDone, isFalse);
+
+      initCoreCompleter.complete();
+      expect(await waiter, isTrue);
+      expect(await restart, isTrue);
+    });
+
+    test('waitForCoreInit returns false if restart init fails', () async {
+      final container = ProviderContainer(
+        overrides: [
+          coreActionProvider.overrideWith(_TestCoreAction.new),
+          setupActionProvider.overrideWith(_TestSetupAction.new),
+        ],
+      );
+      addTearDown(container.dispose);
+      final coreAction =
+          container.read(coreActionProvider.notifier) as _TestCoreAction;
+      final initCoreCompleter = Completer<void>();
+      coreAction.initCoreCompleter = initCoreCompleter;
+
+      final restart = coreAction.restartCore();
+      final waiter = coreAction.waitForCoreInit();
+      await Future<void>.delayed(Duration.zero);
+
+      initCoreCompleter.completeError(StateError('init boom'));
+      await expectLater(restart, throwsA(isA<StateError>()));
+      expect(await waiter, isFalse);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+    });
   });
 
   group('SetupAction', () {
@@ -881,16 +948,25 @@ void main() {
   });
 }
 
+class _MockCoreController extends Mock implements CoreController {}
+
+class _StartOnlyCoreAction extends CoreAction {
+  @override
+  Future<CoreLifecycleResult> startLifecycle() async => _restartResult;
+}
+
 class _TestCoreAction extends CoreAction {
   int lifecycleRestartCount = 0;
   int initCoreCount = 0;
   Completer<CoreLifecycleResult>? restartCompleter;
   Completer<CoreLifecycleResult>? startCompleter;
+  Completer<void>? initCoreCompleter;
   CoreLifecycleResult startResult = _restartResult;
 
   @override
   Future<void> initCore() async {
     initCoreCount++;
+    await initCoreCompleter?.future;
   }
 
   @override

@@ -693,6 +693,13 @@ class SetupAction extends _$SetupAction {
     await globalState.loadingRun(
       () async {
         try {
+          final coreReady = await ref
+              .read(coreActionProvider.notifier)
+              .waitForCoreInit();
+          if (!coreReady) {
+            setupFailed = true;
+            return;
+          }
           final configFilePath = await appPath.configFilePath;
           await File(configFilePath).writeAsStringAtomically(yamlString);
           final profileId = profile?.id;

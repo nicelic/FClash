@@ -6,9 +6,29 @@ class CoreAction extends _$CoreAction {
 
   int _requestedRestartRevision = 0;
   Future<bool>? _restartOperation;
+  Future<bool>? _initOperation;
 
   @override
   void build() {}
+
+  void _finishInit(Completer<bool> completer, {required bool ready}) {
+    if (identical(_initOperation, completer.future)) {
+      _initOperation = null;
+    }
+    if (!completer.isCompleted) {
+      completer.complete(ready);
+    }
+  }
+
+  Future<bool> waitForCoreInit() async {
+    while (_initOperation case final operation?) {
+      final ready = await operation;
+      if (!ready && _initOperation == null) {
+        return false;
+      }
+    }
+    return true;
+  }
 
   Future<void> initCore() async {
     final isInit = await _core.isInit;
@@ -17,19 +37,29 @@ class CoreAction extends _$CoreAction {
     if (!isInit) {
       final res = await _core.init(version);
       commonPrint.log('init result: $res');
+      if (!res) {
+        throw StateError('Core initialization failed');
+      }
     } else {
       await ref.read(proxiesActionProvider.notifier).updateGroups();
     }
   }
 
-  Future<void> startCore() async {
+  Future<bool> startCore() async {
+    final initCompleter = Completer<bool>();
+    _initOperation = initCompleter.future;
     ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
     try {
       final result = await startLifecycle();
-      await _applyLifecycleResult(result);
+      final initialized = await _applyLifecycleResult(result);
+      _finishInit(initCompleter, ready: initialized);
+      return initialized;
     } catch (error) {
       ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
       dialogs.showNotifier(error.toString(), level: MessageLevel.error);
+      return false;
+    } finally {
+      _finishInit(initCompleter, ready: false);
     }
   }
 
@@ -92,10 +122,17 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<bool> _runRestartWorker() async {
+    final initCompleter = Completer<bool>();
+    _initOperation = initCompleter.future;
     try {
       ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
       final result = await restartLifecycle();
-      if (!await _applyLifecycleResult(result, statusFirst: true)) {
+      final initialized = await _applyLifecycleResult(
+        result,
+        statusFirst: true,
+      );
+      _finishInit(initCompleter, ready: initialized);
+      if (!initialized) {
         return false;
       }
 
@@ -119,6 +156,7 @@ class CoreAction extends _$CoreAction {
       ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
       rethrow;
     } finally {
+      _finishInit(initCompleter, ready: false);
       _restartOperation = null;
     }
   }

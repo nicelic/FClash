@@ -106,7 +106,7 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
           dialer.proxyId: dialer.target,
       };
     } else {
-      proxyChains = await ref.watch(proxyChainsProvider(profileId).future);
+      proxyChains = await database.proxyChainsDao.query(profileId).get();
       if (extendType == ExtendType.standard) {
         addedRules = await database.rulesDao.queryAddedRules(profileId).get();
       } else if (extendType == ExtendType.script) {

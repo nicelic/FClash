@@ -146,4 +146,42 @@ void main() {
 
     expect(state.proxyDialers, {30: 'Relay'});
   });
+
+  testWidgets('a subscription setup reads proxy chains without a watcher', (
+    tester,
+  ) async {
+    const profile = Profile(
+      id: 1,
+      label: 'Sub',
+      type: ProfileType.url,
+      url: 'https://example.com/sub',
+      autoUpdateDuration: Duration.zero,
+    );
+    const chain = ProxyChain(
+      id: 21,
+      profileId: 1,
+      name: 'Chain',
+      relayNodes: ['Relay'],
+      landingNodes: ['Exit'],
+    );
+    await testDatabase.profilesDao.putAll([profile.toCompanion()]);
+    await testDatabase.proxyChainsDao.put(chain);
+    final container = ProviderContainer(
+      overrides: [
+        profilesProvider.overrideWith(() => TestProfiles([profile])),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const SizedBox.shrink(),
+      ),
+    );
+
+    final state = await container.read(setupStateProvider(profile.id).future);
+
+    expect(state.profileType, ProfileType.url);
+    expect(state.proxyChains, [chain]);
+  });
 }
