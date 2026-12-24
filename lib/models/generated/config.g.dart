@@ -37,6 +37,12 @@ _AppSettingProps _$AppSettingPropsFromJson(
       ) ??
       ConnectionSortOrder.timeDesc,
   testUrl: json['testUrl'] as String? ?? defaultTestUrl,
+  overrideTestUrl: json['overrideTestUrl'] as bool? ?? false,
+  customTestUrls:
+      (json['customTestUrls'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
   tabAnimation:
       $enumDecodeNullable(
         _$TabAnimationEnumMap,
@@ -105,6 +111,8 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'connectionSortOrder':
           _$ConnectionSortOrderEnumMap[instance.connectionSortOrder]!,
       'testUrl': instance.testUrl,
+      'overrideTestUrl': instance.overrideTestUrl,
+      'customTestUrls': instance.customTestUrls,
       'tabAnimation': _$TabAnimationEnumMap[instance.tabAnimation]!,
       'floatingNavigationBar': instance.floatingNavigationBar,
       'compactDelayTestButton': instance.compactDelayTestButton,
@@ -239,8 +247,8 @@ Map<String, dynamic> _$WindowPropsToJson(_WindowProps instance) =>
 
 _VpnProps _$VpnPropsFromJson(Map<String, dynamic> json) => _VpnProps(
   enable: json['enable'] as bool? ?? true,
-  systemProxy: json['systemProxy'] as bool? ?? true,
-  ipv6: json['ipv6'] as bool? ?? false,
+  systemProxy: json['systemProxy'] as bool? ?? false,
+  ipv6: json['ipv6'] as bool? ?? true,
   allowBypass: json['allowBypass'] as bool? ?? true,
   dnsHijacking: json['dnsHijacking'] as bool? ?? false,
   accessControlProps: json['accessControlProps'] == null
@@ -276,13 +284,13 @@ Map<String, dynamic> _$AuthenticationPropsToJson(
 
 _NetworkProps _$NetworkPropsFromJson(Map<String, dynamic> json) =>
     _NetworkProps(
-      systemProxy: json['systemProxy'] as bool? ?? true,
+      systemProxy: json['systemProxy'] as bool? ?? false,
       bypassDomain:
           (json['bypassDomain'] as List<dynamic>?)
               ?.map((e) => e as String)
               .toList() ??
           defaultBypassDomain,
-      bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? true,
+      bypassPrivateRoute: json['bypassPrivateRoute'] as bool? ?? false,
       autoSetSystemDns: json['autoSetSystemDns'] as bool? ?? true,
       appendSystemDns: json['appendSystemDns'] as bool? ?? false,
       authentication: json['authentication'] == null

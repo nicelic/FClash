@@ -258,7 +258,7 @@ Map<String, dynamic> _$SnifferConfigToJson(_SnifferConfig instance) =>
     };
 
 _Tun _$TunFromJson(Map<String, dynamic> json) => _Tun(
-  enable: json['enable'] as bool? ?? false,
+  enable: json['enable'] as bool? ?? true,
   device: json['device'] as String? ?? appName,
   autoRoute: json['auto-route'] as bool? ?? true,
   stack: $enumDecodeNullable(_$TunStackEnumMap, json['stack']) ?? TunStack.mips,
@@ -820,14 +820,14 @@ _PatchClashConfig _$PatchClashConfigFromJson(Map<String, dynamic> json) =>
       logLevel:
           $enumDecodeNullable(_$LogLevelEnumMap, json['log-level']) ??
           LogLevel.error,
-      ipv6: json['ipv6'] as bool? ?? false,
+      ipv6: json['ipv6'] as bool? ?? true,
       findProcessMode:
           $enumDecodeNullable(
             _$FindProcessModeEnumMap,
             json['find-process-mode'],
             unknownValue: FindProcessMode.off,
           ) ??
-          FindProcessMode.off,
+          FindProcessMode.always,
       interfaceNameMode:
           $enumDecodeNullable(
             _$InterfaceNameModeEnumMap,
@@ -843,7 +843,7 @@ _PatchClashConfig _$PatchClashConfigFromJson(Map<String, dynamic> json) =>
       disableKeepAlive: json['disable-keep-alive'] as bool? ?? false,
       routingMark: (json['routing-mark'] as num?)?.toInt() ?? 0,
       unifiedDelay: json['unified-delay'] as bool? ?? true,
-      tcpConcurrent: json['tcp-concurrent'] as bool? ?? true,
+      tcpConcurrent: json['tcp-concurrent'] as bool? ?? false,
       tun: json['tun'] == null
           ? defaultTun
           : Tun.safeFormJson(json['tun'] as Map<String, Object?>?),
@@ -858,7 +858,7 @@ _PatchClashConfig _$PatchClashConfigFromJson(Map<String, dynamic> json) =>
           : _geoXUrlFromJson(json['geox-url'] as Map<String, Object?>?),
       geodataLoader:
           $enumDecodeNullable(_$GeodataLoaderEnumMap, json['geodata-loader']) ??
-          GeodataLoader.memconservative,
+          GeodataLoader.standard,
       globalUa: json['global-ua'] as String?,
       externalController:
           $enumDecodeNullable(

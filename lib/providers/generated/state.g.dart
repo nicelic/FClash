@@ -56,11 +56,30 @@ final setupPatchProvider = SetupPatchProvider._();
 final class SetupPatchProvider
     extends
         $FunctionalProvider<
-          ({bool appendSystemDns, PatchClashConfig patchConfig}),
-          ({bool appendSystemDns, PatchClashConfig patchConfig}),
-          ({bool appendSystemDns, PatchClashConfig patchConfig})
+          ({
+            bool appendSystemDns,
+            PatchClashConfig patchConfig,
+            String testUrlOverride,
+          }),
+          ({
+            bool appendSystemDns,
+            PatchClashConfig patchConfig,
+            String testUrlOverride,
+          }),
+          ({
+            bool appendSystemDns,
+            PatchClashConfig patchConfig,
+            String testUrlOverride,
+          })
         >
-    with $Provider<({bool appendSystemDns, PatchClashConfig patchConfig})> {
+    with
+        $Provider<
+          ({
+            bool appendSystemDns,
+            PatchClashConfig patchConfig,
+            String testUrlOverride,
+          })
+        > {
   SetupPatchProvider._()
     : super(
         from: null,
@@ -77,29 +96,45 @@ final class SetupPatchProvider
 
   @$internal
   @override
-  $ProviderElement<({bool appendSystemDns, PatchClashConfig patchConfig})>
+  $ProviderElement<
+    ({
+      bool appendSystemDns,
+      PatchClashConfig patchConfig,
+      String testUrlOverride,
+    })
+  >
   $createElement($ProviderPointer pointer) => $ProviderElement(pointer);
 
   @override
-  ({bool appendSystemDns, PatchClashConfig patchConfig}) create(Ref ref) {
+  ({bool appendSystemDns, PatchClashConfig patchConfig, String testUrlOverride})
+  create(Ref ref) {
     return setupPatch(ref);
   }
 
   /// {@macro riverpod.override_with_value}
   Override overrideWithValue(
-    ({bool appendSystemDns, PatchClashConfig patchConfig}) value,
+    ({
+      bool appendSystemDns,
+      PatchClashConfig patchConfig,
+      String testUrlOverride,
+    })
+    value,
   ) {
     return $ProviderOverride(
       origin: this,
       providerOverride:
           $SyncValueProvider<
-            ({bool appendSystemDns, PatchClashConfig patchConfig})
+            ({
+              bool appendSystemDns,
+              PatchClashConfig patchConfig,
+              String testUrlOverride,
+            })
           >(value),
     );
   }
 }
 
-String _$setupPatchHash() => r'64d8f97c3b7f367ab0065f9b1d606beb5e6b5ebf';
+String _$setupPatchHash() => r'94407de0c060dc83507e23a3cb08de472acb28af';
 
 @ProviderFor(trayState)
 final trayStateProvider = TrayStateProvider._();
@@ -197,7 +232,7 @@ final class TrayDelaysProvider
   }
 }
 
-String _$trayDelaysHash() => r'266ed418b13319a7fcc6a3d8307b6786f6ce89bf';
+String _$trayDelaysHash() => r'4202b5b51235486647d5a19020011302865d1ac0';
 
 @ProviderFor(trayTitleState)
 final trayTitleStateProvider = TrayTitleStateProvider._();
@@ -1945,7 +1980,7 @@ final class VisibleGroupsStateProvider
 }
 
 String _$visibleGroupsStateHash() =>
-    r'02b4a37b356f4484fa3787a08a239ddfe77769f0';
+    r'757b79d2d8ac230ab68016144718ef5b9084056c';
 
 @ProviderFor(filterGroupsState)
 final filterGroupsStateProvider = FilterGroupsStateFamily._();
@@ -2345,7 +2380,7 @@ final class RealTestUrlProvider
   }
 }
 
-String _$realTestUrlHash() => r'6d68caa7a526b6788e3e4899d3ec8ad1c065b15e';
+String _$realTestUrlHash() => r'6f859c7b23c755784d8b750c8844b787ad34cae5';
 
 final class RealTestUrlFamily extends $Family
     with $FunctionalFamilyOverride<String, String?> {
@@ -2421,7 +2456,7 @@ final class DelayProvider extends $FunctionalProvider<int?, int?, int?>
   }
 }
 
-String _$delayHash() => r'3cbaa758ea602519d2958a4e413c705b062bce32';
+String _$delayHash() => r'defa1eb6c722c93bb32ba77eeebb8b9f57d5cee5';
 
 final class DelayFamily extends $Family
     with
@@ -2507,7 +2542,7 @@ final class DelayTestPhaseProvider
   }
 }
 
-String _$delayTestPhaseHash() => r'e757e70a0e180c01a4e660e1f16ce77a4547f4cf';
+String _$delayTestPhaseHash() => r'9e8b179bdcb2a750c112ff73251b845899556d7d';
 
 final class DelayTestPhaseFamily extends $Family
     with

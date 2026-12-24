@@ -1,10 +1,7 @@
 part of '../general.dart';
 
-List<String> _visibleTestUrls(List<String> custom, String selected) => {
-  ...defaultTestUrls,
-  ...custom,
-  if (selected.isNotEmpty) selected,
-}.toList();
+List<String> _visibleTestUrls(List<String> custom, String selected) =>
+    {...defaultTestUrls, ...custom, if (selected.isNotEmpty) selected}.toList();
 
 class _TestUrlDialog extends ConsumerWidget {
   const _TestUrlDialog();

@@ -8336,6 +8336,21 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Override profile`
+  String get overrideConfig {
+    return Intl.message(
+      'Override profile',
+      name: 'overrideConfig',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Custom URL`
+  String get customUrl {
+    return Intl.message('Custom URL', name: 'customUrl', desc: '', args: []);
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

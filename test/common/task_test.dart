@@ -878,98 +878,94 @@ void main() {
     expect(await mapListTask([1, 2, 3], _double), [2, 4, 6]);
   });
 
-  test(
-    'testUrlOverride rewrites groups and provider health checks and clears '
-    'expected-status',
-    () async {
-      final rawConfig = <String, dynamic>{
-        'proxy-groups': [
-          {
-            'name': 'Auto',
-            'type': 'url-test',
-            'url': 'https://old.example/generate_204',
+  test('testUrlOverride rewrites groups and provider health checks and clears '
+      'expected-status', () async {
+    final rawConfig = <String, dynamic>{
+      'proxy-groups': [
+        {
+          'name': 'Auto',
+          'type': 'url-test',
+          'url': 'https://old.example/generate_204',
+          'expected-status': 204,
+          'proxies': ['A'],
+        },
+        {
+          'name': 'Fallback',
+          'type': 'fallback',
+          'proxies': ['A'],
+        },
+        {
+          'name': 'Selector',
+          'type': 'select',
+          'proxies': ['A'],
+        },
+        {
+          'name': 'SelectorWithUrl',
+          'type': 'select',
+          'url': 'https://old-select.example',
+          'expected-status': '204',
+          'proxies': ['A'],
+        },
+      ],
+      'proxy-providers': {
+        'p1': {
+          'type': 'inline',
+          'health-check': {
+            'enable': true,
+            'url': 'https://provider.example/204',
             'expected-status': 204,
-            'proxies': ['A'],
-          },
-          {
-            'name': 'Fallback',
-            'type': 'fallback',
-            'proxies': ['A'],
-          },
-          {
-            'name': 'Selector',
-            'type': 'select',
-            'proxies': ['A'],
-          },
-          {
-            'name': 'SelectorWithUrl',
-            'type': 'select',
-            'url': 'https://old-select.example',
-            'expected-status': '204',
-            'proxies': ['A'],
-          },
-        ],
-        'proxy-providers': {
-          'p1': {
-            'type': 'inline',
-            'health-check': {
-              'enable': true,
-              'url': 'https://provider.example/204',
-              'expected-status': 204,
-            },
           },
         },
-      };
+      },
+    };
 
-      final overridden = await makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: '/profiles',
-          profileId: 1,
-          rawConfig: rawConfig,
-          realPatchConfig: const PatchClashConfig(),
-          appendSystemDns: false,
-          proxyGroups: const [],
-          rules: const [],
-          addedRules: const [],
-          defaultUA: 'FlClash-Test',
-          testUrlOverride: 'http://1.1.1.1',
-        ),
-      );
-      final overriddenYaml = loadYaml(overridden.yaml) as YamlMap;
-      final groups = (overriddenYaml['proxy-groups'] as YamlList).cast<YamlMap>();
-      expect(groups[0]['url'], 'http://1.1.1.1');
-      expect(groups[0].containsKey('expected-status'), isFalse);
-      expect(groups[1]['url'], 'http://1.1.1.1');
-      expect(groups[2].containsKey('url'), isFalse);
-      expect(groups[3]['url'], 'http://1.1.1.1');
-      expect(groups[3].containsKey('expected-status'), isFalse);
-      final p1Check = overriddenYaml['proxy-providers']['p1']['health-check'];
-      expect(p1Check['url'], 'http://1.1.1.1');
-      expect(p1Check.containsKey('expected-status'), isFalse);
+    final overridden = await makeRealProfileTask(
+      MakeRealProfileState(
+        profilesPath: '/profiles',
+        profileId: 1,
+        rawConfig: rawConfig,
+        realPatchConfig: const PatchClashConfig(),
+        appendSystemDns: false,
+        proxyGroups: const [],
+        rules: const [],
+        addedRules: const [],
+        defaultUA: 'FlClash-Test',
+        testUrlOverride: 'http://1.1.1.1',
+      ),
+    );
+    final overriddenYaml = loadYaml(overridden.yaml) as YamlMap;
+    final groups = (overriddenYaml['proxy-groups'] as YamlList).cast<YamlMap>();
+    expect(groups[0]['url'], 'http://1.1.1.1');
+    expect(groups[0].containsKey('expected-status'), isFalse);
+    expect(groups[1]['url'], 'http://1.1.1.1');
+    expect(groups[2].containsKey('url'), isFalse);
+    expect(groups[3]['url'], 'http://1.1.1.1');
+    expect(groups[3].containsKey('expected-status'), isFalse);
+    final p1Check = overriddenYaml['proxy-providers']['p1']['health-check'];
+    expect(p1Check['url'], 'http://1.1.1.1');
+    expect(p1Check.containsKey('expected-status'), isFalse);
 
-      final restored = await makeRealProfileTask(
-        MakeRealProfileState(
-          profilesPath: '/profiles',
-          profileId: 1,
-          rawConfig: rawConfig,
-          realPatchConfig: const PatchClashConfig(),
-          appendSystemDns: false,
-          proxyGroups: const [],
-          rules: const [],
-          addedRules: const [],
-          defaultUA: 'FlClash-Test',
-        ),
-      );
-      final restoredYaml = loadYaml(restored.yaml) as YamlMap;
-      final restoredGroups = (restoredYaml['proxy-groups'] as YamlList)
-          .cast<YamlMap>();
-      expect(restoredGroups[0]['url'], 'https://old.example/generate_204');
-      expect(restoredGroups[0]['expected-status'], 204);
-      expect(restoredGroups[1].containsKey('url'), isFalse);
-      final restoredCheck =
-          restoredYaml['proxy-providers']['p1']['health-check'];
-      expect(restoredCheck['url'], 'https://provider.example/204');
-      expect(restoredCheck['expected-status'], 204);
-    },
-  );
+    final restored = await makeRealProfileTask(
+      MakeRealProfileState(
+        profilesPath: '/profiles',
+        profileId: 1,
+        rawConfig: rawConfig,
+        realPatchConfig: const PatchClashConfig(),
+        appendSystemDns: false,
+        proxyGroups: const [],
+        rules: const [],
+        addedRules: const [],
+        defaultUA: 'FlClash-Test',
+      ),
+    );
+    final restoredYaml = loadYaml(restored.yaml) as YamlMap;
+    final restoredGroups = (restoredYaml['proxy-groups'] as YamlList)
+        .cast<YamlMap>();
+    expect(restoredGroups[0]['url'], 'https://old.example/generate_204');
+    expect(restoredGroups[0]['expected-status'], 204);
+    expect(restoredGroups[1].containsKey('url'), isFalse);
+    final restoredCheck = restoredYaml['proxy-providers']['p1']['health-check'];
+    expect(restoredCheck['url'], 'https://provider.example/204');
+    expect(restoredCheck['expected-status'], 204);
+  });
 }

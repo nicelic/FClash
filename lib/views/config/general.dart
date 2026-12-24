@@ -62,11 +62,7 @@ class TestUrlItem extends ConsumerWidget {
     );
     return ListItem(
       title: Text(appLocalizations.testUrl),
-      subtitle: Text(
-        testUrl,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      subtitle: Text(testUrl, maxLines: 1, overflow: TextOverflow.ellipsis),
       onTap: _showTestUrlDialog,
     );
   }
