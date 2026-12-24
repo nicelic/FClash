@@ -307,9 +307,11 @@ Map<String, String> _providerTypes(
   return {
     for (final profile in profiles)
       if (profile.type != ProfileType.custom)
-        profile.realLabel: profile.type == ProfileType.url
-            ? appLocalizations.url
-            : appLocalizations.file,
+        profile.realLabel: switch (profile.type) {
+          ProfileType.url => appLocalizations.url,
+          ProfileType.group => appLocalizations.profileGroup,
+          ProfileType.file || ProfileType.custom => appLocalizations.file,
+        },
   };
 }
 

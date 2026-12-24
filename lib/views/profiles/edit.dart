@@ -11,6 +11,7 @@ import 'package:fl_clash/pages/editor.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/profiles/group_dialogs.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +35,8 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   late final TextEditingController _urlController;
   late final TextEditingController _ageSecretKeyController;
   late final TextEditingController _autoUpdateDurationController;
+  // Secondary link count is intentionally unlimited per user requirement.
+  final _groupRows = <GroupLinkRowState>[];
   late bool _autoUpdate;
   String? _rawText;
   final GlobalKey<FormState> _formKey = GlobalKey<FormState>();
@@ -44,7 +47,11 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   @override
   void initState() {
     super.initState();
-    _labelController = TextEditingController(text: widget.profile.label);
+    _labelController = TextEditingController(
+      text: widget.profile.isGroup
+          ? stripGroupLabelPrefix(widget.profile.label)
+          : widget.profile.label,
+    );
     _urlController = TextEditingController(text: widget.profile.url);
     _ageSecretKeyController = TextEditingController(
       text: widget.profile.ageSecretKey,
@@ -53,6 +60,11 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     _autoUpdateDurationController = TextEditingController(
       text: widget.profile.autoUpdateDuration.inMinutes.toString(),
     );
+    if (widget.profile.isGroup) {
+      for (final member in widget.profile.groupMembers) {
+        _groupRows.add(GroupLinkRowState.fromMember(member));
+      }
+    }
     _setupAction = ref.read(setupActionProvider.notifier);
     if (widget.profile.type != ProfileType.custom) {
       _updateFileInfo();
@@ -70,6 +82,34 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
 
   Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
+    final profilesAction = ref.read(profilesActionProvider.notifier);
+    if (widget.profile.isGroup) {
+      final nextMembers = <ProfileGroupMember>[
+        if (_groupRows.isNotEmpty) _groupRows.first.toMember(),
+        for (var i = 1; i < _groupRows.length; i++)
+          if (_groupRows[i].kind == GroupMemberKind.file ||
+              _groupRows[i].urlController.text.trim().isNotEmpty)
+            _groupRows[i].toMember(),
+      ];
+      unawaited(
+        globalState.safeRun(
+          () => profilesAction.updateGroupDefinition(
+            original: widget.profile,
+            label: _labelController.text,
+            autoUpdate: _autoUpdate,
+            autoUpdateDuration: Duration(
+              minutes: int.parse(_autoUpdateDurationController.text),
+            ),
+            nextMembers: nextMembers,
+            uploadedFileData: _fileData,
+          ),
+        ),
+      );
+      if (mounted) {
+        Navigator.of(context).pop();
+      }
+      return;
+    }
     var profile = widget.profile.copyWith(
       url: _urlController.text,
       ageSecretKey: _ageSecretKeyController.text.trim(),
@@ -79,7 +119,6 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         minutes: int.parse(_autoUpdateDurationController.text),
       ),
     );
-    final profilesAction = ref.read(profilesActionProvider.notifier);
     final appLocalizations = context.appLocalizations;
     final hasUpdate =
         widget.profile.url != profile.url ||
@@ -225,6 +264,9 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
     _ageSecretKeyController.dispose();
     _fileInfoNotifier.dispose();
     _autoUpdateDurationController.dispose();
+    for (final row in _groupRows) {
+      row.dispose();
+    }
     super.dispose();
     _setupAction.autoApplyProfile();
   }
@@ -232,13 +274,55 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final isGroup = widget.profile.isGroup;
     final items = <Widget>[
-      _ProfileNameField(controller: _labelController),
+      _ProfileNameField(
+        controller: _labelController,
+        prefixText: isGroup ? profileGroupLabelPrefix : null,
+        maxLength: isGroup
+            ? TextInputLimits.name - profileGroupLabelPrefix.length
+            : TextInputLimits.name,
+      ),
+      if (isGroup) ...[
+        for (var i = 0; i < _groupRows.length; i++)
+          ListItem(
+            title: GroupLinkRowEditor(
+              key: ValueKey(_groupRows[i].memberId),
+              row: _groupRows[i],
+              label: i == 0
+                  ? appLocalizations.mainLink
+                  : '${appLocalizations.subLinks} $i',
+              requiredField: i == 0,
+              onToggleAgeKey: () => setState(
+                () => _groupRows[i].showAgeKey = !_groupRows[i].showAgeKey,
+              ),
+              onRemove: i == 0
+                  ? null
+                  : () {
+                      final removed = _groupRows.removeAt(i);
+                      removed.dispose();
+                      setState(() {});
+                    },
+            ),
+          ),
+        ListItem(
+          title: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              onPressed: () {
+                setState(() => _groupRows.add(GroupLinkRowState()));
+              },
+              icon: const GlyphIcon(AppGlyphs.addCircle),
+              label: Text(appLocalizations.addSubLink),
+            ),
+          ),
+        ),
+      ],
       if (widget.profile.type == ProfileType.url)
         _ProfileUrlField(controller: _urlController),
-      if (widget.profile.type != ProfileType.custom)
+      if (widget.profile.type != ProfileType.custom && !isGroup)
         _AgeSecretKeyField(controller: _ageSecretKeyController),
-      if (widget.profile.type == ProfileType.url) ...[
+      if (widget.profile.type == ProfileType.url || isGroup) ...[
         ListItem.toggle(
           title: Text(appLocalizations.autoUpdate),
           value: _autoUpdate,
@@ -331,9 +415,15 @@ Future<void> renameProfile(
 }
 
 class _ProfileNameField extends StatelessWidget {
-  const _ProfileNameField({required this.controller});
+  const _ProfileNameField({
+    required this.controller,
+    this.prefixText,
+    this.maxLength = TextInputLimits.name,
+  });
 
   final TextEditingController controller;
+  final String? prefixText;
+  final int maxLength;
 
   @override
   Widget build(BuildContext context) {
@@ -342,8 +432,11 @@ class _ProfileNameField extends StatelessWidget {
       title: TextFormField(
         textInputAction: TextInputAction.next,
         controller: controller,
-        inputFormatters: TextInputLimits.limit(TextInputLimits.name),
-        decoration: InputDecoration(labelText: appLocalizations.name),
+        inputFormatters: TextInputLimits.limit(maxLength),
+        decoration: InputDecoration(
+          labelText: appLocalizations.name,
+          prefixText: prefixText,
+        ),
         validator: (value) => validateProfileName(appLocalizations, value),
       ),
     );

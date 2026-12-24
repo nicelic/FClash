@@ -296,6 +296,10 @@ class CoreController {
     return _readConfig(await appPath.getProfilePath(id.toString()));
   }
 
+  Future<Map<String, dynamic>> getConfigAtPath(String path) async {
+    return _readConfig(path);
+  }
+
   Future<Map<String, dynamic>> getAppliedConfig() async {
     return _readConfig(await appPath.configFilePath);
   }

@@ -4,13 +4,14 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:material_ui/material_ui.dart';
 
-enum SourceKind { remote, file, custom }
+enum SourceKind { remote, file, custom, group }
 
 extension on SourceKind {
   Color tintOf(ColorScheme colorScheme) => switch (this) {
     SourceKind.remote => colorScheme.primary,
     SourceKind.file => colorScheme.tertiary,
     SourceKind.custom => colorScheme.secondary,
+    SourceKind.group => colorScheme.primary,
   };
 }
 
@@ -110,6 +111,8 @@ class _SourceArtPainter extends CustomPainter {
         _paintFile(canvas);
       case SourceKind.custom:
         _paintCustom(canvas);
+      case SourceKind.group:
+        _paintGroup(canvas);
     }
   }
 
@@ -266,6 +269,20 @@ class _SourceArtPainter extends CustomPainter {
     canvas
       ..drawLine(center.translate(-arm, 0), center.translate(arm, 0), plus)
       ..drawLine(center.translate(0, -arm), center.translate(0, arm), plus);
+  }
+
+  void _paintGroup(Canvas canvas) {
+    final layers = [
+      (const Rect.fromLTRB(7.5, 8.0, 24.5, 22.0), colorScheme.tertiary.withValues(alpha: 0.45)),
+      (const Rect.fromLTRB(11.5, 13.0, 28.5, 27.0), colorScheme.secondary.withValues(alpha: 0.72)),
+      (const Rect.fromLTRB(15.5, 18.0, 32.5, 32.0), colorScheme.primary),
+    ];
+    for (final (rect, color) in layers) {
+      canvas.drawRSuperellipse(
+        RSuperellipse.fromRectAndRadius(rect, const Radius.circular(3.5)),
+        Paint()..color = color,
+      );
+    }
   }
 
   void _paintGlyph(

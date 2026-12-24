@@ -61,6 +61,21 @@ extension SubscriptionInfoExt on SubscriptionInfo {
 }
 
 @freezed
+abstract class ProfileGroupMember with _$ProfileGroupMember {
+  const factory ProfileGroupMember({
+    required int id,
+    required GroupMemberKind kind,
+    @Default('') String label,
+    @Default('') String url,
+    @Default('') String ageSecretKey,
+    String? lastError,
+  }) = _ProfileGroupMember;
+
+  factory ProfileGroupMember.fromJson(Map<String, Object?> json) =>
+      _$ProfileGroupMemberFromJson(json);
+}
+
+@freezed
 abstract class Profile with _$Profile {
   const factory Profile({
     required int id,
@@ -82,6 +97,7 @@ abstract class Profile with _$Profile {
     @Default(ProfileOverrides())
     @JsonKey(fromJson: ProfileOverrides.safeFromJson)
     ProfileOverrides overrides,
+    @Default([]) List<ProfileGroupMember> groupMembers,
   }) = _Profile;
 
   factory Profile.fromJson(Map<String, Object?> json) =>
@@ -106,6 +122,26 @@ abstract class Profile with _$Profile {
       lastUpdateDate: DateTime.now(),
       autoUpdate: false,
       autoUpdateDuration: defaultUpdateDuration,
+    );
+  }
+
+  factory Profile.group({
+    required String label,
+    required List<ProfileGroupMember> members,
+    String url = '',
+    String ageSecretKey = '',
+    bool autoUpdate = true,
+  }) {
+    final id = snowflake.id;
+    return Profile(
+      id: id,
+      type: ProfileType.group,
+      label: formatGroupProfileLabel(label),
+      url: url,
+      ageSecretKey: ageSecretKey,
+      autoUpdate: autoUpdate,
+      autoUpdateDuration: defaultUpdateDuration,
+      groupMembers: members,
     );
   }
 }
@@ -136,7 +172,20 @@ extension ProfilesExt on List<Profile> {
 }
 
 extension ProfileExtension on Profile {
-  bool get realAutoUpdate => type == ProfileType.url && autoUpdate;
+  bool get isGroup => type == ProfileType.group;
+
+  bool get realAutoUpdate =>
+      (type == ProfileType.url || type == ProfileType.group) && autoUpdate;
+
+  bool get hasRemoteGroupMembers =>
+      groupMembers.any((member) => member.kind == GroupMemberKind.url);
+
+  List<({int index, ProfileGroupMember member})> get groupFailedMembers => [
+    for (var i = 0; i < groupMembers.length; i++)
+      if (groupMembers[i].kind == GroupMemberKind.url &&
+          groupMembers[i].lastError != null)
+        (index: i, member: groupMembers[i]),
+  ];
 
   String get realLabel => label.takeFirstValid([defaultLabel]);
 

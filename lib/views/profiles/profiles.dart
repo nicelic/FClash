@@ -54,9 +54,25 @@ class _ProfilesViewState extends ConsumerState<ProfilesView> {
     final profilesAction = ref.read(profilesActionProvider.notifier);
     final List<UpdatingMessage> messages = [];
     final updateProfiles = profiles.map<Future>((profile) async {
-      if (profile.type != ProfileType.url) return;
+      if (profile.type != ProfileType.url &&
+          profile.type != ProfileType.group) {
+        return;
+      }
       try {
         await profilesAction.updateProfile(profile, showLoading: true);
+        if (profile.type == ProfileType.group) {
+          final latest = ref.read(profilesProvider).getProfile(profile.id);
+          if (latest != null) {
+            for (final failure in latest.groupFailedMembers) {
+              messages.add(
+                UpdatingMessage(
+                  label: failure.member.url,
+                  message: failure.member.lastError!,
+                ),
+              );
+            }
+          }
+        }
       } catch (e) {
         messages.add(
           UpdatingMessage(
@@ -162,6 +178,7 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
   static const _horizontalPadding = 16.0;
 
   late final ScrollController _controller;
+  final _itemKeys = <int, GlobalKey>{};
   var _revealed = false;
 
   @override
@@ -203,8 +220,17 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     if (!mounted || !_controller.hasClients) {
       return;
     }
+    final selectedId = widget.currentProfileId;
+    if (selectedId == null) {
+      return;
+    }
+    final selectedContext = _itemKeys[selectedId]?.currentContext;
+    if (selectedContext != null) {
+      unawaited(Scrollable.ensureVisible(selectedContext, alignment: 0.5));
+      return;
+    }
     final index = widget.profiles.indexWhere(
-      (profile) => profile.id == widget.currentProfileId,
+      (profile) => profile.id == selectedId,
     );
     if (index == -1) {
       return;
@@ -227,31 +253,49 @@ class _ProfilesGridState extends ConsumerState<_ProfilesGrid> {
     );
   }
 
+  Widget _buildProfileItem(Profile profile) {
+    final itemKey = _itemKeys.putIfAbsent(profile.id, GlobalKey.new);
+    return ProfileItem(
+      key: itemKey,
+      profile: profile,
+      groupValue: widget.currentProfileId,
+      onChanged: (profileId) {
+        ref.read(currentProfileIdProvider.notifier).value = profileId;
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final profiles = widget.profiles;
+    final liveIds = {for (final profile in profiles) profile.id};
+    _itemKeys.removeWhere((id, _) => !liveIds.contains(id));
     return LayoutBuilder(
       builder: (_, constraints) {
-        return GridView.builder(
+        final columns = _columnsFor(constraints.maxWidth);
+        final rowCount = (profiles.length + columns - 1) ~/ columns;
+        return ListView.separated(
           key: profilesStoreKey,
           controller: _controller,
           padding: _padding,
-          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: _columnsFor(constraints.maxWidth),
-            mainAxisSpacing: widget.spacing,
-            crossAxisSpacing: widget.spacing,
-            mainAxisExtent: _profileItemHeight,
-          ),
-          itemCount: profiles.length,
-          itemBuilder: (context, index) {
-            final profile = profiles[index];
-            return ProfileItem(
-              key: ValueKey(profile.id),
-              profile: profile,
-              groupValue: widget.currentProfileId,
-              onChanged: (profileId) {
-                ref.read(currentProfileIdProvider.notifier).value = profileId;
-              },
+          itemCount: rowCount,
+          separatorBuilder: (_, _) => SizedBox(height: widget.spacing),
+          itemBuilder: (context, rowIndex) {
+            if (columns == 1) {
+              return _buildProfileItem(profiles[rowIndex]);
+            }
+            final start = rowIndex * columns;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: widget.spacing,
+              children: [
+                for (var col = 0; col < columns; col++)
+                  Expanded(
+                    child: start + col < profiles.length
+                        ? _buildProfileItem(profiles[start + col])
+                        : const SizedBox.shrink(),
+                  ),
+              ],
             );
           },
         );
@@ -328,12 +372,24 @@ class ProfileItem extends ConsumerWidget {
   }
 
   Future updateProfile(WidgetRef ref) async {
-    if (profile.type != ProfileType.url) return;
+    if (profile.type != ProfileType.url && profile.type != ProfileType.group) {
+      return;
+    }
     await globalState.loadingRun(() async {
       await ref
           .read(profilesActionProvider.notifier)
           .updateProfile(profile, showLoading: true);
     }, tag: LoadingTag.profiles);
+  }
+
+  void _handleRemoveFailedMember(WidgetRef ref, ProfileGroupMember member) {
+    unawaited(
+      globalState.safeRun(
+        () => ref
+            .read(profilesActionProvider.notifier)
+            .removeGroupMember(profile, member.id),
+      ),
+    );
   }
 
   void _handleShowEditExtendPage(BuildContext context) {
@@ -344,7 +400,9 @@ class ProfileItem extends ConsumerWidget {
   }
 
   SubscriptionInfo? get _subscriptionInfo =>
-      profile.type == ProfileType.url ? profile.subscriptionInfo : null;
+      (profile.type == ProfileType.url || profile.type == ProfileType.group)
+      ? profile.subscriptionInfo
+      : null;
 
   Widget? _buildTraffic(BuildContext context) {
     final info = _subscriptionInfo;
@@ -428,7 +486,10 @@ class ProfileItem extends ConsumerWidget {
   List<CommonPopupMenuItem> _menuItems(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final isUrl = profile.type == ProfileType.url;
+    final isGroup = profile.type == ProfileType.group;
     final isCustom = profile.type == ProfileType.custom;
+    final canSync = isUrl || isGroup;
+    final canCopyLink = canSync && profile.url.isNotEmpty;
     return [
       CommonPopupMenuItem(
         glyph: AppGlyphs.edit,
@@ -458,7 +519,7 @@ class ProfileItem extends ConsumerWidget {
             _handlePushGenProfilePage(context, profile.id);
           },
         ),
-      if (isUrl)
+      if (canSync)
         CommonPopupMenuItem(
           glyph: AppGlyphs.sync,
           label: appLocalizations.sync,
@@ -478,7 +539,7 @@ class ProfileItem extends ConsumerWidget {
                 _handlePreview(context);
               },
             ),
-            if (isUrl)
+            if (canCopyLink)
               CommonPopupMenuItem(
                 glyph: AppGlyphs.copy,
                 label: appLocalizations.copyLink,
@@ -511,6 +572,35 @@ class ProfileItem extends ConsumerWidget {
     final isUpdating = ref.watch(isUpdatingProvider(profile.updatingKey));
     final subscriptionInfo = _subscriptionInfo;
     final usage = subscriptionInfo?.usage;
+    final failedMembers = profile.isGroup
+        ? profile.groupFailedMembers
+        : const <({int index, ProfileGroupMember member})>[];
+    final tile = ListItem(
+      key: Key(profile.id.toString()),
+      horizontalTitleGap: 12,
+      minTileHeight: _profileItemHeight,
+      minVerticalPadding: listRowVerticalPadding,
+      padding: const EdgeInsets.only(left: SourceIcon.inset, right: 16),
+      leading: SourceIcon(
+        kind: switch (profile.type) {
+          ProfileType.url => SourceKind.remote,
+          ProfileType.file => SourceKind.file,
+          ProfileType.custom => SourceKind.custom,
+          ProfileType.group => SourceKind.group,
+        },
+        usage: usage,
+        tooltip: context.appLocalizations.subscriptionInfo,
+        onPressed: usage == null
+            ? null
+            : () => _handleShowSubscriptionInfo(context),
+      ),
+      trailing: _buildTrailing(context, isUpdating: isUpdating),
+      title: _ProfileCardTitle(
+        profile: profile,
+        expire: subscriptionInfo?.expireDate,
+        info: _buildTraffic(context),
+      ),
+    );
     return ContextMenuRegion(
       menuItems: isUpdating ? null : _menuItems(context, ref),
       child: CommonCard(
@@ -520,31 +610,101 @@ class ProfileItem extends ConsumerWidget {
         onPressed: () {
           onChanged(profile.id);
         },
-        child: ListItem(
-          key: Key(profile.id.toString()),
-          horizontalTitleGap: 12,
-          minTileHeight: _profileItemHeight,
-          minVerticalPadding: listRowVerticalPadding,
-          padding: const EdgeInsets.only(left: SourceIcon.inset, right: 16),
-          leading: SourceIcon(
-            kind: switch (profile.type) {
-              ProfileType.url => SourceKind.remote,
-              ProfileType.file => SourceKind.file,
-              ProfileType.custom => SourceKind.custom,
-            },
-            usage: usage,
-            tooltip: context.appLocalizations.subscriptionInfo,
-            onPressed: usage == null
-                ? null
-                : () => _handleShowSubscriptionInfo(context),
-          ),
-          trailing: _buildTrailing(context, isUpdating: isUpdating),
-          title: _ProfileCardTitle(
-            profile: profile,
-            expire: subscriptionInfo?.expireDate,
-            info: _buildTraffic(context),
-          ),
-        ),
+        child: failedMembers.isEmpty
+            ? tile
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  tile,
+                  _ProfileGroupFailures(
+                    failedMembers: failedMembers,
+                    onRemove: (member) => _handleRemoveFailedMember(ref, member),
+                  ),
+                ],
+              ),
+      ),
+    );
+  }
+}
+
+class _ProfileGroupFailures extends StatelessWidget {
+  const _ProfileGroupFailures({
+    required this.failedMembers,
+    required this.onRemove,
+  });
+
+  final List<({int index, ProfileGroupMember member})> failedMembers;
+  final void Function(ProfileGroupMember member) onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(SourceIcon.inset, 0, 12, 10),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 4,
+        children: [
+          for (final entry in failedMembers)
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: ShapeDecoration(
+                    color: colorScheme.errorContainer,
+                    shape: AppShape.all(AppCorner.xs),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    child: Text(
+                      appLocalizations.profileGroupFailed,
+                      style: context.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Tooltip(
+                    message: entry.member.lastError == null
+                        ? entry.member.url
+                        : '${entry.member.url}\n${entry.member.lastError}',
+                    child: Text(
+                      entry.member.url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ),
+                if (entry.index > 0)
+                  IconButton(
+                    tooltip: appLocalizations.removeFromGroup,
+                    visualDensity: VisualDensity.compact,
+                    padding: EdgeInsets.zero,
+                    constraints: const BoxConstraints.tightFor(
+                      width: 28,
+                      height: 28,
+                    ),
+                    onPressed: () => onRemove(entry.member),
+                    icon: GlyphIcon(
+                      AppGlyphs.close,
+                      size: 16,
+                      color: colorScheme.error,
+                    ),
+                  )
+                else
+                  const SizedBox(width: 4),
+              ],
+            ),
+        ],
       ),
     );
   }

@@ -27,6 +27,9 @@ final class BackupException implements Exception {
 abstract final class BackupEntries {
   static String profile(Object id) => '$profilesDirectoryName/$id.yaml';
 
+  static String groupMember(Object groupId, Object memberId) =>
+      '$profilesDirectoryName/$groupMembersDirectoryName/$groupId/$memberId.yaml';
+
   static String script(Object id) => 'scripts/$id.js';
 
   static String provider(ClashProvider provider) =>
@@ -37,9 +40,12 @@ abstract final class BackupEntries {
     required Iterable<int> profileIds,
     required Iterable<int> scriptIds,
     required Iterable<ClashProvider> providers,
+    Iterable<Profile> groupProfiles = const [],
   }) {
     return [
       ...profileIds.map(profile),
+      for (final item in groupProfiles)
+        for (final member in item.groupMembers) groupMember(item.id, member.id),
       ...scriptIds.map(script),
       ...providers.where((item) => !item.isRemote).map(provider),
     ];
@@ -50,6 +56,7 @@ abstract final class BackupEntries {
       profileIds: data.profiles.map((item) => item.id),
       scriptIds: data.scripts.map((item) => item.id),
       providers: data.clashProviders,
+      groupProfiles: data.profiles,
     );
   }
 

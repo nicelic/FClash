@@ -41,8 +41,40 @@ class Profiles extends Table {
   TextColumn get overrides =>
       text().map(const ProfileOverridesConverter()).nullable()();
 
+  TextColumn get groupMembers =>
+      text().map(const ProfileGroupMembersConverter()).nullable()();
+
   @override
   Set<Column> get primaryKey => {id};
+}
+
+class ProfileGroupMembersConverter
+    extends TypeConverter<List<ProfileGroupMember>?, String?> {
+  const ProfileGroupMembersConverter();
+
+  @override
+  List<ProfileGroupMember>? fromSql(String? fromDb) {
+    if (fromDb == null) return null;
+    return decodeOrRestoreDefault(
+      'profile group members',
+      () {
+        final raw = json.decode(fromDb);
+        if (raw is! List) return null;
+        return [
+          for (final item in raw)
+            if (item is Map)
+              ProfileGroupMember.fromJson(Map<String, Object?>.from(item)),
+        ];
+      },
+      () => null,
+    );
+  }
+
+  @override
+  String? toSql(List<ProfileGroupMember>? value) {
+    if (value == null || value.isEmpty) return null;
+    return json.encode([for (final item in value) item.toJson()]);
+  }
 }
 
 class ProfileOverridesConverter
@@ -172,6 +204,7 @@ extension RawProfilExt on RawProfile {
       matchTarget: matchTarget,
       order: order,
       overrides: overrides ?? const ProfileOverrides(),
+      groupMembers: groupMembers ?? const [],
     );
   }
 }
@@ -196,6 +229,7 @@ extension ProfilesCompanionExt on Profile {
       matchTarget: Value(matchTarget),
       order: Value(order ?? this.order),
       overrides: Value(overrides),
+      groupMembers: Value(groupMembers.isEmpty ? null : groupMembers),
     );
   }
 }

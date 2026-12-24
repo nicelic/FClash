@@ -231,7 +231,9 @@ enum ConnectionSortOrder {
   trafficAsc,
 }
 
-enum ProfileType { file, url, custom }
+enum ProfileType { file, url, custom, group }
+
+enum GroupMemberKind { url, file, shareLink }
 
 enum ResultType {
   @JsonValue(0)

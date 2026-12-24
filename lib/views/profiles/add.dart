@@ -6,6 +6,7 @@ import 'package:fl_clash/pages/scan.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/profiles/custom/custom.dart';
+import 'package:fl_clash/views/profiles/group_dialogs.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -55,44 +56,32 @@ class AddProfileView extends ConsumerWidget {
 
   Future<void> _toAdd(WidgetRef ref) async {
     final profilesAction = ref.read(profilesActionProvider.notifier);
-    final appLocalizations = context.appLocalizations;
-    final res = await dialogs.showNamedUrlsInput(
-      title: appLocalizations.importFromLink,
-      urlLabel: appLocalizations.link,
-      batchTip: appLocalizations.batchLinkInputTip,
-      urlValidator: (value) {
-        if (value == null || value.isEmpty) {
-          return appLocalizations.emptyTip(appLocalizations.link);
-        }
-        if (!value.isUrl && !value.isShareLink) {
-          return appLocalizations.invalidLinkTip;
-        }
-        return null;
-      },
-      existingUrls: {
-        for (final profile in ref.read(profilesProvider))
-          if (profile.url.isNotEmpty) profile.url,
-      },
-      withAgeSecretKey: true,
-    );
-    switch (res) {
-      case null:
-        return;
-      case [final single]:
-        unawaited(
-          profilesAction.addProfileFromLink(
-            single.url,
-            label: single.label,
-            ageSecretKey: single.ageSecretKey,
-          ),
-        );
-      default:
-        unawaited(
-          profilesAction.addProfilesFromLinks([
-            for (final item in res) item.url,
-          ]),
-        );
+    final res = await showMultiLinkImportDialog(context);
+    if (res == null) {
+      return;
     }
+    unawaited(
+      profilesAction.createProfileFromLinks(
+        label: res.label,
+        main: res.main,
+        subs: res.subs,
+      ),
+    );
+  }
+
+  Future<void> _toAddGroup(WidgetRef ref) async {
+    final profiles = ref.read(profilesProvider);
+    final res = await showCreateProfileGroupDialog(context, profiles);
+    if (res == null) {
+      return;
+    }
+    unawaited(
+      ref.read(profilesActionProvider.notifier).createGroupFromProfiles(
+        label: res.name,
+        mainProfile: res.mainProfile,
+        subProfiles: res.subProfiles,
+      ),
+    );
   }
 
   Future<void> _toAddCustom(BuildContext context, WidgetRef ref) async {
@@ -146,6 +135,12 @@ class AddProfileView extends ConsumerWidget {
           title: Text(appLocalizations.customProfile),
           subtitle: Text(appLocalizations.customProfileDesc),
           onTap: () => _toAddCustom(context, ref),
+        ),
+        ListItem(
+          leading: const GlyphIcon(AppGlyphs.layers),
+          title: Text(appLocalizations.profileGroup),
+          subtitle: Text(appLocalizations.profileGroupDesc),
+          onTap: () => _toAddGroup(ref),
         ),
       ],
     );

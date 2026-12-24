@@ -109,6 +109,18 @@ class AppPath {
     return join(await profilesPath, '$fileName.yaml');
   }
 
+  Future<String> get groupMembersRootPath async {
+    return join(await profilesPath, groupMembersDirectoryName);
+  }
+
+  Future<String> getGroupMemberDirPath(int groupId) async {
+    return join(await groupMembersRootPath, groupId.toString());
+  }
+
+  Future<String> getGroupMemberPath(int groupId, int memberId) async {
+    return join(await getGroupMemberDirPath(groupId), '$memberId.yaml');
+  }
+
   Future<String> get scriptsDirPath async {
     final path = await homeDirPath;
     return join(path, 'scripts');

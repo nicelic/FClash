@@ -149,7 +149,8 @@ class _ProfileDetailSheetState extends ConsumerState<ProfileDetailSheet> {
     return CommonScaffold(
       title: profile.realLabel,
       iconActions: [
-        if (profile.type == ProfileType.url)
+        if (profile.type == ProfileType.url ||
+            profile.type == ProfileType.group)
           IconButtonData(
             glyph: AppGlyphs.sync,
             tooltip: appLocalizations.sync,

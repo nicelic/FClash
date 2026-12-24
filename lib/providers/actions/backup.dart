@@ -64,8 +64,8 @@ class BackupAction extends _$BackupAction {
   Future<String> _createArchive(String workDir) async {
     final databaseSnapshotPath = join(workDir, backupDatabaseName);
     await database.customStatement('VACUUM INTO ?', [databaseSnapshotPath]);
-    final (profileIds, scriptIds, providers) = await (
-      database.profilesDao.query().map((item) => item.id).get(),
+    final (profiles, scriptIds, providers) = await (
+      database.profilesDao.query().get(),
       database.scriptsDao.query().map((item) => item.id).get(),
       database.clashProvidersDao.query().get(),
     ).wait;
@@ -78,9 +78,10 @@ class BackupAction extends _$BackupAction {
       databaseSnapshotPath: databaseSnapshotPath,
       homeDirPath: await appPath.homeDirPath,
       entries: BackupEntries.of(
-        profileIds: profileIds,
+        profileIds: profiles.map((item) => item.id),
         scriptIds: scriptIds,
         providers: providers,
+        groupProfiles: profiles,
       ),
     ));
     return archivePath;
