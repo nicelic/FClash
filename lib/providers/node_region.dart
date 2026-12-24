@@ -60,8 +60,8 @@ class NodeRegionCacheStore {
     return File('${dir.path}${Platform.pathSeparator}$_fileName');
   }
 
-  Future<LinkedHashMap<String, String>> load() async {
-    final result = LinkedHashMap<String, String>();
+  Future<Map<String, String>> load() async {
+    final result = <String, String>{};
     try {
       final file = await _cacheFile();
       if (!await file.exists()) {
@@ -175,7 +175,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
     if (!ref.mounted) {
       return;
     }
-    final merged = LinkedHashMap<String, String>();
+    final merged = <String, String>{};
     final removedPrefixes = [
       for (final id in _removedDuringLoad) _profileKeyPrefix(id),
     ];

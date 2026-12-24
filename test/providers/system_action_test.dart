@@ -65,7 +65,7 @@ class _FakeAddress implements InterfaceAddress {
 }
 
 class _FakeInterface implements NetworkInterface {
-  _FakeInterface(this.name, this.addresses, {this.index = 0});
+  _FakeInterface(this.name, this.addresses);
 
   @override
   final String name;
@@ -74,7 +74,7 @@ class _FakeInterface implements NetworkInterface {
   final List<InterfaceAddress> addresses;
 
   @override
-  final int index;
+  final int index = 0;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);

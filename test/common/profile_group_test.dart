@@ -16,7 +16,7 @@ Map<String, dynamic> _proxy(
     'type': type,
     'server': 'example.com',
     'port': 443,
-    if (dialerProxy != null) 'dialer-proxy': dialerProxy,
+    'dialer-proxy': ?dialerProxy,
   };
 }
 
@@ -288,12 +288,12 @@ void main() {
     test(
       'orders failed remote members strictly by member list order and ignores local kinds',
       () {
-        final profile = Profile(
+        const profile = Profile(
           id: 1,
           type: ProfileType.group,
           label: '分组-测试',
           autoUpdateDuration: defaultUpdateDuration,
-          groupMembers: const [
+          groupMembers: [
             ProfileGroupMember(
               id: 100,
               kind: GroupMemberKind.url,

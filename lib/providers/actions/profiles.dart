@@ -7,6 +7,7 @@ typedef _RemoteMemberResult = ({
   String? dispositionName,
   bool needsAgeKey,
   Object? error,
+  StackTrace? stackTrace,
 });
 
 @Riverpod(keepAlive: true)
@@ -640,7 +641,7 @@ class ProfilesAction extends _$ProfilesAction {
     } finally {
       gate.complete();
       if (identical(_groupLocks[groupId], tail)) {
-        _groupLocks.remove(groupId);
+        unawaited(_groupLocks.remove(groupId));
       }
     }
   }
@@ -758,7 +759,10 @@ class ProfilesAction extends _$ProfilesAction {
             });
             final mainResult = results[0]!;
             if (mainResult.error != null) {
-              throw mainResult.error!;
+              Error.throwWithStackTrace(
+                mainResult.error!,
+                mainResult.stackTrace ?? StackTrace.current,
+              );
             }
             members[0] = mainResult.member;
             mainSubscriptionInfo = mainResult.subscriptionInfo;
@@ -902,9 +906,13 @@ class ProfilesAction extends _$ProfilesAction {
         ).exists();
         if (!mainCacheExists) {
           ref.read(profilesProvider.notifier).put(updated);
-          final mainError = results[0]?.error;
+          final mainResult = results[0];
+          final mainError = mainResult?.error;
           if (mainError != null) {
-            throw mainError;
+            Error.throwWithStackTrace(
+              mainError,
+              mainResult?.stackTrace ?? StackTrace.current,
+            );
           }
           return;
         }
@@ -1111,7 +1119,10 @@ class ProfilesAction extends _$ProfilesAction {
     if (source.type == ProfileType.url) {
       final result = await _fetchSingleRemoteMember(groupId, member);
       if (result.error != null) {
-        throw result.error!;
+        Error.throwWithStackTrace(
+          result.error!,
+          result.stackTrace ?? StackTrace.current,
+        );
       }
       return;
     }
@@ -1160,6 +1171,7 @@ class ProfilesAction extends _$ProfilesAction {
             dispositionName: result.dispositionName,
             needsAgeKey: result.needsAgeKey,
             error: result.error,
+            stackTrace: result.stackTrace,
           );
         }),
     ]);
@@ -1186,6 +1198,7 @@ class ProfilesAction extends _$ProfilesAction {
         dispositionName: retried.dispositionName,
         needsAgeKey: retried.needsAgeKey,
         error: retried.error,
+        stackTrace: retried.stackTrace,
       );
     }
     return map;
@@ -1220,8 +1233,9 @@ class ProfilesAction extends _$ProfilesAction {
         dispositionName: getFileNameForDisposition(disposition),
         needsAgeKey: false,
         error: null,
+        stackTrace: null,
       );
-    } on AgeSecretKeyRequiredException catch (error) {
+    } on AgeSecretKeyRequiredException catch (error, stackTrace) {
       return (
         index: 0,
         member: member,
@@ -1229,8 +1243,9 @@ class ProfilesAction extends _$ProfilesAction {
         dispositionName: null,
         needsAgeKey: true,
         error: error,
+        stackTrace: stackTrace,
       );
-    } catch (error) {
+    } catch (error, stackTrace) {
       return (
         index: 0,
         member: member,
@@ -1238,6 +1253,7 @@ class ProfilesAction extends _$ProfilesAction {
         dispositionName: null,
         needsAgeKey: false,
         error: error,
+        stackTrace: stackTrace,
       );
     } finally {
       await tempFile.safeDelete();

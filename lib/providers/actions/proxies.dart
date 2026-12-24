@@ -450,7 +450,8 @@ class ProxiesAction extends _$ProxiesAction {
       final delay = await _core.getDelay(target.testUrl, target.proxyName);
       if (delay != null && !job.cancelled) {
         setDelay(delay);
-        if (delay.value > 0) {
+        final delayValue = delay.value;
+        if (delayValue != null && delayValue > 0) {
           final profileId = ref.read(currentProfileIdProvider);
           if (profileId != null) {
             ref

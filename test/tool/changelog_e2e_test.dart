@@ -99,9 +99,9 @@ void main() {
       Git(workingDirectory: repo.path),
       boundary: 'v0.9.0',
     ).build().changelog;
-    final recorded = Changelog(
+    const recorded = Changelog(
       versions: [
-        const ChangelogVersion(
+        ChangelogVersion(
           version: '1.0.0',
           tag: 'v1.0.0',
           date: '2026-01-02',

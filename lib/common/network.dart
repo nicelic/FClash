@@ -1,6 +1,5 @@
 import 'dart:ffi';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
@@ -224,7 +223,6 @@ Future<String?> getLocalIpAddress({
   );
 }
 
-@visibleForTesting
 List<LocalNetworkInterface> parseAndroidActiveNetworks(List<Object?> raw) {
   final networks = <LocalNetworkInterface>[];
   for (final item in raw) {

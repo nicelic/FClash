@@ -191,8 +191,7 @@ class _CreateProfileGroupDialogState
     final mainProfile = _findProfile(_mainProfileId);
     if (mainProfile == null) return;
     final subProfiles = <Profile>[
-      for (final row in _subRows)
-        if (_findProfile(row.profileId) case final profile?) profile,
+      for (final row in _subRows) ?_findProfile(row.profileId),
     ];
     Navigator.of(context).pop<CreateProfileGroupResult>((
       name: _nameController.text.trim(),

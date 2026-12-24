@@ -18,10 +18,10 @@ import '../helpers/test_profiles.dart';
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
 class _FakeNodeRegionCacheStore extends NodeRegionCacheStore {
-  _FakeNodeRegionCacheStore({LinkedHashMap<String, String>? initial})
-    : _initial = initial ?? LinkedHashMap<String, String>();
+  _FakeNodeRegionCacheStore({Map<String, String>? initial})
+    : _initial = initial ?? <String, String>{};
 
-  final LinkedHashMap<String, String> _initial;
+  final Map<String, String> _initial;
   final List<Map<String, String>> saved = [];
 
   @override
