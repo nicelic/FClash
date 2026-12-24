@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
@@ -7,11 +10,11 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class IntranetIP extends StatelessWidget {
+class IntranetIP extends ConsumerWidget {
   const IntranetIP({super.key});
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     return SizedBox(
       height: DashboardWidgetMetrics.heightOf(context, 1),
@@ -24,7 +27,8 @@ class IntranetIP extends StatelessWidget {
           label: appLocalizations.intranetIP,
           glyph: AppGlyphs.devices,
         ),
-        onPressed: () {},
+        onPressed: () =>
+            unawaited(ref.read(systemActionProvider.notifier).updateLocalIp()),
         child: Container(
           padding: DashboardWidgetMetrics.paddingOf(context).copyWith(top: 0),
           child: Column(

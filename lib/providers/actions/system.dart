@@ -5,6 +5,7 @@ class SystemAction extends _$SystemAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   SystemExitCoordinator? _exitCoordinator;
+  int _localIpRequestId = 0;
 
   @override
   void build() {}
@@ -159,8 +160,22 @@ class SystemAction extends _$SystemAction {
   }
 
   Future<void> updateLocalIp() async {
+    final requestId = ++_localIpRequestId;
     ref.read(localIpProvider.notifier).value = null;
+    final tunDevice = ref.read(
+      patchClashConfigProvider.select((state) => state.tun.device),
+    );
     await Future.delayed(commonDuration);
-    ref.read(localIpProvider.notifier).value = await getLocalIpAddress();
+    if (!ref.mounted || requestId != _localIpRequestId) {
+      return;
+    }
+    final localIp = await getLocalIpAddress(
+      tunDevice: tunDevice,
+      androidNetworksLoader: app?.getActiveNetworks,
+    );
+    if (!ref.mounted || requestId != _localIpRequestId) {
+      return;
+    }
+    ref.read(localIpProvider.notifier).value = localIp;
   }
 }

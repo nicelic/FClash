@@ -8,6 +8,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import android.net.VpnService
 import android.os.Build
 import android.os.Handler
@@ -44,6 +46,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.net.Inet4Address
+import java.net.Inet6Address
 
 class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
 
@@ -189,6 +193,10 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 GlobalState.lastExitInfo()
             }
 
+            "getActiveNetworks" -> reply(result) {
+                getActiveNetworks()
+            }
+
             else -> {
                 result.notImplemented()
             }
@@ -198,6 +206,58 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     private fun handleGetPackageIcon(call: MethodCall, result: Result) = reply(result) {
         val packageName = call.argument<String>("packageName") ?: ""
         GlobalState.application.packageManager.getPackageIconPath(packageName)
+    }
+
+    @Suppress("DEPRECATION")
+    private fun getActiveNetworks(): List<Map<String, Any?>>? {
+        val connectivity = getSystemService(
+            GlobalState.application,
+            ConnectivityManager::class.java,
+        ) ?: return null
+        val networks = arrayListOf<Map<String, Any?>>()
+        for (network in connectivity.allNetworks) {
+            val capabilities = connectivity.getNetworkCapabilities(network) ?: continue
+            if (capabilities.hasTransport(NetworkCapabilities.TRANSPORT_VPN) ||
+                !capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN)
+            ) {
+                continue
+            }
+            val linkProperties = connectivity.getLinkProperties(network) ?: continue
+            val ipv4 = arrayListOf<String>()
+            val ipv6 = arrayListOf<String>()
+            for (linkAddress in linkProperties.linkAddresses) {
+                val address = linkAddress.address
+                val host = address.hostAddress ?: continue
+                when (address) {
+                    is Inet4Address -> ipv4.add(host)
+                    is Inet6Address -> ipv6.add(host)
+                }
+            }
+            val transportRank = when {
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> 0
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> 1
+                Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_USB) -> 2
+                capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> 3
+                else -> 4
+            }
+            networks.add(
+                hashMapOf(
+                    "name" to (linkProperties.interfaceName ?: ""),
+                    "hasDefaultRoute" to linkProperties.routes.any { it.isDefaultRoute },
+                    "hasInternet" to capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_INTERNET,
+                    ),
+                    "validated" to capabilities.hasCapability(
+                        NetworkCapabilities.NET_CAPABILITY_VALIDATED,
+                    ),
+                    "transportRank" to transportRank,
+                    "ipv4" to ipv4,
+                    "ipv6" to ipv6,
+                ),
+            )
+        }
+        return networks
     }
 
     // A throw inside the plugin scope has no handler and ends the process;

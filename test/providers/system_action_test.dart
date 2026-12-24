@@ -1,11 +1,14 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:ui' show Brightness, Color;
 
 import 'package:fl_clash/common/app_ports.dart';
+import 'package:fl_clash/common/network.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/actions/system_exit.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +49,35 @@ class TestSystemAction extends SystemAction {
 
   @override
   Future<void> exitApplication() async => calls.add('exit');
+}
+
+class _FakeAddress implements InterfaceAddress {
+  _FakeAddress(this.address, this.type);
+
+  @override
+  final String address;
+
+  @override
+  final InternetAddressType type;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _FakeInterface implements NetworkInterface {
+  _FakeInterface(this.name, this.addresses, {this.index = 0});
+
+  @override
+  final String name;
+
+  @override
+  final List<InterfaceAddress> addresses;
+
+  @override
+  final int index;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _PersistenceSystemAction extends SystemAction {
@@ -338,5 +370,71 @@ void main() {
 
       expect(container.read(appSettingProvider).autoLaunch, !before);
     });
+  });
+
+  group('SystemAction.updateLocalIp', () {
+    final defaultWindowsReader = readWindowsNetworkSnapshot;
+    final defaultLinuxOperStatesReader = readLinuxOperStates;
+    final defaultRoutesReader = readDefaultRoutes;
+
+    late ProviderContainer container;
+
+    setUp(() {
+      container = ProviderContainer();
+      globalState.container = container;
+      readWindowsNetworkSnapshot = (_) => null;
+      readLinuxOperStates = (_) => const {};
+      readDefaultRoutes = () async => const [];
+    });
+
+    tearDown(() {
+      listNetworkInterfaces = ({bool includeLoopback = false}) =>
+          NetworkInterface.list(includeLoopback: includeLoopback);
+      readWindowsNetworkSnapshot = defaultWindowsReader;
+      readLinuxOperStates = defaultLinuxOperStatesReader;
+      readDefaultRoutes = defaultRoutesReader;
+      container.dispose();
+    });
+
+    test(
+      'ignores stale probe results and excludes custom TUN device',
+      () async {
+        final firstStarted = Completer<void>();
+        final firstGate = Completer<List<NetworkInterface>>();
+        var calls = 0;
+        listNetworkInterfaces = ({bool includeLoopback = false}) {
+          calls++;
+          if (calls == 1) {
+            firstStarted.complete();
+            return firstGate.future;
+          }
+          return Future.value([
+            _FakeInterface('CustomTun', [
+              _FakeAddress('198.18.0.1', InternetAddressType.IPv4),
+            ]),
+            _FakeInterface('eth0', [
+              _FakeAddress('192.168.1.20', InternetAddressType.IPv4),
+            ]),
+          ]);
+        };
+        container
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith.tun(device: 'CustomTun'));
+
+        final notifier = container.read(systemActionProvider.notifier);
+        final first = notifier.updateLocalIp();
+        await firstStarted.future;
+        final second = notifier.updateLocalIp();
+        await second;
+        firstGate.complete([
+          _FakeInterface('wlan0', [
+            _FakeAddress('192.168.50.35', InternetAddressType.IPv4),
+          ]),
+        ]);
+        await first;
+
+        expect(container.read(localIpProvider), '192.168.1.20');
+      },
+    );
   });
 }

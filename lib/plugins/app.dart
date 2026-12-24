@@ -187,6 +187,24 @@ class App {
       return null;
     }
   }
+
+  Future<List<LocalNetworkInterface>?> getActiveNetworks() async {
+    try {
+      final raw = await methodChannel
+          .invokeListMethod<Object?>('getActiveNetworks')
+          .timeout(_platformProbeTimeout);
+      if (raw == null) {
+        return null;
+      }
+      return parseAndroidActiveNetworks(raw);
+    } catch (error) {
+      commonPrint.log(
+        'Failed to read active Android networks: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return null;
+    }
+  }
 }
 
 final app = system.isAndroid ? App() : null;
