@@ -1,7 +1,7 @@
 import 'package:fl_clash/common/live_polling.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/tracker_info_list.dart';

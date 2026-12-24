@@ -1,6 +1,6 @@
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
-import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/database.dart';
