@@ -21,9 +21,11 @@ class CoreAction extends _$CoreAction {
   }
 
   Future<bool> waitForCoreInit() async {
-    while (_initOperation case final operation?) {
+    var operation = _initOperation;
+    while (operation != null) {
       final ready = await operation;
-      if (!ready && _initOperation == null) {
+      operation = _initOperation;
+      if (!ready && operation == null) {
         return false;
       }
     }
