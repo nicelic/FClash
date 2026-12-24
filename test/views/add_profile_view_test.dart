@@ -126,15 +126,13 @@ void main() {
     await tester.tap(find.text(l10n.submit));
     await tester.pumpAndSettle();
 
-    expect(action.requests, [
-      (
-        label: 'SQ',
-        main: (url: 'https://example.com/main', ageSecretKey: ''),
-        subs: [
-          (url: 'https://example.com/sub1', ageSecretKey: ''),
-          (url: 'https://example.com/sub2', ageSecretKey: ''),
-        ],
-      ),
+    expect(action.requests, hasLength(1));
+    final request = action.requests.single;
+    expect(request.label, 'SQ');
+    expect(request.main, (url: 'https://example.com/main', ageSecretKey: ''));
+    expect(request.subs, [
+      (url: 'https://example.com/sub1', ageSecretKey: ''),
+      (url: 'https://example.com/sub2', ageSecretKey: ''),
     ]);
     expect(tester.takeException(), null);
   });
