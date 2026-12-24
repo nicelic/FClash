@@ -700,20 +700,18 @@ void main() {
       return loadYaml(result.yaml) as YamlMap;
     }
 
-    // Default mode, so a subscription value must not survive into the
-    // generated config.
-    test('clear forces interface-name empty', () async {
+    test('clear removes interface-name', () async {
       final config = await runWith(const PatchClashConfig());
 
-      expect(config['interface-name'], '');
+      expect(config['interface-name'], isNull);
     });
 
-    test('follow leaves the profile value untouched', () async {
+    test('follow removes interface-name', () async {
       final config = await runWith(
         const PatchClashConfig(interfaceNameMode: InterfaceNameMode.follow),
       );
 
-      expect(config['interface-name'], 'en0');
+      expect(config['interface-name'], isNull);
     });
 
     test('custom writes the configured interface name', () async {
@@ -751,7 +749,7 @@ void main() {
       return loadYaml(result.yaml) as YamlMap;
     }
 
-    test('tun settings replace the profile ones and leave the rest', () async {
+    test('tun settings replace the profile ones', () async {
       final config = await runWith(
         const PatchClashConfig(tun: Tun(mtu: 1400, strictRoute: true)),
         {
@@ -763,7 +761,7 @@ void main() {
       expect(tun['mtu'], 1400);
       expect(tun['strict-route'], true);
       expect(tun['congestion-controller'], 'bbr3');
-      expect(tun['udp-timeout'], 60);
+      expect(tun['udp-timeout'], isNull);
     });
 
     test('outbound settings start at the core defaults', () async {

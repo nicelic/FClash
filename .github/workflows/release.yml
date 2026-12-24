@@ -185,9 +185,14 @@ jobs:
           path: generated-dart.tar.gz
           retention-days: 1
 
+  verify:
+    name: Verify checks
+    needs: [preflight]
+    uses: ./.github/workflows/ci.yml
+
   build:
     name: Build ${{ matrix.id }}
-    needs: [preflight, codegen]
+    needs: [preflight, codegen, verify]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:

@@ -28,7 +28,7 @@ class ConnectionsView extends ConsumerStatefulWidget {
 class _ConnectionsViewState extends ConsumerState<ConnectionsView>
     with RouteMotionHoldMixin<ConnectionsView> {
   CoreController get _core => ref.read(coreHandlerProvider);
-  ConnectionStore get _store => ref.read(connectionStoreProvider.notifier);
+  late final ConnectionStore _store;
 
   final _listController = TrackerInfoListController();
   // Each view needs a distinct identity for the shared store client registry.
@@ -39,6 +39,7 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
   @override
   void initState() {
     super.initState();
+    _store = ref.read(connectionStoreProvider.notifier);
     _scrollController =
         widget.scrollController ?? sheetScrollController(context);
     ref.listenManual(

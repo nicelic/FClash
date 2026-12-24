@@ -6,6 +6,8 @@ import 'package:fl_clash/common/service_probe.dart'
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/ip_quality/ip_quality_text.dart';
+import 'package:fl_clash/features/ip_quality/ip_risk.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -34,6 +36,19 @@ const _residential = IpQuality(
   type: IpType.residential,
   organization: 'Example Broadband',
   asn: 64500,
+);
+
+const _lowRisk = IpRiskReport(
+  ip: _ip,
+  score: 0,
+  level: IpRiskLevel.low,
+  country: 'United Kingdom',
+  countryCode: 'GB',
+  region: '',
+  city: '',
+  asn: 'AS64500',
+  organization: 'Example Broadband',
+  checks: [],
 );
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
@@ -71,6 +86,7 @@ Widget _app(Future<IpQuality> Function(Ref ref, String ip) quality) {
         }),
       ),
       ipQualityProvider.overrideWith(quality),
+      ipRiskProvider.overrideWith((_, _) async => _lowRisk),
     ],
     child: _card(),
   );
@@ -92,6 +108,7 @@ Widget _probingApp(CoreHandlerInterface core) {
       ),
       coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
       ipQualityProvider.overrideWith((_, _) async => _residential),
+      ipRiskProvider.overrideWith((_, _) async => _lowRisk),
     ],
     child: _card(),
   );
@@ -123,7 +140,7 @@ void main() {
     await tester.pumpWidget(_app((_, _) async => _residential));
     await tester.pump();
 
-    expect(_ipColor(tester), _scheme(tester).success.opacity80);
+    expect(_ipColor(tester), _scheme(tester).success);
     expect(find.byTooltip(_ip), findsOneWidget);
   });
 
@@ -133,7 +150,7 @@ void main() {
     );
     await tester.pump();
 
-    expect(_ipColor(tester), _scheme(tester).error.opacity80);
+    expect(_ipColor(tester), _scheme(tester).error);
   });
 
   testWidgets('keeps the default color when no type was found', (tester) async {
@@ -150,8 +167,21 @@ void main() {
   testWidgets('shows the address at full opacity while hovered', (
     tester,
   ) async {
-    await tester.pumpWidget(_app((_, _) async => _residential));
+    await tester.pumpWidget(
+      TestApp(
+        locale: const Locale('en'),
+        overrides: [
+          ipQualityProvider.overrideWith((_, _) async => _residential),
+        ],
+        child: const Scaffold(
+          body: Center(child: IpQualityText(ip: _ip, openDetails: true)),
+        ),
+      ),
+    );
     await tester.pump();
+
+    final success = _scheme(tester).success;
+    expect(_ipColor(tester), success.opacity80);
 
     final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(mouse.removePointer);
@@ -159,7 +189,6 @@ void main() {
     await mouse.moveTo(tester.getCenter(find.text(_ip)));
     await tester.pump();
 
-    final success = _scheme(tester).success;
     expect(_ipColor(tester), success);
 
     await mouse.moveTo(Offset.zero);
@@ -168,37 +197,24 @@ void main() {
     expect(_ipColor(tester), success.opacity80);
   });
 
-  testWidgets('opens the details from the address only', (tester) async {
+  testWidgets('opens the outbound IP detail sheet when tapped', (tester) async {
     _useTallView(tester);
     await tester.pumpWidget(_app((_, _) async => _residential));
     await tester.pump();
 
+    expect(find.text('More IP information'), findsNothing);
+
     await tester.tap(find.text('Network detection'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Outbound IP'), findsNothing);
-
-    await tester.tap(find.text(_ip));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Outbound IP'), findsOneWidget);
-    expect(find.text('Good'), findsOneWidget);
-    expect(find.text('Residential'), findsOneWidget);
+    expect(find.text('More IP information'), findsOneWidget);
     expect(find.text('Example Broadband'), findsOneWidget);
-    final organization = tester.widget<RichText>(
-      find.descendant(
-        of: find.text('Example Broadband'),
-        matching: find.byType(RichText),
-      ),
-    );
-    expect(organization.textAlign, TextAlign.end);
     expect(find.text('AS64500'), findsOneWidget);
-    expect(find.text('iplocate.io'), findsOneWidget);
+    expect(find.text('0 / 100 · Low'), findsOneWidget);
+    expect(find.text('Scamalytics'), findsOneWidget);
   });
 
-  testWidgets('lists every source when none found a type and checks again', (
-    tester,
-  ) async {
+  testWidgets('refreshes IP quality from the detail sheet', (tester) async {
     _useTallView(tester);
     var calls = 0;
     await tester.pumpWidget(
@@ -218,14 +234,11 @@ void main() {
     );
     await tester.pump();
 
-    await tester.tap(find.text(_ip));
+    await tester.tap(find.text('Network detection'));
     await tester.pumpAndSettle();
 
-    expect(find.text("Couldn't determine the IP type"), findsOneWidget);
-    expect(find.text('Different outbound IP'), findsOneWidget);
-    expect(find.text('Rate limited'), findsOneWidget);
-
-    await tester.tap(find.byTooltip('Check again'));
+    expect(find.text('More IP information'), findsOneWidget);
+    await tester.tap(find.byTooltip('Refresh IP'));
     await tester.pumpAndSettle();
 
     expect(calls, 2);
@@ -236,24 +249,25 @@ void main() {
     await tester.pumpWidget(_app((_, _) async => _residential));
     await tester.pump();
 
-    await tester.tap(find.text(_ip));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
-    await tester.scrollUntilVisible(
-      find.text('Hide IP'),
-      100,
-      scrollable: find.byType(Scrollable).last,
+    await tester.tap(find.text('Protect IP display'));
+    await tester.pumpAndSettle();
+
+    expect(find.text(_ip), findsNothing);
+    expect(find.text('*****'), findsOneWidget);
+    expect(find.byTooltip('*****'), findsOneWidget);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(NetworkDetection)),
     );
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Hide IP'));
+    expect(container.read(appSettingProvider).hideIp, isTrue);
+
+    await tester.tap(find.text('Network detection'));
     await tester.pumpAndSettle();
 
     expect(find.text(_ip), findsNothing);
     expect(find.text('*****'), findsNWidgets(2));
     expect(find.byTooltip('*****'), findsNWidgets(2));
-    final container = ProviderScope.containerOf(
-      tester.element(find.byType(NetworkDetection)),
-    );
-    expect(container.read(appSettingProvider).hideIp, isTrue);
   });
 
   ProviderContainer containerOf(WidgetTester tester) =>

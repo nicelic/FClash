@@ -2029,6 +2029,8 @@ extension PatchClashConfigExt on PatchClashConfig {
     mixedPort: defaultClashConfig.mixedPort,
     allowLan: defaultClashConfig.allowLan,
     findProcessMode: defaultClashConfig.findProcessMode,
+    interfaceNameMode: defaultClashConfig.interfaceNameMode,
+    interfaceName: defaultClashConfig.interfaceName,
     mode: defaultClashConfig.mode,
     logLevel: defaultClashConfig.logLevel,
     ipv6: defaultClashConfig.ipv6,

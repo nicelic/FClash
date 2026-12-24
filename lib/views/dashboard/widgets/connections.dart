@@ -28,11 +28,12 @@ class _ConnectionsCardState extends ConsumerState<ConnectionsCard> {
   Timer? _testTimer;
   var _registered = false;
 
-  ConnectionStore get _store => ref.read(connectionStoreProvider.notifier);
+  late final ConnectionStore _store;
 
   @override
   void initState() {
     super.initState();
+    _store = ref.read(connectionStoreProvider.notifier);
     if (widget.countReader != null) {
       unawaited(_pollTestCount());
       _testTimer = Timer.periodic(
