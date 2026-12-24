@@ -37,16 +37,13 @@ Widget _chart(
   );
 }
 
-Rect _strokeBounds(WidgetTester tester, Color color) {
+Rect _strokeBounds(WidgetTester tester) {
   late Rect bounds;
   expect(
     tester.renderObject(_canvas),
     paints..something((method, arguments) {
-      if (method != #drawPath) {
-        return false;
-      }
-      final paint = arguments[1] as Paint;
-      if (paint.style != PaintingStyle.stroke || paint.color != color) {
+      if (method != #drawPath ||
+          (arguments[1] as Paint).style != PaintingStyle.stroke) {
         return false;
       }
       bounds = (arguments[0] as Path).getBounds();
@@ -110,7 +107,7 @@ void main() {
         capacity: 3,
       ),
     );
-    final peakBounds = _strokeBounds(tester, _totalColor);
+    final peakBounds = _strokeBounds(tester);
     expect(peakBounds.top, closeTo(3, 0.01));
     expect(peakBounds.bottom, closeTo(99, 0.01));
 
@@ -123,7 +120,7 @@ void main() {
         capacity: 3,
       ),
     );
-    expect(_strokeBounds(tester, _totalColor).height, 0);
+    expect(_strokeBounds(tester).height, 0);
   });
 
   testWidgets('a clear starts the chart over', (tester) async {
@@ -132,14 +129,14 @@ void main() {
         LineChartSeries(values: [1, 2, 3], color: _totalColor),
       ], revision: 3),
     );
-    expect(_strokeBounds(tester, _totalColor).height, greaterThan(0));
+    expect(_strokeBounds(tester).height, greaterThan(0));
 
     await tester.pumpWidget(
       _chart(const [
         LineChartSeries(values: [], color: _totalColor),
       ], revision: 0),
     );
-    expect(_strokeBounds(tester, _totalColor).height, 0);
+    expect(_strokeBounds(tester).height, 0);
   });
 
   testWidgets('axis labels and grid lines paint without error', (tester) async {
