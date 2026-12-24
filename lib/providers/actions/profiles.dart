@@ -472,7 +472,7 @@ class ProfilesAction extends _$ProfilesAction {
       return;
     }
     final availableNames = extractRawProxyNames(rawConfig);
-    final result = reconcileProxyChains(
+    final ProxyChainReconcileResult result = reconcileProxyChains(
       chains: chains,
       availableProxyNames: availableNames,
     );
