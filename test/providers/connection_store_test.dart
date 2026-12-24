@@ -114,8 +114,13 @@ void main() {
           full: true,
           total: 2,
           added: [
-            _tracker(id: 'a', host: 'alpha.test', download: 100),
-            _tracker(id: 'b', host: 'beta.test', download: 500),
+            _tracker(
+              id: 'a',
+              host: 'alpha.test',
+              download: 100,
+              start: t0.subtract(const Duration(seconds: 10)),
+            ),
+            _tracker(id: 'b', host: 'beta.test', download: 500, start: t0),
           ],
         ),
         t0,
