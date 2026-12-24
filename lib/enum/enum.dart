@@ -507,6 +507,7 @@ enum DashboardWidget {
   tunButton(platforms: desktopPlatforms),
   vpnButton(platforms: [SupportPlatform.Android]),
   systemProxyButton(platforms: desktopPlatforms),
+  ipv6Button,
   intranetIp,
   memoryInfo,
   serviceStatus,

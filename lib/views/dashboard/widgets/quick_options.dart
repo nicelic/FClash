@@ -14,14 +14,14 @@ class _QuickSwitchCard extends StatelessWidget {
   const _QuickSwitchCard({
     required this.label,
     required this.glyph,
-    required this.selector,
+    required this.watchValue,
     required this.onChanged,
     required this.sheetBuilder,
   });
 
   final String label;
   final Glyph glyph;
-  final ProviderListenable<bool> selector;
+  final bool Function(WidgetRef ref) watchValue;
   final void Function(WidgetRef ref, bool value) onChanged;
   final WidgetBuilder sheetBuilder;
 
@@ -58,7 +58,7 @@ class _QuickSwitchCard extends StatelessWidget {
             maxHeight: double.infinity,
             child: Consumer(
               builder: (_, ref, _) {
-                final value = ref.watch(selector);
+                final value = watchValue(ref);
                 return Row(
                   mainAxisSize: MainAxisSize.max,
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -153,7 +153,9 @@ class TUNButton extends StatelessWidget {
         title: label,
         sections: const [NetworkOptionsSection(), TunSection()],
       ),
-      selector: patchClashConfigProvider.select((state) => state.tun.enable),
+      watchValue: (ref) => ref.watch(
+        patchClashConfigProvider.select((state) => state.tun.enable),
+      ),
       onChanged: (ref, value) {
         ref
             .read(patchClashConfigProvider.notifier)
@@ -174,7 +176,9 @@ class SystemProxyButton extends StatelessWidget {
       glyph: AppGlyphs.shuffle,
       sheetBuilder: (_) =>
           _NetworkSheet(title: label, sections: const [SystemProxySection()]),
-      selector: networkSettingProvider.select((state) => state.systemProxy),
+      watchValue: (ref) => ref.watch(
+        networkSettingProvider.select((state) => state.systemProxy),
+      ),
       onChanged: (ref, value) {
         ref
             .read(networkSettingProvider.notifier)
@@ -196,11 +200,88 @@ class VpnButton extends StatelessWidget {
         title: 'VPN',
         sections: [VpnSections(), NetworkOptionsSection(), TunSection()],
       ),
-      selector: vpnSettingProvider.select((state) => state.enable),
+      watchValue: (ref) => ref.watch(
+        vpnSettingProvider.select((state) => state.enable),
+      ),
       onChanged: (ref, value) {
         ref
             .read(vpnSettingProvider.notifier)
             .update((state) => state.copyWith(enable: value));
+      },
+    );
+  }
+}
+
+class _Ipv6OptionsSection extends StatelessWidget {
+  const _Ipv6OptionsSection({required this.includeVpn});
+
+  final bool includeVpn;
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    return Column(
+      children: [
+        generateSectionV3(
+          title: appLocalizations.core,
+          items: [
+            ConfigToggleItem(
+              title: (_) => 'IPv6',
+              selector: patchClashConfigProvider.select((state) => state.ipv6),
+              onChanged: (ref, value) => ref
+                  .read(patchClashConfigProvider.notifier)
+                  .update((state) => state.copyWith(ipv6: value)),
+            ),
+          ],
+          footer: appLocalizations.ipv6Desc,
+        ),
+        if (includeVpn)
+          generateSectionV3(
+            title: 'VPN',
+            items: const [Ipv6Item()],
+            footer: appLocalizations.ipv6InboundDesc,
+          ),
+      ],
+    );
+  }
+}
+
+class Ipv6Button extends StatelessWidget {
+  const Ipv6Button({super.key, this.includeVpn});
+
+  final bool? includeVpn;
+
+  @override
+  Widget build(BuildContext context) {
+    final controlsVpn = includeVpn ?? system.isAndroid;
+    return _QuickSwitchCard(
+      label: 'IPv6',
+      glyph: AppGlyphs.ipv6,
+      sheetBuilder: (_) => _NetworkSheet(
+        title: 'IPv6',
+        sections: [_Ipv6OptionsSection(includeVpn: controlsVpn)],
+      ),
+      watchValue: (ref) {
+        final coreIpv6 = ref.watch(
+          patchClashConfigProvider.select((state) => state.ipv6),
+        );
+        if (!controlsVpn) {
+          return coreIpv6;
+        }
+        final vpnIpv6 = ref.watch(
+          vpnSettingProvider.select((state) => state.ipv6),
+        );
+        return coreIpv6 && vpnIpv6;
+      },
+      onChanged: (ref, value) {
+        ref
+            .read(patchClashConfigProvider.notifier)
+            .update((state) => state.copyWith(ipv6: value));
+        if (controlsVpn) {
+          ref
+              .read(vpnSettingProvider.notifier)
+              .update((state) => state.copyWith(ipv6: value));
+        }
       },
     );
   }

@@ -40,6 +40,12 @@ final _cardCases = <_CardCase>[
     (container) => container.read(vpnSettingProvider).enable,
     initial: true,
   ),
+  _CardCase(
+    'IPv6',
+    const Ipv6Button(includeVpn: false),
+    (container) => container.read(patchClashConfigProvider).ipv6,
+    initial: true,
+  ),
 ];
 
 void main() {
@@ -168,5 +174,63 @@ void main() {
       Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
       await tester.pumpAndSettle();
     }
+  });
+
+  testWidgets('IPv6 with VPN flips both core and VPN settings', (tester) async {
+    await pumpCard(tester, const Ipv6Button(includeVpn: true));
+
+    expect(container.read(patchClashConfigProvider).ipv6, isTrue);
+    expect(container.read(vpnSettingProvider).ipv6, isTrue);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).ipv6, isFalse);
+    expect(container.read(vpnSettingProvider).ipv6, isFalse);
+
+    await tester.tap(find.byType(Switch));
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).ipv6, isTrue);
+    expect(container.read(vpnSettingProvider).ipv6, isTrue);
+  });
+
+  testWidgets(
+    'IPv6 with VPN shows off when either setting is off and realigns both',
+    (tester) async {
+      await pumpCard(tester, const Ipv6Button(includeVpn: true));
+      container
+          .read(vpnSettingProvider.notifier)
+          .update((state) => state.copyWith(ipv6: false));
+      await tester.pumpAndSettle();
+
+      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
+      expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
+
+      await tester.tap(find.byType(Switch));
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).ipv6, isTrue);
+      expect(container.read(vpnSettingProvider).ipv6, isTrue);
+    },
+  );
+
+  testWidgets('IPv6 quick card exposes VPN option only when enabled', (
+    tester,
+  ) async {
+    await pumpCard(tester, const Ipv6Button(includeVpn: false));
+    await tester.tap(find.byType(CommonCard));
+    await tester.pumpAndSettle();
+    expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
+    expect(find.byType(Ipv6Item), findsNothing);
+    expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsNothing);
+    Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
+    await tester.pumpAndSettle();
+
+    await pumpCard(tester, const Ipv6Button(includeVpn: true));
+    await tester.tap(find.byType(CommonCard));
+    await tester.pumpAndSettle();
+    expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
+    expect(find.byType(Ipv6Item), findsOneWidget);
+    expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsOneWidget);
+    Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
+    await tester.pumpAndSettle();
   });
 }

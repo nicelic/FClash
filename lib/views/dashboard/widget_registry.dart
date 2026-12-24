@@ -89,6 +89,11 @@ extension DashboardWidgetView on DashboardWidget {
       crossAxisCellCount: 4,
       child: SystemProxyButton(),
     ),
+    DashboardWidget.ipv6Button => const GridItem(
+      key: ValueKey(DashboardWidget.ipv6Button),
+      crossAxisCellCount: 4,
+      child: Ipv6Button(),
+    ),
     DashboardWidget.intranetIp => const GridItem(
       key: ValueKey(DashboardWidget.intranetIp),
       crossAxisCellCount: 4,

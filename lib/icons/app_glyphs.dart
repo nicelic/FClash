@@ -2009,6 +2009,20 @@ abstract final class AppGlyphs {
     ], role: GlyphRole.line),
   ]);
 
+  static const ipv6 = Glyph([
+    GlyphBox(6.5, 3, 21, 17.5, 2.8),
+    GlyphPolyline([
+      GlyphVertex(3, 7.2),
+      GlyphVertex(3, 21, 2.8),
+      GlyphVertex(16.8, 21),
+    ], role: GlyphRole.line),
+    GlyphCircle(13.75, 11.9, 2.2, role: GlyphRole.detail),
+    GlyphPath(
+      'M11.55 11.9C11.55 8.1 12.8 6.4 15.2 6.6',
+      role: GlyphRole.detail,
+    ),
+  ]);
+
   static const gavel = Glyph([
     GlyphPolyline([
       GlyphVertex(14.93, 7.15, 1.5),
