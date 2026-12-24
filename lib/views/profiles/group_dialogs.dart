@@ -120,9 +120,7 @@ Future<CreateProfileGroupResult?> showCreateProfileGroupDialog(
   );
 }
 
-Future<MultiLinkImportResult?> showMultiLinkImportDialog(
-  BuildContext context,
-) {
+Future<MultiLinkImportResult?> showMultiLinkImportDialog(BuildContext context) {
   return dialogs.showCommonDialog<MultiLinkImportResult>(
     context: context,
     child: const _MultiLinkImportDialog(),
@@ -176,7 +174,10 @@ class _CreateProfileGroupDialogState
     if (candidates.isEmpty) return;
     final nextProfile = candidates[(index + 1) % candidates.length];
     setState(() {
-      _subRows.insert(index + 1, (key: _nextRowKey++, profileId: nextProfile.id));
+      _subRows.insert(index + 1, (
+        key: _nextRowKey++,
+        profileId: nextProfile.id,
+      ));
     });
   }
 
@@ -281,7 +282,9 @@ class _CreateProfileGroupDialogState
               children: [
                 Expanded(
                   child: DropdownButtonFormField<int>(
-                    key: ValueKey('sub_${_subRows[i].key}_${_subRows[i].profileId}'),
+                    key: ValueKey(
+                      'sub_${_subRows[i].key}_${_subRows[i].profileId}',
+                    ),
                     initialValue: _subRows[i].profileId,
                     isExpanded: true,
                     items: [
@@ -564,7 +567,8 @@ class GroupLinkRowEditor extends StatelessWidget {
               onPressed: onToggleAgeKey,
               icon: GlyphIcon(
                 AppGlyphs.key,
-                color: row.showAgeKey ||
+                color:
+                    row.showAgeKey ||
                         row.ageSecretKeyController.text.trim().isNotEmpty
                     ? colorScheme.primary
                     : colorScheme.onSurfaceVariant,

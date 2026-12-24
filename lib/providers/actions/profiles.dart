@@ -682,10 +682,7 @@ class ProfilesAction extends _$ProfilesAction {
             autoUpdateDuration: defaultUpdateDuration,
             groupMembers: members,
           );
-          final saved = await _rebuildAndSaveGroupConfig(
-            group,
-            isNew: true,
-          );
+          final saved = await _rebuildAndSaveGroupConfig(group, isNew: true);
           putProfile(saved);
         } catch (_) {
           await _deleteGroupMemberDir(groupId);
@@ -746,11 +743,9 @@ class ProfilesAction extends _$ProfilesAction {
               mainMember,
             );
           } else {
-            final results = await _fetchRemoteMembers(
-              groupId,
-              members,
-              const {0},
-            );
+            final results = await _fetchRemoteMembers(groupId, members, const {
+              0,
+            });
             final mainResult = results[0]!;
             if (mainResult.error != null) {
               throw mainResult.error!;
@@ -824,10 +819,7 @@ class ProfilesAction extends _$ProfilesAction {
             autoUpdateDuration: defaultUpdateDuration,
             groupMembers: members,
           );
-          final saved = await _rebuildAndSaveGroupConfig(
-            group,
-            isNew: true,
-          );
+          final saved = await _rebuildAndSaveGroupConfig(group, isNew: true);
           putProfile(saved);
           dialogs.showFailures(failures);
         } catch (_) {
@@ -851,8 +843,8 @@ class ProfilesAction extends _$ProfilesAction {
     try {
       await _runGroupExclusive(profile.id, () async {
         final appLocalizations = currentAppLocalizations;
-        final latest = ref.read(profilesProvider).getProfile(profile.id) ??
-            profile;
+        final latest =
+            ref.read(profilesProvider).getProfile(profile.id) ?? profile;
         final members = List<ProfileGroupMember>.from(latest.groupMembers);
         final remoteIndices = <int>{
           for (var i = 0; i < members.length; i++)
@@ -923,8 +915,8 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> removeGroupMember(Profile profile, int memberId) async {
     await _runGroupExclusive(profile.id, () async {
-      final latest = ref.read(profilesProvider).getProfile(profile.id) ??
-          profile;
+      final latest =
+          ref.read(profilesProvider).getProfile(profile.id) ?? profile;
       final index = latest.groupMembers.indexWhere(
         (member) => member.id == memberId,
       );

@@ -8166,6 +8166,176 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Group`
+  String get profileGroup {
+    return Intl.message('Group', name: 'profileGroup', desc: '', args: []);
+  }
+
+  /// `Merge multiple profiles with independent updates`
+  String get profileGroupDesc {
+    return Intl.message(
+      'Merge multiple profiles with independent updates',
+      name: 'profileGroupDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Group name`
+  String get profileGroupName {
+    return Intl.message(
+      'Group name',
+      name: 'profileGroupName',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Main profile`
+  String get mainProfile {
+    return Intl.message(
+      'Main profile',
+      name: 'mainProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Secondary profiles`
+  String get subProfiles {
+    return Intl.message(
+      'Secondary profiles',
+      name: 'subProfiles',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add secondary profile`
+  String get addSubProfile {
+    return Intl.message(
+      'Add secondary profile',
+      name: 'addSubProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Main link`
+  String get mainLink {
+    return Intl.message('Main link', name: 'mainLink', desc: '', args: []);
+  }
+
+  /// `Secondary links`
+  String get subLinks {
+    return Intl.message(
+      'Secondary links',
+      name: 'subLinks',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Optional; adding any creates a group`
+  String get subLinkHint {
+    return Intl.message(
+      'Optional; adding any creates a group',
+      name: 'subLinkHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add secondary link`
+  String get addSubLink {
+    return Intl.message(
+      'Add secondary link',
+      name: 'addSubLink',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Local profile (no update)`
+  String get localProfileNoUpdate {
+    return Intl.message(
+      'Local profile (no update)',
+      name: 'localProfileNoUpdate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Share link (no update)`
+  String get staticShareLinkNoUpdate {
+    return Intl.message(
+      'Share link (no update)',
+      name: 'staticShareLinkNoUpdate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Failed`
+  String get profileGroupFailed {
+    return Intl.message(
+      'Failed',
+      name: 'profileGroupFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Remove from group`
+  String get removeFromGroup {
+    return Intl.message(
+      'Remove from group',
+      name: 'removeFromGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select profile`
+  String get selectProfile {
+    return Intl.message(
+      'Select profile',
+      name: 'selectProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select a main profile`
+  String get profileGroupMembersEmpty {
+    return Intl.message(
+      'Select a main profile',
+      name: 'profileGroupMembersEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No available profiles yet. Add a profile first.`
+  String get profileGroupNoOtherProfiles {
+    return Intl.message(
+      'No available profiles yet. Add a profile first.',
+      name: 'profileGroupNoOtherProfiles',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Set age secret key for this link`
+  String get profileGroupAgeKeyTooltip {
+    return Intl.message(
+      'Set age secret key for this link',
+      name: 'profileGroupAgeKeyTooltip',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

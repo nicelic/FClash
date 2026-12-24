@@ -76,11 +76,13 @@ class AddProfileView extends ConsumerWidget {
       return;
     }
     unawaited(
-      ref.read(profilesActionProvider.notifier).createGroupFromProfiles(
-        label: res.name,
-        mainProfile: res.mainProfile,
-        subProfiles: res.subProfiles,
-      ),
+      ref
+          .read(profilesActionProvider.notifier)
+          .createGroupFromProfiles(
+            label: res.name,
+            mainProfile: res.mainProfile,
+            subProfiles: res.subProfiles,
+          ),
     );
   }
 

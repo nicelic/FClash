@@ -273,8 +273,14 @@ class _SourceArtPainter extends CustomPainter {
 
   void _paintGroup(Canvas canvas) {
     final layers = [
-      (const Rect.fromLTRB(7.5, 8.0, 24.5, 22.0), colorScheme.tertiary.withValues(alpha: 0.45)),
-      (const Rect.fromLTRB(11.5, 13.0, 28.5, 27.0), colorScheme.secondary.withValues(alpha: 0.72)),
+      (
+        const Rect.fromLTRB(7.5, 8.0, 24.5, 22.0),
+        colorScheme.tertiary.withValues(alpha: 0.45),
+      ),
+      (
+        const Rect.fromLTRB(11.5, 13.0, 28.5, 27.0),
+        colorScheme.secondary.withValues(alpha: 0.72),
+      ),
       (const Rect.fromLTRB(15.5, 18.0, 32.5, 32.0), colorScheme.primary),
     ];
     for (final (rect, color) in layers) {

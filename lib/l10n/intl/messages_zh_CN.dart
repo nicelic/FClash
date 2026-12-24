@@ -226,6 +226,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "addRule": MessageLookupByLibrary.simpleMessage("添加规则"),
     "addSettingEntry": MessageLookupByLibrary.simpleMessage("添加设置项"),
     "addSsid": MessageLookupByLibrary.simpleMessage("添加SSID"),
+    "addSubLink": MessageLookupByLibrary.simpleMessage("添加副链接"),
+    "addSubProfile": MessageLookupByLibrary.simpleMessage("添加副配置"),
     "addWidget": MessageLookupByLibrary.simpleMessage("添加组件"),
     "addedRules": MessageLookupByLibrary.simpleMessage("附加规则"),
     "additionalParameters": MessageLookupByLibrary.simpleMessage("附加参数"),
@@ -845,6 +847,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "localNetworkDeniedTip": MessageLookupByLibrary.simpleMessage(
       "本地网络权限被拒绝：已改用 gvisor 栈，局域网无法访问。",
     ),
+    "localProfileNoUpdate": MessageLookupByLibrary.simpleMessage("本地配置（不更新）"),
     "localProxies": MessageLookupByLibrary.simpleMessage("本地代理"),
     "locationPermission": MessageLookupByLibrary.simpleMessage("位置权限"),
     "locationPermissionDeniedMessage": MessageLookupByLibrary.simpleMessage(
@@ -866,6 +869,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "logsTest": MessageLookupByLibrary.simpleMessage("日志测试"),
     "loopback": MessageLookupByLibrary.simpleMessage("UWP 回环解锁"),
     "loose": MessageLookupByLibrary.simpleMessage("宽松"),
+    "mainLink": MessageLookupByLibrary.simpleMessage("主链接"),
+    "mainProfile": MessageLookupByLibrary.simpleMessage("主配置"),
     "manualRefreshIp": MessageLookupByLibrary.simpleMessage("重新获取 IP"),
     "matchSourceIp": MessageLookupByLibrary.simpleMessage("匹配来源IP"),
     "matchTarget": MessageLookupByLibrary.simpleMessage("MATCH-TARGET"),
@@ -1016,6 +1021,19 @@ class MessageLookup extends MessageLookupByLibrary {
         MessageLookupByLibrary.simpleMessage("请输入有效间隔时间格式"),
     "profileAutoUpdateIntervalNullValidationDesc":
         MessageLookupByLibrary.simpleMessage("请输入自动更新间隔时间"),
+    "profileGroup": MessageLookupByLibrary.simpleMessage("分组"),
+    "profileGroupAgeKeyTooltip": MessageLookupByLibrary.simpleMessage(
+      "设置此链接的 age 私钥",
+    ),
+    "profileGroupDesc": MessageLookupByLibrary.simpleMessage("合并多个配置，独立更新"),
+    "profileGroupFailed": MessageLookupByLibrary.simpleMessage("失败"),
+    "profileGroupMembersEmpty": MessageLookupByLibrary.simpleMessage(
+      "请至少选择主配置",
+    ),
+    "profileGroupName": MessageLookupByLibrary.simpleMessage("分组名称"),
+    "profileGroupNoOtherProfiles": MessageLookupByLibrary.simpleMessage(
+      "暂无可选配置，请先添加配置",
+    ),
     "profileHasUpdate": MessageLookupByLibrary.simpleMessage(
       "配置文件已经修改，是否关闭自动更新？",
     ),
@@ -1145,6 +1163,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "remoteDestination": MessageLookupByLibrary.simpleMessage("远程目标"),
     "remoteDnsResolve": MessageLookupByLibrary.simpleMessage("远程 DNS 解析"),
     "remove": MessageLookupByLibrary.simpleMessage("移除"),
+    "removeFromGroup": MessageLookupByLibrary.simpleMessage("从分组移除"),
     "rename": MessageLookupByLibrary.simpleMessage("重命名"),
     "replace": MessageLookupByLibrary.simpleMessage("替换"),
     "replaceAll": MessageLookupByLibrary.simpleMessage("全部替换"),
@@ -1310,6 +1329,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "secretKey": MessageLookupByLibrary.simpleMessage("密钥"),
     "sectionsInEffect": m70,
     "selectAll": MessageLookupByLibrary.simpleMessage("全选"),
+    "selectProfile": MessageLookupByLibrary.simpleMessage("选择配置"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("选择代理"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage("选择代理集"),
     "selectRuleSet": MessageLookupByLibrary.simpleMessage("请选择规则集"),
@@ -1391,6 +1411,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "startFromScratch": MessageLookupByLibrary.simpleMessage("从零开始"),
     "startVpn": MessageLookupByLibrary.simpleMessage("正在启动VPN…"),
     "startupAndBackground": MessageLookupByLibrary.simpleMessage("启动与后台"),
+    "staticShareLinkNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "分享链接（不更新）",
+    ),
     "status": MessageLookupByLibrary.simpleMessage("状态"),
     "statusDesc": MessageLookupByLibrary.simpleMessage("关闭 DNS 后将使用系统 DNS。"),
     "stop": MessageLookupByLibrary.simpleMessage("暂停"),
@@ -1401,6 +1424,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "严格路由防止 DNS 等流量绕过虚拟网卡，开启后其他设备将无法访问本机。",
     ),
     "style": MessageLookupByLibrary.simpleMessage("风格"),
+    "subLinkHint": MessageLookupByLibrary.simpleMessage("可选，填写后自动创建分组"),
+    "subLinks": MessageLookupByLibrary.simpleMessage("副链接"),
+    "subProfiles": MessageLookupByLibrary.simpleMessage("副配置"),
     "subRule": MessageLookupByLibrary.simpleMessage("子规则"),
     "subRuleEmpty": MessageLookupByLibrary.simpleMessage("子规则为空"),
     "subRuleNotEmpty": MessageLookupByLibrary.simpleMessage("子规则不能为空"),

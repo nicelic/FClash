@@ -231,6 +231,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "addRule": MessageLookupByLibrary.simpleMessage("ルールを追加"),
     "addSettingEntry": MessageLookupByLibrary.simpleMessage("設定項目を追加"),
     "addSsid": MessageLookupByLibrary.simpleMessage("SSIDを追加"),
+    "addSubLink": MessageLookupByLibrary.simpleMessage("サブリンクを追加"),
+    "addSubProfile": MessageLookupByLibrary.simpleMessage("サブプロファイルを追加"),
     "addWidget": MessageLookupByLibrary.simpleMessage("ウィジェットを追加"),
     "addedRules": MessageLookupByLibrary.simpleMessage("追加ルール"),
     "additionalParameters": MessageLookupByLibrary.simpleMessage("追加パラメータ"),
@@ -930,6 +932,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "localNetworkDeniedTip": MessageLookupByLibrary.simpleMessage(
       "ローカルネットワークの権限が拒否されたため gvisor スタックを使用します。LAN にはアクセスできません。",
     ),
+    "localProfileNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "ローカル設定（更新なし）",
+    ),
     "localProxies": MessageLookupByLibrary.simpleMessage("ローカルプロキシ"),
     "locationPermission": MessageLookupByLibrary.simpleMessage("位置情報の権限"),
     "locationPermissionDeniedMessage": MessageLookupByLibrary.simpleMessage(
@@ -953,6 +958,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "logsTest": MessageLookupByLibrary.simpleMessage("ログテスト"),
     "loopback": MessageLookupByLibrary.simpleMessage("UWP ループバック解除"),
     "loose": MessageLookupByLibrary.simpleMessage("ゆったり"),
+    "mainLink": MessageLookupByLibrary.simpleMessage("メインリンク"),
+    "mainProfile": MessageLookupByLibrary.simpleMessage("メインプロファイル"),
     "manualRefreshIp": MessageLookupByLibrary.simpleMessage("IP を再取得"),
     "matchSourceIp": MessageLookupByLibrary.simpleMessage("送信元IPにマッチ"),
     "matchTarget": MessageLookupByLibrary.simpleMessage("MATCH-TARGET"),
@@ -1117,6 +1124,21 @@ class MessageLookup extends MessageLookupByLibrary {
         MessageLookupByLibrary.simpleMessage("有効な間隔を入力してください"),
     "profileAutoUpdateIntervalNullValidationDesc":
         MessageLookupByLibrary.simpleMessage("自動更新間隔を入力してください"),
+    "profileGroup": MessageLookupByLibrary.simpleMessage("グループ"),
+    "profileGroupAgeKeyTooltip": MessageLookupByLibrary.simpleMessage(
+      "このリンクの age 秘密鍵を設定",
+    ),
+    "profileGroupDesc": MessageLookupByLibrary.simpleMessage(
+      "複数のプロファイルを結合して個別に更新",
+    ),
+    "profileGroupFailed": MessageLookupByLibrary.simpleMessage("失敗"),
+    "profileGroupMembersEmpty": MessageLookupByLibrary.simpleMessage(
+      "メインプロファイルを選択してください",
+    ),
+    "profileGroupName": MessageLookupByLibrary.simpleMessage("グループ名"),
+    "profileGroupNoOtherProfiles": MessageLookupByLibrary.simpleMessage(
+      "利用可能なプロファイルがありません。先に追加してください。",
+    ),
     "profileHasUpdate": MessageLookupByLibrary.simpleMessage(
       "プロファイルが変更されています。自動更新を無効にしますか？",
     ),
@@ -1264,6 +1286,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "remoteDestination": MessageLookupByLibrary.simpleMessage("リモート宛先"),
     "remoteDnsResolve": MessageLookupByLibrary.simpleMessage("リモート DNS 解決"),
     "remove": MessageLookupByLibrary.simpleMessage("削除"),
+    "removeFromGroup": MessageLookupByLibrary.simpleMessage("グループから削除"),
     "rename": MessageLookupByLibrary.simpleMessage("名前を変更"),
     "replace": MessageLookupByLibrary.simpleMessage("置換"),
     "replaceAll": MessageLookupByLibrary.simpleMessage("すべて置換"),
@@ -1453,6 +1476,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "secretKey": MessageLookupByLibrary.simpleMessage("キー"),
     "sectionsInEffect": m70,
     "selectAll": MessageLookupByLibrary.simpleMessage("すべて選択"),
+    "selectProfile": MessageLookupByLibrary.simpleMessage("プロファイルを選択"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("プロキシを選択"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
       "プロキシプロバイダーを選択",
@@ -1550,6 +1574,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "startFromScratch": MessageLookupByLibrary.simpleMessage("最初から作成"),
     "startVpn": MessageLookupByLibrary.simpleMessage("VPNを起動しています…"),
     "startupAndBackground": MessageLookupByLibrary.simpleMessage("起動とバックグラウンド"),
+    "staticShareLinkNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "共有リンク（更新なし）",
+    ),
     "status": MessageLookupByLibrary.simpleMessage("状態"),
     "statusDesc": MessageLookupByLibrary.simpleMessage(
       "DNS を無効にすると、システム DNS を使用します。",
@@ -1562,6 +1589,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "厳格なルーティングは DNS などの通信が TUN を迂回するのを防ぎます。有効にすると他のデバイスからこの端末にアクセスできなくなります。",
     ),
     "style": MessageLookupByLibrary.simpleMessage("スタイル"),
+    "subLinkHint": MessageLookupByLibrary.simpleMessage("任意。追加すると自動的にグループを作成"),
+    "subLinks": MessageLookupByLibrary.simpleMessage("サブリンク"),
+    "subProfiles": MessageLookupByLibrary.simpleMessage("サブプロファイル"),
     "subRule": MessageLookupByLibrary.simpleMessage("サブルール"),
     "subRuleEmpty": MessageLookupByLibrary.simpleMessage("サブルールが空です"),
     "subRuleNotEmpty": MessageLookupByLibrary.simpleMessage("サブルールは空にできません"),

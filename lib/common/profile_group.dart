@@ -105,7 +105,8 @@ Map<String, dynamic> mergeProfileGroupConfigs({
     final rawSubProxies = subConfig['proxies'];
     if (rawSubProxies is! List) continue;
 
-    final keptEntries = <({Map<String, dynamic> map, String rawName, String name})>[];
+    final keptEntries =
+        <({Map<String, dynamic> map, String rawName, String name})>[];
     final renameMap = <String, String>{};
     for (final entry in rawSubProxies) {
       if (entry is! Map) continue;

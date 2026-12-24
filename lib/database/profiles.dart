@@ -55,19 +55,15 @@ class ProfileGroupMembersConverter
   @override
   List<ProfileGroupMember>? fromSql(String? fromDb) {
     if (fromDb == null) return null;
-    return decodeOrRestoreDefault(
-      'profile group members',
-      () {
-        final raw = json.decode(fromDb);
-        if (raw is! List) return null;
-        return [
-          for (final item in raw)
-            if (item is Map)
-              ProfileGroupMember.fromJson(Map<String, Object?>.from(item)),
-        ];
-      },
-      () => null,
-    );
+    return decodeOrRestoreDefault('profile group members', () {
+      final raw = json.decode(fromDb);
+      if (raw is! List) return null;
+      return [
+        for (final item in raw)
+          if (item is Map)
+            ProfileGroupMember.fromJson(Map<String, Object?>.from(item)),
+      ];
+    }, () => null);
   }
 
   @override

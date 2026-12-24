@@ -618,7 +618,8 @@ class ProfileItem extends ConsumerWidget {
                   tile,
                   _ProfileGroupFailures(
                     failedMembers: failedMembers,
-                    onRemove: (member) => _handleRemoveFailedMember(ref, member),
+                    onRemove: (member) =>
+                        _handleRemoveFailedMember(ref, member),
                   ),
                 ],
               ),

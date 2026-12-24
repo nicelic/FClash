@@ -273,6 +273,12 @@ class MessageLookup extends MessageLookupByLibrary {
       "Добавить параметр",
     ),
     "addSsid": MessageLookupByLibrary.simpleMessage("Добавить SSID"),
+    "addSubLink": MessageLookupByLibrary.simpleMessage(
+      "Добавить дополнительную ссылку",
+    ),
+    "addSubProfile": MessageLookupByLibrary.simpleMessage(
+      "Добавить дополнительный профиль",
+    ),
     "addWidget": MessageLookupByLibrary.simpleMessage("Добавить виджет"),
     "addedRules": MessageLookupByLibrary.simpleMessage("Добавленные правила"),
     "additionalParameters": MessageLookupByLibrary.simpleMessage(
@@ -1129,6 +1135,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "localNetworkDeniedTip": MessageLookupByLibrary.simpleMessage(
       "Доступ к локальной сети запрещён: используется стек gvisor, локальная сеть недоступна.",
     ),
+    "localProfileNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "Локальный профиль (без обновления)",
+    ),
     "localProxies": MessageLookupByLibrary.simpleMessage("Локальные прокси"),
     "locationPermission": MessageLookupByLibrary.simpleMessage(
       "Разрешение на геолокацию",
@@ -1158,6 +1167,8 @@ class MessageLookup extends MessageLookupByLibrary {
       "Снятие ограничения loopback для UWP",
     ),
     "loose": MessageLookupByLibrary.simpleMessage("Свободный"),
+    "mainLink": MessageLookupByLibrary.simpleMessage("Основная ссылка"),
+    "mainProfile": MessageLookupByLibrary.simpleMessage("Основной профиль"),
     "manualRefreshIp": MessageLookupByLibrary.simpleMessage("Обновить IP"),
     "matchSourceIp": MessageLookupByLibrary.simpleMessage(
       "Сопоставлять IP источника",
@@ -1374,6 +1385,21 @@ class MessageLookup extends MessageLookupByLibrary {
         MessageLookupByLibrary.simpleMessage("Введите корректный интервал"),
     "profileAutoUpdateIntervalNullValidationDesc":
         MessageLookupByLibrary.simpleMessage("Введите интервал автообновления"),
+    "profileGroup": MessageLookupByLibrary.simpleMessage("Группа"),
+    "profileGroupAgeKeyTooltip": MessageLookupByLibrary.simpleMessage(
+      "Указать приватный ключ age для этой ссылки",
+    ),
+    "profileGroupDesc": MessageLookupByLibrary.simpleMessage(
+      "Объединить несколько профилей с независимым обновлением",
+    ),
+    "profileGroupFailed": MessageLookupByLibrary.simpleMessage("Ошибка"),
+    "profileGroupMembersEmpty": MessageLookupByLibrary.simpleMessage(
+      "Выберите основной профиль",
+    ),
+    "profileGroupName": MessageLookupByLibrary.simpleMessage("Имя группы"),
+    "profileGroupNoOtherProfiles": MessageLookupByLibrary.simpleMessage(
+      "Нет доступных профилей. Сначала добавьте профиль.",
+    ),
     "profileHasUpdate": MessageLookupByLibrary.simpleMessage(
       "Профиль изменён. Отключить автообновление?",
     ),
@@ -1539,6 +1565,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Удалённое разрешение DNS",
     ),
     "remove": MessageLookupByLibrary.simpleMessage("Убрать"),
+    "removeFromGroup": MessageLookupByLibrary.simpleMessage(
+      "Удалить из группы",
+    ),
     "rename": MessageLookupByLibrary.simpleMessage("Переименовать"),
     "replace": MessageLookupByLibrary.simpleMessage("Заменить"),
     "replaceAll": MessageLookupByLibrary.simpleMessage("Заменить все"),
@@ -1770,6 +1799,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "secretKey": MessageLookupByLibrary.simpleMessage("Ключ"),
     "sectionsInEffect": m70,
     "selectAll": MessageLookupByLibrary.simpleMessage("Выбрать всё"),
+    "selectProfile": MessageLookupByLibrary.simpleMessage("Выбрать профиль"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Выбрать прокси"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
       "Выбрать провайдеров прокси",
@@ -1893,6 +1923,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "startupAndBackground": MessageLookupByLibrary.simpleMessage(
       "Запуск и фоновая работа",
     ),
+    "staticShareLinkNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "Ссылка-узел (без обновления)",
+    ),
     "status": MessageLookupByLibrary.simpleMessage("Статус"),
     "statusDesc": MessageLookupByLibrary.simpleMessage(
       "При отключённом DNS используется системный DNS.",
@@ -1907,6 +1940,13 @@ class MessageLookup extends MessageLookupByLibrary {
       "Строгая маршрутизация не даёт трафику вроде DNS обходить TUN, но другие устройства перестают видеть это устройство.",
     ),
     "style": MessageLookupByLibrary.simpleMessage("Стиль"),
+    "subLinkHint": MessageLookupByLibrary.simpleMessage(
+      "Необязательно; при добавлении создаётся группа",
+    ),
+    "subLinks": MessageLookupByLibrary.simpleMessage("Дополнительные ссылки"),
+    "subProfiles": MessageLookupByLibrary.simpleMessage(
+      "Дополнительные профили",
+    ),
     "subRule": MessageLookupByLibrary.simpleMessage("Подправило"),
     "subRuleEmpty": MessageLookupByLibrary.simpleMessage("Подправило пусто"),
     "subRuleNotEmpty": MessageLookupByLibrary.simpleMessage(

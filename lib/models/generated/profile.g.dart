@@ -22,6 +22,32 @@ Map<String, dynamic> _$SubscriptionInfoToJson(_SubscriptionInfo instance) =>
       'expire': instance.expire,
     };
 
+_ProfileGroupMember _$ProfileGroupMemberFromJson(Map<String, dynamic> json) =>
+    _ProfileGroupMember(
+      id: (json['id'] as num).toInt(),
+      kind: $enumDecode(_$GroupMemberKindEnumMap, json['kind']),
+      label: json['label'] as String? ?? '',
+      url: json['url'] as String? ?? '',
+      ageSecretKey: json['ageSecretKey'] as String? ?? '',
+      lastError: json['lastError'] as String?,
+    );
+
+Map<String, dynamic> _$ProfileGroupMemberToJson(_ProfileGroupMember instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'kind': _$GroupMemberKindEnumMap[instance.kind]!,
+      'label': instance.label,
+      'url': instance.url,
+      'ageSecretKey': instance.ageSecretKey,
+      'lastError': instance.lastError,
+    };
+
+const _$GroupMemberKindEnumMap = {
+  GroupMemberKind.url: 'url',
+  GroupMemberKind.file: 'file',
+  GroupMemberKind.shareLink: 'shareLink',
+};
+
 _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
   id: (json['id'] as num).toInt(),
   type:
@@ -62,6 +88,11 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
       : ProfileOverrides.safeFromJson(
           json['overrides'] as Map<String, Object?>,
         ),
+  groupMembers:
+      (json['groupMembers'] as List<dynamic>?)
+          ?.map((e) => ProfileGroupMember.fromJson(e as Map<String, dynamic>))
+          .toList() ??
+      const [],
 );
 
 Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
@@ -82,12 +113,14 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'matchTarget': instance.matchTarget,
   'order': instance.order,
   'overrides': instance.overrides,
+  'groupMembers': instance.groupMembers,
 };
 
 const _$ProfileTypeEnumMap = {
   ProfileType.file: 'file',
   ProfileType.url: 'url',
   ProfileType.custom: 'custom',
+  ProfileType.group: 'group',
 };
 
 const _$ExtendTypeEnumMap = {

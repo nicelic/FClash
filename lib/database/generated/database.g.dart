@@ -181,6 +181,18 @@ class $ProfilesTable extends Profiles
     requiredDuringInsert: false,
   ).withConverter<ProfileOverrides?>($ProfilesTable.$converteroverrides);
   @override
+  late final GeneratedColumnWithTypeConverter<List<ProfileGroupMember>?, String>
+  groupMembers =
+      GeneratedColumn<String>(
+        'group_members',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      ).withConverter<List<ProfileGroupMember>?>(
+        $ProfilesTable.$convertergroupMembers,
+      );
+  @override
   List<GeneratedColumn> get $columns => [
     id,
     type,
@@ -199,6 +211,7 @@ class $ProfilesTable extends Profiles
     unfoldSet,
     order,
     overrides,
+    groupMembers,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -387,6 +400,12 @@ class $ProfilesTable extends Profiles
           data['${effectivePrefix}overrides'],
         ),
       ),
+      groupMembers: $ProfilesTable.$convertergroupMembers.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}group_members'],
+        ),
+      ),
     );
   }
 
@@ -407,6 +426,8 @@ class $ProfilesTable extends Profiles
       const StringSetConverter();
   static TypeConverter<ProfileOverrides?, String?> $converteroverrides =
       const ProfileOverridesConverter();
+  static TypeConverter<List<ProfileGroupMember>?, String?>
+  $convertergroupMembers = const ProfileGroupMembersConverter();
 }
 
 class RawProfile extends DataClass implements Insertable<RawProfile> {
@@ -427,6 +448,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
   final Set<String> unfoldSet;
   final int? order;
   final ProfileOverrides? overrides;
+  final List<ProfileGroupMember>? groupMembers;
   const RawProfile({
     required this.id,
     required this.type,
@@ -445,6 +467,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     required this.unfoldSet,
     this.order,
     this.overrides,
+    this.groupMembers,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -502,6 +525,11 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
         $ProfilesTable.$converteroverrides.toSql(overrides),
       );
     }
+    if (!nullToAbsent || groupMembers != null) {
+      map['group_members'] = Variable<String>(
+        $ProfilesTable.$convertergroupMembers.toSql(groupMembers),
+      );
+    }
     return map;
   }
 
@@ -540,6 +568,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       overrides: overrides == null && nullToAbsent
           ? const Value.absent()
           : Value(overrides),
+      groupMembers: groupMembers == null && nullToAbsent
+          ? const Value.absent()
+          : Value(groupMembers),
     );
   }
 
@@ -576,6 +607,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       unfoldSet: serializer.fromJson<Set<String>>(json['unfoldSet']),
       order: serializer.fromJson<int?>(json['order']),
       overrides: serializer.fromJson<ProfileOverrides?>(json['overrides']),
+      groupMembers: serializer.fromJson<List<ProfileGroupMember>?>(
+        json['groupMembers'],
+      ),
     );
   }
   @override
@@ -607,6 +641,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       'unfoldSet': serializer.toJson<Set<String>>(unfoldSet),
       'order': serializer.toJson<int?>(order),
       'overrides': serializer.toJson<ProfileOverrides?>(overrides),
+      'groupMembers': serializer.toJson<List<ProfileGroupMember>?>(
+        groupMembers,
+      ),
     };
   }
 
@@ -628,6 +665,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     Set<String>? unfoldSet,
     Value<int?> order = const Value.absent(),
     Value<ProfileOverrides?> overrides = const Value.absent(),
+    Value<List<ProfileGroupMember>?> groupMembers = const Value.absent(),
   }) => RawProfile(
     id: id ?? this.id,
     type: type ?? this.type,
@@ -653,6 +691,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     unfoldSet: unfoldSet ?? this.unfoldSet,
     order: order.present ? order.value : this.order,
     overrides: overrides.present ? overrides.value : this.overrides,
+    groupMembers: groupMembers.present ? groupMembers.value : this.groupMembers,
   );
   RawProfile copyWithCompanion(ProfilesCompanion data) {
     return RawProfile(
@@ -691,6 +730,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       unfoldSet: data.unfoldSet.present ? data.unfoldSet.value : this.unfoldSet,
       order: data.order.present ? data.order.value : this.order,
       overrides: data.overrides.present ? data.overrides.value : this.overrides,
+      groupMembers: data.groupMembers.present
+          ? data.groupMembers.value
+          : this.groupMembers,
     );
   }
 
@@ -713,7 +755,8 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
           ..write('selectedMap: $selectedMap, ')
           ..write('unfoldSet: $unfoldSet, ')
           ..write('order: $order, ')
-          ..write('overrides: $overrides')
+          ..write('overrides: $overrides, ')
+          ..write('groupMembers: $groupMembers')
           ..write(')'))
         .toString();
   }
@@ -737,6 +780,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     unfoldSet,
     order,
     overrides,
+    groupMembers,
   );
   @override
   bool operator ==(Object other) =>
@@ -758,7 +802,8 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
           other.selectedMap == this.selectedMap &&
           other.unfoldSet == this.unfoldSet &&
           other.order == this.order &&
-          other.overrides == this.overrides);
+          other.overrides == this.overrides &&
+          other.groupMembers == this.groupMembers);
 }
 
 class ProfilesCompanion extends UpdateCompanion<RawProfile> {
@@ -779,6 +824,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
   final Value<Set<String>> unfoldSet;
   final Value<int?> order;
   final Value<ProfileOverrides?> overrides;
+  final Value<List<ProfileGroupMember>?> groupMembers;
   const ProfilesCompanion({
     this.id = const Value.absent(),
     this.type = const Value.absent(),
@@ -797,6 +843,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     this.unfoldSet = const Value.absent(),
     this.order = const Value.absent(),
     this.overrides = const Value.absent(),
+    this.groupMembers = const Value.absent(),
   });
   ProfilesCompanion.insert({
     this.id = const Value.absent(),
@@ -816,6 +863,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     required Set<String> unfoldSet,
     this.order = const Value.absent(),
     this.overrides = const Value.absent(),
+    this.groupMembers = const Value.absent(),
   }) : type = Value(type),
        label = Value(label),
        url = Value(url),
@@ -842,6 +890,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     Expression<String>? unfoldSet,
     Expression<int>? order,
     Expression<String>? overrides,
+    Expression<String>? groupMembers,
   }) {
     return RawValuesInsertable({
       if (id != null) 'id': id,
@@ -862,6 +911,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
       if (unfoldSet != null) 'unfold_set': unfoldSet,
       if (order != null) 'order': order,
       if (overrides != null) 'overrides': overrides,
+      if (groupMembers != null) 'group_members': groupMembers,
     });
   }
 
@@ -883,6 +933,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     Value<Set<String>>? unfoldSet,
     Value<int?>? order,
     Value<ProfileOverrides?>? overrides,
+    Value<List<ProfileGroupMember>?>? groupMembers,
   }) {
     return ProfilesCompanion(
       id: id ?? this.id,
@@ -903,6 +954,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
       unfoldSet: unfoldSet ?? this.unfoldSet,
       order: order ?? this.order,
       overrides: overrides ?? this.overrides,
+      groupMembers: groupMembers ?? this.groupMembers,
     );
   }
 
@@ -974,6 +1026,11 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
         $ProfilesTable.$converteroverrides.toSql(overrides.value),
       );
     }
+    if (groupMembers.present) {
+      map['group_members'] = Variable<String>(
+        $ProfilesTable.$convertergroupMembers.toSql(groupMembers.value),
+      );
+    }
     return map;
   }
 
@@ -996,7 +1053,8 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
           ..write('selectedMap: $selectedMap, ')
           ..write('unfoldSet: $unfoldSet, ')
           ..write('order: $order, ')
-          ..write('overrides: $overrides')
+          ..write('overrides: $overrides, ')
+          ..write('groupMembers: $groupMembers')
           ..write(')'))
         .toString();
   }
@@ -5338,6 +5396,7 @@ typedef $$ProfilesTableCreateCompanionBuilder =
       required Set<String> unfoldSet,
       Value<int?> order,
       Value<ProfileOverrides?> overrides,
+      Value<List<ProfileGroupMember>?> groupMembers,
     });
 typedef $$ProfilesTableUpdateCompanionBuilder =
     ProfilesCompanion Function({
@@ -5358,6 +5417,7 @@ typedef $$ProfilesTableUpdateCompanionBuilder =
       Value<Set<String>> unfoldSet,
       Value<int?> order,
       Value<ProfileOverrides?> overrides,
+      Value<List<ProfileGroupMember>?> groupMembers,
     });
 
 final class $$ProfilesTableReferences
@@ -5557,6 +5617,16 @@ class $$ProfilesTableFilterComposer
   ColumnWithTypeConverterFilters<ProfileOverrides?, ProfileOverrides, String>
   get overrides => $composableBuilder(
     column: $table.overrides,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<
+    List<ProfileGroupMember>?,
+    List<ProfileGroupMember>,
+    String
+  >
+  get groupMembers => $composableBuilder(
+    column: $table.groupMembers,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
@@ -5779,6 +5849,11 @@ class $$ProfilesTableOrderingComposer
     column: $table.overrides,
     builder: (column) => ColumnOrderings(column),
   );
+
+  ColumnOrderings<String> get groupMembers => $composableBuilder(
+    column: $table.groupMembers,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$ProfilesTableAnnotationComposer
@@ -5861,6 +5936,12 @@ class $$ProfilesTableAnnotationComposer
 
   GeneratedColumnWithTypeConverter<ProfileOverrides?, String> get overrides =>
       $composableBuilder(column: $table.overrides, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<List<ProfileGroupMember>?, String>
+  get groupMembers => $composableBuilder(
+    column: $table.groupMembers,
+    builder: (column) => column,
+  );
 
   Expression<T> rulesRefs<T extends Object>(
     Expression<T> Function($$RulesTableAnnotationComposer a) f,
@@ -6040,6 +6121,8 @@ class $$ProfilesTableTableManager
                 Value<Set<String>> unfoldSet = const Value.absent(),
                 Value<int?> order = const Value.absent(),
                 Value<ProfileOverrides?> overrides = const Value.absent(),
+                Value<List<ProfileGroupMember>?> groupMembers =
+                    const Value.absent(),
               }) => ProfilesCompanion(
                 id: id,
                 type: type,
@@ -6058,6 +6141,7 @@ class $$ProfilesTableTableManager
                 unfoldSet: unfoldSet,
                 order: order,
                 overrides: overrides,
+                groupMembers: groupMembers,
               ),
           createCompanionCallback:
               ({
@@ -6079,6 +6163,8 @@ class $$ProfilesTableTableManager
                 required Set<String> unfoldSet,
                 Value<int?> order = const Value.absent(),
                 Value<ProfileOverrides?> overrides = const Value.absent(),
+                Value<List<ProfileGroupMember>?> groupMembers =
+                    const Value.absent(),
               }) => ProfilesCompanion.insert(
                 id: id,
                 type: type,
@@ -6097,6 +6183,7 @@ class $$ProfilesTableTableManager
                 unfoldSet: unfoldSet,
                 order: order,
                 overrides: overrides,
+                groupMembers: groupMembers,
               ),
           withReferenceMapper: (p0) => p0
               .map(

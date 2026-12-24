@@ -264,6 +264,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "addRule": MessageLookupByLibrary.simpleMessage("Add rule"),
     "addSettingEntry": MessageLookupByLibrary.simpleMessage("Add setting"),
     "addSsid": MessageLookupByLibrary.simpleMessage("Add SSID"),
+    "addSubLink": MessageLookupByLibrary.simpleMessage("Add secondary link"),
+    "addSubProfile": MessageLookupByLibrary.simpleMessage(
+      "Add secondary profile",
+    ),
     "addWidget": MessageLookupByLibrary.simpleMessage("Add widget"),
     "addedRules": MessageLookupByLibrary.simpleMessage("Added rules"),
     "additionalParameters": MessageLookupByLibrary.simpleMessage(
@@ -1086,6 +1090,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "localNetworkDeniedTip": MessageLookupByLibrary.simpleMessage(
       "Local network permission denied: using the gvisor stack, LAN is unreachable.",
     ),
+    "localProfileNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "Local profile (no update)",
+    ),
     "localProxies": MessageLookupByLibrary.simpleMessage("Local proxies"),
     "locationPermission": MessageLookupByLibrary.simpleMessage(
       "Location permission",
@@ -1113,6 +1120,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "logsTest": MessageLookupByLibrary.simpleMessage("Logs test"),
     "loopback": MessageLookupByLibrary.simpleMessage("UWP loopback exemption"),
     "loose": MessageLookupByLibrary.simpleMessage("Loose"),
+    "mainLink": MessageLookupByLibrary.simpleMessage("Main link"),
+    "mainProfile": MessageLookupByLibrary.simpleMessage("Main profile"),
     "manualRefreshIp": MessageLookupByLibrary.simpleMessage("Refresh IP"),
     "matchSourceIp": MessageLookupByLibrary.simpleMessage("Match source IP"),
     "matchTarget": MessageLookupByLibrary.simpleMessage("MATCH-TARGET"),
@@ -1313,6 +1322,21 @@ class MessageLookup extends MessageLookupByLibrary {
         MessageLookupByLibrary.simpleMessage(
           "Please enter the auto-update interval",
         ),
+    "profileGroup": MessageLookupByLibrary.simpleMessage("Group"),
+    "profileGroupAgeKeyTooltip": MessageLookupByLibrary.simpleMessage(
+      "Set age secret key for this link",
+    ),
+    "profileGroupDesc": MessageLookupByLibrary.simpleMessage(
+      "Merge multiple profiles with independent updates",
+    ),
+    "profileGroupFailed": MessageLookupByLibrary.simpleMessage("Failed"),
+    "profileGroupMembersEmpty": MessageLookupByLibrary.simpleMessage(
+      "Select a main profile",
+    ),
+    "profileGroupName": MessageLookupByLibrary.simpleMessage("Group name"),
+    "profileGroupNoOtherProfiles": MessageLookupByLibrary.simpleMessage(
+      "No available profiles yet. Add a profile first.",
+    ),
     "profileHasUpdate": MessageLookupByLibrary.simpleMessage(
       "The profile has been modified. Turn off auto update?",
     ),
@@ -1476,6 +1500,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Remote DNS resolution",
     ),
     "remove": MessageLookupByLibrary.simpleMessage("Remove"),
+    "removeFromGroup": MessageLookupByLibrary.simpleMessage(
+      "Remove from group",
+    ),
     "rename": MessageLookupByLibrary.simpleMessage("Rename"),
     "replace": MessageLookupByLibrary.simpleMessage("Replace"),
     "replaceAll": MessageLookupByLibrary.simpleMessage("Replace all"),
@@ -1693,6 +1720,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "secretKey": MessageLookupByLibrary.simpleMessage("Key"),
     "sectionsInEffect": m70,
     "selectAll": MessageLookupByLibrary.simpleMessage("Select all"),
+    "selectProfile": MessageLookupByLibrary.simpleMessage("Select profile"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Select proxies"),
     "selectProxyProviders": MessageLookupByLibrary.simpleMessage(
       "Select proxy providers",
@@ -1810,6 +1838,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "startupAndBackground": MessageLookupByLibrary.simpleMessage(
       "Startup and background",
     ),
+    "staticShareLinkNoUpdate": MessageLookupByLibrary.simpleMessage(
+      "Share link (no update)",
+    ),
     "status": MessageLookupByLibrary.simpleMessage("Status"),
     "statusDesc": MessageLookupByLibrary.simpleMessage(
       "With DNS off, the system DNS is used.",
@@ -1822,6 +1853,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "Strict route keeps traffic such as DNS from bypassing TUN, and other devices can no longer reach this one.",
     ),
     "style": MessageLookupByLibrary.simpleMessage("Style"),
+    "subLinkHint": MessageLookupByLibrary.simpleMessage(
+      "Optional; adding any creates a group",
+    ),
+    "subLinks": MessageLookupByLibrary.simpleMessage("Secondary links"),
+    "subProfiles": MessageLookupByLibrary.simpleMessage("Secondary profiles"),
     "subRule": MessageLookupByLibrary.simpleMessage("Sub-rule"),
     "subRuleEmpty": MessageLookupByLibrary.simpleMessage("Sub-rule is empty"),
     "subRuleNotEmpty": MessageLookupByLibrary.simpleMessage(
