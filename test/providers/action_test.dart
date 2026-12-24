@@ -535,6 +535,7 @@ void main() {
     });
 
     test('startCore reports failure when core init returns false', () async {
+      TestWidgetsFlutterBinding.ensureInitialized();
       final core = _MockCoreController();
       when(() => core.isInit).thenAnswer((_) async => false);
       when(() => core.init(any())).thenAnswer((_) async => false);
