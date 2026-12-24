@@ -156,59 +156,64 @@ void main() {
   });
 
   group('NodeRegionStore', () {
-    test('uses one URL per call and falls back only on non-timeout failure',
-        () async {
-      final requestedUrls = <List<String>>[];
-      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
-        final params = invocation.positionalArguments.first as OutboundIpParams;
-        requestedUrls.add(params.urls);
-        if (params.proxyName == 'node-fallback') {
-          if (params.urls.single == nodeRegionSources.first) {
-            return const OutboundIpResult(error: 'failed');
+    test(
+      'uses one URL per call and falls back only on non-timeout failure',
+      () async {
+        final requestedUrls = <List<String>>[];
+        when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+          final params =
+              invocation.positionalArguments.first as OutboundIpParams;
+          requestedUrls.add(params.urls);
+          if (params.proxyName == 'node-fallback') {
+            if (params.urls.single == nodeRegionSources.first) {
+              return const OutboundIpResult(error: 'failed');
+            }
+            return _countryIsResult('jp');
           }
-          return _countryIsResult('jp');
-        }
-        return const OutboundIpResult(error: 'timeout');
-      });
+          return const OutboundIpResult(error: 'timeout');
+        });
 
-      final container = buildContainer();
-      container.read(nodeRegionProvider.notifier).enqueue(
-        profileId: 1,
-        targets: const [
-          (name: 'node-fallback', type: 'Shadowsocks'),
-          (name: 'node-timeout', type: 'Hysteria2'),
-          (name: 'reject-node', type: 'Reject'),
-        ],
-      );
-      await Future<void>.delayed(
-        renderThrottleDuration + const Duration(milliseconds: 80),
-      );
+        final container = buildContainer();
+        container
+            .read(nodeRegionProvider.notifier)
+            .enqueue(
+              profileId: 1,
+              targets: const [
+                (name: 'node-fallback', type: 'Shadowsocks'),
+                (name: 'node-timeout', type: 'Hysteria2'),
+                (name: 'reject-node', type: 'Reject'),
+              ],
+            );
+        await Future<void>.delayed(
+          renderThrottleDuration + const Duration(milliseconds: 80),
+        );
 
-      expect(
-        requestedUrls,
-        unorderedEquals([
-          [nodeRegionSources.first],
-          [nodeRegionSources.first],
-          [nodeRegionSources[1]],
-        ]),
-      );
-      expect(
-        container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-fallback')],
-        'JP',
-      );
-      expect(
-        container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-timeout')],
-        isNull,
-      );
-    });
+        expect(
+          requestedUrls,
+          unorderedEquals([
+            [nodeRegionSources.first],
+            [nodeRegionSources.first],
+            [nodeRegionSources[1]],
+          ]),
+        );
+        expect(
+          container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-fallback')],
+          'JP',
+        );
+        expect(
+          container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-timeout')],
+          isNull,
+        );
+      },
+    );
 
     test('keeps existing flag when a subsequent probe fails', () async {
       final initial = LinkedHashMap<String, String>.of({
         nodeRegionKey(1, 'chain-hk'): 'HK',
       });
-      when(() => core.outboundIp(any())).thenAnswer(
-        (_) async => const OutboundIpResult(error: 'timeout'),
-      );
+      when(
+        () => core.outboundIp(any()),
+      ).thenAnswer((_) async => const OutboundIpResult(error: 'timeout'));
       final container = buildContainer(
         store: _FakeNodeRegionCacheStore(initial: initial),
       );
@@ -218,10 +223,12 @@ void main() {
         'HK',
       );
 
-      container.read(nodeRegionProvider.notifier).enqueue(
-        profileId: 1,
-        targets: const [(name: 'chain-hk', type: 'Fallback')],
-      );
+      container
+          .read(nodeRegionProvider.notifier)
+          .enqueue(
+            profileId: 1,
+            targets: const [(name: 'chain-hk', type: 'Fallback')],
+          );
       await Future<void>.delayed(
         renderThrottleDuration + const Duration(milliseconds: 80),
       );
@@ -246,13 +253,16 @@ void main() {
       });
       final container = buildContainer();
 
-      container.read(nodeRegionProvider.notifier).enqueue(
-        profileId: 1,
-        targets: [
-          for (var i = 0; i < 12; i++) (name: 'node-$i', type: 'ShadowQuic'),
-          (name: 'node-0', type: 'ShadowQuic'),
-        ],
-      );
+      container
+          .read(nodeRegionProvider.notifier)
+          .enqueue(
+            profileId: 1,
+            targets: [
+              for (var i = 0; i < 12; i++)
+                (name: 'node-$i', type: 'ShadowQuic'),
+              (name: 'node-0', type: 'ShadowQuic'),
+            ],
+          );
       await Future<void>.delayed(
         renderThrottleDuration + const Duration(milliseconds: 180),
       );
@@ -266,10 +276,9 @@ void main() {
       when(() => core.outboundIp(any())).thenAnswer((_) => release.future);
       final container = buildContainer();
 
-      container.read(nodeRegionProvider.notifier).enqueue(
-        profileId: 1,
-        targets: const [(name: 'HK-01', type: 'ss')],
-      );
+      container
+          .read(nodeRegionProvider.notifier)
+          .enqueue(profileId: 1, targets: const [(name: 'HK-01', type: 'ss')]);
       container.read(currentProfileIdProvider.notifier).value = 2;
       release.complete(_traceResult('HK'));
       await Future<void>.delayed(
@@ -290,142 +299,159 @@ void main() {
       });
       final container = buildContainer();
 
-      container.read(nodeRegionProvider.notifier).enqueue(
-        profileId: 1,
-        targets: [
-          for (var i = 0; i < 10; i++) (name: 'node-$i', type: 'ss'),
-        ],
-      );
+      container
+          .read(nodeRegionProvider.notifier)
+          .enqueue(
+            profileId: 1,
+            targets: [
+              for (var i = 0; i < 10; i++) (name: 'node-$i', type: 'ss'),
+            ],
+          );
       await Future<void>.delayed(const Duration(milliseconds: 100));
 
       expect(calls, lessThanOrEqualTo(maxConcurrentNodeRegionProbes));
     });
 
-    test('removes deleted profile entries even before disk load finishes',
-        () async {
-      final gate = Completer<void>();
-      final store = _DelayedNodeRegionCacheStore(
-        LinkedHashMap<String, String>.of({
-          nodeRegionKey(1, 'A'): 'HK',
+    test(
+      'removes deleted profile entries even before disk load finishes',
+      () async {
+        final gate = Completer<void>();
+        final store = _DelayedNodeRegionCacheStore(
+          LinkedHashMap<String, String>.of({
+            nodeRegionKey(1, 'A'): 'HK',
+            nodeRegionKey(2, 'B'): 'US',
+          }),
+          gate,
+        );
+        final container = buildContainer(store: store);
+
+        container.read(nodeRegionProvider.notifier).removeProfile(1);
+        gate.complete();
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+
+        expect(container.read(nodeRegionProvider), {
           nodeRegionKey(2, 'B'): 'US',
-        }),
-        gate,
-      );
-      final container = buildContainer(store: store);
+        });
+      },
+    );
 
-      container.read(nodeRegionProvider.notifier).removeProfile(1);
-      gate.complete();
-      await Future<void>.delayed(const Duration(milliseconds: 50));
+    test(
+      'links reachable delay results for both group and leaf cards',
+      () async {
+        const testUrl = 'http://delay.test';
+        when(() => core.asyncTestDelay(testUrl, 'leaf-sg')).thenAnswer(
+          (_) async => const Delay(name: 'leaf-sg', url: testUrl, value: 42),
+        );
+        when(() => core.asyncTestDelay(testUrl, 'dead-hk')).thenAnswer(
+          (_) async => const Delay(name: 'dead-hk', url: testUrl, value: -1),
+        );
+        when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+          final params =
+              invocation.positionalArguments.first as OutboundIpParams;
+          return _traceResult(params.proxyName == 'auto-group' ? 'TW' : 'SG');
+        });
 
-      expect(container.read(nodeRegionProvider), {nodeRegionKey(2, 'B'): 'US'});
-    });
-
-    test('links reachable delay results for both group and leaf cards',
-        () async {
-      const testUrl = 'http://delay.test';
-      when(() => core.asyncTestDelay(testUrl, 'leaf-sg')).thenAnswer(
-        (_) async => const Delay(name: 'leaf-sg', url: testUrl, value: 42),
-      );
-      when(() => core.asyncTestDelay(testUrl, 'dead-hk')).thenAnswer(
-        (_) async => const Delay(name: 'dead-hk', url: testUrl, value: -1),
-      );
-      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
-        final params = invocation.positionalArguments.first as OutboundIpParams;
-        return _traceResult(params.proxyName == 'auto-group' ? 'TW' : 'SG');
-      });
-
-      final container = buildContainer(
-        profile: const Profile(
-          id: 1,
-          autoUpdateDuration: Duration.zero,
-          selectedMap: {'auto-group': 'leaf-sg'},
-        ),
-      );
-      container.read(appSettingProvider.notifier).value = const AppSettingProps(
-        testUrl: testUrl,
-      );
-      container.read(groupsProvider.notifier).value = const [
-        Group(
-          type: GroupType.Selector,
-          name: 'Proxy',
-          all: [
-            Proxy(name: 'auto-group', type: 'URLTest'),
-            Proxy(name: 'leaf-sg', type: 'ShadowQuic'),
-            Proxy(name: 'dead-hk', type: 'Hysteria2'),
-          ],
-        ),
-        Group(
-          type: GroupType.URLTest,
-          name: 'auto-group',
-          now: 'leaf-sg',
-          all: [Proxy(name: 'leaf-sg', type: 'ShadowQuic')],
-        ),
-      ];
-
-      await container
-          .read(proxiesActionProvider.notifier)
-          .delayTestPageGroup('Proxy');
-      await Future<void>.delayed(
-        renderThrottleDuration + const Duration(milliseconds: 80),
-      );
-
-      final regions = container.read(nodeRegionProvider);
-      expect(regions[nodeRegionKey(1, 'auto-group')], 'TW');
-      expect(regions[nodeRegionKey(1, 'leaf-sg')], 'SG');
-      expect(regions[nodeRegionKey(1, 'dead-hk')], isNull);
-    });
-
-    test('triggers auto delay test once when a newly imported profile is ready',
-        () async {
-      const testUrl = 'http://delay.test';
-      when(() => core.asyncTestDelay(testUrl, 'HK-01')).thenAnswer(
-        (_) async => const Delay(name: 'HK-01', url: testUrl, value: 30),
-      );
-      when(() => core.outboundIp(any())).thenAnswer(
-        (_) async => _traceResult('HK'),
-      );
-      final container = ProviderContainer(
-        overrides: [
-          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
-          profilesProvider.overrideWith(TestProfiles.new),
-          currentProfileIdProvider.overrideWithBuild((_, _) => null),
-          coreStatusProvider.overrideWithBuild((_, _) => CoreStatus.connected),
-          initProvider.overrideWithBuild((_, _) => true),
-          nodeRegionCacheStoreProvider.overrideWithValue(
-            _FakeNodeRegionCacheStore(),
+        final container = buildContainer(
+          profile: const Profile(
+            id: 1,
+            autoUpdateDuration: Duration.zero,
+            selectedMap: {'auto-group': 'leaf-sg'},
           ),
-        ],
-      );
-      addTearDown(container.dispose);
-      container.read(appSettingProvider.notifier).value = const AppSettingProps(
-        testUrl: testUrl,
-      );
-      container.read(groupsProvider.notifier).value = const [
-        Group(
-          type: GroupType.Selector,
-          name: 'Proxy',
-          hidden: false,
-          all: [Proxy(name: 'HK-01', type: 'ss')],
-        ),
-      ];
-      final imported = Profile.normal(label: 'Sub', url: 'https://example.com');
-      container.read(profilesActionProvider.notifier).putProfile(imported);
+        );
+        container.read(appSettingProvider.notifier).value =
+            const AppSettingProps(testUrl: testUrl);
+        container.read(groupsProvider.notifier).value = const [
+          Group(
+            type: GroupType.Selector,
+            name: 'Proxy',
+            all: [
+              Proxy(name: 'auto-group', type: 'URLTest'),
+              Proxy(name: 'leaf-sg', type: 'ShadowQuic'),
+              Proxy(name: 'dead-hk', type: 'Hysteria2'),
+            ],
+          ),
+          Group(
+            type: GroupType.URLTest,
+            name: 'auto-group',
+            now: 'leaf-sg',
+            all: [Proxy(name: 'leaf-sg', type: 'ShadowQuic')],
+          ),
+        ];
 
-      container
-          .read(proxiesActionProvider.notifier)
-          .consumePendingAutoDelayTest(imported.id);
-      await Future<void>.delayed(
-        renderThrottleDuration + const Duration(milliseconds: 80),
-      );
-      container
-          .read(proxiesActionProvider.notifier)
-          .consumePendingAutoDelayTest(imported.id);
+        await container
+            .read(proxiesActionProvider.notifier)
+            .delayTestPageGroup('Proxy');
+        await Future<void>.delayed(
+          renderThrottleDuration + const Duration(milliseconds: 80),
+        );
 
-      verify(() => core.asyncTestDelay(testUrl, 'HK-01')).called(1);
-      expect(
-        container.read(nodeRegionProvider)[nodeRegionKey(imported.id, 'HK-01')],
-        'HK',
-      );
-    });
+        final regions = container.read(nodeRegionProvider);
+        expect(regions[nodeRegionKey(1, 'auto-group')], 'TW');
+        expect(regions[nodeRegionKey(1, 'leaf-sg')], 'SG');
+        expect(regions[nodeRegionKey(1, 'dead-hk')], isNull);
+      },
+    );
+
+    test(
+      'triggers auto delay test once when a newly imported profile is ready',
+      () async {
+        const testUrl = 'http://delay.test';
+        when(() => core.asyncTestDelay(testUrl, 'HK-01')).thenAnswer(
+          (_) async => const Delay(name: 'HK-01', url: testUrl, value: 30),
+        );
+        when(
+          () => core.outboundIp(any()),
+        ).thenAnswer((_) async => _traceResult('HK'));
+        final container = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            profilesProvider.overrideWith(TestProfiles.new),
+            currentProfileIdProvider.overrideWithBuild((_, _) => null),
+            coreStatusProvider.overrideWithBuild(
+              (_, _) => CoreStatus.connected,
+            ),
+            initProvider.overrideWithBuild((_, _) => true),
+            nodeRegionCacheStoreProvider.overrideWithValue(
+              _FakeNodeRegionCacheStore(),
+            ),
+          ],
+        );
+        addTearDown(container.dispose);
+        container.read(appSettingProvider.notifier).value =
+            const AppSettingProps(testUrl: testUrl);
+        container.read(groupsProvider.notifier).value = const [
+          Group(
+            type: GroupType.Selector,
+            name: 'Proxy',
+            hidden: false,
+            all: [Proxy(name: 'HK-01', type: 'ss')],
+          ),
+        ];
+        final imported = Profile.normal(
+          label: 'Sub',
+          url: 'https://example.com',
+        );
+        container.read(profilesActionProvider.notifier).putProfile(imported);
+
+        container
+            .read(proxiesActionProvider.notifier)
+            .consumePendingAutoDelayTest(imported.id);
+        await Future<void>.delayed(
+          renderThrottleDuration + const Duration(milliseconds: 80),
+        );
+        container
+            .read(proxiesActionProvider.notifier)
+            .consumePendingAutoDelayTest(imported.id);
+
+        verify(() => core.asyncTestDelay(testUrl, 'HK-01')).called(1);
+        expect(
+          container.read(nodeRegionProvider)[nodeRegionKey(
+            imported.id,
+            'HK-01',
+          )],
+          'HK',
+        );
+      },
+    );
   });
 }

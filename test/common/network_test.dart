@@ -250,15 +250,16 @@ void main() {
     test(
       'excludes self and custom TUN interfaces and link-local IPs',
       () async {
-      listing([
-        _FakeInterface('CustomTun', [_v4('198.18.0.1')]),
-        _FakeInterface('utun0', [_v4('10.9.0.1')]),
-        _FakeInterface('本地连接* 11', [_v4('169.254.33.134')]),
-        _FakeInterface('wlan0', [_v6('fe80::1')]),
-      ]);
+        listing([
+          _FakeInterface('CustomTun', [_v4('198.18.0.1')]),
+          _FakeInterface('utun0', [_v4('10.9.0.1')]),
+          _FakeInterface('本地连接* 11', [_v4('169.254.33.134')]),
+          _FakeInterface('wlan0', [_v6('fe80::1')]),
+        ]);
 
-      expect(await getLocalIpAddress(tunDevice: 'CustomTun'), '');
-    });
+        expect(await getLocalIpAddress(tunDevice: 'CustomTun'), '');
+      },
+    );
 
     test('prefers physical LAN IPv4 over virtual bridges and IPv6', () async {
       listing([
@@ -302,17 +303,19 @@ void main() {
       );
     });
 
-    test('falls back to Dart interfaces when Android probe returns null',
-        () async {
-      listing([
-        _FakeInterface('wlan0', [_v4('192.168.1.20')]),
-      ]);
+    test(
+      'falls back to Dart interfaces when Android probe returns null',
+      () async {
+        listing([
+          _FakeInterface('wlan0', [_v4('192.168.1.20')]),
+        ]);
 
-      expect(
-        await getLocalIpAddress(androidNetworksLoader: () async => null),
-        '192.168.1.20',
-      );
-    });
+        expect(
+          await getLocalIpAddress(androidNetworksLoader: () async => null),
+          '192.168.1.20',
+        );
+      },
+    );
 
     test('returns an empty string when nothing is listed', () async {
       listing([]);

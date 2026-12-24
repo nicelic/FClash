@@ -200,9 +200,8 @@ class VpnButton extends StatelessWidget {
         title: 'VPN',
         sections: [VpnSections(), NetworkOptionsSection(), TunSection()],
       ),
-      watchValue: (ref) => ref.watch(
-        vpnSettingProvider.select((state) => state.enable),
-      ),
+      watchValue: (ref) =>
+          ref.watch(vpnSettingProvider.select((state) => state.enable)),
       onChanged: (ref, value) {
         ref
             .read(vpnSettingProvider.notifier)

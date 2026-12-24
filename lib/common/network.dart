@@ -259,7 +259,10 @@ List<String> _readStringList(Object? raw) {
   if (raw is! List) {
     return const [];
   }
-  return [for (final item in raw) if (item is String) item];
+  return [
+    for (final item in raw)
+      if (item is String) item,
+  ];
 }
 
 @visibleForTesting
@@ -517,8 +520,7 @@ bool _isUsableIPv6(String address) {
 }
 
 bool _isWindowsOperStatusUp(int status) {
-  return status == _ifOperStatusConnected ||
-      status == _ifOperStatusOperational;
+  return status == _ifOperStatusConnected || status == _ifOperStatusOperational;
 }
 
 @visibleForTesting
@@ -609,9 +611,7 @@ List<DefaultRouteCandidate> parseLinuxProcNetRoute(String content) {
         metric == null) {
       continue;
     }
-    final nextHop = (flags & 0x2) != 0
-        ? _parseProcRouteIPv4(gatewayHex)
-        : null;
+    final nextHop = (flags & 0x2) != 0 ? _parseProcRouteIPv4(gatewayHex) : null;
     routes.add(
       DefaultRouteCandidate(
         interfaceName: device,
@@ -703,10 +703,9 @@ Map<String, bool> _readLinuxOperStates(Iterable<String> names) {
       continue;
     }
     try {
-      final state = File('/sys/class/net/$name/operstate')
-          .readAsStringSync()
-          .trim()
-          .toLowerCase();
+      final state = File(
+        '/sys/class/net/$name/operstate',
+      ).readAsStringSync().trim().toLowerCase();
       if (state.isNotEmpty) {
         states[name] =
             state != 'down' &&
@@ -782,8 +781,9 @@ WindowsNetworkSnapshot? _readWindowsNetworkSnapshot(
         .lookupFunction<_GetIpTableNative, _GetIpTable>('GetIpForwardTable');
     final getIpAddrTable = iphlpapi
         .lookupFunction<_GetIpTableNative, _GetIpTable>('GetIpAddrTable');
-    final getIfEntry = iphlpapi
-        .lookupFunction<_GetIfEntryNative, _GetIfEntry>('GetIfEntry');
+    final getIfEntry = iphlpapi.lookupFunction<_GetIfEntryNative, _GetIfEntry>(
+      'GetIfEntry',
+    );
 
     final forwardBytes = _readWindowsTable(getIpForwardTable);
     final addrBytes = _readWindowsTable(getIpAddrTable);
