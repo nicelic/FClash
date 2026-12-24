@@ -25,12 +25,11 @@ void main() {
     expect(coreKeys, containsAll(TunOverrideKey.values.map((key) => key.path)));
   });
 
-  test('no TunOverrideKey is one the network settings write', () {
+  test('network settings own disable-icmp-forwarding only', () {
     final networkKeys = defaultTun.toJson().keys.toSet();
 
-    for (final key in TunOverrideKey.values) {
-      expect(networkKeys, isNot(contains(key.path)));
-    }
+    expect(networkKeys, contains(TunOverrideKey.disableIcmpForwarding.path));
+    expect(networkKeys, isNot(contains(TunOverrideKey.excludeInterface.path)));
   });
 
   group('ProfileTun.overrideJson', () {

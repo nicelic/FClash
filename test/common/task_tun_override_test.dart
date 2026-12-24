@@ -44,7 +44,7 @@ void main() {
       expect(tun['dns-hijack'], ['0.0.0.0:53', '[::]:53']);
       expect(tun['auto-route'], true);
       expect(tun['strict-route'], true);
-      expect(tun['disable-icmp-forwarding'], isNull);
+      expect(tun['disable-icmp-forwarding'], isFalse);
       expect(tun['exclude-interface'], isNull);
       expect(tun['mtu'], 1400);
     },
@@ -83,7 +83,7 @@ void main() {
       );
 
       expect(tun['exclude-interface'], isNull);
-      expect(tun['disable-icmp-forwarding'], isNull);
+      expect(tun['disable-icmp-forwarding'], isFalse);
     },
   );
 }
