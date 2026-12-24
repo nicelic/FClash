@@ -217,6 +217,12 @@ void main() {
       final container = buildContainer(
         store: _FakeNodeRegionCacheStore(initial: initial),
       );
+      final subscription = container.listen(
+        nodeRegionProvider,
+        (_, _) {},
+        fireImmediately: true,
+      );
+      addTearDown(subscription.close);
       await Future<void>.delayed(const Duration(milliseconds: 20));
       expect(
         container.read(nodeRegionProvider)[nodeRegionKey(1, 'chain-hk')],
