@@ -59,34 +59,28 @@ Rect _strokeBounds(WidgetTester tester, Color color) {
 void main() {
   testWidgets('three series redraw without animations', (tester) async {
     await tester.pumpWidget(
-      _chart(
-        const [
-          LineChartSeries(
-            values: [1, 2, 3],
-            color: _totalColor,
-            strokeWidth: 2.8,
-            fill: true,
-          ),
-          LineChartSeries(values: [1, 1, 2], color: _downColor),
-          LineChartSeries(values: [0, 1, 1], color: _upColor),
-        ],
-        revision: 3,
-      ),
+      _chart(const [
+        LineChartSeries(
+          values: [1, 2, 3],
+          color: _totalColor,
+          strokeWidth: 2.8,
+          fill: true,
+        ),
+        LineChartSeries(values: [1, 1, 2], color: _downColor),
+        LineChartSeries(values: [0, 1, 1], color: _upColor),
+      ], revision: 3),
     );
     await tester.pumpWidget(
-      _chart(
-        const [
-          LineChartSeries(
-            values: [1, 2, 3, 40],
-            color: _totalColor,
-            strokeWidth: 2.8,
-            fill: true,
-          ),
-          LineChartSeries(values: [1, 1, 2, 30], color: _downColor),
-          LineChartSeries(values: [0, 1, 1, 10], color: _upColor),
-        ],
-        revision: 4,
-      ),
+      _chart(const [
+        LineChartSeries(
+          values: [1, 2, 3, 40],
+          color: _totalColor,
+          strokeWidth: 2.8,
+          fill: true,
+        ),
+        LineChartSeries(values: [1, 1, 2, 30], color: _downColor),
+        LineChartSeries(values: [0, 1, 1, 10], color: _upColor),
+      ], revision: 4),
     );
 
     expect(
@@ -109,7 +103,9 @@ void main() {
   ) async {
     await tester.pumpWidget(
       _chart(
-        const [LineChartSeries(values: [0, 16, 0], color: _totalColor)],
+        const [
+          LineChartSeries(values: [0, 16, 0], color: _totalColor),
+        ],
         revision: 3,
         capacity: 3,
       ),
@@ -120,7 +116,9 @@ void main() {
 
     await tester.pumpWidget(
       _chart(
-        const [LineChartSeries(values: [16, 0, 0, 0], color: _totalColor)],
+        const [
+          LineChartSeries(values: [16, 0, 0, 0], color: _totalColor),
+        ],
         revision: 4,
         capacity: 3,
       ),
@@ -130,18 +128,16 @@ void main() {
 
   testWidgets('a clear starts the chart over', (tester) async {
     await tester.pumpWidget(
-      _chart(
-        const [LineChartSeries(values: [1, 2, 3], color: _totalColor)],
-        revision: 3,
-      ),
+      _chart(const [
+        LineChartSeries(values: [1, 2, 3], color: _totalColor),
+      ], revision: 3),
     );
     expect(_strokeBounds(tester, _totalColor).height, greaterThan(0));
 
     await tester.pumpWidget(
-      _chart(
-        const [LineChartSeries(values: [], color: _totalColor)],
-        revision: 0,
-      ),
+      _chart(const [
+        LineChartSeries(values: [], color: _totalColor),
+      ], revision: 0),
     );
     expect(_strokeBounds(tester, _totalColor).height, 0);
   });
