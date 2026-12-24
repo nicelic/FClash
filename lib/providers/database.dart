@@ -1066,3 +1066,69 @@ class ProfileDisabledRuleIds extends _$ProfileDisabledRuleIds
     optimistic(next, () => database.rulesDao.putDisabled(profileId, ruleId));
   }
 }
+
+@riverpod
+class ProxyChains extends _$ProxyChains
+    with AsyncNotifierMixin, OptimisticMixin {
+  @override
+  Stream<List<ProxyChain>> build(int profileId) {
+    final query = database.proxyChainsDao.query(profileId);
+    return settled(query.watch(), query.get);
+  }
+
+  @override
+  bool updateShouldNotify(
+    AsyncValue<List<ProxyChain>> previous,
+    AsyncValue<List<ProxyChain>> next,
+  ) {
+    return !const ListEquality<ProxyChain>().equals(previous.value, next.value);
+  }
+
+  @override
+  List<ProxyChain> get value => state.value ?? const [];
+
+  void put(ProxyChain chain) {
+    final next = List<ProxyChain>.from(value);
+    final index = next.indexWhere((item) => item.id == chain.id);
+    if (index == -1) {
+      final nextOrder = next.isEmpty
+          ? 0
+          : next.fold<int>(
+                  0,
+                  (max, item) =>
+                      (item.order ?? 0) > max ? (item.order ?? 0) : max,
+                ) +
+                1;
+      next.add(chain.copyWith(profileId: profileId, order: nextOrder));
+    } else {
+      next[index] = chain.copyWith(
+        profileId: profileId,
+        order: chain.order ?? index,
+      );
+    }
+    final saved = index == -1 ? next.last : next[index];
+    optimistic(next, () => database.proxyChainsDao.put(saved));
+  }
+
+  void del(int id) {
+    final next = value.where((item) => item.id != id).toList();
+    optimistic(next, () => database.proxyChainsDao.del(id));
+  }
+
+  void setAll(List<ProxyChain> chains) {
+    final ordered = [
+      for (var i = 0; i < chains.length; i++)
+        chains[i].copyWith(profileId: profileId, order: i),
+    ];
+    optimistic(
+      ordered,
+      () => database.batch(
+        (b) => database.proxyChainsDao.setProfileChainsWithBatch(
+          profileId,
+          b,
+          ordered,
+        ),
+      ),
+    );
+  }
+}

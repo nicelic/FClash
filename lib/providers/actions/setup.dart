@@ -446,6 +446,7 @@ class SetupAction extends _$SetupAction {
       MakeRealProfileState(
         rules: rules,
         proxyGroups: proxyGroups,
+        proxyChains: isCustom ? const [] : setupState.proxyChains,
         injectedProxyProviders: injected.proxies,
         injectedRuleProviders: injected.rules,
         profilesPath: directory,

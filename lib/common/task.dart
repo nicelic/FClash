@@ -375,7 +375,13 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
         .toList();
   }
   rawConfig['rules'] = rules;
-  final yaml = await _encodeYaml(Map<String, dynamic>.from(rawConfig));
+  final nextConfig = data.proxyChains.isEmpty
+      ? Map<String, dynamic>.from(rawConfig)
+      : applyProxyChainsToConfig(
+          Map<String, dynamic>.from(rawConfig),
+          data.proxyChains,
+        );
+  final yaml = await _encodeYaml(nextConfig);
   return (yaml: yaml, md5: yaml.toMd5());
 }
 

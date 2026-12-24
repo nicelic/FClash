@@ -113,6 +113,7 @@ class BackupAction extends _$BackupAction {
         clashProviders: data.clashProviders,
         customProxies: data.customProxies,
         proxyDialers: data.proxyDialers,
+        proxyChains: data.proxyChains,
         isOverride: isOverride,
       );
     } catch (_) {

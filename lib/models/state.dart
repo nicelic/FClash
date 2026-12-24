@@ -345,6 +345,7 @@ abstract class MakeRealProfileState with _$MakeRealProfileState {
     @Default([]) List<String> authentication,
     @Default({}) Map<String, dynamic> injectedProxyProviders,
     @Default({}) Map<String, dynamic> injectedRuleProviders,
+    @Default([]) List<ProxyChain> proxyChains,
     String? matchTarget,
     @Default(false) bool safeMode,
   }) = _MakeRealProfileState;
@@ -362,6 +363,7 @@ abstract class MigrationData with _$MigrationData {
     @Default([]) List<ClashProvider> clashProviders,
     @Default([]) List<CustomProxy> customProxies,
     @Default([]) List<ProxyDialer> proxyDialers,
+    @Default([]) List<ProxyChain> proxyChains,
   }) = _MigrationData;
 }
 
@@ -381,6 +383,7 @@ abstract class SetupState with _$SetupState {
     @Default({}) Map<String, int> profileProviders,
     @Default([]) List<CustomProxy> appProxies,
     @Default({}) Map<int, String> proxyDialers,
+    @Default([]) List<ProxyChain> proxyChains,
     String? matchTarget,
   }) = _SetupState;
 }

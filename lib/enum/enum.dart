@@ -513,11 +513,21 @@ enum DashboardWidget {
   connections,
   runTime,
   proxyGroups,
-  profiles;
+  profiles,
+  proxyChains;
 
   final List<SupportPlatform> platforms;
 
   const DashboardWidget({this.platforms = SupportPlatform.values});
+}
+
+enum ProxyChainStrategy {
+  fallback('fallback'),
+  urlTest('url-test');
+
+  final String yamlValue;
+
+  const ProxyChainStrategy(this.yamlValue);
 }
 
 enum DnsQueryInitiator { app, rule, direct, proxy, other }
@@ -585,6 +595,7 @@ enum PageLabel {
   logs,
   requests,
   resources,
+  proxyChains,
   connections,
   dns,
 }

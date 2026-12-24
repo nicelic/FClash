@@ -1,0 +1,973 @@
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+void showProxyChainsSheet(BuildContext context) {
+  showSheet<void>(
+    context: context,
+    builder: (_) => const ProxyChainsView(),
+  );
+}
+
+class ProxyChainsView extends ConsumerStatefulWidget {
+  const ProxyChainsView({super.key});
+
+  @override
+  ConsumerState<ProxyChainsView> createState() => _ProxyChainsViewState();
+}
+
+class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
+  int? _expandedId;
+  ProxyChain? _newDraft;
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(currentProfileIdProvider, (previous, next) {
+      if (previous != next && mounted) {
+        setState(() {
+          _expandedId = null;
+          _newDraft = null;
+        });
+      }
+    });
+  }
+
+  void _startAdd(Profile profile, List<ProxyChain> existing) {
+    final draft = ProxyChain(
+      id: snowflake.id,
+      profileId: profile.id,
+      name: '',
+      order: existing.length,
+    );
+    setState(() {
+      _newDraft = draft;
+      _expandedId = draft.id;
+    });
+  }
+
+  void _toggleExpand(int id) {
+    setState(() {
+      _expandedId = _expandedId == id ? null : id;
+    });
+  }
+
+  void _handleSaved(ProxyChain saved, {required bool isNew, String? oldName}) {
+    ref
+        .read(profilesActionProvider.notifier)
+        .saveProxyChain(saved, previousName: oldName);
+    setState(() {
+      if (isNew) {
+        _newDraft = null;
+      }
+      _expandedId = null;
+    });
+  }
+
+  Future<void> _handleDelete(ProxyChain chain, {required bool isNew}) async {
+    if (isNew) {
+      setState(() {
+        _newDraft = null;
+        _expandedId = null;
+      });
+      return;
+    }
+    final appLocalizations = context.appLocalizations;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(appLocalizations.delete),
+        content: Text(appLocalizations.proxyChainDeleteConfirm(chain.name)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(appLocalizations.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(appLocalizations.delete),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    ref.read(profilesActionProvider.notifier).deleteProxyChain(chain);
+    setState(() {
+      if (_expandedId == chain.id) {
+        _expandedId = null;
+      }
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final profile = ref.watch(currentProfileProvider);
+    final isSupported = profile != null && profile.type != ProfileType.custom;
+    final chainsAsync = isSupported
+        ? ref.watch(proxyChainsProvider(profile.id))
+        : null;
+    final rawConfigAsync = isSupported
+        ? ref.watch(rawProfileConfigProvider(profile.id))
+        : null;
+    final chains = chainsAsync?.value ?? const <ProxyChain>[];
+    final rawConfig = rawConfigAsync?.value ?? const <String, dynamic>{};
+
+    if (isSupported && chainsAsync?.hasValue == true) {
+      final expandedId = _expandedId;
+      final draftId = _newDraft?.id;
+      if (expandedId != null &&
+          expandedId != draftId &&
+          chains.every((item) => item.id != expandedId)) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _expandedId == expandedId) {
+            setState(() => _expandedId = null);
+          }
+        });
+      }
+    }
+
+    final proxyMap = extractRawProxyMap(rawConfig);
+    final rawGroupNames = extractRawGroupNames(rawConfig);
+    final items = <({ProxyChain chain, bool isNew})>[
+      for (final chain in chains) (chain: chain, isNew: false),
+      if (_newDraft case final draft? when draft.profileId == profile?.id)
+        (chain: draft, isNew: true),
+    ];
+
+    final isLoading =
+        isSupported &&
+        ((chainsAsync?.isLoading ?? false) && !(chainsAsync?.hasValue ?? false) ||
+            (rawConfigAsync?.isLoading ?? false) &&
+                !(rawConfigAsync?.hasValue ?? false));
+
+    final nullLabel = switch (profile) {
+      null => appLocalizations.proxyChainNoProfile,
+      _ when profile.type == ProfileType.custom =>
+        appLocalizations.proxyChainCustomUnsupported,
+      _ => appLocalizations.proxyChainEmpty,
+    };
+
+    return CommonScaffold(
+      title: appLocalizations.proxyChains,
+      primaryAction: isSupported && !isLoading
+          ? IconButtonData(
+              glyph: AppGlyphs.add,
+              tooltip: appLocalizations.proxyChainAdd,
+              onPressed: () => _startAdd(profile, chains),
+            )
+          : null,
+      body: Builder(
+        builder: (context) {
+          final bottomInset = BottomInsetScope.of(context);
+          final topPadding = context.contentTopPadding;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (profile != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(16, topPadding, 16, 8),
+                  child: Row(
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.profiles,
+                        size: 16,
+                        color: context.colorScheme.onSurfaceVariant,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          profile.realLabel,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.labelLarge?.copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              Expanded(
+                child: NullStatusSwitcher(
+                  isLoading: isLoading,
+                  isEmpty: !isSupported || items.isEmpty,
+                  isSearching: false,
+                  nullStatus: NullStatus(
+                    illustration: NullStatusIllustration.proxies,
+                    label: isLoading ? null : nullLabel,
+                  ),
+                  child: ListView.builder(
+                    padding: EdgeInsets.fromLTRB(
+                      16,
+                      profile == null ? topPadding : 4,
+                      16,
+                      24 + bottomInset,
+                    ),
+                    itemCount: items.length,
+                    itemBuilder: (_, index) {
+                      final entry = items[index];
+                      final chain = entry.chain;
+                      return Padding(
+                        key: ValueKey('${chain.profileId}_${chain.id}'),
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: _ProxyChainCard(
+                          chain: chain,
+                          isNew: entry.isNew,
+                          expanded: _expandedId == chain.id,
+                          proxyMap: proxyMap,
+                          takenNames: {
+                            ...proxyMap.keys,
+                            ...rawGroupNames,
+                            for (final other in chains)
+                              if (other.id != chain.id) other.name,
+                          },
+                          onToggle: () => _toggleExpand(chain.id),
+                          onSave: (saved) => _handleSaved(
+                            saved,
+                            isNew: entry.isNew,
+                            oldName: entry.isNew ? null : chain.name,
+                          ),
+                          onDelete: () =>
+                              _handleDelete(chain, isNew: entry.isNew),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProxyChainCard extends StatefulWidget {
+  final ProxyChain chain;
+  final bool isNew;
+  final bool expanded;
+  final Map<String, Map<String, dynamic>> proxyMap;
+  final Set<String> takenNames;
+  final VoidCallback onToggle;
+  final ValueChanged<ProxyChain> onSave;
+  final VoidCallback onDelete;
+
+  const _ProxyChainCard({
+    required this.chain,
+    required this.isNew,
+    required this.expanded,
+    required this.proxyMap,
+    required this.takenNames,
+    required this.onToggle,
+    required this.onSave,
+    required this.onDelete,
+  });
+
+  @override
+  State<_ProxyChainCard> createState() => _ProxyChainCardState();
+}
+
+class _ProxyChainCardState extends State<_ProxyChainCard> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _urlController;
+  late final TextEditingController _intervalController;
+  late final TextEditingController _timeoutController;
+  late final TextEditingController _maxFailedController;
+  late final TextEditingController _toleranceController;
+  late final TextEditingController _statusController;
+
+  late List<String> _relayNodes;
+  late List<String> _landingNodes;
+  late ProxyChainStrategy _strategy;
+  late bool _lazy;
+  late bool _disableUdp;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController();
+    _urlController = TextEditingController();
+    _intervalController = TextEditingController();
+    _timeoutController = TextEditingController();
+    _maxFailedController = TextEditingController();
+    _toleranceController = TextEditingController();
+    _statusController = TextEditingController();
+    _resetFromWidget();
+  }
+
+  @override
+  void didUpdateWidget(covariant _ProxyChainCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.chain != widget.chain && !widget.expanded) {
+      _resetFromWidget();
+    } else if (oldWidget.chain != widget.chain &&
+        oldWidget.chain.id == widget.chain.id &&
+        !widget.isNew) {
+      _resetFromWidget();
+    }
+  }
+
+  void _resetFromWidget() {
+    final chain = widget.chain;
+    _nameController.text = chain.name;
+    _urlController.text = chain.testUrl;
+    _intervalController.text = chain.interval.toString();
+    _timeoutController.text = chain.timeout.toString();
+    _maxFailedController.text = chain.maxFailedTimes.toString();
+    _toleranceController.text = chain.tolerance.toString();
+    _statusController.text = chain.expectedStatus;
+    _relayNodes = List<String>.from(chain.relayNodes);
+    _landingNodes = List<String>.from(chain.landingNodes);
+    _strategy = chain.strategy;
+    _lazy = chain.lazy;
+    _disableUdp = chain.disableUdp;
+    _errorText = null;
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _urlController.dispose();
+    _intervalController.dispose();
+    _timeoutController.dispose();
+    _maxFailedController.dispose();
+    _toleranceController.dispose();
+    _statusController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickNodes({required bool isRelay}) async {
+    final current = isRelay ? _relayNodes : _landingNodes;
+    final opposite = isRelay ? _landingNodes : _relayNodes;
+    final oppositeSet = opposite.toSet();
+    final candidates = [
+      for (final entry in widget.proxyMap.entries)
+        if (!oppositeSet.contains(entry.key)) entry.key,
+    ];
+    final picked = await showSheet<List<String>>(
+      context: context,
+      builder: (_) => _NodePickerSheet(
+        title: isRelay
+            ? context.appLocalizations.proxyChainRelayNodes
+            : context.appLocalizations.proxyChainLandingNodes,
+        candidates: candidates,
+        proxyMap: widget.proxyMap,
+        initialSelected: current,
+        otherSideCount: opposite.length,
+      ),
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      if (isRelay) {
+        _relayNodes = picked;
+      } else {
+        _landingNodes = picked;
+      }
+      _errorText = null;
+    });
+  }
+
+  void _removeNode(String name, {required bool isRelay}) {
+    setState(() {
+      if (isRelay) {
+        _relayNodes = _relayNodes.where((item) => item != name).toList();
+      } else {
+        _landingNodes = _landingNodes.where((item) => item != name).toList();
+      }
+      _errorText = null;
+    });
+  }
+
+  void _submit() {
+    final appLocalizations = context.appLocalizations;
+    final name = _nameController.text.trim();
+    if (name.isEmpty) {
+      setState(() => _errorText = appLocalizations.proxyChainNameRequired);
+      return;
+    }
+    if (widget.takenNames.contains(name)) {
+      setState(() => _errorText = appLocalizations.proxyChainNameDuplicate);
+      return;
+    }
+    if (_relayNodes.isEmpty || _landingNodes.isEmpty) {
+      setState(() => _errorText = appLocalizations.proxyChainNodesRequired);
+      return;
+    }
+    if (!canSetProxyChainSideCounts(
+      relayCount: _relayNodes.length,
+      landingCount: _landingNodes.length,
+    )) {
+      setState(() => _errorText = appLocalizations.proxyChainDualLimitTip);
+      return;
+    }
+    final interval = (int.tryParse(_intervalController.text.trim()) ??
+            proxyChainDefaultIntervalSeconds)
+        .clamp(proxyChainMinIntervalSeconds, 86400);
+    final timeout = (int.tryParse(_timeoutController.text.trim()) ??
+            proxyChainDefaultTimeoutMillis)
+        .clamp(proxyChainMinTimeoutMillis, proxyChainMaxTimeoutMillis);
+    final maxFailedTimes = (int.tryParse(_maxFailedController.text.trim()) ??
+            proxyChainMinMaxFailedTimes)
+        .clamp(proxyChainMinMaxFailedTimes, 100);
+    final tolerance = (int.tryParse(_toleranceController.text.trim()) ??
+            proxyChainDefaultToleranceMillis)
+        .clamp(0, 10000);
+    final testUrl = _urlController.text.trim();
+    widget.onSave(
+      widget.chain.copyWith(
+        name: name,
+        relayNodes: _relayNodes,
+        landingNodes: _landingNodes,
+        strategy: _strategy,
+        testUrl: testUrl.isEmpty ? defaultTestUrl : testUrl,
+        interval: interval,
+        timeout: timeout,
+        maxFailedTimes: maxFailedTimes,
+        lazy: _lazy,
+        tolerance: tolerance,
+        expectedStatus: _statusController.text.trim(),
+        disableUdp: _disableUdp,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final usesAutoCheck = _relayNodes.length > 1 || _landingNodes.length > 1;
+    final totalPairs = _relayNodes.length * _landingNodes.length;
+    final parsedInterval =
+        int.tryParse(_intervalController.text.trim()) ??
+        proxyChainDefaultIntervalSeconds;
+    final parsedTimeout =
+        int.tryParse(_timeoutController.text.trim()) ??
+        proxyChainDefaultTimeoutMillis;
+    final udpMismatch = proxyChainHasUdpMismatch(
+      relayNodes: _relayNodes,
+      landingNodes: _landingNodes,
+      proxyMap: widget.proxyMap,
+    );
+    final titleText = widget.isNew && widget.chain.name.isEmpty
+        ? appLocalizations.proxyChainAdd
+        : widget.chain.name;
+    final summaryText =
+        '${appLocalizations.proxyChainRelayNodes}: ${_relayNodes.length}  ·  '
+        '${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}';
+
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      shape: AppShape.xl,
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            customBorder: AppShape.xl,
+            onTap: widget.onToggle,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+              child: Row(
+                children: [
+                  GlyphIcon(
+                    AppGlyphs.link,
+                    size: 18,
+                    color: colorScheme.primary,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          titleText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.titleMedium,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          summaryText,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  GlyphIcon(
+                    widget.expanded
+                        ? AppGlyphs.chevronUp
+                        : AppGlyphs.chevronDown,
+                    size: 18,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedSize(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            child: widget.expanded
+                ? Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
+                          controller: _nameController,
+                          decoration: InputDecoration(
+                            labelText: appLocalizations.proxyChainName,
+                            isDense: true,
+                          ),
+                          onChanged: (_) {
+                            if (_errorText != null) {
+                              setState(() => _errorText = null);
+                            }
+                          },
+                        ),
+                        const SizedBox(height: 12),
+                        _NodeSelectionSection(
+                          label: appLocalizations.proxyChainRelayNodes,
+                          nodes: _relayNodes,
+                          onAdd: () => _pickNodes(isRelay: true),
+                          onRemove: (name) => _removeNode(name, isRelay: true),
+                        ),
+                        const SizedBox(height: 12),
+                        _NodeSelectionSection(
+                          label: appLocalizations.proxyChainLandingNodes,
+                          nodes: _landingNodes,
+                          onAdd: () => _pickNodes(isRelay: false),
+                          onRemove: (name) => _removeNode(name, isRelay: false),
+                        ),
+                        const SizedBox(height: 12),
+                        _HintBanner(
+                          text: usesAutoCheck
+                              ? appLocalizations.proxyChainAutoCheckHint
+                              : appLocalizations.proxyChainSingleNodeHint,
+                        ),
+                        if (udpMismatch) ...[
+                          const SizedBox(height: 8),
+                          _HintBanner(
+                            text: appLocalizations.proxyChainUdpWarning,
+                            isWarning: true,
+                          ),
+                        ],
+                        if (totalPairs >= 30) ...[
+                          const SizedBox(height: 8),
+                          _HintBanner(
+                            text: appLocalizations.proxyChainHighCountTip,
+                            isWarning: true,
+                          ),
+                        ],
+                        if (usesAutoCheck) ...[
+                          const SizedBox(height: 16),
+                          Text(
+                            appLocalizations.proxyChainTestSettings,
+                            style: context.textTheme.titleSmall,
+                          ),
+                          const SizedBox(height: 8),
+                          DropdownButtonFormField<ProxyChainStrategy>(
+                            key: ValueKey(_strategy),
+                            initialValue: _strategy,
+                            decoration: InputDecoration(
+                              labelText: appLocalizations.proxyChainStrategy,
+                              isDense: true,
+                            ),
+                            items: [
+                              for (final strategy in ProxyChainStrategy.values)
+                                DropdownMenuItem(
+                                  value: strategy,
+                                  child: Text(strategy.label),
+                                ),
+                            ],
+                            onChanged: (value) {
+                              if (value != null) {
+                                setState(() => _strategy = value);
+                              }
+                            },
+                          ),
+                          const SizedBox(height: 10),
+                          TextField(
+                            controller: _urlController,
+                            decoration: InputDecoration(
+                              labelText: appLocalizations.testUrl,
+                              isDense: true,
+                            ),
+                            onChanged: (_) => setState(() {}),
+                          ),
+                          if (_urlController.text
+                              .trim()
+                              .toLowerCase()
+                              .startsWith('http://')) ...[
+                            const SizedBox(height: 6),
+                            _HintBanner(
+                              text: appLocalizations.proxyChainHttpUrlWarning,
+                              isWarning: true,
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _intervalController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        appLocalizations.proxyChainIntervalSeconds,
+                                    isDense: true,
+                                  ),
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _timeoutController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText:
+                                        appLocalizations.proxyChainTimeoutMillis,
+                                    isDense: true,
+                                  ),
+                                  onChanged: (_) => setState(() {}),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (parsedInterval < 15) ...[
+                            const SizedBox(height: 6),
+                            _HintBanner(
+                              text: appLocalizations.proxyChainIntervalWarning,
+                              isWarning: true,
+                            ),
+                          ],
+                          if (parsedTimeout > parsedInterval * 1000) ...[
+                            const SizedBox(height: 6),
+                            _HintBanner(
+                              text: appLocalizations.proxyChainTimeoutWarning,
+                              isWarning: true,
+                            ),
+                          ],
+                          const SizedBox(height: 10),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: TextField(
+                                  controller: _maxFailedController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: appLocalizations.maxFailedTimes,
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Expanded(
+                                child: TextField(
+                                  controller: _statusController,
+                                  decoration: InputDecoration(
+                                    labelText: appLocalizations.expectedStatus,
+                                    isDense: true,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          if (_strategy == ProxyChainStrategy.urlTest) ...[
+                            const SizedBox(height: 10),
+                            TextField(
+                              controller: _toleranceController,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText:
+                                    appLocalizations.proxyChainToleranceMillis,
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                          const SizedBox(height: 6),
+                          SwitchListTile(
+                            contentPadding: EdgeInsets.zero,
+                            title: Text(appLocalizations.proxyChainLazy),
+                            subtitle: Text(appLocalizations.proxyChainLazyDesc),
+                            value: _lazy,
+                            onChanged: (value) => setState(() => _lazy = value),
+                          ),
+                        ],
+                        SwitchListTile(
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(appLocalizations.disableUDP),
+                          value: _disableUdp,
+                          onChanged: (value) =>
+                              setState(() => _disableUdp = value),
+                        ),
+                        if (_errorText != null) ...[
+                          const SizedBox(height: 6),
+                          Text(
+                            _errorText!,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.error,
+                            ),
+                          ),
+                        ],
+                        const SizedBox(height: 12),
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            TextButton(
+                              onPressed: widget.onDelete,
+                              style: TextButton.styleFrom(
+                                foregroundColor: colorScheme.error,
+                              ),
+                              child: Text(appLocalizations.delete),
+                            ),
+                            const SizedBox(width: 8),
+                            FilledButton(
+                              onPressed: _submit,
+                              child: Text(appLocalizations.save),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NodeSelectionSection extends StatelessWidget {
+  final String label;
+  final List<String> nodes;
+  final VoidCallback onAdd;
+  final ValueChanged<String> onRemove;
+
+  const _NodeSelectionSection({
+    required this.label,
+    required this.nodes,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                '$label (${appLocalizations.proxyChainSelectedCount(nodes.length)})',
+                style: context.textTheme.labelLarge,
+              ),
+            ),
+            TextButton(
+              onPressed: onAdd,
+              child: Text(appLocalizations.proxyChainSelectNodes),
+            ),
+          ],
+        ),
+        if (nodes.isNotEmpty)
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final name in nodes)
+                InputChip(
+                  label: Text(name, overflow: TextOverflow.ellipsis),
+                  onDeleted: () => onRemove(name),
+                ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+class _HintBanner extends StatelessWidget {
+  final String text;
+  final bool isWarning;
+
+  const _HintBanner({required this.text, this.isWarning = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final fg = isWarning ? colorScheme.error : colorScheme.onSurfaceVariant;
+    final bg = isWarning
+        ? colorScheme.errorContainer.withValues(alpha: 0.45)
+        : colorScheme.surfaceContainerHighest.withValues(alpha: 0.6);
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: bg, shape: AppShape.md),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            GlyphIcon(
+              isWarning ? AppGlyphs.warning : AppGlyphs.info,
+              size: 16,
+              color: fg,
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                text,
+                style: context.textTheme.bodySmall?.copyWith(color: fg),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NodePickerSheet extends StatefulWidget {
+  final String title;
+  final List<String> candidates;
+  final Map<String, Map<String, dynamic>> proxyMap;
+  final List<String> initialSelected;
+  final int otherSideCount;
+
+  const _NodePickerSheet({
+    required this.title,
+    required this.candidates,
+    required this.proxyMap,
+    required this.initialSelected,
+    required this.otherSideCount,
+  });
+
+  @override
+  State<_NodePickerSheet> createState() => _NodePickerSheetState();
+}
+
+class _NodePickerSheetState extends State<_NodePickerSheet> {
+  late final TextEditingController _searchController;
+  late final List<String> _selected;
+  String _query = '';
+  String? _limitWarning;
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController();
+    _selected = List<String>.from(widget.initialSelected);
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggle(String name) {
+    setState(() {
+      _limitWarning = null;
+      if (_selected.contains(name)) {
+        _selected.remove(name);
+        return;
+      }
+      final nextCount = _selected.length + 1;
+      if (!canSetProxyChainSideCounts(
+        relayCount: nextCount,
+        landingCount: widget.otherSideCount,
+      )) {
+        _limitWarning = context.appLocalizations.proxyChainDualLimitTip;
+        return;
+      }
+      _selected.add(name);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final query = _query.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? widget.candidates
+        : [
+            for (final name in widget.candidates)
+              if (name.toLowerCase().contains(query)) name,
+          ];
+    return CommonScaffold(
+      title: widget.title,
+      primaryAction: IconButtonData(
+        glyph: AppGlyphs.check,
+        tooltip: appLocalizations.confirm,
+        onPressed: () => Navigator.of(context).pop(_selected),
+      ),
+      body: Builder(
+        builder: (context) {
+          final bottomInset = BottomInsetScope.of(context);
+          final topPadding = context.contentTopPadding;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: EdgeInsets.fromLTRB(16, topPadding, 16, 8),
+                child: TextField(
+                  controller: _searchController,
+                  decoration: InputDecoration(
+                    hintText: appLocalizations.search,
+                    prefixIcon: const Padding(
+                      padding: EdgeInsets.all(12),
+                      child: GlyphIcon(AppGlyphs.search, size: 18),
+                    ),
+                    isDense: true,
+                  ),
+                  onChanged: (value) => setState(() => _query = value),
+                ),
+              ),
+              if (_limitWarning != null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: _HintBanner(text: _limitWarning!, isWarning: true),
+                ),
+              Expanded(
+                child: ListView.builder(
+                  padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
+                  itemCount: filtered.length,
+                  itemBuilder: (_, index) {
+                    final name = filtered[index];
+                    final type = widget.proxyMap[name]?['type']?.toString() ?? '';
+                    final isSelected = _selected.contains(name);
+                    return CheckboxListTile(
+                      shape: AppShape.md,
+                      value: isSelected,
+                      title: Text(name, overflow: TextOverflow.ellipsis),
+                      subtitle: type.isEmpty ? null : Text(type),
+                      onChanged: (_) => _toggle(name),
+                    );
+                  },
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}

@@ -14,8 +14,19 @@ extension PageLabelL10n on PageLabel {
       PageLabel.logs => appLocalizations.logs,
       PageLabel.requests => appLocalizations.recentRequests,
       PageLabel.resources => appLocalizations.resources,
+      PageLabel.proxyChains => appLocalizations.proxyChains,
       PageLabel.connections => appLocalizations.liveConnections,
       PageLabel.dns => appLocalizations.dnsQueries,
+    };
+  }
+}
+
+extension ProxyChainStrategyL10n on ProxyChainStrategy {
+  String get label {
+    final appLocalizations = currentAppLocalizations;
+    return switch (this) {
+      ProxyChainStrategy.fallback => appLocalizations.proxyChainStrategyFallback,
+      ProxyChainStrategy.urlTest => appLocalizations.proxyChainStrategyUrlTest,
     };
   }
 }

@@ -142,6 +142,7 @@ class ProfilesAction extends _$ProfilesAction {
         validate: (path, key) => _core.validateProfile(path, key),
       );
       ref.read(profilesProvider.notifier).put(newProfile);
+      await _reconcileProxyChains(newProfile);
       if (profile.id == ref.read(currentProfileIdProvider)) {
         ref
             .read(setupActionProvider.notifier)
@@ -450,6 +451,115 @@ class ProfilesAction extends _$ProfilesAction {
 
   void reorder(List<Profile> profiles) {
     ref.read(profilesProvider.notifier).reorder(profiles);
+  }
+
+  Future<void> _reconcileProxyChains(Profile profile) async {
+    if (profile.type == ProfileType.custom) {
+      return;
+    }
+    final chains = await database.proxyChainsDao.query(profile.id).get();
+    if (chains.isEmpty) {
+      return;
+    }
+    final Map<String, dynamic> rawConfig;
+    try {
+      rawConfig = await _core.getConfig(profile.id);
+    } catch (error) {
+      commonPrint.log(
+        'reconcileProxyChains(${profile.id}) failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return;
+    }
+    final availableNames = extractRawProxyNames(rawConfig);
+    final result = reconcileProxyChains(
+      chains: chains,
+      availableProxyNames: availableNames,
+    );
+    if (result.skippedEmptySubscription) {
+      dialogs.showNotifier(
+        currentAppLocalizations.proxyChainSkippedEmptyTip,
+        level: MessageLevel.warning,
+      );
+      return;
+    }
+    if (!result.hasChanges) {
+      return;
+    }
+    await database.batch(
+      (b) => database.proxyChainsDao.setProfileChainsWithBatch(
+        profile.id,
+        b,
+        result.keptChains,
+      ),
+    );
+    final removedChainNames = {
+      for (final chain in result.removedChains) chain.name,
+    };
+    if (removedChainNames.isNotEmpty) {
+      final latestProfile = ref.read(profilesProvider).getProfile(profile.id);
+      if (latestProfile != null) {
+        ref
+            .read(profilesProvider.notifier)
+            .put(
+              cleanRemovedProxyChainsFromProfile(
+                latestProfile,
+                removedChainNames,
+              ),
+            );
+      }
+    }
+    final parts = <String>[
+      if (removedChainNames.isNotEmpty)
+        currentAppLocalizations.proxyChainAutoRemovedTip(
+          removedChainNames.join(', '),
+        ),
+      if (result.removedNodesByChain.isNotEmpty)
+        currentAppLocalizations.proxyChainNodesPrunedTip(
+          result.removedNodesByChain.entries
+              .map((e) => '${e.key}: ${e.value.join(', ')}')
+              .join('; '),
+        ),
+    ];
+    if (parts.isNotEmpty) {
+      dialogs.showNotifier(parts.join(' '), level: MessageLevel.warning);
+    }
+  }
+
+  void saveProxyChain(ProxyChain chain, {String? previousName}) {
+    final profileId = chain.profileId;
+    ref.read(proxyChainsProvider(profileId).notifier).put(chain);
+    if (previousName != null && previousName != chain.name) {
+      final profile = ref.read(profilesProvider).getProfile(profileId);
+      if (profile != null) {
+        ref
+            .read(profilesProvider.notifier)
+            .put(
+              renameProxyChainInProfile(
+                profile,
+                oldName: previousName,
+                newName: chain.name,
+              ),
+            );
+      }
+    }
+    if (profileId == ref.read(currentProfileIdProvider)) {
+      ref.read(setupActionProvider.notifier).applyProfileDebounce();
+    }
+  }
+
+  void deleteProxyChain(ProxyChain chain) {
+    final profileId = chain.profileId;
+    ref.read(proxyChainsProvider(profileId).notifier).del(chain.id);
+    final profile = ref.read(profilesProvider).getProfile(profileId);
+    if (profile != null) {
+      ref
+          .read(profilesProvider.notifier)
+          .put(cleanRemovedProxyChainsFromProfile(profile, {chain.name}));
+    }
+    if (profileId == ref.read(currentProfileIdProvider)) {
+      ref.read(setupActionProvider.notifier).applyProfileDebounce();
+    }
   }
 
   Future<void> clearEffect(int profileId) async {

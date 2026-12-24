@@ -33,12 +33,35 @@ ExtendType extendType(Ref ref, int? profileId) {
 
 @riverpod
 Future<ClashConfig> clashConfig(Ref ref, int profileId) async {
-  final type = ref.read(profileProvider(profileId))?.type;
-  if (type == ProfileType.custom) {
+  final info = ref.watch(
+    profileProvider(profileId).select(
+      (state) => (
+        type: state?.type,
+        updatedAt: state?.lastUpdateDate?.millisecondsSinceEpoch,
+      ),
+    ),
+  );
+  if (info.type == ProfileType.custom) {
     return const ClashConfig();
   }
   final configMap = await ref.read(coreHandlerProvider).getConfig(profileId);
   return clashConfigTask(configMap);
+}
+
+@riverpod
+Future<Map<String, dynamic>> rawProfileConfig(Ref ref, int profileId) async {
+  final info = ref.watch(
+    profileProvider(profileId).select(
+      (state) => (
+        type: state?.type,
+        updatedAt: state?.lastUpdateDate?.millisecondsSinceEpoch,
+      ),
+    ),
+  );
+  if (info.type == null || info.type == ProfileType.custom) {
+    return const {};
+  }
+  return ref.read(coreHandlerProvider).getConfig(profileId);
 }
 
 @riverpod
@@ -68,6 +91,7 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
   Map<String, int> profileProviders = const {};
   List<CustomProxy> appProxies = [];
   Map<int, String> proxyDialers = const {};
+  List<ProxyChain> proxyChains = const [];
   Script? script;
   if (profileId != null) {
     if (profileType == ProfileType.custom) {
@@ -81,12 +105,15 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
             in await database.proxyDialersDao.query(profileId).get())
           dialer.proxyId: dialer.target,
       };
-    } else if (extendType == ExtendType.standard) {
-      addedRules = await database.rulesDao.queryAddedRules(profileId).get();
-    } else if (extendType == ExtendType.script) {
-      script = scriptId == null
-          ? null
-          : await database.scriptsDao.get(scriptId).getSingleOrNull();
+    } else {
+      proxyChains = await ref.watch(proxyChainsProvider(profileId).future);
+      if (extendType == ExtendType.standard) {
+        addedRules = await database.rulesDao.queryAddedRules(profileId).get();
+      } else if (extendType == ExtendType.script) {
+        script = scriptId == null
+            ? null
+            : await database.scriptsDao.get(scriptId).getSingleOrNull();
+      }
     }
   }
   return SetupState(
@@ -94,6 +121,7 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
     profileProviders: profileProviders,
     appProxies: appProxies,
     proxyDialers: proxyDialers,
+    proxyChains: proxyChains,
     rules: rules,
     proxyGroups: proxyGroups,
     profileId: profileId,

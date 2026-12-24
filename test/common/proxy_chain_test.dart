@@ -1,0 +1,284 @@
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+Map<String, dynamic> _sampleConfig() {
+  return {
+    'proxies': [
+      {'name': 'relay-a', 'type': 'ss', 'server': 'a.example', 'port': 443, 'udp': true},
+      {'name': 'relay-b', 'type': 'ss', 'server': 'b.example', 'port': 443, 'udp': false},
+      {'name': 'exit-1', 'type': 'socks5', 'server': 'e1.example', 'port': 1080, 'udp': true},
+      {'name': 'exit-2', 'type': 'hysteria2', 'server': 'e2.example', 'port': 443, 'udp': true},
+    ],
+    'proxy-groups': [
+      {'name': '节点选择', 'type': 'select', 'proxies': ['自动选择', 'relay-a']},
+      {'name': '自动选择', 'type': 'url-test', 'proxies': ['relay-a', 'relay-b']},
+      {'name': '故障转移', 'type': 'fallback', 'proxies': ['relay-a', 'relay-b']},
+      {'name': '负载均衡', 'type': 'load-balance', 'proxies': ['relay-a', 'relay-b']},
+      {'name': '全球直连', 'type': 'select', 'proxies': ['DIRECT']},
+      {'name': '全球拦截', 'type': 'select', 'proxies': ['REJECT']},
+      {'name': '隐藏组', 'type': 'select', 'hidden': true, 'proxies': ['relay-a']},
+      {
+        'name': '全节点组',
+        'type': 'select',
+        'include-all-proxies': true,
+        'exclude-filter': '广告',
+      },
+      {'name': 'GLOBAL', 'type': 'select', 'proxies': ['节点选择']},
+    ],
+  };
+}
+
+void main() {
+  group('canSetProxyChainSideCounts', () {
+    test('allows unlimited single side and caps dual multi-select at 10x10', () {
+      expect(canSetProxyChainSideCounts(relayCount: 50, landingCount: 1), true);
+      expect(canSetProxyChainSideCounts(relayCount: 1, landingCount: 50), true);
+      expect(canSetProxyChainSideCounts(relayCount: 10, landingCount: 10), true);
+      expect(canSetProxyChainSideCounts(relayCount: 11, landingCount: 2), false);
+      expect(canSetProxyChainSideCounts(relayCount: 2, landingCount: 11), false);
+    });
+  });
+
+  group('applyProxyChainsToConfig', () {
+    test('single relay and single landing omits auto URL health check', () {
+      final result = applyProxyChainsToConfig(_sampleConfig(), [
+        const ProxyChain(
+          id: 1,
+          profileId: 10,
+          name: '链式A',
+          relayNodes: ['relay-a'],
+          landingNodes: ['exit-1'],
+        ),
+      ]);
+      final groups = (result['proxy-groups'] as List).cast<Map<String, dynamic>>();
+      final chainGroup = groups.firstWhere((g) => g['name'] == '链式A');
+      expect(chainGroup['type'], 'select');
+      expect(chainGroup.containsKey('url'), false);
+      expect(chainGroup.containsKey('interval'), false);
+      final derivedNames = (chainGroup['proxies'] as List).cast<String>();
+      expect(derivedNames, hasLength(1));
+
+      final proxies = (result['proxies'] as List).cast<Map<String, dynamic>>();
+      final derived = proxies.firstWhere((p) => p['name'] == derivedNames.first);
+      expect(derived['dialer-proxy'], 'relay-a');
+      expect(derived['server'], 'e1.example');
+    });
+
+    test('multi-node chain enables health checks and injects at end of non-auto groups', () {
+      final result = applyProxyChainsToConfig(_sampleConfig(), [
+        const ProxyChain(
+          id: 1,
+          profileId: 10,
+          name: '链式A',
+          relayNodes: ['relay-a', 'relay-b'],
+          landingNodes: ['exit-1', 'exit-2'],
+          strategy: ProxyChainStrategy.urlTest,
+          testUrl: 'https://cp.cloudflare.com/generate_204',
+          interval: 5,
+          timeout: 2500,
+          maxFailedTimes: 1,
+          lazy: false,
+          tolerance: 80,
+          expectedStatus: '204',
+          disableUdp: true,
+        ),
+        const ProxyChain(
+          id: 2,
+          profileId: 10,
+          name: '链式B',
+          relayNodes: ['relay-a'],
+          landingNodes: ['exit-1'],
+        ),
+      ]);
+      final groups = (result['proxy-groups'] as List).cast<Map<String, dynamic>>();
+      final chainA = groups.firstWhere((g) => g['name'] == '链式A');
+      expect(chainA['type'], 'url-test');
+      expect(chainA['url'], 'https://cp.cloudflare.com/generate_204');
+      expect(chainA['interval'], 5);
+      expect(chainA['timeout'], 2500);
+      expect(chainA['max-failed-times'], 2);
+      expect(chainA['lazy'], false);
+      expect(chainA['tolerance'], 80);
+      expect(chainA['expected-status'], '204');
+      expect(chainA['empty-fallback'], 'REJECT');
+      expect(chainA['disable-udp'], true);
+      expect((chainA['proxies'] as List), hasLength(4));
+
+      final proxies = (result['proxies'] as List).cast<Map<String, dynamic>>();
+      final derivedA = [
+        for (final name in (chainA['proxies'] as List).cast<String>())
+          proxies.firstWhere((p) => p['name'] == name),
+      ];
+      expect(derivedA.map((p) => p['server']), [
+        'e1.example',
+        'e1.example',
+        'e2.example',
+        'e2.example',
+      ]);
+      expect(derivedA.map((p) => p['dialer-proxy']), [
+        'relay-a',
+        'relay-b',
+        'relay-a',
+        'relay-b',
+      ]);
+
+      final selectGroup = groups.firstWhere((g) => g['name'] == '节点选择');
+      expect(selectGroup['proxies'], ['自动选择', 'relay-a', '链式A', '链式B']);
+      expect(groups.firstWhere((g) => g['name'] == '全球直连')['proxies'], [
+        'DIRECT',
+        '链式A',
+        '链式B',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == '全球拦截')['proxies'], [
+        'REJECT',
+        '链式A',
+        '链式B',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == '自动选择')['proxies'], [
+        'relay-a',
+        'relay-b',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == '故障转移')['proxies'], [
+        'relay-a',
+        'relay-b',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == '负载均衡')['proxies'], [
+        'relay-a',
+        'relay-b',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == '隐藏组')['proxies'], [
+        'relay-a',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == 'GLOBAL')['proxies'], [
+        '节点选择',
+      ]);
+
+      final includeAllGroup = groups.firstWhere((g) => g['name'] == '全节点组');
+      expect(includeAllGroup['exclude-filter'], '广告`^__fc_chain__');
+      expect(includeAllGroup['proxies'], ['链式A', '链式B']);
+    });
+
+    test('caps dual multi-select at 10x10 and avoids name collisions', () {
+      final raw = {
+        'proxies': [
+          for (var i = 0; i < 12; i++)
+            {'name': 'r$i', 'type': 'ss', 'server': 'r$i.example', 'port': 443},
+          for (var i = 0; i < 12; i++)
+            {'name': 'l$i', 'type': 'ss', 'server': 'l$i.example', 'port': 443},
+        ],
+        'proxy-groups': [
+          {'name': 'dup', 'type': 'select', 'proxies': ['r0']},
+        ],
+      };
+      final result = applyProxyChainsToConfig(raw, [
+        ProxyChain(
+          id: 9,
+          profileId: 1,
+          name: 'dup',
+          relayNodes: [for (var i = 0; i < 12; i++) 'r$i'],
+          landingNodes: [for (var i = 0; i < 12; i++) 'l$i'],
+        ),
+      ]);
+      final groups = (result['proxy-groups'] as List).cast<Map<String, dynamic>>();
+      final added = groups.firstWhere((g) => g['name'] == 'dup (2)');
+      expect((added['proxies'] as List), hasLength(100));
+    });
+  });
+
+  group('reconcileProxyChains', () {
+    test('skips cleanup when subscription has no proxies', () {
+      const chain = ProxyChain(
+        id: 1,
+        profileId: 1,
+        name: '链式A',
+        relayNodes: ['relay-a'],
+        landingNodes: ['exit-1'],
+      );
+      final result = reconcileProxyChains(
+        chains: const [chain],
+        availableProxyNames: const {},
+      );
+      expect(result.skippedEmptySubscription, true);
+      expect(result.keptChains, [chain]);
+      expect(result.removedChains, isEmpty);
+    });
+
+    test('prunes missing nodes and removes chains whose side hits zero', () {
+      const keep = ProxyChain(
+        id: 1,
+        profileId: 1,
+        name: '链式A',
+        relayNodes: ['relay-a', 'relay-b'],
+        landingNodes: ['exit-1'],
+      );
+      const drop = ProxyChain(
+        id: 2,
+        profileId: 1,
+        name: '链式B',
+        relayNodes: ['relay-b'],
+        landingNodes: ['exit-1'],
+      );
+      final result = reconcileProxyChains(
+        chains: const [keep, drop],
+        availableProxyNames: const {'relay-a', 'exit-1'},
+      );
+      expect(result.keptChains, hasLength(1));
+      expect(result.keptChains.single.relayNodes, ['relay-a']);
+      expect(result.keptChains.single.usesAutoCheck, false);
+      expect(result.removedChains.map((c) => c.name), ['链式B']);
+      expect(result.removedNodesByChain['链式A'], ['relay-b']);
+    });
+  });
+
+  group('profile cleanup and udp check', () {
+    test('cleans removed chain and renames chain across profile fields', () {
+      const profile = Profile(
+        id: 1,
+        label: 'SQ',
+        autoUpdateDuration: Duration.zero,
+        currentGroupName: '链式A',
+        selectedMap: {'节点选择': '链式A', '链式A': 'node-1', '全球直连': 'DIRECT'},
+        unfoldSet: {'链式A', '节点选择'},
+      );
+      final renamed = renameProxyChainInProfile(
+        profile,
+        oldName: '链式A',
+        newName: '链式A2',
+      );
+      expect(renamed.currentGroupName, '链式A2');
+      expect(renamed.selectedMap, {
+        '节点选择': '链式A2',
+        '链式A2': 'node-1',
+        '全球直连': 'DIRECT',
+      });
+      expect(renamed.unfoldSet, {'链式A2', '节点选择'});
+
+      final cleaned = cleanRemovedProxyChainsFromProfile(renamed, {'链式A2'});
+      expect(cleaned.currentGroupName, isNull);
+      expect(cleaned.selectedMap, {'全球直连': 'DIRECT'});
+      expect(cleaned.unfoldSet, {'节点选择'});
+    });
+
+    test('detects UDP mismatch when UDP landing uses non-UDP relay', () {
+      final proxyMap = extractRawProxyMap(_sampleConfig());
+      expect(
+        proxyChainHasUdpMismatch(
+          relayNodes: const ['relay-b'],
+          landingNodes: const ['exit-2'],
+          proxyMap: proxyMap,
+        ),
+        true,
+      );
+      expect(
+        proxyChainHasUdpMismatch(
+          relayNodes: const ['relay-a'],
+          landingNodes: const ['exit-2'],
+          proxyMap: proxyMap,
+        ),
+        false,
+      );
+    });
+  });
+}

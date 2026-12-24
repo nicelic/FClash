@@ -85,6 +85,11 @@ extension DashboardWidgetView on DashboardWidget {
       crossAxisCellCount: 4,
       child: ProfilesCard(),
     ),
+    DashboardWidget.proxyChains => const GridItem(
+      key: ValueKey(DashboardWidget.proxyChains),
+      crossAxisCellCount: 4,
+      child: ProxyChainsCard(),
+    ),
   };
 }
 

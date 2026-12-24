@@ -65,6 +65,13 @@ class Navigation implements NavigationPort {
         modes: [NavigationItemMode.more],
       ),
       NavigationItem(
+        glyph: AppGlyphs.link,
+        label: PageLabel.proxyChains,
+        builder: (_) =>
+            const ProxyChainsView(key: GlobalObjectKey(PageLabel.proxyChains)),
+        modes: [NavigationItemMode.more],
+      ),
+      NavigationItem(
         glyph: AppGlyphs.logs,
         label: PageLabel.logs,
         builder: (_) => const LogsView(key: GlobalObjectKey(PageLabel.logs)),
