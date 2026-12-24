@@ -13,23 +13,17 @@ import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 
 class _RecordingProfilesAction extends ProfilesAction {
-  final batches = <List<String>>[];
-  final singles = <String>[];
-  final ageSecretKeys = <String>[];
+  final requests =
+      <({String label, GroupLinkInput main, List<GroupLinkInput> subs})>[];
 
   @override
-  Future<void> addProfileFromLink(
-    String link, {
-    String? label,
-    String ageSecretKey = '',
+  Future<void> createProfileFromLinks({
+    required String label,
+    required GroupLinkInput main,
+    required List<GroupLinkInput> subs,
   }) async {
-    singles.add(link);
-    ageSecretKeys.add(ageSecretKey);
+    requests.add((label: label, main: main, subs: subs));
   }
-
-  @override
-  Future<void> addProfilesFromLinks(List<String> links) async =>
-      batches.add(links);
 }
 
 ProviderContainer _containerFor(
@@ -57,7 +51,7 @@ ProviderContainer _containerFor(
 }
 
 void main() {
-  testWidgets('lists the QR code, file, link, and custom entries', (
+  testWidgets('lists the QR code, file, link, custom, and group entries', (
     tester,
   ) async {
     final container = _containerFor(tester);
@@ -82,18 +76,15 @@ void main() {
     expect(find.text(l10n.file), findsOne);
     expect(find.text(l10n.link), findsOne);
     expect(find.text(l10n.customProfile), findsOne);
+    expect(find.text(l10n.profileGroup), findsOne);
     expect(tester.takeException(), null);
   });
 
-  testWidgets('a batch link import skips existing profiles and adds the rest', (
+  testWidgets('multi-link import submits main and secondary links in order', (
     tester,
   ) async {
     final action = _RecordingProfilesAction();
-    final container = _containerFor(
-      tester,
-      profilesAction: action,
-      profiles: [Profile.normal(url: 'https://example.com/old')],
-    );
+    final container = _containerFor(tester, profilesAction: action);
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -113,18 +104,37 @@ void main() {
     final l10n = currentAppLocalizations;
     await tester.tap(find.text(l10n.link));
     await tester.pumpAndSettle();
-    await tester.tap(find.byTooltip(l10n.batchImport));
-    await tester.pumpAndSettle();
+    await tester.enterText(find.widgetWithText(TextFormField, l10n.name), 'SQ');
     await tester.enterText(
-      find.byType(TextField),
-      'https://example.com/a\nhttps://example.com/old\nhttps://example.com/b',
+      find.widgetWithText(TextFormField, l10n.mainLink),
+      'https://example.com/main',
     );
+    await tester.tap(find.text(l10n.addSubLink));
+    await tester.pumpAndSettle();
+    final sub1Field = find.widgetWithText(TextFormField, '${l10n.subLinks} 1');
+    await tester.ensureVisible(sub1Field);
+    await tester.enterText(sub1Field, 'https://example.com/sub1');
+    await tester.pumpAndSettle();
+    final addSubBtn = find.text(l10n.addSubLink);
+    await tester.ensureVisible(addSubBtn);
+    await tester.tap(addSubBtn);
+    await tester.pumpAndSettle();
+    final sub2Field = find.widgetWithText(TextFormField, '${l10n.subLinks} 2');
+    await tester.ensureVisible(sub2Field);
+    await tester.enterText(sub2Field, 'https://example.com/sub2');
     await tester.pump();
     await tester.tap(find.text(l10n.submit));
     await tester.pumpAndSettle();
 
-    expect(action.batches, [
-      ['https://example.com/a', 'https://example.com/b'],
+    expect(action.requests, [
+      (
+        label: 'SQ',
+        main: (url: 'https://example.com/main', ageSecretKey: ''),
+        subs: [
+          (url: 'https://example.com/sub1', ageSecretKey: ''),
+          (url: 'https://example.com/sub2', ageSecretKey: ''),
+        ],
+      ),
     ]);
     expect(tester.takeException(), null);
   });
@@ -152,14 +162,15 @@ void main() {
     await tester.tap(find.text(l10n.link));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, l10n.link),
+      find.widgetWithText(TextFormField, l10n.mainLink),
       'trojan://pass@example.com:443#HK',
     );
     await tester.pump();
     await tester.tap(find.text(l10n.submit));
     await tester.pumpAndSettle();
 
-    expect(action.singles, ['trojan://pass@example.com:443#HK']);
+    expect(action.requests.single.main.url, 'trojan://pass@example.com:443#HK');
+    expect(action.requests.single.subs, isEmpty);
     expect(tester.takeException(), null);
   });
 
@@ -188,9 +199,11 @@ void main() {
     await tester.tap(find.text(l10n.link));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, l10n.link),
+      find.widgetWithText(TextFormField, l10n.mainLink),
       'https://example.com/sub',
     );
+    await tester.tap(find.byTooltip(l10n.profileGroupAgeKeyTooltip));
+    await tester.pumpAndSettle();
     await tester.enterText(
       find.widgetWithText(TextFormField, l10n.ageSecretKey),
       ' AGE-SECRET-KEY-1A ',
@@ -199,8 +212,8 @@ void main() {
     await tester.tap(find.text(l10n.submit));
     await tester.pumpAndSettle();
 
-    expect(action.singles, ['https://example.com/sub']);
-    expect(action.ageSecretKeys, ['AGE-SECRET-KEY-1A']);
+    expect(action.requests.single.main.url, 'https://example.com/sub');
+    expect(action.requests.single.main.ageSecretKey, 'AGE-SECRET-KEY-1A');
     expect(tester.takeException(), null);
   });
 
@@ -229,7 +242,7 @@ void main() {
     await tester.tap(find.text(l10n.link));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.widgetWithText(TextFormField, l10n.link),
+      find.widgetWithText(TextFormField, l10n.mainLink),
       'wireguard://key@example.com:51820',
     );
     await tester.pump();
@@ -237,7 +250,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.text(l10n.invalidLinkTip), findsOne);
-    expect(action.singles, isEmpty);
+    expect(action.requests, isEmpty);
     expect(tester.takeException(), null);
   });
 }
