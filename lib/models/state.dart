@@ -9,6 +9,7 @@ import 'common.dart';
 import 'config.dart';
 import 'core.dart';
 import 'profile.dart';
+import 'proxy_chain.dart';
 
 part 'generated/state.freezed.dart';
 part 'generated/state.g.dart';
