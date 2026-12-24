@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -95,6 +96,27 @@ class _RecordingCoreHandler extends CoreHandlerInterface {
       },
       CoreMethod.changeProxy => {'message': '', 'changed': true},
       CoreMethod.compileRuleSet => {'behavior': 'ipcidr', 'format': 'text'},
+      CoreMethod.getConnectionsDelta => {
+        'epoch': 4,
+        'full': false,
+        'total': 2,
+        'added': [
+          {
+            'id': 'connection-2',
+            'metadata': {'network': 'tcp'},
+            'upload': 0,
+            'download': 0,
+            'start': '2024-01-01',
+            'chains': ['DIRECT'],
+            'rule': 'DIRECT',
+            'rulePayload': '',
+          },
+        ],
+        'updates': [
+          {'id': 'connection-1', 'u': 12, 'd': 34},
+        ],
+        'closed': ['connection-0'],
+      },
       CoreMethod.getConnectionCount => 3,
       CoreMethod.validateFilters => ['', 'missing closing )'],
       CoreMethod.watchRoute => {
@@ -369,6 +391,22 @@ void main() {
       ),
     );
     expect((await handler.getConnections()).single.id, 'connection-1');
+    final delta = await handler.getConnectionsDelta(
+      const ConnectionsDeltaRequest(sessionId: 's1', epoch: 4),
+    );
+    expect(delta?.epoch, 4);
+    expect(delta?.full, isFalse);
+    expect(delta?.total, 2);
+    expect(delta?.added.single.id, 'connection-2');
+    expect(delta?.updates.single.id, 'connection-1');
+    expect(delta?.updates.single.upload, 12);
+    expect(delta?.updates.single.download, 34);
+    expect(delta?.closed, ['connection-0']);
+    expect(handler.calls[CoreMethod.getConnectionsDelta], {
+      'sessionId': 's1',
+      'epoch': 4,
+      'full': false,
+    });
     expect(await handler.getConnectionCount(), 3);
     expect((await handler.getExternalProviders()).single.name, 'provider-1');
     expect(

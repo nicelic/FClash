@@ -29,6 +29,7 @@ enum CoreMethod {
   outboundIp,
   serviceCheck,
   getConnections,
+  getConnectionsDelta,
   getConnectionCount,
   closeConnections,
   resetConnections,

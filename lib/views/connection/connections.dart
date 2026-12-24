@@ -105,6 +105,9 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
     final sortOrder = ref.watch(
       connectionStoreProvider.select((state) => state.sortOrder),
     );
+    final isFocused = ref.watch(
+      connectionStoreProvider.select((state) => state.isFocused),
+    );
     return CommonScaffold(
       title: PageLabel.connections.label,
       onKeywordsUpdate: _listController.updateKeywords,
@@ -120,7 +123,7 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
       body: ValueListenableBuilder<TrackerInfosState>(
         valueListenable: _listController,
         builder: (context, state, _) {
-          final connections = state.list;
+          final connections = _listController.filteredList;
           return NullStatusSwitcher(
             isEmpty: connections.isEmpty,
             isSearching: state.isSearching,
@@ -136,6 +139,7 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
                 bottom: 16 + BottomInsetScope.of(context),
               ),
               trackerInfos: connections,
+              animateChanges: isFocused,
               detailTitle: appLocalizations.details(
                 appLocalizations.connection,
               ),

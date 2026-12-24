@@ -1,5 +1,5 @@
-import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
@@ -7,6 +7,8 @@ import 'package:super_sliver_list/super_sliver_list.dart';
 import 'tracker_info_item.dart';
 
 class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
+  final _searchTexts = <String, String>{};
+
   TrackerInfoListController() : super(const TrackerInfosState());
 
   void search(String query) {
@@ -17,19 +19,48 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
     value = value.copyWith(keywords: keywords);
   }
 
+  List<TrackerInfo> get filteredList {
+    final state = value;
+    final searchQuery = SearchQuery(state.query);
+    if (state.keywords.isEmpty && searchQuery.isEmpty) {
+      return state.trackerInfos;
+    }
+    return state.trackerInfos
+        .where(
+          (trackerInfo) => state.keywords.every(
+            (keyword) =>
+                keyword == trackerInfo.metadata.process ||
+                trackerInfo.chains.contains(keyword),
+          ),
+        )
+        .where((trackerInfo) {
+          if (searchQuery.isEmpty) {
+            return true;
+          }
+          final text = _searchTexts[trackerInfo.id] ??= SearchQuery.textOf(
+            trackerInfo.searchFields,
+          );
+          return searchQuery.matchesText(text);
+        })
+        .toList();
+  }
+
   void setTrackerInfos(List<TrackerInfo> trackerInfos) {
     if (identical(trackerInfos, value.trackerInfos)) {
       return;
     }
-    value = value.copyWith(
-      trackerInfos: value.autoScrollToEnd
-          ? trackerInfos
-          : retainTrimmedHead(
-              value.trackerInfos,
-              trackerInfos,
-              pausedMaxRequestsLength,
-            ),
-    );
+    final nextList = value.autoScrollToEnd
+        ? trackerInfos
+        : retainTrimmedHead(
+            value.trackerInfos,
+            trackerInfos,
+            pausedMaxRequestsLength,
+          );
+    if (_searchTexts.isNotEmpty) {
+      final liveIds = {for (final item in nextList) item.id};
+      _searchTexts.removeWhere((id, _) => !liveIds.contains(id));
+    }
+    value = value.copyWith(trackerInfos: nextList);
   }
 
   void setAutoScrollToEnd(bool autoScrollToEnd) {
@@ -87,11 +118,12 @@ class TrackerInfoList extends StatelessWidget {
 
 /// Same rows as [TrackerInfoList], but diffed by connection id so closed
 /// connections collapse out and surviving rows slide to their new slot.
-class TrackerInfoAnimatedList extends StatelessWidget {
+class TrackerInfoAnimatedList extends StatefulWidget {
   final List<TrackerInfo> trackerInfos;
   final String detailTitle;
   final ScrollController? controller;
   final EdgeInsetsGeometry? padding;
+  final bool animateChanges;
   final Widget? Function(TrackerInfo trackerInfo)? actionBuilder;
 
   const TrackerInfoAnimatedList({
@@ -100,23 +132,54 @@ class TrackerInfoAnimatedList extends StatelessWidget {
     required this.detailTitle,
     this.controller,
     this.padding,
+    this.animateChanges = true,
     this.actionBuilder,
   });
 
   @override
+  State<TrackerInfoAnimatedList> createState() =>
+      _TrackerInfoAnimatedListState();
+}
+
+class _TrackerInfoAnimatedListState extends State<TrackerInfoAnimatedList>
+    with WidgetsBindingObserver, ActivePollingMixin<TrackerInfoAnimatedList> {
+  final _minuteTick = ValueNotifier<int>(0);
+
+  @override
+  Duration get pollInterval => const Duration(minutes: 1);
+
+  @override
+  bool get pollOnStart => false;
+
+  @override
+  Future<void> poll(PollGuard isCurrent) async {
+    _minuteTick.value++;
+  }
+
+  @override
+  void dispose() {
+    _minuteTick.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    return KeyedAnimatedList<TrackerInfo>(
-      controller: controller,
-      padding: padding,
-      items: trackerInfos,
-      keyOf: (trackerInfo) => trackerInfo.id,
-      separator: const Divider(height: 0),
-      itemBuilder: (context, trackerInfo) => _buildTrackerInfoItem(
-        context,
-        trackerInfo,
-        isLive: true,
-        detailTitle: detailTitle,
-        actionBuilder: actionBuilder,
+    return RelativeTimeTickScope(
+      tick: _minuteTick,
+      child: KeyedAnimatedList<TrackerInfo>(
+        controller: widget.controller,
+        padding: widget.padding,
+        items: widget.trackerInfos,
+        animateChanges: widget.animateChanges,
+        keyOf: (trackerInfo) => trackerInfo.id,
+        separator: const Divider(height: 0),
+        itemBuilder: (context, trackerInfo) => _buildTrackerInfoItem(
+          context,
+          trackerInfo,
+          isLive: true,
+          detailTitle: widget.detailTitle,
+          actionBuilder: widget.actionBuilder,
+        ),
       ),
     );
   }

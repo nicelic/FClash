@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
@@ -17,6 +18,8 @@ const _maxTimeoutExtension = 3;
 const _maxExtensionGrace = Duration(seconds: 30);
 
 const _connectTimeout = Duration(seconds: 10);
+
+const _backgroundDecodeThresholdBytes = 16 * 1024;
 
 final _requestEncoder = JsonUtf8Encoder();
 final _frameDecoder = utf8.decoder.fuse(json.decoder);
@@ -40,6 +43,7 @@ final class CoreRpcClient implements CoreRpcChannel {
 
   int _methodCallId = 0;
   Future<void>? _closeOperation;
+  _FrameDecodeWorker? _decodeWorker;
 
   /// Time since Core last answered any request. A method timeout is a liveness
   /// guard for a stalled link (a restart mid-flight, a stream that stopped
@@ -169,22 +173,51 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   void _handleFrame(Uint8List frame) {
+    final worker = _decodeWorker;
+    if (frame.length >= _backgroundDecodeThresholdBytes ||
+        (worker != null && worker.hasInFlight)) {
+      (_decodeWorker ??= _FrameDecodeWorker(_handleDecodedFrame)).enqueue(
+        frame,
+      );
+      return;
+    }
     try {
-      final decoded = _frameDecoder.convert(frame);
-      if (decoded is! Map) {
-        throw const FormatException('Core transport data is not an object');
-      }
-      final data = Map<String, Object?>.from(decoded);
-      if (data.containsKey('method')) {
-        _handleMethodCall(CoreMethodCall.fromJson(data));
-      } else {
-        _handleResponse(CoreMethodResponse.fromJson(data));
-      }
+      _dispatchDecodedFrame(_frameDecoder.convert(frame));
     } catch (error) {
       commonPrint.log(
         'Failed to parse transport data: $error',
         logLevel: LogLevel.error,
       );
+    }
+  }
+
+  void _handleDecodedFrame(Object? decoded, Object? error) {
+    if (error != null) {
+      commonPrint.log(
+        'Failed to parse transport data: $error',
+        logLevel: LogLevel.error,
+      );
+      return;
+    }
+    try {
+      _dispatchDecodedFrame(decoded);
+    } catch (parseError) {
+      commonPrint.log(
+        'Failed to parse transport data: $parseError',
+        logLevel: LogLevel.error,
+      );
+    }
+  }
+
+  void _dispatchDecodedFrame(Object? decoded) {
+    if (decoded is! Map) {
+      throw const FormatException('Core transport data is not an object');
+    }
+    final data = Map<String, Object?>.from(decoded);
+    if (data.containsKey('method')) {
+      _handleMethodCall(CoreMethodCall.fromJson(data));
+    } else {
+      _handleResponse(CoreMethodResponse.fromJson(data));
     }
   }
 
@@ -271,6 +304,8 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   Future<void> _close() async {
+    _decodeWorker?.close();
+    _decodeWorker = null;
     _failPending(
       const CoreMethodException(
         code: 'transport_disconnected',
@@ -280,4 +315,120 @@ final class CoreRpcClient implements CoreRpcChannel {
     await _frameSubscription.cancel();
     await _eventSubscription.cancel();
   }
+}
+
+final class _FrameDecodeWorker {
+  final ReceivePort _receivePort = ReceivePort();
+  final Completer<SendPort?> _sendPort = Completer<SendPort?>();
+  final void Function(Object? decoded, Object? error) _onResult;
+  late final StreamSubscription<Object?> _subscription;
+  Isolate? _isolate;
+  var _closed = false;
+  var _inFlight = 0;
+
+  _FrameDecodeWorker(this._onResult) {
+    _subscription = _receivePort.listen(_handleMessage);
+    unawaited(_start());
+  }
+
+  bool get hasInFlight => _inFlight > 0;
+
+  Future<void> _start() async {
+    try {
+      final isolate = await Isolate.spawn<SendPort>(
+        _frameDecodeWorkerEntry,
+        _receivePort.sendPort,
+        debugName: 'core-frame-decoder',
+      );
+      if (_closed) {
+        isolate.kill(priority: Isolate.immediate);
+        return;
+      }
+      _isolate = isolate;
+    } catch (error) {
+      if (!_sendPort.isCompleted) {
+        _sendPort.completeError(error);
+      }
+    }
+  }
+
+  void enqueue(Uint8List frame) {
+    if (_closed) {
+      return;
+    }
+    _inFlight++;
+    unawaited(_post(TransferableTypedData.fromList([frame])));
+  }
+
+  Future<void> _post(TransferableTypedData transferable) async {
+    try {
+      final sendPort = await _sendPort.future;
+      if (_closed || sendPort == null) {
+        _inFlight = 0;
+        return;
+      }
+      sendPort.send(transferable);
+    } catch (error) {
+      if (_closed) {
+        return;
+      }
+      _inFlight = _inFlight > 0 ? _inFlight - 1 : 0;
+      _onResult(null, error);
+    }
+  }
+
+  void _handleMessage(Object? message) {
+    if (_closed) {
+      return;
+    }
+    if (message is SendPort) {
+      if (!_sendPort.isCompleted) {
+        _sendPort.complete(message);
+      }
+      return;
+    }
+    _inFlight = _inFlight > 0 ? _inFlight - 1 : 0;
+    if (message is _FrameDecodeOutcome) {
+      _onResult(message.decoded, message.error);
+    }
+  }
+
+  void close() {
+    if (_closed) {
+      return;
+    }
+    _closed = true;
+    _inFlight = 0;
+    if (!_sendPort.isCompleted) {
+      _sendPort.complete(null);
+    }
+    _isolate?.kill(priority: Isolate.immediate);
+    _isolate = null;
+    unawaited(_subscription.cancel());
+    _receivePort.close();
+  }
+}
+
+final class _FrameDecodeOutcome {
+  final Object? decoded;
+  final Object? error;
+
+  const _FrameDecodeOutcome({this.decoded, this.error});
+}
+
+void _frameDecodeWorkerEntry(SendPort mainPort) {
+  final commandPort = ReceivePort();
+  mainPort.send(commandPort.sendPort);
+  final decoder = utf8.decoder.fuse(json.decoder);
+  commandPort.listen((message) {
+    if (message is! TransferableTypedData) {
+      return;
+    }
+    try {
+      final bytes = message.materialize().asUint8List();
+      mainPort.send(_FrameDecodeOutcome(decoded: decoder.convert(bytes)));
+    } catch (error) {
+      mainPort.send(_FrameDecodeOutcome(error: error.toString()));
+    }
+  });
 }

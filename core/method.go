@@ -207,6 +207,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	getTotalTrafficMethod:          withArguments(handleGetTotalTraffic),
 	resetTrafficMethod:             acknowledged(handleResetTraffic),
 	getConnectionsMethod:           withoutArguments(handleGetConnections),
+	getConnectionsDeltaMethod:      withArguments(handleGetConnectionsDelta),
 	getConnectionCountMethod:       withoutArguments(handleGetConnectionCount),
 	closeConnectionsMethod:         withoutArguments(handleCloseConnections),
 	resetConnectionsMethod:         withoutArguments(handleResetConnections),

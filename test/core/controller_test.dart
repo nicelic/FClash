@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -242,6 +243,16 @@ void main() {
       when(() => mock.getConnections()).thenAnswer((_) async => []);
       final result = await controller.getConnections();
       expect(result, isEmpty);
+    });
+
+    test('getConnectionsDelta delegates request and snapshot', () async {
+      const request = ConnectionsDeltaRequest(sessionId: 's1', full: true);
+      const snapshot = ConnectionsDelta(epoch: 3, full: true, total: 0);
+      when(
+        () => mock.getConnectionsDelta(request),
+      ).thenAnswer((_) async => snapshot);
+
+      expect(await controller.getConnectionsDelta(request), same(snapshot));
     });
 
     test('closeConnection delegates', () async {

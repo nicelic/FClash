@@ -296,6 +296,27 @@ void main() {
     await transport.close();
   });
 
+  test('decodes large frames via background worker isolate', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final invocation = client.invoke<Map<String, dynamic>>(
+      method: CoreMethod.getConnections,
+    );
+    final request = await _sentRequest(transport);
+    final payload = 'x' * (20 * 1024);
+
+    transport.addJson({
+      'id': request['id'],
+      'result': {'payload': payload},
+    });
+
+    final result = await invocation;
+    expect(result?['payload'], payload);
+    expect(client.pendingCount, 0);
+    await client.close();
+    await transport.close();
+  });
+
   test('transport failure before connection fails without waiting', () async {
     final transport = FakeDesktopCoreTransport();
     final client = CoreRpcClient(transport);

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -6,6 +7,79 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+class RelativeTimeTickScope extends InheritedWidget {
+  final ValueListenable<int> tick;
+
+  const RelativeTimeTickScope({
+    super.key,
+    required this.tick,
+    required super.child,
+  });
+
+  static ValueListenable<int>? maybeOf(BuildContext context) {
+    return context
+        .dependOnInheritedWidgetOfExactType<RelativeTimeTickScope>()
+        ?.tick;
+  }
+
+  @override
+  bool updateShouldNotify(RelativeTimeTickScope oldWidget) {
+    return !identical(tick, oldWidget.tick);
+  }
+}
+
+class _LiveTrackerStats extends StatelessWidget {
+  final int uploadSpeed;
+  final int downloadSpeed;
+  final int upload;
+  final int download;
+  final Color color;
+
+  const _LiveTrackerStats({
+    required this.uploadSpeed,
+    required this.downloadSpeed,
+    required this.upload,
+    required this.download,
+    required this.color,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
+        Text(' ${uploadSpeed.traffic.show}/s   '),
+        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
+        Text(' ${downloadSpeed.traffic.show}/s  （'),
+        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
+        Text(' ${upload.traffic.show} '),
+        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
+        Text(' ${download.traffic.show}）'),
+      ],
+    );
+  }
+}
+
+class _LiveTrackerTime extends StatelessWidget {
+  final DateTime start;
+
+  const _LiveTrackerTime({required this.start});
+
+  @override
+  Widget build(BuildContext context) {
+    final tick = RelativeTimeTickScope.maybeOf(context);
+    if (tick == null) {
+      return Text(start.getLastUpdateTimeDesc(context, compact: true));
+    }
+    return ValueListenableBuilder<int>(
+      valueListenable: tick,
+      builder: (context, _, _) =>
+          Text(start.getLastUpdateTimeDesc(context, compact: true)),
+    );
+  }
+}
 
 String _ruleText(TrackerInfo trackerInfo) {
   final rule = trackerInfo.rule;
@@ -83,41 +157,22 @@ class TrackerInfoItem extends ConsumerWidget {
       );
     }
     final color = context.colorScheme.onSurfaceVariant;
-    WidgetSpan arrow(Glyph glyph) => WidgetSpan(
-      alignment: PlaceholderAlignment.middle,
-      child: GlyphIcon(glyph, size: 12, color: color),
-    );
     return RecordHeader(
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          Text.rich(
-            TextSpan(
-              children: [
-                arrow(AppGlyphs.arrowUp),
-                TextSpan(
-                  text: ' ${(trackerInfo.uploadSpeed ?? 0).traffic.show}/s   ',
-                ),
-                arrow(AppGlyphs.arrowDown),
-                TextSpan(
-                  text: ' ${(trackerInfo.downloadSpeed ?? 0).traffic.show}/s',
-                ),
-                const TextSpan(text: '  （'),
-                arrow(AppGlyphs.arrowUp),
-                TextSpan(text: ' ${trackerInfo.upload.traffic.show} '),
-                arrow(AppGlyphs.arrowDown),
-                TextSpan(text: ' ${trackerInfo.download.traffic.show}）'),
-              ],
-            ),
+          _LiveTrackerStats(
+            uploadSpeed: trackerInfo.uploadSpeed ?? 0,
+            downloadSpeed: trackerInfo.downloadSpeed ?? 0,
+            upload: trackerInfo.upload,
+            download: trackerInfo.download,
+            color: color,
           ),
           ?action,
         ],
       ),
-      children: [
-        Text(trackerInfo.start.getLastUpdateTimeDesc(context, compact: true)),
-        network,
-      ],
+      children: [_LiveTrackerTime(start: trackerInfo.start), network],
     );
   }
 }

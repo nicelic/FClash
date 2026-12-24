@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
+import 'connection_delta.dart';
 import 'desktop/model.dart';
 import 'method.dart';
 
@@ -92,6 +93,10 @@ mixin CoreInterface {
   Future<bool> crash();
 
   FutureOr<List<TrackerInfo>> getConnections();
+
+  FutureOr<ConnectionsDelta?> getConnectionsDelta(
+    ConnectionsDeltaRequest request,
+  );
 
   FutureOr<int> getConnectionCount();
 
@@ -430,6 +435,20 @@ abstract class CoreHandlerInterface with CoreInterface {
         .whereType<Map>()
         .map((item) => TrackerInfo.fromJson(Map<String, Object?>.from(item)))
         .toList();
+  }
+
+  @override
+  Future<ConnectionsDelta?> getConnectionsDelta(
+    ConnectionsDeltaRequest request,
+  ) async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.getConnectionsDelta,
+      arguments: request.toJson(),
+    );
+    if (data == null) {
+      return null;
+    }
+    return ConnectionsDelta.fromJson(data);
   }
 
   @override

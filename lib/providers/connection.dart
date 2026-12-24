@@ -1,7 +1,10 @@
 import 'dart:async';
+import 'dart:math';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/tracker_speed_ranker.dart';
@@ -20,32 +23,49 @@ final connectionStoreProvider =
 class ConnectionStoreState {
   final List<TrackerInfo> trackerInfos;
   final ConnectionSortOrder sortOrder;
+  final bool isFocused;
 
   const ConnectionStoreState({
     this.trackerInfos = const [],
     this.sortOrder = ConnectionSortOrder.timeDesc,
+    this.isFocused = true,
   });
 
   ConnectionStoreState copyWith({
     List<TrackerInfo>? trackerInfos,
     ConnectionSortOrder? sortOrder,
+    bool? isFocused,
   }) {
     return ConnectionStoreState(
       trackerInfos: trackerInfos ?? this.trackerInfos,
       sortOrder: sortOrder ?? this.sortOrder,
+      isFocused: isFocused ?? this.isFocused,
     );
   }
+}
+
+String _nextDeltaSessionId() {
+  final random = Random.secure();
+  return List.generate(
+    8,
+    (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0'),
+  ).join();
 }
 
 class ConnectionStore extends Notifier<ConnectionStoreState>
     with WidgetsBindingObserver {
   final _ranker = TrackerSpeedRanker();
   final _clients = <Object, bool>{};
+  final _sessionId = _nextDeltaSessionId();
   Timer? _pollTimer;
   Future<List<TrackerInfo>> Function()? _reader;
-  List<TrackerInfo> _rawTrackerInfos = const [];
   bool _pollInFlight = false;
-  bool _isForeground = true;
+  bool _refreshRequested = false;
+  bool _allowsPolling = true;
+  bool _isFocused = true;
+  bool _deltaSupported = true;
+  int _deltaEpoch = 0;
+  int _pollGeneration = 0;
 
   CoreController get _core => ref.read(coreHandlerProvider);
 
@@ -53,8 +73,11 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   ConnectionStoreState build() {
     WidgetsBinding.instance.addObserver(this);
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
-    _isForeground =
-        lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+    _allowsPolling = allowsLivePolling(
+      lifecycleState,
+      isWindows: system.isWindows,
+    );
+    _isFocused = isWindowFocused(lifecycleState);
     ref.listen(appVisibleProvider, (_, isVisible) {
       _syncPolling(immediate: isVisible);
     });
@@ -66,16 +89,25 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       WidgetsBinding.instance.removeObserver(this);
       _pollTimer?.cancel();
       _pollTimer = null;
+      _releaseDeltaSession();
+      _ranker.clear();
     });
     return ConnectionStoreState(
       sortOrder: ref.read(appSettingProvider).connectionSortOrder,
+      isFocused: _isFocused,
     );
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    _isForeground = state == AppLifecycleState.resumed;
-    _syncPolling(immediate: _isForeground);
+    final wasPollingAllowed = _allowsPolling;
+    _allowsPolling = allowsLivePolling(state, isWindows: system.isWindows);
+    final nextFocused = isWindowFocused(state);
+    if (_isFocused != nextFocused) {
+      _isFocused = nextFocused;
+      this.state = this.state.copyWith(isFocused: nextFocused);
+    }
+    _syncPolling(immediate: _allowsPolling && !wasPollingAllowed);
   }
 
   void attach(
@@ -118,15 +150,22 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   Future<void> refresh() => _runPoll();
 
   bool get _shouldPoll {
-    return _isForeground &&
+    return _allowsPolling &&
         ref.read(appVisibleProvider) &&
         _clients.values.any((active) => active);
   }
 
   void _syncPolling({bool immediate = false}) {
     if (!_shouldPoll) {
+      _pollGeneration++;
+      final hadTimer = _pollTimer != null;
       _pollTimer?.cancel();
       _pollTimer = null;
+      _refreshRequested = false;
+      if (hadTimer || _deltaEpoch != 0 || !_ranker.isEmpty) {
+        _releaseDeltaSession();
+        _ranker.clear();
+      }
       return;
     }
     if (immediate && !_pollInFlight && _pollTimer == null) {
@@ -138,6 +177,23 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     }
   }
 
+  void _releaseDeltaSession() {
+    if (_deltaEpoch == 0) {
+      return;
+    }
+    _deltaEpoch = 0;
+    if (_reader != null || !_deltaSupported) {
+      return;
+    }
+    unawaited(
+      _core
+          .getConnectionsDelta(
+            ConnectionsDeltaRequest(sessionId: _sessionId, release: true),
+          )
+          .then<void>((_) {}, onError: (_) {}),
+    );
+  }
+
   void _schedulePoll() {
     _pollTimer?.cancel();
     _pollTimer = Timer(const Duration(seconds: 1), () {
@@ -147,17 +203,23 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   }
 
   Future<void> _runPoll() async {
-    if (_pollInFlight || !_shouldPoll) {
+    if (!_shouldPoll) {
+      return;
+    }
+    if (_pollInFlight) {
+      _refreshRequested = true;
       return;
     }
     _pollInFlight = true;
+    final generation = _pollGeneration;
     try {
-      final reader = _reader;
-      final trackerInfos = reader != null
-          ? await reader()
-          : await _core.getConnections();
-      _rawTrackerInfos = List.unmodifiable(trackerInfos);
-      _publishRanked(DateTime.now());
+      final update = await _fetchUpdate(DateTime.now(), generation);
+      if (update != null &&
+          update.changed &&
+          _shouldPoll &&
+          generation == _pollGeneration) {
+        state = state.copyWith(trackerInfos: update.trackerInfos);
+      }
     } catch (error) {
       commonPrint.log(
         'updateConnections error: $error',
@@ -165,29 +227,65 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       );
     } finally {
       _pollInFlight = false;
-      if (_shouldPoll) {
+      final runAgain = _refreshRequested && _shouldPoll;
+      _refreshRequested = false;
+      if (runAgain) {
+        unawaited(_runPoll());
+      } else if (_shouldPoll) {
         _schedulePoll();
       }
     }
+  }
+
+  Future<ConnectionRankUpdate?> _fetchUpdate(
+    DateTime now,
+    int generation,
+  ) async {
+    final reader = _reader;
+    if (reader != null) {
+      final trackerInfos = await reader();
+      if (generation != _pollGeneration || !_shouldPoll) {
+        return null;
+      }
+      return _ranker.rankFull(trackerInfos, now, sortOrder: state.sortOrder);
+    }
+    if (_deltaSupported) {
+      try {
+        final delta = await _core.getConnectionsDelta(
+          ConnectionsDeltaRequest(
+            sessionId: _sessionId,
+            epoch: _deltaEpoch,
+            full: _deltaEpoch == 0,
+          ),
+        );
+        if (delta == null || generation != _pollGeneration || !_shouldPoll) {
+          return null;
+        }
+        _deltaEpoch = delta.epoch;
+        return _ranker.rankDelta(delta, now, sortOrder: state.sortOrder);
+      } on CoreMethodException catch (error) {
+        if (error.code != 'not_implemented') {
+          rethrow;
+        }
+        _deltaSupported = false;
+        _deltaEpoch = 0;
+      }
+    }
+    final trackerInfos = await _core.getConnections();
+    if (generation != _pollGeneration || !_shouldPoll) {
+      return null;
+    }
+    return _ranker.rankFull(trackerInfos, now, sortOrder: state.sortOrder);
   }
 
   void _applySortOrder(ConnectionSortOrder sortOrder) {
     if (state.sortOrder == sortOrder) {
       return;
     }
-    state = state.copyWith(sortOrder: sortOrder);
-    if (_rawTrackerInfos.isNotEmpty) {
-      _publishRanked(DateTime.now());
-    }
-  }
-
-  void _publishRanked(DateTime now) {
+    final update = _ranker.resort(sortOrder);
     state = state.copyWith(
-      trackerInfos: _ranker.rank(
-        _rawTrackerInfos,
-        now,
-        sortOrder: state.sortOrder,
-      ),
+      sortOrder: sortOrder,
+      trackerInfos: update.changed ? update.trackerInfos : state.trackerInfos,
     );
   }
 }

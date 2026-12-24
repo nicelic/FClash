@@ -214,6 +214,12 @@ class CoreController {
     return _interface.getConnections();
   }
 
+  Future<ConnectionsDelta?> getConnectionsDelta(
+    ConnectionsDeltaRequest request,
+  ) async {
+    return _interface.getConnectionsDelta(request);
+  }
+
   Future<int> getConnectionCount() async {
     return _interface.getConnectionCount();
   }

@@ -1,6 +1,8 @@
 import 'dart:async';
 
+import 'package:fl_clash/common/live_polling.dart';
 import 'package:fl_clash/common/print.dart';
+import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/widgets/inherited.dart';
 import 'package:flutter/widgets.dart';
@@ -19,6 +21,8 @@ mixin ActivePollingMixin<T extends StatefulWidget>
 
   bool get pollOnStart => true;
 
+  bool get pollWhileInactive => system.isWindows;
+
   Future<void> poll(PollGuard isCurrent);
 
   bool get canPoll => mounted && _isForeground && _isPageActive;
@@ -28,8 +32,10 @@ mixin ActivePollingMixin<T extends StatefulWidget>
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
-    _isForeground =
-        lifecycleState == null || lifecycleState == AppLifecycleState.resumed;
+    _isForeground = allowsLivePolling(
+      lifecycleState,
+      isWindows: pollWhileInactive,
+    );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
         _syncPolling();
@@ -51,7 +57,10 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    final isForeground = state == AppLifecycleState.resumed;
+    final isForeground = allowsLivePolling(
+      state,
+      isWindows: pollWhileInactive,
+    );
     if (_isForeground == isForeground) {
       return;
     }

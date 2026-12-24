@@ -34,17 +34,22 @@ class SetupAction extends _$SetupAction {
   void build() {
     ref.onDispose(_stopRuntimeTicker);
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(shownPageLabelProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
     );
   }
 
+  bool get _macOsTrayTitleShown =>
+      system.isMacOS &&
+      !ref.read(safeModeProvider) &&
+      ref.read(appSettingProvider).showTrayTitle;
+
   bool get _isTrafficShown =>
-      ref.read(appVisibleProvider) ||
-      (system.isMacOS &&
-          !ref.read(safeModeProvider) &&
-          ref.read(appSettingProvider).showTrayTitle);
+      _macOsTrayTitleShown ||
+      (ref.read(appVisibleProvider) &&
+          ref.read(shownPageLabelProvider) == PageLabel.dashboard);
 
   SetupParams get _setupParams {
     final selectedMap = ref.read(selectedMapProvider);

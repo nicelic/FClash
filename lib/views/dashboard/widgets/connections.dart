@@ -1,6 +1,5 @@
-import 'dart:async';
-
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -21,62 +20,29 @@ class ConnectionsCard extends ConsumerStatefulWidget {
   ConsumerState<ConnectionsCard> createState() => _ConnectionsCardState();
 }
 
-class _ConnectionsCardState extends ConsumerState<ConnectionsCard> {
+class _ConnectionsCardState extends ConsumerState<ConnectionsCard>
+    with WidgetsBindingObserver, ActivePollingMixin<ConnectionsCard> {
   final _countNotifier = ValueNotifier(0);
-  // Each card needs a distinct identity for the shared store client registry.
-  final _client = Object(); // ignore: prefer_const_constructors
-  Timer? _testTimer;
-  var _registered = false;
 
-  late final ConnectionStore _store;
+  CoreController get _core => ref.read(coreHandlerProvider);
 
   @override
-  void initState() {
-    super.initState();
-    _store = ref.read(connectionStoreProvider.notifier);
-    if (widget.countReader != null) {
-      unawaited(_pollTestCount());
-      _testTimer = Timer.periodic(
-        const Duration(seconds: 2),
-        (_) => unawaited(_pollTestCount()),
-      );
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (widget.countReader != null) {
-      return;
-    }
-    final isActive = PageActivityScope.isActiveOf(context);
-    if (!_registered) {
-      _registered = true;
-      _store.attach(_client, active: isActive);
-    } else {
-      _store.setClientActive(_client, isActive);
-    }
-  }
+  Duration get pollInterval => const Duration(seconds: 2);
 
   @override
   void dispose() {
-    _testTimer?.cancel();
-    _testTimer = null;
-    if (_registered) {
-      _store.detach(_client);
-    }
     _countNotifier.dispose();
     super.dispose();
   }
 
-  Future<void> _pollTestCount() async {
-    final countReader = widget.countReader;
-    if (countReader == null) {
-      return;
-    }
+  @override
+  Future<void> poll(PollGuard isCurrent) async {
     try {
-      final count = await countReader();
-      if (mounted) {
+      final countReader = widget.countReader;
+      final count = countReader != null
+          ? await countReader()
+          : await _core.getConnectionCount();
+      if (isCurrent() && _countNotifier.value != count) {
         _countNotifier.value = count;
       }
     } catch (error) {
@@ -98,19 +64,14 @@ class _ConnectionsCardState extends ConsumerState<ConnectionsCard> {
 
   @override
   Widget build(BuildContext context) {
-    final count = ref.watch(
-      connectionStoreProvider.select((state) => state.trackerInfos.length),
-    );
     return FeedCard(
       label: PageLabel.connections.label,
       glyph: AppGlyphs.connections,
       onPressed: () => _openConnections(context),
-      child: widget.countReader != null
-          ? ValueListenableBuilder(
-              valueListenable: _countNotifier,
-              builder: (_, count, _) => FeedCount(count: count),
-            )
-          : FeedCount(count: count),
+      child: ValueListenableBuilder<int>(
+        valueListenable: _countNotifier,
+        builder: (_, count, _) => FeedCount(count: count),
+      ),
     );
   }
 }

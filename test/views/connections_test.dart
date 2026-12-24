@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -52,6 +54,7 @@ void main() {
   late ProviderContainer container;
 
   setUpAll(() {
+    registerFallbackValue(const ConnectionsDeltaRequest(sessionId: 'test'));
     core = MockCoreHandlerInterface();
     CoreController.resetInstance();
     CoreController.test(core);
@@ -61,6 +64,12 @@ void main() {
 
   setUp(() {
     reset(core);
+    when(() => core.getConnectionsDelta(any())).thenThrow(
+      const CoreMethodException(
+        code: 'not_implemented',
+        message: 'not implemented',
+      ),
+    );
     container = ProviderContainer(
       overrides: [profilesProvider.overrideWith(TestProfiles.new)],
     );
@@ -193,6 +202,48 @@ void main() {
 
     await tester.pump(const Duration(seconds: 3));
 
+    verifyNever(core.getConnections);
+  });
+
+  testWidgets('applies incremental delta updates and releases on dispose', (
+    tester,
+  ) async {
+    var calls = 0;
+    ConnectionsDeltaRequest? releaseRequest;
+    when(() => core.getConnectionsDelta(any())).thenAnswer((invocation) async {
+      final request =
+          invocation.positionalArguments.single as ConnectionsDeltaRequest;
+      if (request.release) {
+        releaseRequest = request;
+        return const ConnectionsDelta();
+      }
+      calls++;
+      if (calls == 1) {
+        return ConnectionsDelta(
+          epoch: 7,
+          full: true,
+          total: 1,
+          added: [_tracker(id: 'a', host: 'alpha.test', download: 100)],
+        );
+      }
+      return const ConnectionsDelta(
+        epoch: 7,
+        full: false,
+        total: 1,
+        updates: [ConnectionCounterDelta(id: 'a', upload: 0, download: 2048)],
+      );
+    });
+
+    await pumpConnections(tester);
+    await pumpPastArrivalHold(tester);
+
+    expect(find.textContaining('alpha.test'), findsWidgets);
+    expect(find.textContaining('2KB'), findsOneWidget);
+
+    await teardownView(tester);
+
+    expect(releaseRequest?.release, isTrue);
+    expect(releaseRequest?.sessionId, isNotEmpty);
     verifyNever(core.getConnections);
   });
 }

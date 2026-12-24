@@ -122,4 +122,62 @@ void main() {
     expect(find.text('10'), findsOneWidget);
     expect(topOf(tester, '10'), 400);
   });
+
+  testWidgets('animateChanges false swaps and reorders without transitions', (
+    tester,
+  ) async {
+    Widget buildStatic(List<String> items) {
+      return MaterialApp(
+        home: Scaffold(
+          body: KeyedAnimatedList<String>(
+            items: items,
+            animateChanges: false,
+            keyOf: (item) => item,
+            separator: const Divider(height: 0),
+            itemBuilder: (_, item) => SizedBox(
+              key: ValueKey('row-$item'),
+              height: 40,
+              child: Text(item),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildStatic(const ['a', 'b', 'c']));
+    await tester.pumpWidget(buildStatic(const ['c', 'a']));
+    await tester.pump();
+
+    expect(find.text('b'), findsNothing);
+    expect(find.byType(SizeTransition), findsNothing);
+    expect(topOf(tester, 'c'), 0);
+    expect(topOf(tester, 'a'), 40);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('in-place item updates skip slide animations', (tester) async {
+    Widget buildVersioned(int version) {
+      return MaterialApp(
+        home: Scaffold(
+          body: KeyedAnimatedList<(String, int)>(
+            items: [('a', version), ('b', version)],
+            keyOf: (item) => item.$1,
+            itemBuilder: (_, item) => SizedBox(
+              key: ValueKey('row-${item.$1}'),
+              height: 40,
+              child: Text('${item.$1}-${item.$2}'),
+            ),
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildVersioned(1));
+    await tester.pumpWidget(buildVersioned(2));
+    await tester.pump();
+
+    expect(find.text('a-2'), findsOneWidget);
+    expect(find.text('b-2'), findsOneWidget);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
 }

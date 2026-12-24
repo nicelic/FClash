@@ -10,6 +10,7 @@ import (
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
+	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
 type CoreMethod string
@@ -38,6 +39,7 @@ const (
 	outboundIpMethod               CoreMethod = "outboundIp"
 	serviceCheckMethod             CoreMethod = "serviceCheck"
 	getConnectionsMethod           CoreMethod = "getConnections"
+	getConnectionsDeltaMethod      CoreMethod = "getConnectionsDelta"
 	getConnectionCountMethod       CoreMethod = "getConnectionCount"
 	closeConnectionsMethod         CoreMethod = "closeConnections"
 	resetConnectionsMethod         CoreMethod = "resetConnections"
@@ -84,6 +86,28 @@ type Message struct {
 type InitParams struct {
 	HomeDir string `json:"home-dir"`
 	Version int    `json:"version"`
+}
+
+type ConnectionsDeltaParams struct {
+	SessionID string `json:"sessionId"`
+	Epoch     uint64 `json:"epoch"`
+	Full      bool   `json:"full"`
+	Release   bool   `json:"release,omitempty"`
+}
+
+type ConnectionCounterDelta struct {
+	ID       string `json:"id"`
+	Upload   int64  `json:"u"`
+	Download int64  `json:"d"`
+}
+
+type ConnectionsDelta struct {
+	Epoch   uint64                   `json:"epoch"`
+	Full    bool                     `json:"full"`
+	Total   int                      `json:"total"`
+	Added   []*statistic.TrackerInfo `json:"added,omitempty"`
+	Updates []ConnectionCounterDelta `json:"updates,omitempty"`
+	Closed  []string                 `json:"closed,omitempty"`
 }
 
 type DecryptConfigParams struct {

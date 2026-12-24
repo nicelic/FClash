@@ -1,4 +1,6 @@
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/database.dart';
@@ -22,6 +24,7 @@ void main() {
   late ProviderContainer container;
 
   setUpAll(() {
+    registerFallbackValue(const ConnectionsDeltaRequest(sessionId: 'test'));
     core = MockCoreHandlerInterface();
     CoreController.resetInstance();
     CoreController.test(core);
@@ -32,6 +35,13 @@ void main() {
   setUp(() {
     reset(core);
     when(() => core.getConnections()).thenAnswer((_) async => const []);
+    when(() => core.getConnectionCount()).thenAnswer((_) async => 0);
+    when(() => core.getConnectionsDelta(any())).thenThrow(
+      const CoreMethodException(
+        code: 'not_implemented',
+        message: 'not implemented',
+      ),
+    );
     container = ProviderContainer(
       overrides: [profilesProvider.overrideWith(TestProfiles.new)],
     );
@@ -118,6 +128,21 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ConnectionsView), findsOneWidget);
+
+    await teardownCard(tester);
+  });
+
+  testWidgets('polls getConnectionCount without fetching full connections', (
+    tester,
+  ) async {
+    when(() => core.getConnectionCount()).thenAnswer((_) async => 42);
+
+    await pumpCard(tester);
+
+    expect(find.text('42'), findsOneWidget);
+    verify(() => core.getConnectionCount()).called(greaterThanOrEqualTo(1));
+    verifyNever(() => core.getConnections());
+    verifyNever(() => core.getConnectionsDelta(any()));
 
     await teardownCard(tester);
   });

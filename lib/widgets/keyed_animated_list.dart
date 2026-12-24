@@ -18,6 +18,7 @@ class KeyedAnimatedList<T> extends StatefulWidget {
   final ScrollController? controller;
   final EdgeInsetsGeometry? padding;
   final Duration duration;
+  final bool animateChanges;
 
   const KeyedAnimatedList({
     super.key,
@@ -28,6 +29,7 @@ class KeyedAnimatedList<T> extends StatefulWidget {
     this.controller,
     this.padding,
     this.duration = _defaultDuration,
+    this.animateChanges = true,
   });
 
   @override
@@ -47,6 +49,7 @@ class _Entry<T> {
 class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
     with SingleTickerProviderStateMixin {
   List<_Entry<T>> _entries = [];
+  Map<Object, int> _indexByKey = const {};
   int _generation = 0;
 
   // One controller drives every row entering or leaving in an update, so a
@@ -73,12 +76,17 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
     _entries = [
       for (final item in widget.items) _Entry(widget.keyOf(item), item),
     ];
+    _rebuildIndex();
   }
 
   @override
   void didUpdateWidget(covariant KeyedAnimatedList<T> oldWidget) {
     super.didUpdateWidget(oldWidget);
     _transition.duration = widget.duration;
+    if (!widget.animateChanges && _transition.isAnimating) {
+      _transition.stop();
+      _settle();
+    }
     if (!identical(oldWidget.items, widget.items)) {
       _applyItems(widget.items);
     }
@@ -92,22 +100,63 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
     super.dispose();
   }
 
+  void _rebuildIndex() {
+    _indexByKey = {
+      for (final (index, entry) in _entries.indexed) entry.key: index,
+    };
+  }
+
   void _settle() {
     _entries.removeWhere((entry) => entry.phase == _Phase.leaving);
     for (final entry in _entries) {
       entry.phase = _Phase.settled;
     }
+    _rebuildIndex();
   }
 
-  void _replaceItems(List<T> items) {
+  void _replaceItems(List<T> items, {required bool bumpGeneration}) {
     _transition.stop();
     setState(() {
       _entries = [for (final item in items) _Entry(widget.keyOf(item), item)];
-      _generation++;
+      _rebuildIndex();
+      if (bumpGeneration) {
+        _generation++;
+      }
     });
   }
 
+  bool _sameOrder(List<T> items) {
+    if (items.length != _entries.length) {
+      return false;
+    }
+    for (var i = 0; i < items.length; i++) {
+      final entry = _entries[i];
+      if (entry.phase != _Phase.settled ||
+          entry.key != widget.keyOf(items[i])) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   void _applyItems(List<T> items) {
+    if (_sameOrder(items)) {
+      var updated = false;
+      for (var i = 0; i < items.length; i++) {
+        if (!identical(_entries[i].item, items[i])) {
+          _entries[i].item = items[i];
+          updated = true;
+        }
+      }
+      if (updated) {
+        setState(() {});
+      }
+      return;
+    }
+    if (!widget.animateChanges) {
+      _replaceItems(items, bumpGeneration: false);
+      return;
+    }
     if (_transition.isAnimating) {
       _transition.stop();
       _settle();
@@ -117,7 +166,7 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
     final inserted = newKeys.where((key) => !oldByKey.containsKey(key));
     final removed = _entries.where((entry) => !newKeys.contains(entry.key));
     if (inserted.length + removed.length > _maxAnimatedChanges) {
-      _replaceItems(items);
+      _replaceItems(items, bumpGeneration: true);
       return;
     }
 
@@ -151,6 +200,7 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
 
     setState(() {
       _entries = next;
+      _rebuildIndex();
       _generation++;
     });
     if (next.any((entry) => entry.phase != _Phase.settled)) {
@@ -181,22 +231,20 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
       key: ValueKey(entry.key),
       generation: _generation,
       duration: widget.duration,
+      enabled: widget.animateChanges,
       child: row,
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final indexByKey = {
-      for (final (index, entry) in _entries.indexed) entry.key: index,
-    };
     return ListView.builder(
       controller: widget.controller,
       padding: widget.padding,
       itemCount: _entries.length,
       addRepaintBoundaries: false,
       findChildIndexCallback: (key) =>
-          key is ValueKey<Object> ? indexByKey[key.value] : null,
+          key is ValueKey<Object> ? _indexByKey[key.value] : null,
       itemBuilder: _buildRow,
     );
   }
@@ -205,12 +253,14 @@ class _KeyedAnimatedListState<T> extends State<KeyedAnimatedList<T>>
 class _SlideOnMove extends StatefulWidget {
   final int generation;
   final Duration duration;
+  final bool enabled;
   final Widget child;
 
   const _SlideOnMove({
     super.key,
     required this.generation,
     required this.duration,
+    required this.enabled,
     required this.child,
   });
 
@@ -220,46 +270,77 @@ class _SlideOnMove extends StatefulWidget {
 
 class _SlideOnMoveState extends State<_SlideOnMove>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(
-    vsync: this,
-    duration: widget.duration,
-  );
+  AnimationController? _controller;
+
+  AnimationController? _syncController() {
+    if (!widget.enabled) {
+      _controller?.dispose();
+      _controller = null;
+      return null;
+    }
+    final existing = _controller;
+    if (existing != null) {
+      existing.duration = widget.duration;
+      return existing;
+    }
+    return _controller = AnimationController(
+      vsync: this,
+      duration: widget.duration,
+    );
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _syncController();
+  }
 
   @override
   void didUpdateWidget(covariant _SlideOnMove oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _controller.duration = widget.duration;
+    _syncController();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _controller?.dispose();
+    _controller = null;
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final content = widget.enabled
+        ? RepaintBoundary(child: widget.child)
+        : widget.child;
     return _SlideOnMoveRenderWidget(
       generation: widget.generation,
       controller: _controller,
-      child: RepaintBoundary(child: widget.child),
+      enabled: widget.enabled,
+      child: content,
     );
   }
 }
 
 class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
   final int generation;
-  final AnimationController controller;
+  final AnimationController? controller;
+  final bool enabled;
 
   const _SlideOnMoveRenderWidget({
     required this.generation,
     required this.controller,
+    required this.enabled,
     required super.child,
   });
 
   @override
   _RenderSlideOnMove createRenderObject(BuildContext context) {
-    return _RenderSlideOnMove(generation: generation, controller: controller);
+    return _RenderSlideOnMove(
+      generation: generation,
+      controller: controller,
+      enabled: enabled,
+    );
   }
 
   @override
@@ -269,6 +350,7 @@ class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..controller = controller
+      ..enabled = enabled
       ..generation = generation;
   }
 }
@@ -280,7 +362,8 @@ class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
 /// row content stays cached.
 class _RenderSlideOnMove extends RenderProxyBox {
   int _generation;
-  AnimationController _controller;
+  AnimationController? _controller;
+  bool _enabled;
   double? _lastOffset;
   double? _previousOffset;
   double _delta = 0;
@@ -288,16 +371,34 @@ class _RenderSlideOnMove extends RenderProxyBox {
 
   _RenderSlideOnMove({
     required int generation,
-    required AnimationController controller,
+    required AnimationController? controller,
+    required bool enabled,
   }) : _generation = generation,
-       _controller = controller;
+       _controller = controller,
+       _enabled = enabled;
 
-  set controller(AnimationController value) {
+  set controller(AnimationController? value) {
     if (identical(value, _controller)) {
       return;
     }
-    _controller.removeListener(markNeedsPaint);
-    _controller = value..addListener(markNeedsPaint);
+    _controller?.removeListener(markNeedsPaint);
+    _controller = value;
+    if (attached) {
+      _controller?.addListener(markNeedsPaint);
+    }
+  }
+
+  set enabled(bool value) {
+    if (value == _enabled) {
+      return;
+    }
+    _enabled = value;
+    if (!value) {
+      _previousOffset = null;
+      _lastOffset = null;
+      _delta = 0;
+      _startPending = false;
+    }
   }
 
   set generation(int value) {
@@ -305,6 +406,9 @@ class _RenderSlideOnMove extends RenderProxyBox {
       return;
     }
     _generation = value;
+    if (!_enabled) {
+      return;
+    }
     _previousOffset = _lastOffset;
     markNeedsPaint();
   }
@@ -322,14 +426,14 @@ class _RenderSlideOnMove extends RenderProxyBox {
 
   @override
   void detach() {
-    _controller.removeListener(markNeedsPaint);
+    _controller?.removeListener(markNeedsPaint);
     super.detach();
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _controller.addListener(markNeedsPaint);
+    _controller?.addListener(markNeedsPaint);
   }
 
   void _settlePendingMove(double? current) {
@@ -346,24 +450,33 @@ class _RenderSlideOnMove extends RenderProxyBox {
     _startPending = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _startPending = false;
-      if (attached) {
-        _controller.forward(from: 0);
+      final controller = _controller;
+      if (attached && _enabled && controller != null) {
+        controller.forward(from: 0);
       }
     });
   }
 
   double get _translation {
+    final controller = _controller;
+    if (!_enabled || controller == null) {
+      return 0;
+    }
     if (_startPending) {
       return _delta;
     }
-    if (!_controller.isAnimating) {
+    if (!controller.isAnimating) {
       return 0;
     }
-    return _delta * (1 - Curves.easeOutCubic.transform(_controller.value));
+    return _delta * (1 - Curves.easeOutCubic.transform(controller.value));
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
+    if (!_enabled) {
+      super.paint(context, offset);
+      return;
+    }
     final current = _contentOffset();
     _settlePendingMove(current);
     _lastOffset = current;
