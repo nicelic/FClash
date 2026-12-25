@@ -1145,7 +1145,18 @@ void main() {
         'differ from the applied config', () async {
       final profile = Profile.normal(label: 'p');
       final core = _MockCoreHandlerInterface();
-      when(() => core.getConfig(any())).thenAnswer((_) async => {});
+      final secondGetConfig = Completer<void>();
+      var getConfigCalls = 0;
+      when(() => core.getConfig(any())).thenAnswer((_) async {
+        getConfigCalls++;
+        if (getConfigCalls == 2 && !secondGetConfig.isCompleted) {
+          secondGetConfig.complete();
+        }
+        return {};
+      });
+      const emptyProxies = ProxiesData(all: [], proxies: {});
+      when(() => core.getProxies()).thenAnswer((_) async => emptyProxies);
+      when(() => core.getExternalProviders()).thenAnswer((_) async => []);
       when(() => core.setupConfig(any())).thenAnswer((_) async => '');
       var setupState = nullProfileSetupState.copyWith(profileId: profile.id);
       final scoped = ProviderContainer(
@@ -1155,6 +1166,7 @@ void main() {
           setupStateProvider.overrideWith((_, _) => setupState),
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
           setupActionProvider.overrideWith(SetupAction.new),
+          safeModeProvider.overrideWithValue(true),
         ],
       );
       addTearDown(scoped.dispose);
@@ -1176,6 +1188,7 @@ void main() {
       setupState = setupState.copyWith(matchTarget: 'DIRECT');
       scoped.invalidate(setupStateProvider);
       await leaveEditor();
+      await secondGetConfig.future.timeout(const Duration(seconds: 5));
       verify(() => core.getConfig(any())).called(1);
       // Queued behind the rebuild: one that outlasts the pump would compare
       // against the md5 tearDown resets and push into a disposed container.
