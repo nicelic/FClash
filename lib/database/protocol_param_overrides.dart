@@ -92,7 +92,7 @@ extension RawProtocolParamOverrideExt on RawProtocolParamOverride {
     return ProtocolParamOverride(
       id: id,
       profileId: profileId,
-      protocol: protocol,
+      protocol: this.protocol,
       values: values,
       fastOpen: fastOpen,
       zeroRtt: zeroRtt,
@@ -107,7 +107,7 @@ extension ProtocolParamOverridesCompanionExt on ProtocolParamOverride {
     return ProtocolParamOverridesCompanion.insert(
       id: Value(id),
       profileId: profileId,
-      protocol: protocol,
+      protocol: this.protocol,
       values: values,
       fastOpen: fastOpen,
       zeroRtt: zeroRtt,

@@ -374,30 +374,30 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
                             24,
                             24 + bottomInset,
                           ),
-                          child: NullStatusSwitcher(
-                            isLoading: isLoading,
-                            isEmpty: true,
-                            isSearching: false,
-                            nullStatus: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                NullStatus(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              NullStatusSwitcher(
+                                isLoading: isLoading,
+                                isEmpty: true,
+                                isSearching: false,
+                                nullStatus: NullStatus(
                                   illustration: NullStatusIllustration.proxies,
                                   label: isLoading ? null : nullLabel,
                                 ),
-                                if (canAddMore) ...[
-                                  const SizedBox(height: 16),
-                                  FilledButton(
-                                    onPressed: () =>
-                                        _openAddDialog(profile, savedRules),
-                                    child: Text(
-                                      appLocalizations.protocolParamsAdd,
-                                    ),
+                                child: const SizedBox.shrink(),
+                              ),
+                              if (canAddMore) ...[
+                                const SizedBox(height: 16),
+                                FilledButton(
+                                  onPressed: () =>
+                                      _openAddDialog(profile, savedRules),
+                                  child: Text(
+                                    appLocalizations.protocolParamsAdd,
                                   ),
-                                ],
+                                ),
                               ],
-                            ),
-                            child: const SizedBox.shrink(),
+                            ],
                           ),
                         ),
                       )
