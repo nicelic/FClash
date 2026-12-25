@@ -450,10 +450,343 @@ void main() {
         isTrue,
       );
       expect(isPrivateDirectRule('RULE-SET,geosite-private,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,local,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,local-lan,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,rfc1918,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,bogon,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,private-cdn,DIRECT'), isFalse);
+      expect(isPrivateDirectRule('RULE-SET,local-dns,DIRECT'), isFalse);
+      expect(isPrivateDirectRule('RULE-SET,my-private-pt,DIRECT'), isFalse);
+      expect(isPrivateDirectRule('RULE-SET,local-media,DIRECT'), isFalse);
       expect(isPrivateDirectRule('IP-CIDR,192.168.10.0/24,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('IP-CIDR,255.255.255.255/32,DIRECT'), isTrue);
       expect(isPrivateDirectRule('IP-CIDR,1.1.1.1/32,DIRECT'), isFalse);
+      expect(isPrivateDirectRule('IP-CIDR6,::/128,DIRECT'), isTrue);
       expect(isPrivateDirectRule('DOMAIN-SUFFIX,localhost,DIRECT'), isTrue);
       expect(isPrivateDirectRule('RULE-SET,geoip-cn,DIRECT'), isFalse);
+    });
+
+    test(
+      'mergeFromBackup preserves local flags when current platform is absent',
+      () {
+        const local = AppAccessControlConfig(
+          enable: true,
+          keepPrivateDirect: false,
+          rulesByPlatform: {
+            'android': [
+              AppAccessRule(id: 'com.local.app', action: AppAccessAction.proxy),
+            ],
+          },
+        );
+        const desktopBackup = AppAccessControlConfig(
+          enable: false,
+          keepPrivateDirect: true,
+          rulesByPlatform: {
+            'windows': [
+              AppAccessRule(id: r'c:\app.exe', action: AppAccessAction.direct),
+            ],
+            'android': [],
+          },
+        );
+        final merged = local.mergeFromBackup(
+          desktopBackup,
+          currentPlatformKey: 'android',
+        );
+        expect(merged.enable, isTrue);
+        expect(merged.keepPrivateDirect, isFalse);
+        expect(merged.rulesFor('android').map((e) => e.id), ['com.local.app']);
+        expect(merged.rulesFor('windows').map((e) => e.id), [r'c:\app.exe']);
+      },
+    );
+
+    test(
+      'findMatchingRule matches processName rule when queried with path',
+      () {
+        const config = AppAccessControlConfig(
+          enable: true,
+          rulesByPlatform: {
+            'windows': [
+              AppAccessRule(
+                id: 'msedge.exe',
+                action: AppAccessAction.reject,
+                matchType: AppAccessMatchType.processName,
+                processName: 'msedge.exe',
+              ),
+            ],
+          },
+        );
+        final matched = config.findMatchingRule(
+          'windows',
+          processName: 'MSEdge.EXE',
+          processPath: r'C:\Program Files (x86)\Microsoft\Edge\msedge.exe',
+          isWindows: true,
+        );
+        expect(matched?.id, 'msedge.exe');
+        expect(matched?.action, AppAccessAction.reject);
+
+        final withPathRule = config.withRule(
+          'windows',
+          const AppAccessRule(
+            id: r'c:\program files (x86)\microsoft\edge\msedge.exe',
+            action: AppAccessAction.proxy,
+            matchType: AppAccessMatchType.processPath,
+            processName: 'msedge.exe',
+            processPath: r'C:\Program Files (x86)\Microsoft\Edge\msedge.exe',
+          ),
+        );
+        final preferred = withPathRule.findMatchingRule(
+          'windows',
+          processName: 'msedge.exe',
+          processPath: r'C:\Program Files (x86)\Microsoft\Edge\msedge.exe',
+          isWindows: true,
+        );
+        expect(
+          preferred?.id,
+          r'c:\program files (x86)\microsoft\edge\msedge.exe',
+        );
+        expect(preferred?.action, AppAccessAction.proxy);
+      },
+    );
+  });
+
+  group('smart ZH/EN fallback detection', () {
+    test('strips emoji, flags, brackets, and fullwidth characters', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '🎯 全球直连',
+            'type': 'select',
+            'proxies': ['DIRECT'],
+          },
+          {
+            'name': '🛑 广告拦截',
+            'type': 'select',
+            'proxies': ['REJECT'],
+          },
+          {
+            'name': '🇭🇰 香港节点',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': '💬 OpenAI / ChatGPT',
+            'type': 'select',
+            'proxies': ['US-1'],
+          },
+          {
+            'name': '【🚀】Ｐｒｏｘｙ · Select',
+            'type': 'select',
+            'proxies': ['HK-1', 'US-1'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'US-1'],
+        rules: const ['MATCH,DIRECT'],
+      );
+      expect(res.group, '【🚀】Ｐｒｏｘｙ · Select');
+    });
+
+    test('handles Traditional Chinese spaced group names', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '🐟 漏網之魚',
+            'type': 'select',
+            'proxies': ['🔰 節 點 選 擇', 'DIRECT'],
+          },
+          {
+            'name': '♻️ 自動選擇',
+            'type': 'url-test',
+            'proxies': ['HK-1', 'JP-1'],
+          },
+          {
+            'name': '🔰 節 點 選 擇',
+            'type': 'select',
+            'proxies': ['♻️ 自動選擇', 'HK-1', 'JP-1'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'JP-1'],
+        rules: const ['MATCH,DIRECT'],
+      );
+      expect(res.group, '🔰 節 點 選 擇');
+    });
+
+    test('specialty or region groups with many rules cannot beat selector', () {
+      final rules = <String>[
+        for (var i = 0; i < 40; i++) 'DOMAIN-SUFFIX,tg$i.example,📲 电报消息',
+        for (var i = 0; i < 35; i++) 'DOMAIN-SUFFIX,hk$i.example,🇭🇰 香港节点',
+        'DOMAIN-SUFFIX,example.com,🚀 节点选择',
+        'MATCH,DIRECT',
+      ];
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '📲 电报消息',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': '🇭🇰 香港节点',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': '🚀 节点选择',
+            'type': 'select',
+            'proxies': ['HK-1', 'JP-1', 'DIRECT'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'JP-1'],
+        rules: rules,
+      );
+      expect(res.group, '🚀 节点选择');
+    });
+
+    test('avoids word-boundary false positives in English group names', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': 'DomainRules',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': 'AddressList',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': 'Automotive',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': 'My-Proxy',
+            'type': 'select',
+            'proxies': ['HK-1', 'JP-1'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'JP-1'],
+        rules: const ['MATCH,DIRECT'],
+      );
+      expect(res.group, 'My-Proxy');
+    });
+
+    test('avoids direct-first mixed MATCH group and rewrites MATCH rule', () {
+      const groups = <Map<String, dynamic>>[
+        {
+          'name': '🐟 漏网之鱼',
+          'type': 'select',
+          'proxies': ['DIRECT', '🚀 节点选择'],
+        },
+        {
+          'name': '🚀 节点选择',
+          'type': 'select',
+          'proxies': ['HK-1', 'JP-1'],
+        },
+        {
+          'name': '特殊分流',
+          'type': 'select',
+          'proxies': ['DIRECT', 'REJECT'],
+        },
+        {
+          'name': '空分组',
+          'type': 'select',
+          'proxies': <String>[],
+        },
+      ];
+      expect(
+        listUsableProxyFallbackCandidates(
+          proxyGroupDefs: groups,
+          proxyNames: const ['HK-1', 'JP-1'],
+        ),
+        isNot(anyOf(contains('特殊分流'), contains('空分组'))),
+      );
+
+      final built = buildAppAccessControlRules(
+        config: const AppAccessControlConfig(
+          enable: true,
+          rulesByPlatform: {
+            'windows': [
+              AppAccessRule(
+                id: 'app.exe',
+                action: AppAccessAction.proxy,
+                matchType: AppAccessMatchType.processName,
+                processName: 'app.exe',
+              ),
+            ],
+          },
+        ),
+        platformKey: 'windows',
+        effectiveRules: const ['MATCH,🐟 漏网之鱼'],
+        existingSubRules: const {},
+        proxyGroupDefs: groups,
+        proxyNames: const ['HK-1', 'JP-1'],
+      );
+      expect(built.resolution.group, '🚀 节点选择');
+      expect(built.subRules['flclash_force_proxy'], ['MATCH,🚀 节点选择']);
+    });
+
+    test('prefers auto selector over single region when main is missing', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '🇭🇰 香港节点',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': '♻️ 自动选择',
+            'type': 'url-test',
+            'proxies': ['HK-1', 'JP-1'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'JP-1'],
+        rules: const ['MATCH,DIRECT'],
+      );
+      expect(res.group, '♻️ 自动选择');
+    });
+
+    test('computes autoFallbackGroup even when manual lock is active', () {
+      final built = buildAppAccessControlRules(
+        config: const AppAccessControlConfig(enable: true),
+        platformKey: 'windows',
+        effectiveRules: const ['MATCH,DIRECT'],
+        existingSubRules: const {},
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+        manualGroup: 'AI服务',
+      );
+      expect(built.resolution.group, 'AI服务');
+      expect(built.resolution.source, ProxyFallbackSource.manual);
+      expect(built.autoFallbackGroup, '节点选择');
+      expect(built.candidates, containsAll(['节点选择', 'AI服务', '混合国内组']));
+      expect(built.candidates, isNot(contains('国内直连')));
+      expect(built.candidates, isNot(contains('广告拦截')));
+    });
+
+    test('does not penalize Home-Proxy or Main-Line or All-in-One', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '🇺🇸 US-Select',
+            'type': 'select',
+            'proxies': ['US-1'],
+          },
+          {
+            'name': 'All-in-One',
+            'type': 'select',
+            'proxies': ['HK-1'],
+          },
+          {
+            'name': 'Home-Proxy',
+            'type': 'select',
+            'proxies': ['HK-1', 'US-1'],
+          },
+        ],
+        proxyNames: const ['HK-1', 'US-1'],
+        rules: const ['MATCH,DIRECT'],
+      );
+      expect(res.group, 'Home-Proxy');
     });
   });
 }

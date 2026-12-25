@@ -12,6 +12,56 @@ import 'database.dart';
 import 'state.dart';
 
 const _maxAutoSeenProcesses = 500;
+const _seenEmitInterval = Duration(milliseconds: 500);
+
+var _pendingCloseRevision = 0;
+final _pendingCloseRules =
+    <String, ({AppAccessRule rule, bool isWindows, int revision})>{};
+
+class AppAccessFallbackSnapshot {
+  final int profileId;
+  final String? manualGroup;
+  final ProxyFallbackResolution resolution;
+  final List<String> candidates;
+  final String? autoFallbackGroup;
+
+  const AppAccessFallbackSnapshot({
+    required this.profileId,
+    required this.manualGroup,
+    required this.resolution,
+    required this.candidates,
+    required this.autoFallbackGroup,
+  });
+
+  ProxyFallbackResolution resolveForManualGroup(String? nextManualGroup) {
+    final trimmed = nextManualGroup?.trim();
+    final normalized = trimmed == null || trimmed.isEmpty ? null : trimmed;
+    if (normalized == manualGroup) {
+      return resolution;
+    }
+    if (normalized == null) {
+      return ProxyFallbackResolution(
+        group: autoFallbackGroup,
+        source: autoFallbackGroup != null
+            ? ProxyFallbackSource.auto
+            : ProxyFallbackSource.none,
+      );
+    }
+    if (candidates.contains(normalized)) {
+      return ProxyFallbackResolution(
+        group: normalized,
+        source: ProxyFallbackSource.manual,
+      );
+    }
+    return ProxyFallbackResolution(
+      group: autoFallbackGroup,
+      source: autoFallbackGroup != null
+          ? ProxyFallbackSource.autoReplaced
+          : ProxyFallbackSource.none,
+      previousManualGroup: normalized,
+    );
+  }
+}
 
 final seenProcessesProvider =
     NotifierProvider<SeenProcessesStore, List<SeenProcessEntry>>(
@@ -19,43 +69,64 @@ final seenProcessesProvider =
     );
 
 final appAccessFallbackStatusProvider =
-    NotifierProvider<AppAccessFallbackStatusStore, ProxyFallbackResolution?>(
+    NotifierProvider<AppAccessFallbackStatusStore, AppAccessFallbackSnapshot?>(
       AppAccessFallbackStatusStore.new,
     );
 
-class AppAccessFallbackStatusStore extends Notifier<ProxyFallbackResolution?> {
+class AppAccessFallbackStatusStore
+    extends Notifier<AppAccessFallbackSnapshot?> {
   @override
-  ProxyFallbackResolution? build() => null;
+  AppAccessFallbackSnapshot? build() => null;
 
-  void setStatus(ProxyFallbackResolution? resolution) {
-    state = resolution;
+  void setStatus(AppAccessFallbackSnapshot? snapshot) {
+    state = snapshot;
   }
 }
 
 class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
   var _loaded = false;
+  var _loading = false;
+  var _clearedBeforeLoad = false;
+  Timer? _emitTimer;
   final Map<String, SeenProcessEntry> _entries = {};
+  final Set<String> _removedBeforeLoad = {};
+  final Set<String> _protectedOnClear = {};
 
   @override
   List<SeenProcessEntry> build() {
+    ref.onDispose(() {
+      _emitTimer?.cancel();
+      _emitTimer = null;
+    });
     unawaited(_load());
     return const [];
   }
 
   Future<void> _load() async {
-    if (_loaded) return;
-    _loaded = true;
+    if (_loaded || _loading) return;
+    _loading = true;
     final stored = await preferences.getSeenProcesses();
-    if (!ref.mounted || stored.isEmpty) return;
+    _loading = false;
+    _loaded = true;
+    if (!ref.mounted || stored.isEmpty) {
+      _removedBeforeLoad.clear();
+      _protectedOnClear.clear();
+      return;
+    }
     var changed = false;
     for (final entry in stored) {
       if (entry.key.isEmpty) continue;
+      if (_removedBeforeLoad.contains(entry.key)) continue;
+      if (_clearedBeforeLoad &&
+          !entry.manual &&
+          !_protectedOnClear.contains(entry.key)) {
+        continue;
+      }
       final existing = _entries[entry.key];
       if (existing == null) {
         _entries[entry.key] = entry;
         changed = true;
-      } else if (entry.lastSeenMillis > existing.lastSeenMillis ||
-          entry.manual && !existing.manual) {
+      } else {
         _entries[entry.key] = existing.copyWith(
           process: existing.process.isNotEmpty
               ? existing.process
@@ -72,32 +143,50 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
         changed = true;
       }
     }
+    _removedBeforeLoad.clear();
+    _protectedOnClear.clear();
+    _trimIfNeeded();
     if (changed) {
-      _emit();
+      _emitNow();
     }
   }
 
   void recordTrackerInfo(TrackerInfo trackerInfo) {
     if (system.isAndroid) return;
-    if (_mergeTrackerInfo(trackerInfo, DateTime.now().millisecondsSinceEpoch)) {
-      _emit();
-      _scheduleSave();
+    final result = _mergeTrackerInfo(
+      trackerInfo,
+      DateTime.now().millisecondsSinceEpoch,
+    );
+    if (!result.changed) return;
+    if (result.isNew) {
+      _emitNow();
+    } else {
+      _scheduleEmit();
     }
+    _scheduleSave();
   }
 
   void recordTrackerInfos(Iterable<TrackerInfo> trackerInfos) {
     if (system.isAndroid) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     var changed = false;
+    var hasNew = false;
     for (final info in trackerInfos) {
-      if (_mergeTrackerInfo(info, now)) {
+      final result = _mergeTrackerInfo(info, now);
+      if (result.changed) {
         changed = true;
+        if (result.isNew) {
+          hasNew = true;
+        }
       }
     }
-    if (changed) {
-      _emit();
-      _scheduleSave();
+    if (!changed) return;
+    if (hasNew) {
+      _emitNow();
+    } else {
+      _scheduleEmit();
     }
+    _scheduleSave();
   }
 
   SeenProcessEntry? addManualProcess({
@@ -122,6 +211,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     if (key.isEmpty) {
       return null;
     }
+    _removedBeforeLoad.remove(key);
     final now = DateTime.now().millisecondsSinceEpoch;
     final existing = _entries[key];
     final next = SeenProcessEntry(
@@ -137,34 +227,47 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
       manual: true,
     );
     _entries[key] = next;
-    _emit();
+    _emitNow();
     _scheduleSave();
     return next;
   }
 
   void removeByKey(String key) {
+    if (_loading) {
+      _removedBeforeLoad.add(key);
+    }
     if (_entries.remove(key) == null) return;
-    _emit();
+    _emitNow();
     _scheduleSave();
   }
 
   void clearUnconfigured(Set<String> protectedKeys) {
+    if (_loading) {
+      _clearedBeforeLoad = true;
+      _protectedOnClear
+        ..clear()
+        ..addAll(protectedKeys);
+      _removedBeforeLoad.clear();
+    }
     final before = _entries.length;
     _entries.removeWhere(
       (key, entry) => !entry.manual && !protectedKeys.contains(key),
     );
     if (_entries.length != before) {
-      _emit();
+      _emitNow();
       _scheduleSave();
     }
   }
 
-  bool _mergeTrackerInfo(TrackerInfo trackerInfo, int nowMillis) {
+  ({bool changed, bool isNew}) _mergeTrackerInfo(
+    TrackerInfo trackerInfo,
+    int nowMillis,
+  ) {
     final metadata = trackerInfo.metadata;
     final process = metadata.process.trim();
     final processPath = metadata.processPath.trim();
     if (process.isEmpty && processPath.isEmpty) {
-      return false;
+      return (changed: false, isNew: false);
     }
     final key = normalizeProcessKey(
       process: process,
@@ -175,7 +278,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
       isWindows: system.isWindows,
     );
     if (key.isEmpty) {
-      return false;
+      return (changed: false, isNew: false);
     }
     final existing = _entries[key];
     if (existing == null) {
@@ -188,7 +291,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
         lastSeenMillis: nowMillis,
       );
       _trimIfNeeded();
-      return true;
+      return (changed: true, isNew: true);
     }
     _entries[key] = existing.copyWith(
       process: existing.process.isNotEmpty
@@ -202,7 +305,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
       lastSeenMillis: nowMillis,
       hitCount: existing.hitCount + 1,
     );
-    return true;
+    return (changed: true, isNew: false);
   }
 
   void _trimIfNeeded() {
@@ -214,6 +317,21 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     for (final stale in autoEntries.skip(_maxAutoSeenProcesses)) {
       _entries.remove(stale.key);
     }
+  }
+
+  void _scheduleEmit() {
+    if (_emitTimer != null) return;
+    _emitTimer = Timer(_seenEmitInterval, () {
+      _emitTimer = null;
+      if (!ref.mounted) return;
+      _emit();
+    });
+  }
+
+  void _emitNow() {
+    _emitTimer?.cancel();
+    _emitTimer = null;
+    _emit();
   }
 
   void _emit() {
@@ -245,6 +363,47 @@ void setProfileProxyFallbackGroup(
   });
 }
 
+int currentPendingCloseRevision() => _pendingCloseRevision;
+
+void _queueConnectionClose(AppAccessRule rule, {required bool isWindows}) {
+  _pendingCloseRevision++;
+  _pendingCloseRules[rule.id] = (
+    rule: rule,
+    isWindows: isWindows,
+    revision: _pendingCloseRevision,
+  );
+}
+
+void clearPendingConnectionCloses({int? upToRevision}) {
+  if (upToRevision == null) {
+    _pendingCloseRules.clear();
+    return;
+  }
+  _pendingCloseRules.removeWhere((_, item) => item.revision <= upToRevision);
+}
+
+Future<void> flushPendingConnectionCloses(
+  CoreController core, {
+  int? upToRevision,
+}) async {
+  if (_pendingCloseRules.isEmpty) return;
+  final pending = <({AppAccessRule rule, bool isWindows})>[];
+  _pendingCloseRules.removeWhere((_, item) {
+    final shouldTake = upToRevision == null || item.revision <= upToRevision;
+    if (shouldTake) {
+      pending.add((rule: item.rule, isWindows: item.isWindows));
+    }
+    return shouldTake;
+  });
+  for (final item in pending) {
+    await closeMatchingConnectionsForRule(
+      core,
+      rule: item.rule,
+      isWindows: item.isWindows,
+    );
+  }
+}
+
 Future<void> closeMatchingConnectionsForRule(
   CoreController core, {
   required AppAccessRule rule,
@@ -267,7 +426,14 @@ Future<void> closeMatchingConnectionsForRule(
         isWindows: isWindows,
       );
       if (candidateKey == targetKey) {
-        await core.closeConnection(info.id);
+        try {
+          await core.closeConnection(info.id);
+        } catch (error) {
+          commonPrint.log(
+            'closeConnection failed: ${compactError(error)}',
+            logLevel: LogLevel.warning,
+          );
+        }
       }
     }
   } catch (error) {
@@ -311,16 +477,19 @@ Future<void> applyAppAccessRuleChange(
     }
   }
   notifier.value = next;
-  if (updatedRule != null &&
-      (action == AppAccessAction.reject || action == AppAccessAction.direct) &&
-      previousRule?.action != action) {
-    final core = ref.read(coreHandlerProvider);
-    unawaited(
-      closeMatchingConnectionsForRule(
-        core,
-        rule: updatedRule,
-        isWindows: platformKey == 'windows',
-      ),
+  if (!(next.enable || current.enable)) {
+    return;
+  }
+  // Close only after Core applies the new rules so reconnects hit the updated rule.
+  if (updatedRule != null && previousRule?.action != action) {
+    _queueConnectionClose(
+      updatedRule,
+      isWindows: platformKey == 'windows',
+    );
+  } else if (updatedRule == null && previousRule != null) {
+    _queueConnectionClose(
+      previousRule,
+      isWindows: platformKey == 'windows',
     );
   }
 }

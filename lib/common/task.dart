@@ -120,6 +120,8 @@ Future<
     String md5,
     ProxyFallbackResolution accessResolution,
     bool hasProxyAccessEntries,
+    List<String> accessCandidates,
+    String? accessAutoGroup,
   })
 >
 makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -132,6 +134,8 @@ Future<
     String md5,
     ProxyFallbackResolution accessResolution,
     bool hasProxyAccessEntries,
+    List<String> accessCandidates,
+    String? accessAutoGroup,
   })
 >
 _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -435,6 +439,8 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
     md5: yaml.toMd5(),
     accessResolution: accessBuild.resolution,
     hasProxyAccessEntries: accessBuild.hasProxyEntries,
+    accessCandidates: accessBuild.candidates,
+    accessAutoGroup: accessBuild.autoFallbackGroup,
   );
 }
 

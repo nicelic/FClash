@@ -272,17 +272,24 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
     final defaultMatchType = platformKey != 'android' && processPath.isNotEmpty
         ? AppAccessMatchType.processPath
         : AppAccessMatchType.processName;
-    final id = normalizeProcessKey(
+    final isWindows = platformKey == 'windows';
+    final defaultId = normalizeProcessKey(
       process: processName,
       processPath: processPath,
       matchType: defaultMatchType,
-      isWindows: platformKey == 'windows',
+      isWindows: isWindows,
     );
-    final currentAction = ref.watch(
+    final currentRule = ref.watch(
       appAccessControlSettingProvider.select(
-        (state) => state.ruleForId(platformKey, id)?.action,
+        (state) => state.findMatchingRule(
+          platformKey,
+          processName: processName,
+          processPath: processPath,
+          isWindows: isWindows,
+        ),
       ),
     );
+    final currentAction = currentRule?.action;
     final displayName = processName.isNotEmpty
         ? processName
         : extractProcessBasename(processPath);
@@ -291,9 +298,9 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
       await applyAppAccessRuleChange(
         ref,
         platformKey: platformKey,
-        id: id,
+        id: currentRule?.id ?? defaultId,
         action: action,
-        matchType: defaultMatchType,
+        matchType: currentRule?.matchType ?? defaultMatchType,
         displayName: displayName,
         processName: processName.isNotEmpty ? processName : displayName,
         processPath: processPath,
@@ -302,8 +309,11 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
       if (!context.mounted || action != AppAccessAction.proxy) {
         return;
       }
-      final status = ref.read(appAccessFallbackStatusProvider);
-      if (status != null && status.needsSelection) {
+      final profileId = ref.read(currentProfileIdProvider);
+      final snapshot = ref.read(appAccessFallbackStatusProvider);
+      if (snapshot != null &&
+          snapshot.profileId == profileId &&
+          snapshot.resolution.needsSelection) {
         context.showNotifier(
           appLocalizations.accessControlFallbackMissing,
           level: MessageLevel.warning,

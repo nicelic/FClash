@@ -423,6 +423,8 @@ class SetupAction extends _$SetupAction {
       String md5,
       ProxyFallbackResolution? accessResolution,
       bool hasProxyAccessEntries,
+      List<String> accessCandidates,
+      String? accessAutoGroup,
     })
   >
   getProfile({
@@ -437,6 +439,8 @@ class SetupAction extends _$SetupAction {
         md5: '',
         accessResolution: null,
         hasProxyAccessEntries: false,
+        accessCandidates: const <String>[],
+        accessAutoGroup: null,
       );
     }
     final defaultUA = globalState.packageInfo.ua;
@@ -511,6 +515,8 @@ class SetupAction extends _$SetupAction {
       md5: res.md5,
       accessResolution: res.accessResolution,
       hasProxyAccessEntries: res.hasProxyAccessEntries,
+      accessCandidates: res.accessCandidates,
+      accessAutoGroup: res.accessAutoGroup,
     );
   }
 
@@ -688,6 +694,7 @@ class SetupAction extends _$SetupAction {
     final realPatchConfig = _effectivePatchConfig(patchConfig);
     final networkSetting = ref.read(networkSettingProvider);
     final appAccessControlConfig = ref.read(appAccessControlSettingProvider);
+    final closeRevision = currentPendingCloseRevision();
     final testUrlOverride = _testUrlOverride;
     SetupState? setupState;
     final realProfile = await globalState.safeRun(() async {
@@ -703,9 +710,15 @@ class SetupAction extends _$SetupAction {
     if (!profileFailed) {
       _notifyAppAccessFallback(
         realProfile.accessResolution,
+        profileId: setupState?.profileId,
+        manualGroup: setupState?.proxyFallbackGroup,
+        candidates: realProfile.accessCandidates,
+        autoFallbackGroup: realProfile.accessAutoGroup,
         enabled: appAccessControlConfig.enable,
         hasProxyEntries: realProfile.hasProxyAccessEntries,
       );
+    } else {
+      clearPendingConnectionCloses(upToRevision: closeRevision);
     }
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
@@ -721,6 +734,7 @@ class SetupAction extends _$SetupAction {
     final yamlMd5 = realProfile?.md5 ?? '';
     if (!profileFailed && yamlMd5 == globalState.lastConfigMd5 && !force) {
       _appliedInputs = inputs;
+      unawaited(flushPendingConnectionCloses(_core, upToRevision: closeRevision));
       return _SetupTaskResult.completed;
     }
     // Go answers a config it rejects by running its built-in default, which
@@ -767,6 +781,9 @@ class SetupAction extends _$SetupAction {
         }
         globalState.lastConfigMd5 = yamlMd5;
         _appliedInputs = inputs;
+        unawaited(
+          flushPendingConnectionCloses(_core, upToRevision: closeRevision),
+        );
         await onUpdated?.call();
       },
       silence: true,
@@ -776,6 +793,7 @@ class SetupAction extends _$SetupAction {
       Error.throwWithStackTrace(handoffFailure!.$1, handoffFailure!.$2);
     }
     if (setupFailed || profileFailed) {
+      clearPendingConnectionCloses(upToRevision: closeRevision);
       return _SetupTaskResult.failed;
     }
     return _SetupTaskResult.completed;
@@ -783,10 +801,27 @@ class SetupAction extends _$SetupAction {
 
   void _notifyAppAccessFallback(
     ProxyFallbackResolution? resolution, {
+    required int? profileId,
+    required String? manualGroup,
+    required List<String> candidates,
+    required String? autoFallbackGroup,
     required bool enabled,
     required bool hasProxyEntries,
   }) {
-    ref.read(appAccessFallbackStatusProvider.notifier).setStatus(resolution);
+    final trimmedManual = manualGroup?.trim();
+    final normalizedManual = trimmedManual == null || trimmedManual.isEmpty
+        ? null
+        : trimmedManual;
+    final snapshot = profileId == null || resolution == null
+        ? null
+        : AppAccessFallbackSnapshot(
+            profileId: profileId,
+            manualGroup: normalizedManual,
+            resolution: resolution,
+            candidates: candidates,
+            autoFallbackGroup: autoFallbackGroup,
+          );
+    ref.read(appAccessFallbackStatusProvider.notifier).setStatus(snapshot);
     if (!enabled || !hasProxyEntries || resolution == null) {
       return;
     }

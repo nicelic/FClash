@@ -149,7 +149,10 @@ class BackupAction extends _$BackupAction {
         : ref.read(vpnSettingProvider).accessControlProps;
     final mergedAppAccess = ref
         .read(appAccessControlSettingProvider)
-        .mergeFromBackup(config.appAccessControlConfig);
+        .mergeFromBackup(
+          config.appAccessControlConfig,
+          currentPlatformKey: currentAccessControlPlatformKey(),
+        );
     writeConfig(
       ref,
       config.copyWith(

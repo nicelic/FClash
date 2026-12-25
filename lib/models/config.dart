@@ -316,6 +316,46 @@ extension AppAccessControlConfigExt on AppAccessControlConfig {
     return null;
   }
 
+  AppAccessRule? findMatchingRule(
+    String platformKey, {
+    required String processName,
+    required String processPath,
+    required bool isWindows,
+  }) {
+    final rules = rulesFor(platformKey);
+    if (rules.isEmpty) return null;
+    final pathKey = processPath.trim().isNotEmpty
+        ? (isWindows ? processPath.trim().toLowerCase() : processPath.trim())
+        : '';
+    final nameKey = processName.trim().isNotEmpty
+        ? (isWindows ? processName.trim().toLowerCase() : processName.trim())
+        : '';
+    AppAccessRule? nameMatch;
+    for (final rule in rules) {
+      final ruleId = isWindows ? rule.id.toLowerCase() : rule.id;
+      final rulePath = isWindows
+          ? rule.processPath.trim().toLowerCase()
+          : rule.processPath.trim();
+      final ruleName = isWindows
+          ? rule.processName.trim().toLowerCase()
+          : rule.processName.trim();
+      if (pathKey.isNotEmpty &&
+          (ruleId == pathKey ||
+              (rule.matchType == AppAccessMatchType.processPath &&
+                  rulePath == pathKey))) {
+        return rule;
+      }
+      if (nameKey.isNotEmpty &&
+          nameMatch == null &&
+          (ruleId == nameKey ||
+              (rule.matchType == AppAccessMatchType.processName &&
+                  ruleName == nameKey))) {
+        nameMatch = rule;
+      }
+    }
+    return nameMatch;
+  }
+
   AppAccessControlConfig withRule(String platformKey, AppAccessRule rule) {
     final nextList = [
       for (final item in rulesFor(platformKey))
@@ -341,11 +381,23 @@ extension AppAccessControlConfigExt on AppAccessControlConfig {
     return copyWith(rulesByPlatform: nextMap);
   }
 
-  AppAccessControlConfig mergeFromBackup(AppAccessControlConfig incoming) {
+  AppAccessControlConfig mergeFromBackup(
+    AppAccessControlConfig incoming, {
+    String? currentPlatformKey,
+  }) {
+    final nonEmptyIncoming = {
+      for (final entry in incoming.rulesByPlatform.entries)
+        if (entry.value.isNotEmpty) entry.key: entry.value,
+    };
+    final shouldApplyFlags = currentPlatformKey != null
+        ? nonEmptyIncoming.containsKey(currentPlatformKey)
+        : nonEmptyIncoming.isNotEmpty;
     return copyWith(
-      enable: incoming.enable,
-      keepPrivateDirect: incoming.keepPrivateDirect,
-      rulesByPlatform: {...rulesByPlatform, ...incoming.rulesByPlatform},
+      enable: shouldApplyFlags ? incoming.enable : enable,
+      keepPrivateDirect: shouldApplyFlags
+          ? incoming.keepPrivateDirect
+          : keepPrivateDirect,
+      rulesByPlatform: {...rulesByPlatform, ...nonEmptyIncoming},
     );
   }
 }

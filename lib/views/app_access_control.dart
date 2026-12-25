@@ -235,6 +235,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     required String? currentManualGroup,
     required List<String> candidates,
     required ProxyFallbackResolution resolution,
+    required bool fallbackLoading,
   }) async {
     final nextId = entry.rule?.id ?? entry.id;
     await applyAppAccessRuleChange(
@@ -251,7 +252,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     if (!mounted) {
       return;
     }
-    if (nextAction == AppAccessAction.proxy && resolution.needsSelection) {
+    if (!fallbackLoading &&
+        nextAction == AppAccessAction.proxy &&
+        resolution.needsSelection) {
       await _handleSelectFallbackGroup(
         profileId: profileId,
         currentManualGroup: currentManualGroup,
@@ -286,37 +289,44 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     ProxyFallbackResolution resolution,
     List<String> candidates,
     String? manualGroup,
+    bool loading,
   })
   _resolveProfileFallback(int? profileId) {
-    final lastStatus = ref.watch(appAccessFallbackStatusProvider);
+    final snapshot = ref.watch(appAccessFallbackStatusProvider);
     if (profileId == null) {
       return (
-        resolution:
-            lastStatus ??
-            const ProxyFallbackResolution(
-              group: null,
-              source: ProxyFallbackSource.none,
-            ),
+        resolution: const ProxyFallbackResolution(
+          group: null,
+          source: ProxyFallbackSource.none,
+        ),
         candidates: const [],
         manualGroup: null,
+        loading: false,
       );
     }
     final profile = ref.watch(profileProvider(profileId));
     final manualGroup = profile?.proxyFallbackGroup;
+    if (snapshot != null && snapshot.profileId == profileId) {
+      return (
+        resolution: snapshot.resolveForManualGroup(manualGroup),
+        candidates: snapshot.candidates,
+        manualGroup: manualGroup,
+        loading: false,
+      );
+    }
     final setupStateAsync = ref.watch(setupStateProvider(profileId));
     final rawConfigAsync = ref.watch(rawProfileConfigProvider(profileId));
     final setupState = setupStateAsync.value;
     final rawConfig = rawConfigAsync.value;
     if (setupState == null && rawConfig == null) {
       return (
-        resolution:
-            lastStatus ??
-            const ProxyFallbackResolution(
-              group: null,
-              source: ProxyFallbackSource.none,
-            ),
+        resolution: const ProxyFallbackResolution(
+          group: null,
+          source: ProxyFallbackSource.none,
+        ),
         candidates: const [],
         manualGroup: manualGroup,
+        loading: true,
       );
     }
     final isCustom = setupState?.profileType == ProfileType.custom;
@@ -334,9 +344,13 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     final proxyNames = extractProxyNames(configMap);
     final effectiveRules = isCustom
         ? [for (final rule in setupState!.rules) rule.rawValue]
-        : (configMap['rules'] is List
-              ? [for (final item in configMap['rules'] as List) item.toString()]
-              : const <String>[]);
+        : [
+            if (setupState != null &&
+                setupState.extendType == ExtendType.standard)
+              for (final rule in setupState.addedRules) rule.rawValue,
+            if (configMap['rules'] is List)
+              for (final item in configMap['rules'] as List) item.toString(),
+          ];
     final resolution = resolveProxyFallbackGroup(
       proxyGroupDefs: groupDefs,
       proxyNames: proxyNames,
@@ -352,6 +366,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       resolution: resolution,
       candidates: candidates,
       manualGroup: manualGroup,
+      loading: false,
     );
   }
 
@@ -615,28 +630,33 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     required ProxyFallbackResolution resolution,
     required String? manualGroup,
     required List<String> candidates,
+    required bool loading,
   }) {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
-    final statusText = switch (resolution.source) {
-      ProxyFallbackSource.manual =>
-        appLocalizations.accessControlFallbackManual,
-      ProxyFallbackSource.auto => appLocalizations.accessControlFallbackAutoTag,
-      ProxyFallbackSource.autoReplaced =>
-        appLocalizations.accessControlFallbackReplaced(
-          resolution.previousManualGroup ?? '',
-          resolution.group ?? '',
-        ),
-      ProxyFallbackSource.none =>
-        resolution.previousManualGroup != null
-            ? appLocalizations.accessControlFallbackMissingWithPrevious(
-                resolution.previousManualGroup!,
-              )
-            : appLocalizations.accessControlFallbackMissing,
-    };
+    final statusText = loading
+        ? appLocalizations.accessControlFallbackAuto
+        : switch (resolution.source) {
+            ProxyFallbackSource.manual =>
+              appLocalizations.accessControlFallbackManual,
+            ProxyFallbackSource.auto =>
+              appLocalizations.accessControlFallbackAutoTag,
+            ProxyFallbackSource.autoReplaced =>
+              appLocalizations.accessControlFallbackReplaced(
+                resolution.previousManualGroup ?? '',
+                resolution.group ?? '',
+              ),
+            ProxyFallbackSource.none =>
+              resolution.previousManualGroup != null
+                  ? appLocalizations.accessControlFallbackMissingWithPrevious(
+                      resolution.previousManualGroup!,
+                    )
+                  : appLocalizations.accessControlFallbackMissing,
+          };
     final isWarning =
-        resolution.source == ProxyFallbackSource.autoReplaced ||
-        resolution.source == ProxyFallbackSource.none;
+        !loading &&
+        (resolution.source == ProxyFallbackSource.autoReplaced ||
+            resolution.source == ProxyFallbackSource.none);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
       child: DecoratedBox(
@@ -695,7 +715,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                   icon: const GlyphIcon(AppGlyphs.reset),
                 ),
               TextButton(
-                onPressed: profileId == null
+                onPressed: profileId == null || loading
                     ? null
                     : () => _handleSelectFallbackGroup(
                         profileId: profileId,
@@ -768,6 +788,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
               resolution: fallbackInfo.resolution,
               manualGroup: fallbackInfo.manualGroup,
               candidates: fallbackInfo.candidates,
+              loading: fallbackInfo.loading,
             ),
             const SizedBox(height: 4),
             Expanded(
@@ -805,6 +826,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                               currentManualGroup: fallbackInfo.manualGroup,
                               candidates: fallbackInfo.candidates,
                               resolution: fallbackInfo.resolution,
+                              fallbackLoading: fallbackInfo.loading,
                             ),
                             onToggleMatchType:
                                 entry.canToggleMatchType && entry.rule != null
