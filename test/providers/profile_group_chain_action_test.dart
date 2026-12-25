@@ -101,10 +101,7 @@ void main() {
       );
 
       var rows = await testDatabase.proxyChainsDao.query(100).get();
-      expect(rows.map((e) => (e.name, e.order)), [
-        ('Old', 0),
-        ('Second', 1),
-      ]);
+      expect(rows.map((e) => (e.name, e.order)), [('Old', 0), ('Second', 1)]);
       expect(rows.first.relayNodes, ['r1']);
       expect(rows.first.landingNodes, ['l1']);
 
@@ -286,47 +283,48 @@ void main() {
     test(
       'serializes delete behind group rebuild without resurrection',
       () async {
-      const mainMember = ProfileGroupMember(
-        id: 41,
-        kind: GroupMemberKind.file,
-        label: 'main.yaml',
-      );
-      const subMember = ProfileGroupMember(
-        id: 42,
-        kind: GroupMemberKind.file,
-        label: 'sub.yaml',
-      );
-      const group = Profile(
-        id: 202,
-        type: ProfileType.group,
-        label: '分组-Race',
-        autoUpdateDuration: defaultUpdateDuration,
-        groupMembers: [mainMember, subMember],
-      );
-      final mainPath = await appPath.getGroupMemberPath(202, 41);
-      final subPath = await appPath.getGroupMemberPath(202, 42);
-      await File(mainPath).writeAsStringAtomically('proxies: []');
-      await File(subPath).writeAsStringAtomically('proxies: []');
-      final gate = Completer<Map<String, dynamic>>();
-      when(() => core.getConfig(mainPath)).thenAnswer((_) => gate.future);
-      final container = buildContainer([group]);
-      final action = container.read(profilesActionProvider.notifier);
+        const mainMember = ProfileGroupMember(
+          id: 41,
+          kind: GroupMemberKind.file,
+          label: 'main.yaml',
+        );
+        const subMember = ProfileGroupMember(
+          id: 42,
+          kind: GroupMemberKind.file,
+          label: 'sub.yaml',
+        );
+        const group = Profile(
+          id: 202,
+          type: ProfileType.group,
+          label: '分组-Race',
+          autoUpdateDuration: defaultUpdateDuration,
+          groupMembers: [mainMember, subMember],
+        );
+        final mainPath = await appPath.getGroupMemberPath(202, 41);
+        final subPath = await appPath.getGroupMemberPath(202, 42);
+        await File(mainPath).writeAsStringAtomically('proxies: []');
+        await File(subPath).writeAsStringAtomically('proxies: []');
+        final gate = Completer<Map<String, dynamic>>();
+        when(() => core.getConfig(mainPath)).thenAnswer((_) => gate.future);
+        final container = buildContainer([group]);
+        final action = container.read(profilesActionProvider.notifier);
 
-      final removeFuture = action.removeGroupMember(group, 42);
-      final deleteFuture = action.deleteProfile(202);
-      gate.complete({
-        'proxies': [
-          {'name': 'HK', 'type': 'ss', 'server': 'm', 'port': 443},
-        ],
-        'rule': <String>[],
-      });
-      await Future.wait([removeFuture, deleteFuture]);
+        final removeFuture = action.removeGroupMember(group, 42);
+        final deleteFuture = action.deleteProfile(202);
+        gate.complete({
+          'proxies': [
+            {'name': 'HK', 'type': 'ss', 'server': 'm', 'port': 443},
+          ],
+          'rule': <String>[],
+        });
+        await Future.wait([removeFuture, deleteFuture]);
 
-      expect(container.read(profilesProvider), isEmpty);
-      expect(
-        Directory(await appPath.getGroupMemberDirPath(202)).existsSync(),
-        isFalse,
-      );
-    });
+        expect(container.read(profilesProvider), isEmpty);
+        expect(
+          Directory(await appPath.getGroupMemberDirPath(202)).existsSync(),
+          isFalse,
+        );
+      },
+    );
   });
 }

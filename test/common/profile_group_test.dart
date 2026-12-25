@@ -179,48 +179,47 @@ void main() {
     );
 
     test('skips hidden, GLOBAL, filtered, and include-all groups', () {
-        final main = <String, dynamic>{
-          'proxies': [_proxy('m1')],
-          'proxy-groups': [
-            {
-              'name': 'hidden-grp',
-              'type': 'select',
-              'hidden': true,
-              'proxies': ['m1'],
-            },
-            {
-              'name': 'GLOBAL',
-              'type': 'select',
-              'proxies': ['m1'],
-            },
-            {
-              'name': 'filtered-grp',
-              'type': 'url-test',
-              'filter': 'HK',
-              'proxies': ['m1'],
-            },
-            {
-              'name': 'include-all-grp',
-              'type': 'select',
-              'include-all-proxies': true,
-            },
-          ],
-        };
-        final merged = mergeProfileGroupConfigs(
-          mainConfig: main,
-          subConfigs: [
-            {
-              'proxies': [_proxy('s1')],
-            },
-          ],
-        );
-        final groups = merged['proxy-groups'] as List;
-        expect((groups[0] as Map)['proxies'], ['m1']);
-        expect((groups[1] as Map)['proxies'], ['m1']);
-        expect((groups[2] as Map)['proxies'], ['m1']);
-        expect((groups[3] as Map).containsKey('proxies'), isFalse);
-      },
-    );
+      final main = <String, dynamic>{
+        'proxies': [_proxy('m1')],
+        'proxy-groups': [
+          {
+            'name': 'hidden-grp',
+            'type': 'select',
+            'hidden': true,
+            'proxies': ['m1'],
+          },
+          {
+            'name': 'GLOBAL',
+            'type': 'select',
+            'proxies': ['m1'],
+          },
+          {
+            'name': 'filtered-grp',
+            'type': 'url-test',
+            'filter': 'HK',
+            'proxies': ['m1'],
+          },
+          {
+            'name': 'include-all-grp',
+            'type': 'select',
+            'include-all-proxies': true,
+          },
+        ],
+      };
+      final merged = mergeProfileGroupConfigs(
+        mainConfig: main,
+        subConfigs: [
+          {
+            'proxies': [_proxy('s1')],
+          },
+        ],
+      );
+      final groups = merged['proxy-groups'] as List;
+      expect((groups[0] as Map)['proxies'], ['m1']);
+      expect((groups[1] as Map)['proxies'], ['m1']);
+      expect((groups[2] as Map)['proxies'], ['m1']);
+      expect((groups[3] as Map).containsKey('proxies'), isFalse);
+    });
 
     test(
       'uses stable subTags so removing an earlier member keeps later names',
