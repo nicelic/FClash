@@ -271,5 +271,63 @@ proxies:
         expect(relay['up'], '160 Mbps');
       },
     );
+
+    test(
+      'handles multiline flow map trailing comma with comment and EOF empty scalar',
+      () {
+        const flowSource =
+            'proxies:\n'
+            '  - {\n'
+            '      name: flow-comment,\n'
+            '      type: hysteria2, # keep comma\n'
+            '    }\n';
+        final flowPatched = patchYamlProtocolParams(flowSource, [
+          ProtocolParamOverride.defaultFor(
+            id: 1,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria2,
+          ).copyWith(values: {'up': '10'}),
+        ]);
+        expect(flowPatched.yaml, contains('type: hysteria2, # keep comma'));
+        expect(flowPatched.yaml, isNot(contains(',,')));
+        final parsedFlow = loadYaml(flowPatched.yaml) as YamlMap;
+        final flowProxy = (parsedFlow['proxies'] as YamlList).first as YamlMap;
+        expect(flowProxy['up'], '80 Mbps');
+
+        const eofSource =
+            'proxies:\n'
+            '  - name: eof-hy1\n'
+            '    type: hysteria\n'
+            '    up:';
+        final eofPatched = patchYamlProtocolParams(eofSource, [
+          ProtocolParamOverride.defaultFor(
+            id: 2,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria,
+          ).copyWith(values: {'up': '40'}),
+        ]);
+        final parsedEof = loadYaml(eofPatched.yaml) as YamlMap;
+        final eofProxy = (parsedEof['proxies'] as YamlList).first as YamlMap;
+        expect(eofProxy['up'], '320 Mbps');
+        expect(eofProxy['fast-open'], isTrue);
+      },
+    );
+
+    test(
+      'countProxiesByProtocol ignores derived chains and matches case-insensitively',
+      () {
+        final counts = countProxiesByProtocol({
+          'proxies': [
+            {'name': 'n1', 'type': 'Hysteria2'},
+            {'name': 'n2', 'type': 'shadowquic'},
+            {'name': '__fc_chain__1_0_0_n1 <- n2', 'type': 'hysteria2'},
+            {'name': 'n3', 'type': 'vmess'},
+          ],
+        });
+        expect(counts[ProtocolParamType.hysteria], 0);
+        expect(counts[ProtocolParamType.hysteria2], 1);
+        expect(counts[ProtocolParamType.shadowquic], 1);
+      },
+    );
   });
 }

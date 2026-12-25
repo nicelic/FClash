@@ -528,7 +528,7 @@ ProtocolParamPatchResult patchYamlProtocolParams(
   }
 
   final eol = yamlContent.contains('\r\n') ? '\r\n' : '\n';
-  final edits = <({int start, int end, String replacement})>[];
+  final edits = <({int start, int end, int priority, String replacement})>[];
   var matchedProxies = 0;
   var modifiedProxies = 0;
 
@@ -576,6 +576,7 @@ ProtocolParamPatchResult patchYamlProtocolParams(
       edits.add((
         start: start,
         end: end,
+        priority: 1,
         replacement: _formatScalarReplacement(yamlContent, start, end, value),
       ));
       nodeChanged = true;
@@ -583,7 +584,7 @@ ProtocolParamPatchResult patchYamlProtocolParams(
 
     if (toInsert.isNotEmpty) {
       final insertEdit = item.style == CollectionStyle.FLOW
-          ? _buildFlowInsertEdit(yamlContent, item, toInsert, eol)
+          ? _buildFlowInsertEdit(yamlContent, item, toInsert)
           : _buildBlockInsertEdit(yamlContent, item, toInsert, eol);
       if (insertEdit != null) {
         edits.add(insertEdit);
@@ -606,7 +607,11 @@ ProtocolParamPatchResult patchYamlProtocolParams(
 
   edits.sort((a, b) {
     final startCmp = b.start.compareTo(a.start);
-    return startCmp != 0 ? startCmp : b.end.compareTo(a.end);
+    if (startCmp != 0) {
+      return startCmp;
+    }
+    final endCmp = b.end.compareTo(a.end);
+    return endCmp != 0 ? endCmp : a.priority.compareTo(b.priority);
   });
   var result = yamlContent;
   for (final edit in edits) {
@@ -676,7 +681,7 @@ String _formatScalarReplacement(
   return '$prefix$value$suffix';
 }
 
-({int start, int end, String replacement})? _buildBlockInsertEdit(
+({int start, int end, int priority, String replacement})? _buildBlockInsertEdit(
   String source,
   YamlMap map,
   Map<String, String> toInsert,
@@ -707,6 +712,7 @@ String _formatScalarReplacement(
       return (
         start: source.length,
         end: source.length,
+        priority: 0,
         replacement: '$eol$block',
       );
     }
@@ -718,76 +724,63 @@ String _formatScalarReplacement(
       insertPos += 1;
     }
   }
-  return (start: insertPos, end: insertPos, replacement: '$block$eol');
+  return (
+    start: insertPos,
+    end: insertPos,
+    priority: 0,
+    replacement: '$block$eol',
+  );
 }
 
-({int start, int end, String replacement})? _buildFlowInsertEdit(
+({int start, int end, int priority, String replacement})? _buildFlowInsertEdit(
   String source,
   YamlMap map,
   Map<String, String> toInsert,
-  String eol,
 ) {
   final endOffset = map.span.end.offset.clamp(0, source.length);
   final closeBrace = source.lastIndexOf('}', endOffset - 1);
   if (closeBrace < map.span.start.offset) {
     return null;
   }
-  var prev = closeBrace - 1;
-  while (prev >= map.span.start.offset) {
-    final unit = source.codeUnitAt(prev);
-    if (unit != 0x20 && unit != 0x09 && unit != 0x0A && unit != 0x0D) {
-      break;
+  var needsComma = false;
+  if (map.nodes.isNotEmpty) {
+    var lastEntryEnd = map.span.start.offset;
+    for (final entry in map.nodes.entries) {
+      final rawKey = entry.key;
+      if (rawKey is YamlNode && rawKey.span.end.offset > lastEntryEnd) {
+        lastEntryEnd = rawKey.span.end.offset;
+      }
+      if (entry.value.span.end.offset > lastEntryEnd) {
+        lastEntryEnd = entry.value.span.end.offset;
+      }
     }
-    prev--;
+    needsComma = !_hasCommaOutsideComments(source, lastEntryEnd, closeBrace);
   }
-  final needsComma =
-      prev >= map.span.start.offset &&
-      source.codeUnitAt(prev) != 0x2C &&
-      source.codeUnitAt(prev) != 0x7B;
   final pairs = [
     for (final entry in toInsert.entries) '${entry.key}: ${entry.value}',
   ].join(', ');
-  final lineStart = source.lastIndexOf('\n', closeBrace - 1) + 1;
-  final hasCommentBeforeClose =
-      closeBrace > lineStart &&
-      _hasTrailingCommentOnLine(source, lineStart, closeBrace);
-  if (hasCommentBeforeClose) {
-    return (
-      start: closeBrace,
-      end: closeBrace,
-      replacement: '${needsComma ? ', ' : ''}$pairs$eol',
-    );
-  }
   final separator = needsComma ? ', ' : '';
-  return (start: closeBrace, end: closeBrace, replacement: '$separator$pairs');
+  return (
+    start: closeBrace,
+    end: closeBrace,
+    priority: 0,
+    replacement: '$separator$pairs',
+  );
 }
 
-bool _hasTrailingCommentOnLine(String source, int lineStart, int limit) {
-  var inSingle = false;
-  var inDouble = false;
-  for (var i = lineStart; i < limit; i++) {
+bool _hasCommaOutsideComments(String source, int start, int limit) {
+  var inComment = false;
+  for (var i = start; i < limit; i++) {
     final ch = source.codeUnitAt(i);
-    if (inSingle) {
-      if (ch == 0x27) {
-        inSingle = false;
+    if (inComment) {
+      if (ch == 0x0A || ch == 0x0D) {
+        inComment = false;
       }
       continue;
     }
-    if (inDouble) {
-      if (ch == 0x5C) {
-        i++;
-        continue;
-      }
-      if (ch == 0x22) {
-        inDouble = false;
-      }
-      continue;
-    }
-    if (ch == 0x27) {
-      inSingle = true;
-    } else if (ch == 0x22) {
-      inDouble = true;
-    } else if (ch == 0x23) {
+    if (ch == 0x23) {
+      inComment = true;
+    } else if (ch == 0x2C) {
       return true;
     }
   }

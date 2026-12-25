@@ -268,15 +268,12 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
 
     final isLoading =
         isSupported &&
-        ((rulesAsync?.isLoading ?? false) && !(rulesAsync?.hasValue ?? false) ||
-            (rawConfigAsync?.isLoading ?? false) &&
-                !(rawConfigAsync?.hasValue ?? false));
-    final loadError = isSupported
-        ? (!(rulesAsync?.hasValue ?? false) ? rulesAsync?.error : null) ??
-              (!(rawConfigAsync?.hasValue ?? false)
-                  ? rawConfigAsync?.error
-                  : null)
-        : null;
+        (rulesAsync?.isLoading ?? false) &&
+        !(rulesAsync?.hasValue ?? false);
+    final loadError =
+        isSupported && !(rulesAsync?.hasValue ?? false)
+            ? rulesAsync?.error
+            : null;
 
     final canAddMore =
         isSupported &&
@@ -498,7 +495,8 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
   @override
   void didUpdateWidget(covariant _ProtocolParamCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.rule != widget.rule && (!widget.expanded || !_dirty)) {
+    if (oldWidget.rule != widget.rule &&
+        (oldWidget.isNew != widget.isNew || !widget.expanded || !_dirty)) {
       _resetFromWidget();
     }
   }
@@ -526,10 +524,21 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
   void _markDirty([String? key]) {
     _dirty = true;
     _errorText = null;
-    if (key != null && _fieldErrors.containsKey(key)) {
-      _fieldErrors = Map<String, ProtocolParamInputError>.from(_fieldErrors)
-        ..remove(key);
+    if (key == null || _fieldErrors.isEmpty) {
+      return;
     }
+    final nextErrors = Map<String, ProtocolParamInputError>.from(_fieldErrors)
+      ..remove(key);
+    if (key == 'max-stream-receive-window' &&
+        nextErrors['initial-stream-receive-window'] ==
+            ProtocolParamInputError.initialExceedsMax) {
+      nextErrors.remove('initial-stream-receive-window');
+    } else if (key == 'max-connection-receive-window' &&
+        nextErrors['initial-connection-receive-window'] ==
+            ProtocolParamInputError.initialExceedsMax) {
+      nextErrors.remove('initial-connection-receive-window');
+    }
+    _fieldErrors = nextErrors;
   }
 
   void _handleCancelPressed() {
@@ -684,30 +693,37 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
   }) {
     final colorScheme = context.colorScheme;
     return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Row(
-        children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(title, style: context.textTheme.bodyMedium),
-                if (subtitle != null)
-                  Padding(
-                    padding: const EdgeInsets.only(top: 2),
-                    child: Text(
-                      subtitle,
-                      style: context.textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+      padding: const EdgeInsets.only(top: 4),
+      child: InkWell(
+        customBorder: AppShape.md,
+        onTap: () => onChanged(!value),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: context.textTheme.bodyMedium),
+                    if (subtitle != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 2),
+                        child: Text(
+                          subtitle,
+                          style: context.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-              ],
-            ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Switch(value: value, onChanged: onChanged),
+            ],
           ),
-          const SizedBox(width: 12),
-          Switch(value: value, onChanged: onChanged),
-        ],
+        ),
       ),
     );
   }
