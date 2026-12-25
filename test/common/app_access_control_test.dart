@@ -688,11 +688,7 @@ void main() {
           'type': 'select',
           'proxies': ['DIRECT', 'REJECT'],
         },
-        {
-          'name': '空分组',
-          'type': 'select',
-          'proxies': <String>[],
-        },
+        {'name': '空分组', 'type': 'select', 'proxies': <String>[]},
       ];
       expect(
         listUsableProxyFallbackCandidates(

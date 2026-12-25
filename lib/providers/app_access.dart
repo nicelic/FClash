@@ -482,14 +482,8 @@ Future<void> applyAppAccessRuleChange(
   }
   // Close only after Core applies the new rules so reconnects hit the updated rule.
   if (updatedRule != null && previousRule?.action != action) {
-    _queueConnectionClose(
-      updatedRule,
-      isWindows: platformKey == 'windows',
-    );
+    _queueConnectionClose(updatedRule, isWindows: platformKey == 'windows');
   } else if (updatedRule == null && previousRule != null) {
-    _queueConnectionClose(
-      previousRule,
-      isWindows: platformKey == 'windows',
-    );
+    _queueConnectionClose(previousRule, isWindows: platformKey == 'windows');
   }
 }

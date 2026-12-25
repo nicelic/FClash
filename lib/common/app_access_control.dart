@@ -299,8 +299,7 @@ bool _isPrivateIpv6Cidr(String cidr) {
     return false;
   }
   final bytes = addr.rawAddress;
-  final isUnspecified =
-      prefixLen == 128 && bytes.every((b) => b == 0);
+  final isUnspecified = prefixLen == 128 && bytes.every((b) => b == 0);
   if (isUnspecified) return true;
   final isLoopback =
       prefixLen == 128 &&
@@ -575,12 +574,7 @@ const _zhPrimaryExactPhrases = {
   '節點列表',
 };
 
-const _zhSecondaryPositive = [
-  '选择',
-  '選擇',
-  '切换',
-  '切換',
-];
+const _zhSecondaryPositive = ['选择', '選擇', '切换', '切換'];
 
 const _zhPrimaryNounTokens = [
   '节点',

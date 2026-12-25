@@ -734,7 +734,9 @@ class SetupAction extends _$SetupAction {
     final yamlMd5 = realProfile?.md5 ?? '';
     if (!profileFailed && yamlMd5 == globalState.lastConfigMd5 && !force) {
       _appliedInputs = inputs;
-      unawaited(flushPendingConnectionCloses(_core, upToRevision: closeRevision));
+      unawaited(
+        flushPendingConnectionCloses(_core, upToRevision: closeRevision),
+      );
       return _SetupTaskResult.completed;
     }
     // Go answers a config it rejects by running its built-in default, which
