@@ -64,4 +64,29 @@ class TrafficTest {
         assertTrue(text.indexOf("↑") < text.indexOf("↓"))
         assertEquals("1B/s↑  2B/s↓", text)
     }
+
+    @Test
+    fun `formats total traffic without per-second suffix`() {
+        assertEquals("0B↑  0B↓", Traffic(up = 0, down = 0).totalText)
+        assertEquals("1.5KB↑  2.5KB↓", Traffic(up = 1536, down = 2560).totalText)
+    }
+
+    @Test
+    fun `caches formatted output and keeps previous value on blank input`() {
+        var formatCalls = 0
+        val cache = TrafficTextCache { traffic ->
+            formatCalls++
+            traffic.totalText
+        }
+
+        assertEquals("1.0KB↑  2.0KB↓", cache.format("""{"up":1024,"down":2048}"""))
+        assertEquals("1.0KB↑  2.0KB↓", cache.format("""{"up":1024,"down":2048}"""))
+        assertEquals(1, formatCalls)
+
+        assertEquals("1.0KB↑  2.0KB↓", cache.format(""))
+        assertEquals(1, formatCalls)
+
+        assertEquals("3.0KB↑  4.0KB↓", cache.format("""{"up":3072,"down":4096}"""))
+        assertEquals(2, formatCalls)
+    }
 }

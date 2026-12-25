@@ -1,6 +1,7 @@
 package com.follow.clash.service.modules
 
 import android.app.Notification.FOREGROUND_SERVICE_IMMEDIATE
+import android.app.NotificationManager
 import android.app.Service
 import android.app.Service.STOP_FOREGROUND_REMOVE
 import android.content.Intent
@@ -20,39 +21,60 @@ import com.follow.clash.core.Core
 import com.follow.clash.service.R
 import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.models.NotificationParams
-import com.follow.clash.service.models.getSpeedTrafficText
+import com.follow.clash.service.models.TrafficTextCache
+import com.follow.clash.service.models.speedText
+import com.follow.clash.service.models.totalText
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+
+private const val REFRESH_INTERVAL_MS = 1_000L
+private const val SCREEN_RECOVERY_CHECK_MS = 5_000L
+
+private enum class ScreenSignal {
+    OFF,
+    ON,
+    UNLOCKED,
+}
 
 private data class ExtendedNotificationParams(
     val title: String,
     val stopText: String,
     val showStopAction: Boolean,
-    val contentText: String,
+    val speedText: String,
+    val totalText: String,
 )
-
-private val NotificationParams.extended: ExtendedNotificationParams
-    get() = ExtendedNotificationParams(
-        title,
-        stopText,
-        showStopAction,
-        Core.getSpeedTrafficText(onlyStatisticsProxy),
-    )
 
 internal class NotificationModule(
     private val service: Service,
     private val scope: CoroutineScope,
 ) : ServiceModule {
+    private val notificationLock = Any()
+    private val speedCache = TrafficTextCache { it.speedText }
+    private val totalCache = TrafficTextCache { it.totalText }
+    private val notificationManager: NotificationManager? by lazy {
+        service.getSystemService<NotificationManager>()
+    }
+    private val powerManager: PowerManager? by lazy {
+        service.getSystemService<PowerManager>()
+    }
+    private val bigTextStyle by lazy { NotificationCompat.BigTextStyle() }
+
     override fun start() {
         service.ensureNotificationChannel()
-        update(ServiceConfig.notificationParams.value.extended)
+        update(
+            params = ServiceConfig.notificationParams.value,
+            promoteForeground = true,
+            force = true,
+        )
         scope.launch {
             // Some ROMs, vivo's among them, drop updates posted behind the
             // keyguard, so unlocking restarts the loop to post once more.
@@ -63,29 +85,57 @@ internal class NotificationModule(
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
             }.map { intent ->
-                intent.action != Intent.ACTION_SCREEN_OFF
+                when (intent.action) {
+                    Intent.ACTION_SCREEN_OFF -> ScreenSignal.OFF
+                    Intent.ACTION_USER_PRESENT -> ScreenSignal.UNLOCKED
+                    else -> ScreenSignal.ON
+                }
             }.onStart {
-                emit(isScreenOn())
-            }.collectLatest { screenOn ->
-                if (!screenOn) return@collectLatest
+                emit(if (isScreenOn()) ScreenSignal.ON else ScreenSignal.OFF)
+            }.collectLatest { signal ->
+                if (signal == ScreenSignal.OFF) {
+                    waitUntilScreenOn()
+                }
+                val forceNext = AtomicBoolean(
+                    signal == ScreenSignal.UNLOCKED || signal == ScreenSignal.OFF,
+                )
                 combine(
                     flow {
-                        while (true) {
-                            delay(1_000)
+                        while (currentCoroutineContext().isActive) {
                             emit(Unit)
+                            delay(REFRESH_INTERVAL_MS)
+                            if (!isScreenOn()) {
+                                waitUntilScreenOn()
+                                forceNext.set(true)
+                            }
                         }
                     },
                     ServiceConfig.notificationParams,
                 ) { _, params ->
-                    params.extended
-                }.distinctUntilChanged()
-                    .collect(::update)
+                    params
+                }.collect { params ->
+                    update(
+                        params = params,
+                        promoteForeground = false,
+                        force = forceNext.getAndSet(false),
+                    )
+                }
             }
         }
     }
 
-    private fun isScreenOn() =
-        service.getSystemService<PowerManager>()?.isInteractive ?: true
+    private suspend fun waitUntilScreenOn() {
+        // Fallback when OEM Doze drops ACTION_SCREEN_ON; delay() pauses during
+        // deep sleep and does not wake the CPU.
+        while (currentCoroutineContext().isActive) {
+            delay(SCREEN_RECOVERY_CHECK_MS)
+            if (isScreenOn()) {
+                return
+            }
+        }
+    }
+
+    private fun isScreenOn() = powerManager?.isInteractive ?: true
 
     private val notificationBuilder: NotificationCompat.Builder by lazy {
         val intent = Intent().setComponent(Components.mainActivity)
@@ -110,27 +160,89 @@ internal class NotificationModule(
 
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
     private var lastActionSignature: Pair<Boolean, String>? = null
+    private var lastPosted: ExtendedNotificationParams? = null
+    private var stopped = false
 
-    private fun update(params: ExtendedNotificationParams) {
-        val actionSignature = params.showStopAction to params.stopText
-        service.startForeground(
-            with(notificationBuilder) {
-                setContentTitle(params.title)
-                setContentText(params.contentText)
-                if (lastActionSignature != actionSignature) {
-                    lastActionSignature = actionSignature
-                    clearActions()
-                    if (params.showStopAction) {
-                        addAction(0, params.stopText, stopIntent)
-                    }
-                }
-                build()
-            },
+    private fun readTraffic(
+        cache: TrafficTextCache,
+        reader: () -> String,
+    ): String = runCatching {
+        cache.format(reader())
+    }.onFailure { error ->
+        GlobalState.log("Unable to read traffic: $error")
+    }.getOrDefault(cache.currentText)
+
+    private fun NotificationParams.toExtended(): ExtendedNotificationParams =
+        ExtendedNotificationParams(
+            title = title,
+            stopText = stopText,
+            showStopAction = showStopAction,
+            speedText = readTraffic(speedCache) { Core.getTraffic(onlyStatisticsProxy) },
+            totalText = readTraffic(totalCache) { Core.getTotalTraffic(onlyStatisticsProxy) },
         )
+
+    private fun buildNotification(params: ExtendedNotificationParams) =
+        with(notificationBuilder) {
+            val expandedText = when {
+                params.speedText.isEmpty() -> params.totalText
+                params.totalText.isEmpty() -> params.speedText
+                else -> "${params.speedText}\n${params.totalText}"
+            }
+            val actionSignature = params.showStopAction to params.stopText
+            setContentTitle(params.title)
+            setContentText(params.speedText)
+            setStyle(bigTextStyle.bigText(expandedText))
+            if (lastActionSignature != actionSignature) {
+                lastActionSignature = actionSignature
+                clearActions()
+                if (params.showStopAction) {
+                    addAction(0, params.stopText, stopIntent)
+                }
+            }
+            build()
+        }
+
+    private fun update(
+        params: NotificationParams,
+        promoteForeground: Boolean,
+        force: Boolean = false,
+    ) {
+        synchronized(notificationLock) {
+            if (stopped) {
+                return
+            }
+            val extended = params.toExtended()
+            if (!force && !promoteForeground && extended == lastPosted) {
+                return
+            }
+            val notification = buildNotification(extended)
+            if (promoteForeground) {
+                service.startForeground(notification)
+                lastPosted = extended
+                return
+            }
+            val manager = notificationManager
+            runCatching {
+                if (manager != null) {
+                    manager.notify(GlobalState.NOTIFICATION_ID, notification)
+                } else {
+                    service.startForeground(notification)
+                }
+            }.onSuccess {
+                lastPosted = extended
+            }.onFailure { error ->
+                GlobalState.log("Unable to update notification: $error")
+            }
+        }
     }
 
     @Suppress("DEPRECATION")
     override fun stop() {
+        synchronized(notificationLock) {
+            stopped = true
+            lastPosted = null
+            lastActionSignature = null
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             service.stopForeground(STOP_FOREGROUND_REMOVE)
         } else {
