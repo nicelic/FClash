@@ -496,7 +496,8 @@ void main() {
       container
           .read(appSettingProvider.notifier)
           .update(
-            (state) => state.copyWith(restoreStrategy: RestoreStrategy.merge),
+            (state) =>
+                state.copyWith(restoreStrategy: RestoreStrategy.compatible),
           );
 
       await actionOf(container).applyRestore(
@@ -536,8 +537,8 @@ void main() {
           );
 
       await actionOf(container).applyRestore(
-        MigrationData(
-          profiles: const [
+        const MigrationData(
+          profiles: [
             Profile(
               id: 1,
               type: ProfileType.group,

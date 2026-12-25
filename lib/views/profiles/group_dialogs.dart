@@ -391,7 +391,7 @@ class _MultiLinkImportDialogState extends State<_MultiLinkImportDialog> {
   void _onLinkChanged() {
     final hasSubs = _hasSubLinks;
     if (hasSubs && !_hadSubLinks) {
-      final maxLen = TextInputLimits.name - profileGroupLabelPrefix.length;
+      const maxLen = TextInputLimits.name - profileGroupLabelPrefix.length;
       final truncated = _labelController.text.take(maxLen);
       if (truncated != _labelController.text) {
         _labelController.value = TextEditingValue(
