@@ -37,6 +37,11 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> deleteProfile(int id) async {
     await _runProfileExclusive(id, () async {
       await ref.read(profilesProvider.notifier).del(id);
+      unawaited(
+        autoUpdateStateStore
+            .remove('profile_$id')
+            .then((_) => autoUpdateStateStore.flush()),
+      );
       ref.read(proxiesActionProvider.notifier).clearPendingAutoDelayTest(id);
       ref.read(nodeRegionProvider.notifier).removeProfile(id);
       await clearEffect(id);
@@ -58,25 +63,109 @@ class ProfilesAction extends _$ProfilesAction {
     return _core.validateConfigWithData(data);
   }
 
-  Future<void> autoUpdateProfiles() async {
-    for (final profile in ref.read(profilesProvider)) {
-      if (!profile.autoUpdate) continue;
-      final isNotNeedUpdate = profile.lastUpdateDate
-          ?.add(profile.autoUpdateDuration)
-          .isBeforeNow;
-      if (isNotNeedUpdate == false ||
-          (profile.type != ProfileType.url &&
-              profile.type != ProfileType.group)) {
+  bool _isProfileAutoUpdateEligible(Profile profile) {
+    if (!profile.autoUpdate) {
+      return false;
+    }
+    if (profile.type == ProfileType.url) {
+      return true;
+    }
+    return profile.type == ProfileType.group && profile.hasRemoteGroupMembers;
+  }
+
+  Duration? _nextProfilesAutoUpdateDelay(
+    List<Profile> profiles,
+    DateTime now,
+  ) {
+    Duration? minDelay;
+    for (final profile in profiles) {
+      if (!_isProfileAutoUpdateEligible(profile)) {
         continue;
       }
-      if (profile.type == ProfileType.group && !profile.hasRemoteGroupMembers) {
+      final delay = _profileLocks.containsKey(profile.id)
+          ? const Duration(seconds: 15)
+          : computeNextAutoUpdateDelay(
+              now: now,
+              lastSuccess: profile.lastUpdateDate,
+              interval: profile.autoUpdateDuration,
+              entry: autoUpdateStateStore.entryFor(profile.updatingKey),
+            );
+      if (minDelay == null || delay < minDelay) {
+        minDelay = delay;
+      }
+    }
+    return minDelay;
+  }
+
+  Future<Duration?> autoUpdateProfiles({bool requireCoreReady = false}) async {
+    final profiles = ref.read(profilesProvider);
+    final eligible = [
+      for (final profile in profiles)
+        if (_isProfileAutoUpdateEligible(profile)) profile,
+    ];
+    if (eligible.isEmpty) {
+      return null;
+    }
+    await autoUpdateStateStore.ensureLoaded();
+    await autoUpdateStateStore.prunePrefix('profile_', {
+      for (final profile in profiles) profile.updatingKey,
+    });
+    final now = DateTime.now();
+    final due = <Profile>[];
+    for (final profile in eligible) {
+      if (_profileLocks.containsKey(profile.id)) {
         continue;
       }
-      try {
-        await updateProfile(profile, interactive: false);
-      } catch (e) {
-        commonPrint.log(compactError(e), logLevel: LogLevel.warning);
+      final delay = computeNextAutoUpdateDelay(
+        now: now,
+        lastSuccess: profile.lastUpdateDate,
+        interval: profile.autoUpdateDuration,
+        entry: autoUpdateStateStore.entryFor(profile.updatingKey),
+      );
+      if (delay == Duration.zero) {
+        due.add(profile);
       }
+    }
+    if (due.isNotEmpty) {
+      if (requireCoreReady &&
+          ref.read(coreStatusProvider) != CoreStatus.connected) {
+        return null;
+      }
+      for (final profile in due) {
+        if (!_profileExists(profile.id) ||
+            _profileLocks.containsKey(profile.id)) {
+          continue;
+        }
+        final succeeded = await _updateProfileForAuto(profile);
+        if (!succeeded && _profileExists(profile.id)) {
+          await autoUpdateStateStore.recordFailure(
+            profile.updatingKey,
+            DateTime.now(),
+          );
+        }
+      }
+      await autoUpdateStateStore.flush();
+    }
+    return _nextProfilesAutoUpdateDelay(
+      ref.read(profilesProvider),
+      DateTime.now(),
+    );
+  }
+
+  Future<bool> _updateProfileForAuto(Profile profile) async {
+    if (profile.type == ProfileType.group) {
+      return _updateGroupProfile(
+        profile,
+        showLoading: false,
+        interactive: false,
+      );
+    }
+    try {
+      await updateProfile(profile, interactive: false);
+      return true;
+    } catch (e) {
+      commonPrint.log(compactError(e), logLevel: LogLevel.warning);
+      return false;
     }
   }
 
@@ -211,6 +300,11 @@ class ProfilesAction extends _$ProfilesAction {
           return;
         }
         ref.read(profilesProvider.notifier).put(newProfile);
+        await autoUpdateStateStore.recordSuccess(
+          profile.updatingKey,
+          DateTime.now(),
+        );
+        unawaited(autoUpdateStateStore.flush());
         await _reconcileProxyChainsLocked(newProfile);
         if (profile.id == ref.read(currentProfileIdProvider)) {
           ref
@@ -1120,14 +1214,26 @@ class ProfilesAction extends _$ProfilesAction {
     bool showLoading = false,
     bool interactive = true,
   }) async {
+    await _updateGroupProfile(
+      profile,
+      showLoading: showLoading,
+      interactive: interactive,
+    );
+  }
+
+  Future<bool> _updateGroupProfile(
+    Profile profile, {
+    required bool showLoading,
+    required bool interactive,
+  }) async {
     if (!profile.hasRemoteGroupMembers) {
-      return;
+      return false;
     }
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
     try {
-      await _runProfileExclusive(
+      return await _runProfileExclusive(
         profile.id,
         () => _updateGroupProfileLocked(
           profile,
@@ -1144,7 +1250,7 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  Future<void> _updateGroupProfileLocked(
+  Future<bool> _updateGroupProfileLocked(
     Profile profile, {
     required bool showLoading,
     required bool interactive,
@@ -1153,7 +1259,7 @@ class ProfilesAction extends _$ProfilesAction {
     final appLocalizations = currentAppLocalizations;
     final latest = ref.read(profilesProvider).getProfile(profile.id);
     if (latest == null || latest.groupMembers.isEmpty) {
-      return;
+      return false;
     }
     final members = List<ProfileGroupMember>.from(latest.groupMembers);
     final remoteIndices = <int>{
@@ -1161,7 +1267,7 @@ class ProfilesAction extends _$ProfilesAction {
         if (members[i].kind == GroupMemberKind.url) i,
     };
     if (remoteIndices.isEmpty) {
-      return;
+      return false;
     }
     final stagingDir = await _createGroupStagingDir(latest.id);
     try {
@@ -1177,7 +1283,7 @@ class ProfilesAction extends _$ProfilesAction {
         targetPaths: targetPaths,
       );
       if (!_profileExists(latest.id)) {
-        return;
+        return false;
       }
       var anySucceeded = false;
       final mainSucceeded =
@@ -1231,14 +1337,14 @@ class ProfilesAction extends _$ProfilesAction {
             mainResult?.stackTrace ?? StackTrace.current,
           );
         }
-        return;
+        return false;
       }
       if (!anySucceeded) {
         ref.read(profilesProvider.notifier).put(updated);
         if (showLoading) {
           dialogs.showFailures(failures);
         }
-        return;
+        return false;
       }
       await _rebuildAndSaveGroupConfig(
         updated,
@@ -1247,9 +1353,15 @@ class ProfilesAction extends _$ProfilesAction {
         advanceLastUpdate: mainSucceeded,
         stagedMemberPaths: stagedMemberPaths,
       );
+      await autoUpdateStateStore.recordSuccess(
+        latest.updatingKey,
+        DateTime.now(),
+      );
+      unawaited(autoUpdateStateStore.flush());
       if (showLoading && failures.isNotEmpty) {
         dialogs.showFailures(failures);
       }
+      return true;
     } finally {
       await stagingDir.safeDelete(recursive: true);
     }

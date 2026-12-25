@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fl_clash/common/auto_update.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -154,6 +155,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         globalState.safeRun(() async {
           await Future.delayed(commonDuration);
           if (hasUpdate) {
+            await autoUpdateStateStore.remove(profile.updatingKey);
             await profilesAction.updateProfile(profile);
           }
         }),

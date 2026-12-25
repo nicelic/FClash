@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:collection/collection.dart';
+import 'package:fl_clash/common/auto_update.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -353,6 +354,7 @@ class Scripts extends _$Scripts with AsyncNotifierMixin, OptimisticMixin {
       next.add(script);
     }
     optimistic(next, () => database.scripts.put(script.toCompanion()));
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void del(int id) {
@@ -361,6 +363,7 @@ class Scripts extends _$Scripts with AsyncNotifierMixin, OptimisticMixin {
     if (index == -1) return;
     next.removeAt(index);
     optimistic(next, () => database.scripts.remove((t) => t.id.equals(id)));
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void order(int oldIndex, int newIndex) {
@@ -412,6 +415,7 @@ class ClashProviders extends _$ClashProviders
         next,
         () => database.clashProviders.put(provider.toCompanion()),
       );
+      requestAutoUpdateReschedule(markResourcesDirty: true);
       return;
     }
     final names = {renamedFrom: provider.label};
@@ -433,6 +437,7 @@ class ClashProviders extends _$ClashProviders
         };
       }),
     );
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void del(int id) {
@@ -444,6 +449,7 @@ class ClashProviders extends _$ClashProviders
       next,
       () => database.clashProviders.remove((t) => t.id.equals(id)),
     );
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void order(int oldIndex, int newIndex) {
@@ -487,6 +493,7 @@ class IconSets extends _$IconSets with AsyncNotifierMixin, OptimisticMixin {
       next.add(iconSet);
     }
     optimistic(next, () => database.iconSets.put(iconSet.toCompanion()));
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void del(int id) {
@@ -494,6 +501,7 @@ class IconSets extends _$IconSets with AsyncNotifierMixin, OptimisticMixin {
       value.where((item) => item.id != id).toList(),
       () => database.iconSets.remove((t) => t.id.equals(id)),
     );
+    requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 
   void order(int oldIndex, int newIndex) {

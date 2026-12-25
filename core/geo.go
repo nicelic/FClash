@@ -64,6 +64,8 @@ func handleUpdateGeoData(geoType string) error {
 			status.Error = err.Error()
 			logError("updateGeoData(%s) error: %v", geoType, err)
 		} else {
+			recordGeoUpdateSuccess(geoType, geoNowFunc())
+			wakeGeoScheduler()
 			bumpRouteEpoch()
 			scheduleLoadMemoryRelease()
 		}

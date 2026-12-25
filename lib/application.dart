@@ -2,14 +2,17 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:fl_clash/common/auto_update.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/window.dart';
 import 'package:fl_clash/bootstrap.dart';
 import 'package:fl_clash/common/system_dns.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/manager/hotkey_manager.dart';
 import 'package:fl_clash/manager/manager.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -74,7 +77,7 @@ Widget _closeButtonIcon(BuildContext context) =>
     const GlyphIcon(AppGlyphs.close);
 
 class ApplicationState extends ConsumerState<Application> {
-  Timer? _autoUpdateProfilesTaskTimer;
+  late final AutoUpdateScheduler _autoUpdateScheduler;
   bool _preHasVpn = false;
   // Windows can only watch SIGINT and SIGHUP.
   final _terminateSignals = system.isDesktop && !system.isWindows
@@ -98,13 +101,59 @@ class ApplicationState extends ConsumerState<Application> {
   void initState() {
     super.initState();
     SystemNavigator.setFrameworkHandlesBack(true);
+    _autoUpdateScheduler = AutoUpdateScheduler(
+      runDueProfiles: () => ref
+          .read(profilesActionProvider.notifier)
+          .autoUpdateProfiles(requireCoreReady: true),
+      runDueResources: () =>
+          ref.read(resourcesActionProvider.notifier).autoUpdate(),
+      onInvalidateResources: () {
+        if (!mounted) {
+          return;
+        }
+        ref.read(resourcesActionProvider.notifier).invalidateAutoUpdateCache();
+      },
+    );
+    bindAutoUpdateScheduler(
+      onReschedule: _autoUpdateScheduler.reschedule,
+      onResume: _autoUpdateScheduler.onResumed,
+    );
+    ref.listenManual(profilesProvider, (prev, next) {
+      if (prev == null || _sameProfileSchedule(prev, next)) {
+        return;
+      }
+      _autoUpdateScheduler.reschedule(
+        delay: const Duration(milliseconds: 300),
+      );
+    });
+    ref.listenManual(
+      patchClashConfigProvider.select(
+        (state) => (state.geoAutoUpdate, state.geoUpdateInterval),
+      ),
+      (prev, next) {
+        if (prev != next) {
+          _autoUpdateScheduler.reschedule(
+            delay: const Duration(milliseconds: 300),
+            markResourcesDirty: true,
+          );
+        }
+      },
+    );
+    ref.listenManual(coreStatusProvider, (prev, next) {
+      if (next == CoreStatus.connected && prev != CoreStatus.connected) {
+        _autoUpdateScheduler.reschedule(delay: const Duration(seconds: 1));
+      }
+    });
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (globalState.navigatorKey.currentContext != null) {
         await bootstrap.attach();
       } else {
         exit(0);
       }
-      _autoUpdateProfilesTask();
+      if (!mounted) {
+        return;
+      }
+      _autoUpdateScheduler.start();
       _initLink();
       if (!safeModeBuild) {
         unawaited(app?.initShortcuts());
@@ -141,15 +190,23 @@ class ApplicationState extends ConsumerState<Application> {
     });
   }
 
-  void _autoUpdateProfilesTask() {
-    _autoUpdateProfilesTaskTimer = Timer(const Duration(minutes: 20), () async {
-      await ref.read(profilesActionProvider.notifier).autoUpdateProfiles();
-      await ref.read(resourcesActionProvider.notifier).autoUpdate();
-      if (!mounted) {
-        return;
+  bool _sameProfileSchedule(List<Profile> prev, List<Profile> next) {
+    if (prev.length != next.length) {
+      return false;
+    }
+    for (var i = 0; i < prev.length; i++) {
+      final a = prev[i];
+      final b = next[i];
+      if (a.id != b.id ||
+          a.type != b.type ||
+          a.autoUpdate != b.autoUpdate ||
+          a.autoUpdateDuration != b.autoUpdateDuration ||
+          a.lastUpdateDate != b.lastUpdateDate ||
+          a.hasRemoteGroupMembers != b.hasRemoteGroupMembers) {
+        return false;
       }
-      _autoUpdateProfilesTask();
-    });
+    }
+    return true;
   }
 
   Future<void> _handleConnectivityChanged(
@@ -228,7 +285,8 @@ class ApplicationState extends ConsumerState<Application> {
   @override
   void dispose() {
     linkManager.destroy();
-    _autoUpdateProfilesTaskTimer?.cancel();
+    unbindAutoUpdateScheduler();
+    _autoUpdateScheduler.dispose();
     super.dispose();
   }
 }

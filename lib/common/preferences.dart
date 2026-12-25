@@ -189,6 +189,35 @@ class Preferences {
     await sharedPreferencesIns?.remove(seenProcessesKey);
   }
 
+  Future<Map<String, Object?>> getAutoUpdateStateMap() async {
+    try {
+      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+      final raw = sharedPreferencesIns?.getString(autoUpdateStateKey);
+      if (raw == null || raw.isEmpty) {
+        return const {};
+      }
+      final decoded = json.decode(raw);
+      if (decoded is! Map) {
+        return const {};
+      }
+      return Map<String, Object?>.from(decoded);
+    } catch (e) {
+      commonPrint.log(
+        'getAutoUpdateStateMap error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return const {};
+    }
+  }
+
+  Future<void> saveAutoUpdateStateMap(Map<String, Object?> state) async {
+    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+    await sharedPreferencesIns?.setString(
+      autoUpdateStateKey,
+      json.encode(state),
+    );
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await sharedPreferencesCompleter.future;
     await sharedPreferencesIns?.clear();

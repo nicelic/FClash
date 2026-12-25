@@ -123,6 +123,7 @@ func handleShutdown() bool {
 	isRunning.Store(false)
 	stopListeners()
 	stopGeoScheduler()
+	resetGeoUpdateState()
 	executor.Shutdown()
 	currentConfig = nil
 	savedSkipAuthPrefixes = nil
