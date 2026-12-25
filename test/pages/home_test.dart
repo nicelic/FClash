@@ -477,7 +477,10 @@ void main() {
       await tester.scrollUntilVisible(
         generalItem,
         100,
-        scrollable: find.byType(Scrollable).first,
+        scrollable: find.descendant(
+          of: find.byType(ToolsView),
+          matching: find.byType(Scrollable),
+        ),
       );
       await tester.tap(generalItem);
       await tester.pumpAndSettle();
