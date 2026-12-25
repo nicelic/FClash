@@ -102,6 +102,7 @@ void main() {
   Future<void> teardownView(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump(const Duration(seconds: 2));
+    await tester.pump(const Duration(seconds: 30));
   }
 
   testWidgets('shows the empty state when core reports no connections', (

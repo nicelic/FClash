@@ -24,7 +24,7 @@ class _SeenProcessesFileStore {
   Future<void> _writeChain = Future.value();
 
   Future<File?> _file() async {
-    if (!appPath.dataDir.isCompleted) {
+    if (!AppPath.isInitialized) {
       return null;
     }
     return File(await appPath.seenProcessesPath);
