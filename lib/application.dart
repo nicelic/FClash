@@ -122,9 +122,7 @@ class ApplicationState extends ConsumerState<Application> {
       if (prev == null || _sameProfileSchedule(prev, next)) {
         return;
       }
-      _autoUpdateScheduler.reschedule(
-        delay: const Duration(milliseconds: 300),
-      );
+      _autoUpdateScheduler.reschedule(delay: const Duration(milliseconds: 300));
     });
     ref.listenManual(
       patchClashConfigProvider.select(

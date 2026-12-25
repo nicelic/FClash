@@ -123,10 +123,7 @@ void main() {
         clampAutoUpdateWakeup(const Duration(minutes: 10)),
         const Duration(minutes: 10),
       );
-      expect(
-        clampAutoUpdateWakeup(const Duration(seconds: -5)),
-        Duration.zero,
-      );
+      expect(clampAutoUpdateWakeup(const Duration(seconds: -5)), Duration.zero);
     });
   });
 

@@ -73,10 +73,7 @@ class ProfilesAction extends _$ProfilesAction {
     return profile.type == ProfileType.group && profile.hasRemoteGroupMembers;
   }
 
-  Duration? _nextProfilesAutoUpdateDelay(
-    List<Profile> profiles,
-    DateTime now,
-  ) {
+  Duration? _nextProfilesAutoUpdateDelay(List<Profile> profiles, DateTime now) {
     Duration? minDelay;
     for (final profile in profiles) {
       if (!_isProfileAutoUpdateEligible(profile)) {
