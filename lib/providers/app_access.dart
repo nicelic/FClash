@@ -7,7 +7,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config.dart';
-import 'core.dart';
 import 'database.dart';
 import 'state.dart';
 
