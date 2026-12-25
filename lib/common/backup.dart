@@ -193,6 +193,7 @@ Future<MigrationData> readBackupArchive({
       database.customProxiesDao.query().get(),
       database.proxyDialers.readable((row) => row.toProxyDialer()).get(),
       database.proxyChainsDao.queryAll().get(),
+      database.protocolParamOverridesDao.queryAll().get(),
     ]);
     return MigrationData(
       configMap: configMap,
@@ -205,6 +206,7 @@ Future<MigrationData> readBackupArchive({
       customProxies: results[6].cast<CustomProxy>(),
       proxyDialers: results[7].cast<ProxyDialer>(),
       proxyChains: results[8].cast<ProxyChain>(),
+      protocolParamOverrides: results[9].cast<ProtocolParamOverride>(),
     );
   } finally {
     await database.close();

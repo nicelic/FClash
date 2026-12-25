@@ -517,11 +517,23 @@ enum DashboardWidget {
   runTime,
   proxyGroups,
   profiles,
-  proxyChains;
+  proxyChains,
+  protocolParams;
 
   final List<SupportPlatform> platforms;
 
   const DashboardWidget({this.platforms = SupportPlatform.values});
+}
+
+enum ProtocolParamType {
+  hysteria('hysteria', 'Hysteria'),
+  hysteria2('hysteria2', 'Hysteria2'),
+  shadowquic('shadowquic', 'ShadowQUIC');
+
+  final String yamlValue;
+  final String displayName;
+
+  const ProtocolParamType(this.yamlValue, this.displayName);
 }
 
 enum DashboardTileSize {

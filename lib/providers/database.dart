@@ -1132,3 +1132,27 @@ class ProxyChains extends _$ProxyChains
     );
   }
 }
+
+@riverpod
+class ProtocolParamOverrides extends _$ProtocolParamOverrides
+    with AsyncNotifierMixin, OptimisticMixin {
+  @override
+  Stream<List<ProtocolParamOverride>> build(int profileId) {
+    final query = database.protocolParamOverridesDao.query(profileId);
+    return settled(query.watch(), query.get);
+  }
+
+  @override
+  bool updateShouldNotify(
+    AsyncValue<List<ProtocolParamOverride>> previous,
+    AsyncValue<List<ProtocolParamOverride>> next,
+  ) {
+    return !const ListEquality<ProtocolParamOverride>().equals(
+      previous.value,
+      next.value,
+    );
+  }
+
+  @override
+  List<ProtocolParamOverride> get value => state.value ?? const [];
+}

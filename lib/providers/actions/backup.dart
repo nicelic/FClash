@@ -107,6 +107,13 @@ class BackupAction extends _$BackupAction {
             existing: await database.proxyChainsDao.queryAll().get(),
             incoming: data.proxyChains,
           );
+    final restoredProtocolOverrides =
+        isOverride || data.protocolParamOverrides.isEmpty
+        ? data.protocolParamOverrides
+        : _deduplicateRestoredProtocolParamOverrides(
+            existing: await database.protocolParamOverridesDao.queryAll().get(),
+            incoming: data.protocolParamOverrides,
+          );
     final putBack = stagingDirPath == null
         ? null
         : await _copyStagedFiles(data, stagingDirPath);
@@ -121,6 +128,7 @@ class BackupAction extends _$BackupAction {
         customProxies: data.customProxies,
         proxyDialers: data.proxyDialers,
         proxyChains: restoredChains,
+        protocolParamOverrides: restoredProtocolOverrides,
         isOverride: isOverride,
       );
     } catch (_) {
@@ -248,6 +256,24 @@ class BackupAction extends _$BackupAction {
       );
     }
     return result;
+  }
+
+  List<ProtocolParamOverride> _deduplicateRestoredProtocolParamOverrides({
+    required List<ProtocolParamOverride> existing,
+    required List<ProtocolParamOverride> incoming,
+  }) {
+    final existingIdByKey = <(int, ProtocolParamType), int>{
+      for (final item in existing) (item.profileId, item.protocol): item.id,
+    };
+    final resultByKey = <(int, ProtocolParamType), ProtocolParamOverride>{};
+    for (final item in incoming) {
+      final key = (item.profileId, item.protocol);
+      final existingId = existingIdByKey[key];
+      resultByKey[key] = existingId == null
+          ? item
+          : item.copyWith(id: existingId);
+    }
+    return resultByKey.values.toList();
   }
 
   Future<void> _clearOrphanGroupMemberDirs(List<Profile> profiles) async {

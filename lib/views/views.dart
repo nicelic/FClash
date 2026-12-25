@@ -9,6 +9,7 @@ export 'disclaimer.dart';
 export 'dns_queries.dart';
 export 'logs.dart';
 export 'profiles/profiles.dart';
+export 'protocol_params.dart';
 export 'proxies/proxies.dart';
 export 'proxy_chains.dart';
 export 'resources.dart';

@@ -45,6 +45,7 @@ export 'preferences.dart';
 export 'print.dart';
 export 'profile_group.dart';
 export 'protocol.dart';
+export 'protocol_param_override.dart';
 export 'provider_reader.dart';
 export 'proxy.dart';
 export 'proxy_chain.dart';

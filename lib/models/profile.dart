@@ -222,20 +222,24 @@ extension ProfileExtension on Profile {
     return _getFile();
   }
 
-  Future<Profile> update({required ValidateConfig validate}) async {
+  Future<Profile> update({
+    required ValidateConfig validate,
+    Future<Uint8List> Function(Uint8List bytes)? transformBytes,
+  }) async {
     final response = await request.getFileResponseForUrl(url);
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
+    var bytes = decompressUnlabeled(response.data ?? Uint8List(0));
+    if (transformBytes != null) {
+      bytes = await transformBytes(bytes);
+    }
     return copyWith(
       label: label.takeFirstValid([
         getFileNameForDisposition(disposition),
         defaultLabel,
       ]),
       subscriptionInfo: SubscriptionInfo.formHString(userinfo),
-    ).saveFile(
-      decompressUnlabeled(response.data ?? Uint8List(0)),
-      validate: validate,
-    );
+    ).saveFile(bytes, validate: validate);
   }
 
   Future<Profile> saveFile(

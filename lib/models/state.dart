@@ -9,6 +9,7 @@ import 'common.dart';
 import 'config.dart';
 import 'core.dart';
 import 'profile.dart';
+import 'protocol_param_override.dart';
 import 'proxy_chain.dart';
 
 part 'generated/state.freezed.dart';
@@ -367,6 +368,7 @@ abstract class MigrationData with _$MigrationData {
     @Default([]) List<CustomProxy> customProxies,
     @Default([]) List<ProxyDialer> proxyDialers,
     @Default([]) List<ProxyChain> proxyChains,
+    @Default([]) List<ProtocolParamOverride> protocolParamOverrides,
   }) = _MigrationData;
 }
 

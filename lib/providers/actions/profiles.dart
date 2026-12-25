@@ -186,8 +186,18 @@ class ProfilesAction extends _$ProfilesAction {
           return;
         }
         ref.read(profilesProvider.notifier).put(profile);
+        final paramOverrides = await database.protocolParamOverridesDao
+            .query(profile.id)
+            .get();
         final newProfile = await profile.update(
           validate: (path, key) => _core.validateProfile(path, key),
+          transformBytes: paramOverrides.isEmpty
+              ? null
+              : (bytes) => _applyProtocolParamOverridesToBytes(
+                  profile,
+                  bytes,
+                  paramOverrides,
+                ),
         );
         if (!_profileExists(profile.id)) {
           await File(
@@ -200,7 +210,10 @@ class ProfilesAction extends _$ProfilesAction {
         if (profile.id == ref.read(currentProfileIdProvider)) {
           ref
               .read(setupActionProvider.notifier)
-              .applyProfileDebounce(silence: true);
+              .applyProfileDebounce(
+                force: paramOverrides.isNotEmpty,
+                silence: true,
+              );
         } else {
           final label = ref
               .read(profilesProvider.notifier)
@@ -664,6 +677,160 @@ class ProfilesAction extends _$ProfilesAction {
       if (profileId == ref.read(currentProfileIdProvider)) {
         ref.read(setupActionProvider.notifier).applyProfileDebounce();
       }
+    });
+  }
+
+  Future<Uint8List> _applyProtocolParamOverridesToBytes(
+    Profile profile,
+    Uint8List bytes,
+    List<ProtocolParamOverride> overrides,
+  ) async {
+    if (overrides.isEmpty) {
+      return bytes;
+    }
+    if (profile.ageSecretKey.isNotEmpty || isAgeEncryptedBytes(bytes)) {
+      dialogs.showNotifier(
+        currentAppLocalizations.protocolParamsAgeUnsupported,
+        level: MessageLevel.warning,
+      );
+      return bytes;
+    }
+    final String rawYaml;
+    try {
+      rawYaml = utf8.decode(bytes);
+    } on FormatException {
+      return bytes;
+    }
+    final patched = await tryPatchYamlProtocolParamsTask((
+      yaml: rawYaml,
+      overrides: overrides,
+    ));
+    if (patched == null || patched.yaml == rawYaml) {
+      return bytes;
+    }
+    return Uint8List.fromList(utf8.encode(patched.yaml));
+  }
+
+  Future<({int matched, int modified, bool reloaded})>
+  saveProtocolParamOverride(ProtocolParamOverride item) async {
+    final profileId = item.profileId;
+    var shouldReload = false;
+    var matched = 0;
+    var modified = 0;
+    await _runProfileExclusive(profileId, () async {
+      final profile = ref.read(profilesProvider).getProfile(profileId);
+      if (profile == null || profile.type == ProfileType.custom) {
+        return;
+      }
+      final filePath = await appPath.getProfilePath(profileId.toString());
+      final profileFile = File(filePath);
+      if (!await profileFile.exists()) {
+        throw MessageException(
+          currentAppLocalizations.protocolParamsFileMissing,
+        );
+      }
+      if (profile.ageSecretKey.isNotEmpty || await profileFile.isAgeEncrypted) {
+        throw MessageException(
+          currentAppLocalizations.protocolParamsAgeUnsupported,
+        );
+      }
+      final rawYaml = await readTextFileTask(filePath);
+      if (rawYaml == null) {
+        throw MessageException(
+          currentAppLocalizations.protocolParamsFileMissing,
+        );
+      }
+      final patched = await tryPatchYamlProtocolParamsTask((
+        yaml: rawYaml,
+        overrides: [item],
+      ));
+      if (patched == null) {
+        throw MessageException(
+          currentAppLocalizations.protocolParamsYamlInvalid,
+        );
+      }
+      matched = patched.matchedProxies;
+      modified = patched.modifiedProxies;
+      final fileChanged = patched.yaml != rawYaml;
+      if (fileChanged) {
+        final tempPath = await appPath.tempFilePath;
+        final tempFile = File(tempPath);
+        try {
+          await tempFile.safeWriteAsString(patched.yaml);
+          final message = await _core.validateConfig(tempPath);
+          if (message.isNotEmpty) {
+            throw MessageException(message);
+          }
+        } finally {
+          await tempFile.safeDelete();
+        }
+        if (!_profileExists(profileId)) {
+          return;
+        }
+        await profileFile.writeAsStringAtomically(patched.yaml);
+      }
+      final existing = await database.protocolParamOverridesDao
+          .query(profileId)
+          .get();
+      final matchIndex = existing.indexWhere(
+        (row) => row.protocol == item.protocol,
+      );
+      final order = matchIndex == -1
+          ? (existing.isEmpty
+                ? 0
+                : existing.fold<int>(
+                        0,
+                        (max, row) =>
+                            (row.order ?? 0) > max ? (row.order ?? 0) : max,
+                      ) +
+                      1)
+          : (existing[matchIndex].order ?? matchIndex);
+      final saved = item.copyWith(
+        id: matchIndex == -1 ? item.id : existing[matchIndex].id,
+        profileId: profileId,
+        order: order,
+      );
+      try {
+        if (!_profileExists(profileId)) {
+          return;
+        }
+        await database.protocolParamOverridesDao.put(saved);
+      } catch (_) {
+        if (fileChanged && _profileExists(profileId)) {
+          await profileFile.writeAsStringAtomically(rawYaml);
+        }
+        rethrow;
+      }
+      if (!fileChanged) {
+        return;
+      }
+      ref.invalidate(rawProfileConfigProvider(profileId));
+      ref.invalidate(clashConfigProvider(profileId));
+      if (profileId == ref.read(currentProfileIdProvider)) {
+        shouldReload = true;
+      } else {
+        final label = ref
+            .read(profilesProvider.notifier)
+            .labeled(profile)
+            .realLabel;
+        unawaited(
+          ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
+            ProviderKind.proxy,
+            {label},
+            force: true,
+          ),
+        );
+      }
+    });
+    final reloaded = shouldReload
+        ? await ref.read(setupActionProvider.notifier).applyProfile(force: true)
+        : true;
+    return (matched: matched, modified: modified, reloaded: reloaded);
+  }
+
+  Future<void> deleteProtocolParamOverride(ProtocolParamOverride item) {
+    return _runProfileExclusive(item.profileId, () async {
+      await database.protocolParamOverridesDao.del(item.id);
     });
   }
 
@@ -1550,7 +1717,19 @@ class ProfilesAction extends _$ProfilesAction {
       subConfigs: subConfigs,
       subTags: subTags,
     ));
-    final mergedYaml = await encodeYamlTask(mergedConfig);
+    var mergedYaml = await encodeYamlTask(mergedConfig);
+    final paramOverrides = await database.protocolParamOverridesDao
+        .query(group.id)
+        .get();
+    if (paramOverrides.isNotEmpty) {
+      final patched = await tryPatchYamlProtocolParamsTask((
+        yaml: mergedYaml,
+        overrides: paramOverrides,
+      ));
+      if (patched != null) {
+        mergedYaml = patched.yaml;
+      }
+    }
     final tempPath = await appPath.tempFilePath;
     final tempFile = File(tempPath);
     try {

@@ -144,6 +144,11 @@ extension DashboardWidgetView on DashboardWidget {
       crossAxisCellCount: 4,
       child: ProxyChainsCard(),
     ),
+    DashboardWidget.protocolParams => const GridItem(
+      key: ValueKey(DashboardWidget.protocolParams),
+      crossAxisCellCount: 4,
+      child: ProtocolParamsCard(),
+    ),
   };
 }
 

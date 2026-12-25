@@ -18,6 +18,7 @@ part 'generated/database.g.dart';
 part 'groups.dart';
 part 'icons.dart';
 part 'profiles.dart';
+part 'protocol_param_overrides.dart';
 part 'proxy_chains.dart';
 part 'rules.dart';
 part 'scripts.dart';
@@ -35,6 +36,7 @@ part 'scripts.dart';
     CustomProxies,
     ProxyDialers,
     ProxyChains,
+    ProtocolParamOverrides,
   ],
   daos: [
     ProfilesDao,
@@ -47,13 +49,14 @@ part 'scripts.dart';
     CustomProxiesDao,
     ProxyDialersDao,
     ProxyChainsDao,
+    ProtocolParamOverridesDao,
   ],
 )
 class Database extends _$Database {
   Database([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 22;
+  int get schemaVersion => 23;
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
@@ -119,6 +122,9 @@ class Database extends _$Database {
         }
         if (from < 22) {
           await _addColumnIfMissing(m, profiles, profiles.groupMembers);
+        }
+        if (from < 23) {
+          await _createTableIfMissing(m, protocolParamOverrides);
         }
       }),
       beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
@@ -417,6 +423,7 @@ class Database extends _$Database {
     List<CustomProxy> customProxies = const [],
     List<ProxyDialer> proxyDialers = const [],
     List<ProxyChain> proxyChains = const [],
+    List<ProtocolParamOverride> protocolParamOverrides = const [],
     bool isOverride = false,
   }) async {
     if (profiles.isEmpty &&
@@ -427,7 +434,8 @@ class Database extends _$Database {
         clashProviders.isEmpty &&
         customProxies.isEmpty &&
         proxyDialers.isEmpty &&
-        proxyChains.isEmpty) {
+        proxyChains.isEmpty &&
+        protocolParamOverrides.isEmpty) {
       return;
     }
     await transaction(() async {
@@ -444,6 +452,7 @@ class Database extends _$Database {
           // Rewriting profiles or custom proxies cascades into these.
           proxyDialersDao.setAllWithBatch(b, proxyDialers);
           proxyChainsDao.setAllWithBatch(b, proxyChains);
+          protocolParamOverridesDao.setAllWithBatch(b, protocolParamOverrides);
           return;
         }
         profilesDao.putAllWithBatch(
@@ -457,6 +466,7 @@ class Database extends _$Database {
         clashProvidersDao.putAllWithBatch(b, clashProviders);
         proxyDialersDao.putAllWithBatch(b, proxyDialers);
         proxyChainsDao.putAllWithBatch(b, proxyChains);
+        protocolParamOverridesDao.putAllWithBatch(b, protocolParamOverrides);
       });
       await _purgeOrphans();
     });
@@ -485,6 +495,9 @@ class Database extends _$Database {
           t.proxyId.isNotInQuery(customProxyIds),
     );
     await proxyChains.remove((t) => t.profileId.isNotInQuery(profileIds));
+    await protocolParamOverrides.remove(
+      (t) => t.profileId.isNotInQuery(profileIds),
+    );
   }
 }
 
