@@ -201,5 +201,5 @@ type fakeLiveTracker struct {
 	info *statistic.TrackerInfo
 }
 
-func (f *fakeLiveTracker) ID() string                  { return f.id }
+func (f *fakeLiveTracker) ID() string                   { return f.id }
 func (f *fakeLiveTracker) Info() *statistic.TrackerInfo { return f.info }
