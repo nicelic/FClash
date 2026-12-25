@@ -255,7 +255,9 @@ void main() {
         );
         final clip = find.descendant(
           of: clearance,
-          matching: find.byType(ClipRect),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is ClipRect && widget.child is ListView,
+          ),
         );
         final list = find.descendant(
           of: clearance,
