@@ -118,22 +118,7 @@ class _NetworkSheet extends StatelessWidget {
           if (!isSideSheet) {
             return list;
           }
-          final topInset =
-              MediaQuery.paddingOf(context).top + pageToolbarHeight;
-          return Column(
-            children: [
-              Container(height: topInset, color: context.colorScheme.surface),
-              Expanded(
-                child: ClipRect(
-                  child: MediaQuery.removePadding(
-                    context: context,
-                    removeTop: true,
-                    child: list,
-                  ),
-                ),
-              ),
-            ],
-          );
+          return AppBarClearance(child: ClipRect(child: list));
         },
       ),
     );

@@ -233,4 +233,52 @@ void main() {
     Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
     await tester.pumpAndSettle();
   });
+
+  for (final topPadding in const [0.0, 24.0]) {
+    testWidgets(
+      'TUN side sheet clears its bar once when top padding is $topPadding',
+      (tester) async {
+        tester.view.padding = FakeViewPadding(top: topPadding);
+        addTearDown(tester.view.resetPadding);
+        await pumpCard(tester, const TUNButton());
+        await tester.tap(find.byType(CommonCard));
+        await tester.pumpAndSettle();
+
+        final sheet = find.byType(CommonScaffold);
+        final appBar = find.descendant(
+          of: sheet,
+          matching: find.byType(AppBar),
+        );
+        final clearance = find.descendant(
+          of: sheet,
+          matching: find.byType(AppBarClearance),
+        );
+        final clip = find.descendant(
+          of: clearance,
+          matching: find.byType(ClipRect),
+        );
+        final list = find.descendant(
+          of: clearance,
+          matching: find.byType(ListView),
+        );
+        final headers = find.descendant(
+          of: sheet,
+          matching: find.byType(ListHeader),
+        );
+
+        final appBarBottom = tester.getRect(appBar).bottom;
+        expect(appBarBottom, topPadding + pageToolbarHeight);
+        expect(tester.getRect(clip).top, appBarBottom);
+        expect(tester.getRect(list).top, appBarBottom);
+        expect(tester.getTopLeft(headers.first).dy, appBarBottom + 12);
+
+        final listContext = tester.element(list);
+        expect(MediaQuery.paddingOf(listContext).top, 0);
+        expect(FloatingBarScope.of(listContext), 0);
+
+        Navigator.of(tester.element(sheet)).pop();
+        await tester.pumpAndSettle();
+      },
+    );
+  }
 }
