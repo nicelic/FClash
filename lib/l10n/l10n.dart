@@ -9216,6 +9216,96 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Traffic reset cycle`
+  String get accessControlTrafficResetCycle {
+    return Intl.message(
+      'Traffic reset cycle',
+      name: 'accessControlTrafficResetCycle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Never`
+  String get accessControlTrafficResetNever {
+    return Intl.message(
+      'Never',
+      name: 'accessControlTrafficResetNever',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Every {days} d`
+  String accessControlTrafficResetDays(Object days) {
+    return Intl.message(
+      'Every $days d',
+      name: 'accessControlTrafficResetDays',
+      desc: '',
+      args: [days],
+    );
+  }
+
+  /// `Custom days`
+  String get accessControlTrafficResetCustom {
+    return Intl.message(
+      'Custom days',
+      name: 'accessControlTrafficResetCustom',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Days`
+  String get accessControlTrafficResetDaysLabel {
+    return Intl.message(
+      'Days',
+      name: 'accessControlTrafficResetDaysLabel',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enter an integer between 1 and 3650`
+  String get accessControlTrafficResetInvalidDays {
+    return Intl.message(
+      'Enter an integer between 1 and 3650',
+      name: 'accessControlTrafficResetInvalidDays',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear traffic stats`
+  String get accessControlClearTrafficStats {
+    return Intl.message(
+      'Clear traffic stats',
+      name: 'accessControlClearTrafficStats',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear recorded traffic stats for all processes and apps? Access control rules will not be affected.`
+  String get accessControlClearTrafficStatsConfirm {
+    return Intl.message(
+      'Clear recorded traffic stats for all processes and apps? Access control rules will not be affected.',
+      name: 'accessControlClearTrafficStatsConfirm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Traffic stats cleared`
+  String get accessControlTrafficStatsCleared {
+    return Intl.message(
+      'Traffic stats cleared',
+      name: 'accessControlTrafficStatsCleared',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

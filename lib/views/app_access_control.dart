@@ -248,10 +248,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     ).push(MaterialPageRoute<void>(builder: (_) => const AccessView()));
   }
 
-  String _formatResetCycle(
-    AppLocalizations appLocalizations,
-    int days,
-  ) {
+  String _formatResetCycle(AppLocalizations appLocalizations, int days) {
     if (days <= 0) {
       return appLocalizations.accessControlTrafficResetNever;
     }
@@ -288,9 +285,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           selectAll: true,
           validator: (value) {
             final parsed = int.tryParse(value?.trim() ?? '');
-            if (parsed == null ||
-                parsed < 1 ||
-                parsed > _maxTrafficResetDays) {
+            if (parsed == null || parsed < 1 || parsed > _maxTrafficResetDays) {
               return appLocalizations.accessControlTrafficResetInvalidDays;
             }
             return null;
