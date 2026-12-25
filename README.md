@@ -113,7 +113,7 @@ release configuration in [`.github/workflows/release.yml`](.github/workflows/rel
 
 | Platform | Runner | Host language / toolchain | Packaging dependencies |
 | --- | --- | --- | --- |
-| Android | `ubuntu-latest` | Kotlin `2.4.20` (no Java sources), Temurin JDK `17`, Gradle `9.8.0`, AGP `9.4.1`, `compileSdk`/`targetSdk` `37`, `minSdk` `24` (`app` uses `flutter.minSdkVersion`), NDK `r28c` (`28.2.13676358`) | `google-services 4.5.0`, `firebase.crashlytics 3.0.8`; `rquickjs` bindgen uses NDK `libclang`. |
+| Android | `ubuntu-latest` | Kotlin `2.4.20` (no Java sources), Temurin JDK `17`, Gradle `9.8.0`, AGP `9.4.1`, `compileSdk`/`targetSdk` `37`, `minSdk` `24` (`app` uses `flutter.minSdkVersion`), NDK `r28c` (`28.2.13676358`) | `rquickjs` bindgen uses NDK `libclang`. |
 | Windows (`amd64`) | `windows-latest` | C++17, CMake `>=3.14`, MSVC (runner-preinstalled), `pwsh` | Inno Setup `6.6.1`. |
 | Linux (`amd64`) | `ubuntu-latest` | C++14, CMake `>=3.13` | `ninja-build`, `libgtk-3-dev`, `libayatana-appindicator3-dev`, `libsecret-1-dev`, `plocate`, `rpm`, `patchelf`, `libfuse2t64`, `appimagetool`. |
 | macOS (`arm64` / `amd64`) | `macos-15` / `macos-15-intel` | Swift (`Package.swift` `swift-tools-version: 5.9`, min `.macOS(.v11)`), Xcode (runner-preinstalled) | Node.js / `npm`, `appdmg`. Intel release builds temporarily set `FLTEnableImpeller = NO`. |

@@ -107,7 +107,7 @@ FlClash 是纯客户端应用，无独立远程后端。以下版本以 GitHub A
 
 | 平台 | Runner | 宿主语言 / 工具链 | 打包依赖 |
 | --- | --- | --- | --- |
-| Android | `ubuntu-latest` | Kotlin `2.4.20`（无 Java 源码）、Temurin JDK `17`、Gradle `9.8.0`、AGP `9.4.1`、`compileSdk`/`targetSdk` `37`、`minSdk` `24`（`app` 使用 `flutter.minSdkVersion`）、NDK `r28c`（`28.2.13676358`） | `google-services 4.5.0`、`firebase.crashlytics 3.0.8`；`rquickjs` 的 bindgen 使用 NDK `libclang`。 |
+| Android | `ubuntu-latest` | Kotlin `2.4.20`（无 Java 源码）、Temurin JDK `17`、Gradle `9.8.0`、AGP `9.4.1`、`compileSdk`/`targetSdk` `37`、`minSdk` `24`（`app` 使用 `flutter.minSdkVersion`）、NDK `r28c`（`28.2.13676358`） | `rquickjs` 的 bindgen 使用 NDK `libclang`。 |
 | Windows（`amd64`） | `windows-latest` | C++17、CMake `>=3.14`、MSVC（runner 预装）、`pwsh` | Inno Setup `6.6.1`。 |
 | Linux（`amd64`） | `ubuntu-latest` | C++14、CMake `>=3.13` | `ninja-build`、`libgtk-3-dev`、`libayatana-appindicator3-dev`、`libsecret-1-dev`、`plocate`、`rpm`、`patchelf`、`libfuse2t64`、`appimagetool`。 |
 | macOS（`arm64` / `amd64`） | `macos-15` / `macos-15-intel` | Swift（本地插件 `Package.swift` 为 `swift-tools-version: 5.9`，最低 `.macOS(.v11)`）、Xcode（runner 预装） | Node.js / `npm`、`appdmg`。Intel 正式包临时设置 `FLTEnableImpeller = NO`。 |

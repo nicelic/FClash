@@ -230,21 +230,11 @@ jobs:
         shell: bash
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE }}
-          SERVICE_JSON_SECRET: ${{ secrets.SERVICE_JSON }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
           set -euo pipefail
-
-          validate_json() {
-            python3 - "${1}" >/dev/null 2>&1 <<'PY'
-          import json
-          import sys
-          with open(sys.argv[1], encoding='utf-8') as stream:
-              json.load(stream)
-          PY
-          }
 
           if [[ -z "${KEYSTORE_B64}" || -z "${KEY_ALIAS}" || -z "${STORE_PASSWORD}" || -z "${KEY_PASSWORD}" ]]; then
             echo '::error::Android signing secrets are incomplete. Configure repository secrets KEYSTORE (base64 PKCS12/JKS), KEY_ALIAS, STORE_PASSWORD, and KEY_PASSWORD.'
@@ -253,24 +243,6 @@ jobs:
 
           printf '%s' "${KEYSTORE_B64}" | base64 --decode > android/app/keystore.jks
           test -s android/app/keystore.jks
-
-          if [[ -n "${SERVICE_JSON_SECRET}" ]]; then
-            service_json_tmp="$(mktemp)"
-            if printf '%s' "${SERVICE_JSON_SECRET}" | base64 --decode > "${service_json_tmp}" 2>/dev/null && validate_json "${service_json_tmp}"; then
-              mv "${service_json_tmp}" android/app/google-services.json
-            elif printf '%s' "${SERVICE_JSON_SECRET}" > "${service_json_tmp}" && validate_json "${service_json_tmp}"; then
-              mv "${service_json_tmp}" android/app/google-services.json
-            else
-              rm -f "${service_json_tmp}"
-              echo '::error::SERVICE_JSON is neither valid base64-encoded JSON nor valid raw JSON.'
-              exit 1
-            fi
-          elif ! validate_json android/app/google-services.json; then
-            echo '::error::Checked-in android/app/google-services.json is invalid JSON.'
-            exit 1
-          else
-            echo 'SERVICE_JSON not set; using checked-in placeholder google-services.json (Crashlytics upload disabled).'
-          fi
 
           {
             printf 'keyAlias=%s\n' "${KEY_ALIAS}"

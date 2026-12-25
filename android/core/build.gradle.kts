@@ -20,13 +20,6 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
-    // :app strips what it packages; Crashlytics symbolication needs the unstripped libraries to reach its merge.
-    packaging {
-        jniLibs {
-            keepDebugSymbols += "**/*.so"
-        }
-    }
-
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
@@ -260,11 +253,10 @@ val bindCore =
             val configured = config["tags"].orEmpty().split(Regex("\\s+")).filter(String::isNotEmpty)
             (configured + "cmfa").distinct().joinToString(" ")
         })
-        // Crashlytics symbolicates native crashes from the unstripped library :app merges, so the Core keeps its symbols.
         ldflags.set(
             mihomoVersion.flatMap { version ->
                 buildConfig.map { config ->
-                    val flags = config["go_ldflags"].orEmpty().split(" ").filter { it.isNotEmpty() && it != "-s" && it != "-w" }
+                    val flags = config["go_ldflags"].orEmpty().split(" ").filter(String::isNotEmpty)
                     (flags + listOfNotNull(version.takeIf { it.isNotEmpty() }?.let { "-X=github.com/metacubex/mihomo/constant.Version=$it" }))
                         .joinToString(" ")
                 }
