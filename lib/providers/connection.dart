@@ -75,7 +75,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     final lifecycleState = WidgetsBinding.instance.lifecycleState;
     _allowsPolling = allowsLivePolling(
       lifecycleState,
-      isWindows: system.isWindows,
+      isWindows: system.isDesktop,
     );
     _isFocused = isWindowFocused(lifecycleState);
     ref.listen(appVisibleProvider, (_, isVisible) {
@@ -101,7 +101,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasPollingAllowed = _allowsPolling;
-    _allowsPolling = allowsLivePolling(state, isWindows: system.isWindows);
+    _allowsPolling = allowsLivePolling(state, isWindows: system.isDesktop);
     final nextFocused = isWindowFocused(state);
     if (_isFocused != nextFocused) {
       _isFocused = nextFocused;
@@ -196,10 +196,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
 
   void _schedulePoll() {
     _pollTimer?.cancel();
-    final interval = _isFocused
-        ? const Duration(seconds: 1)
-        : const Duration(seconds: 3);
-    _pollTimer = Timer(interval, () {
+    _pollTimer = Timer(const Duration(seconds: 1), () {
       _pollTimer = null;
       unawaited(_runPoll());
     });
