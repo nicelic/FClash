@@ -2965,7 +2965,7 @@ final class ProxyDescProvider
   }
 }
 
-String _$proxyDescHash() => r'16dbf0d090ba4699b1a282d804d1e75a9910696f';
+String _$proxyDescHash() => r'2ef1ed99d765f5476e1d570f7dac2bd285ba007e';
 
 final class ProxyDescFamily extends $Family
     with $FunctionalFamilyOverride<String, Proxy> {
@@ -3082,7 +3082,7 @@ final class NavigationItemsStateProvider
 }
 
 String _$navigationItemsStateHash() =>
-    r'3c633d4f3e5f2e80b7cfd166a46397f9a207bb1e';
+    r'ef897a36105b292e5b7ecfff2e3bab2766eb89f4';
 
 @ProviderFor(currentNavigationItemsState)
 final currentNavigationItemsStateProvider =

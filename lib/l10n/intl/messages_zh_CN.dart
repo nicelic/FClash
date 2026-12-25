@@ -1572,6 +1572,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "shareLinkUnreadable": m92,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage("无法从链接中读取代理"),
     "show": MessageLookupByLibrary.simpleMessage("显示"),
+    "showConnectionsInNavBar": MessageLookupByLibrary.simpleMessage(
+      "菜单栏添加实时连接",
+    ),
     "showLess": MessageLookupByLibrary.simpleMessage("收起"),
     "showMore": MessageLookupByLibrary.simpleMessage("展开"),
     "showNotificationStopAction": MessageLookupByLibrary.simpleMessage(

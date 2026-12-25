@@ -2120,6 +2120,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "Не удалось прочитать прокси из ссылок",
     ),
     "show": MessageLookupByLibrary.simpleMessage("Показать"),
+    "showConnectionsInNavBar": MessageLookupByLibrary.simpleMessage(
+      "Добавить активные соединения в меню",
+    ),
     "showLess": MessageLookupByLibrary.simpleMessage("Свернуть"),
     "showMore": MessageLookupByLibrary.simpleMessage("Развернуть"),
     "showNotificationStopAction": MessageLookupByLibrary.simpleMessage(

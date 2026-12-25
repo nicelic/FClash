@@ -1747,6 +1747,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "リンクからプロキシを読み取れませんでした",
     ),
     "show": MessageLookupByLibrary.simpleMessage("表示"),
+    "showConnectionsInNavBar": MessageLookupByLibrary.simpleMessage(
+      "メニューバーにリアルタイム接続を追加",
+    ),
     "showLess": MessageLookupByLibrary.simpleMessage("折りたたむ"),
     "showMore": MessageLookupByLibrary.simpleMessage("展開"),
     "showNotificationStopAction": MessageLookupByLibrary.simpleMessage(

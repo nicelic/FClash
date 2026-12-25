@@ -450,6 +450,16 @@ class AppLocalizations {
     );
   }
 
+  /// `Add live connections to navigation bar`
+  String get showConnectionsInNavBar {
+    return Intl.message(
+      'Add live connections to navigation bar',
+      name: 'showConnectionsInNavBar',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Auto launch`
   String get autoLaunch {
     return Intl.message('Auto launch', name: 'autoLaunch', desc: '', args: []);

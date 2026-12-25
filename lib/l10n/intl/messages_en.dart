@@ -2028,6 +2028,9 @@ class MessageLookup extends MessageLookupByLibrary {
       "No proxy could be read from the links",
     ),
     "show": MessageLookupByLibrary.simpleMessage("Show"),
+    "showConnectionsInNavBar": MessageLookupByLibrary.simpleMessage(
+      "Add live connections to navigation bar",
+    ),
     "showLess": MessageLookupByLibrary.simpleMessage("Collapse"),
     "showMore": MessageLookupByLibrary.simpleMessage("Expand"),
     "showNotificationStopAction": MessageLookupByLibrary.simpleMessage(
