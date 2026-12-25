@@ -19,6 +19,8 @@ mixin ActivePollingMixin<T extends StatefulWidget>
 
   Duration get pollInterval;
 
+  Duration get inactivePollInterval => pollInterval;
+
   bool get pollOnStart => true;
 
   bool get pollWhileInactive => system.isWindows;
@@ -110,7 +112,10 @@ mixin ActivePollingMixin<T extends StatefulWidget>
       canPoll && _isPolling && generation == _pollGeneration;
 
   void _schedulePoll(int generation) {
-    _pollTimer = Timer(pollInterval, () {
+    final interval = isWindowFocused(WidgetsBinding.instance.lifecycleState)
+        ? pollInterval
+        : inactivePollInterval;
+    _pollTimer = Timer(interval, () {
       _pollTimer = null;
       if (_isCurrentPoll(generation)) {
         unawaited(_runPoll(generation));

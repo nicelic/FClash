@@ -36,7 +36,7 @@ type connectionDeltaSession struct {
 	epoch    uint64
 	stamp    uint64
 	lastUsed time.Time
-	known    map[string]*connectionDeltaEntry
+	known    map[string]connectionDeltaEntry
 }
 
 type connectionDeltaHub struct {
@@ -120,7 +120,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		session = &connectionDeltaSession{
 			epoch:    h.nextEpoch,
 			lastUsed: now,
-			known:    make(map[string]*connectionDeltaEntry),
+			known:    make(map[string]connectionDeltaEntry),
 		}
 		h.sessions[params.SessionID] = session
 		added := make([]*statistic.TrackerInfo, 0)
@@ -135,7 +135,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 			id := tracker.ID()
 			up := info.UploadTotal.Load()
 			down := info.DownloadTotal.Load()
-			session.known[id] = &connectionDeltaEntry{
+			session.known[id] = connectionDeltaEntry{
 				upload:   up,
 				download: down,
 				stamp:    stamp,
@@ -169,7 +169,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		total++
 		entry, known := session.known[id]
 		if !known {
-			session.known[id] = &connectionDeltaEntry{
+			session.known[id] = connectionDeltaEntry{
 				upload:   up,
 				download: down,
 				stamp:    stamp,
@@ -187,6 +187,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 				Download: down,
 			})
 		}
+		session.known[id] = entry
 		return true
 	})
 	var closed []string

@@ -23,14 +23,24 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
+  var _isPageActive = true;
+  var _isVisible = true;
+  var _pendingRefresh = false;
 
   @override
   void initState() {
     super.initState();
+    _isVisible = ref.read(appVisibleProvider);
     _scrollController =
         widget.scrollController ??
         sheetScrollController(context, initialScrollOffset: double.maxFinite);
     _listController.setTrackerInfos(ref.read(requestsProvider).list);
+    ref.listenManual(appVisibleProvider, (_, next) {
+      _isVisible = next;
+      if (next && _isPageActive && _pendingRefresh) {
+        _flushPendingRequests();
+      }
+    });
     ref.listenManual(requestsProvider.select((state) => state.revision), (
       _,
       _,
@@ -40,7 +50,21 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isPageActive = PageActivityScope.isActiveOf(context);
+    if (_isPageActive == isPageActive) {
+      return;
+    }
+    _isPageActive = isPageActive;
+    if (_isPageActive && _isVisible && _pendingRefresh) {
+      _flushPendingRequests();
+    }
+  }
+
+  @override
   void dispose() {
+    throttler.cancel(FunctionTag.requests);
     _listController.dispose();
     if (widget.scrollController == null) {
       _scrollController.dispose();
@@ -48,14 +72,27 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     super.dispose();
   }
 
+  void _flushPendingRequests() {
+    _pendingRefresh = false;
+    updateWhenRouteSettled(
+      () => _listController.setTrackerInfos(ref.read(requestsProvider).list),
+    );
+  }
+
   void updateRequestsThrottler() {
+    if (!_isPageActive || !_isVisible) {
+      _pendingRefresh = true;
+      return;
+    }
     throttler.call(FunctionTag.requests, () {
       if (!mounted) {
         return;
       }
-      updateWhenRouteSettled(
-        () => _listController.setTrackerInfos(ref.read(requestsProvider).list),
-      );
+      if (!_isPageActive || !_isVisible) {
+        _pendingRefresh = true;
+        return;
+      }
+      _flushPendingRequests();
     }, duration: renderThrottleDuration);
   }
 

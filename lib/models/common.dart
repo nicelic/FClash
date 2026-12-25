@@ -195,7 +195,7 @@ abstract class LogsState with _$LogsState {
 final _logSearchTexts = Expando<String>();
 
 extension LogsStateExt on LogsState {
-  bool get isSearching => keywords.isNotEmpty || SearchQuery(query).isNotEmpty;
+  bool get isSearching => keywords.isNotEmpty || query.trim().isNotEmpty;
 
   List<Log> get list {
     final searchQuery = SearchQuery(query);
@@ -228,7 +228,7 @@ abstract class TrackerInfosState with _$TrackerInfosState {
 final _trackerInfoSearchTexts = Expando<String>();
 
 extension TrackerInfosStateExt on TrackerInfosState {
-  bool get isSearching => keywords.isNotEmpty || SearchQuery(query).isNotEmpty;
+  bool get isSearching => keywords.isNotEmpty || query.trim().isNotEmpty;
 
   List<TrackerInfo> get list {
     final searchQuery = SearchQuery(query);
@@ -308,8 +308,10 @@ abstract class DnsQueriesState with _$DnsQueriesState {
   }) = _DnsQueriesState;
 }
 
+final _dnsQuerySearchTexts = Expando<String>();
+
 extension DnsQueriesStateExt on DnsQueriesState {
-  bool get isSearching => keywords.isNotEmpty || SearchQuery(query).isNotEmpty;
+  bool get isSearching => keywords.isNotEmpty || query.trim().isNotEmpty;
 
   List<DnsQuery> get list {
     final searchQuery = SearchQuery(query);
@@ -318,7 +320,11 @@ extension DnsQueriesStateExt on DnsQueriesState {
     }
     return dnsQueries
         .where((dnsQuery) => keywords.every(dnsQuery.tags.contains))
-        .whereMatches(searchQuery, (dnsQuery) => dnsQuery.searchFields)
+        .whereMatches(
+          searchQuery,
+          (dnsQuery) => dnsQuery.searchFields,
+          texts: _dnsQuerySearchTexts,
+        )
         .toList();
   }
 }

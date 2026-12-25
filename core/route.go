@@ -99,8 +99,61 @@ func stopProviderPoller() {
 	}
 }
 
+func diffProviderNames(
+	previousVersions, versions map[providerKey]uint32,
+	previousRuleSets, ruleSets map[string]any,
+) []string {
+	var changedSet map[string]struct{}
+	mark := func(name string) {
+		if changedSet == nil {
+			changedSet = make(map[string]struct{})
+		}
+		changedSet[name] = struct{}{}
+	}
+	if previousVersions != nil {
+		for key, version := range versions {
+			if previous, ok := previousVersions[key]; !ok || previous != version {
+				mark(key.name)
+			}
+		}
+		for key := range previousVersions {
+			if _, ok := versions[key]; !ok {
+				mark(key.name)
+			}
+		}
+	}
+	if previousRuleSets != nil {
+		for name, strategy := range ruleSets {
+			if previous, ok := previousRuleSets[name]; !ok || previous != strategy {
+				mark(name)
+			}
+		}
+		for name := range previousRuleSets {
+			if _, ok := ruleSets[name]; !ok {
+				mark(name)
+			}
+		}
+	}
+	if len(changedSet) == 0 {
+		return nil
+	}
+	changed := make([]string, 0, len(changedSet))
+	for name := range changedSet {
+		changed = append(changed, name)
+	}
+	slices.Sort(changed)
+	return changed
+}
+
 func pollProviderVersions() {
 	if !isRunning.Load() {
+		return
+	}
+	// pollRoute already refreshes provider versions every second while watched.
+	currentRoute.mu.Lock()
+	watched := currentRoute.watched
+	currentRoute.mu.Unlock()
+	if watched {
 		return
 	}
 	selectMu.Lock()
@@ -113,22 +166,7 @@ func pollProviderVersions() {
 		selectMu.Unlock()
 		return
 	}
-	changedSet := make(map[string]struct{})
-	for key, version := range versions {
-		if old, ok := previous[key]; !ok || old != version {
-			changedSet[key.name] = struct{}{}
-		}
-	}
-	for key := range previous {
-		if _, ok := versions[key]; !ok {
-			changedSet[key.name] = struct{}{}
-		}
-	}
-	changed := make([]string, 0, len(changedSet))
-	for name := range changedSet {
-		changed = append(changed, name)
-	}
-	slices.Sort(changed)
+	changed := diffProviderNames(previous, versions, nil, nil)
 	currentRoute.providerVersions = versions
 	currentRoute.mu.Unlock()
 	selectMu.Unlock()
@@ -213,36 +251,12 @@ func refreshRouteLocked(structural bool) {
 
 	currentRoute.mu.Lock()
 	previousVersions := currentRoute.providerVersions
-	changedSet := make(map[string]struct{})
-	if previousVersions != nil {
-		for key, version := range versions {
-			if previous, ok := previousVersions[key]; !ok || previous != version {
-				changedSet[key.name] = struct{}{}
-			}
-		}
-		for key := range previousVersions {
-			if _, ok := versions[key]; !ok {
-				changedSet[key.name] = struct{}{}
-			}
-		}
-	}
-	if currentRoute.ruleSets != nil {
-		for name, strategy := range ruleSets {
-			if previous, ok := currentRoute.ruleSets[name]; !ok || previous != strategy {
-				changedSet[name] = struct{}{}
-			}
-		}
-		for name := range currentRoute.ruleSets {
-			if _, ok := ruleSets[name]; !ok {
-				changedSet[name] = struct{}{}
-			}
-		}
-	}
-	changedProviders := make([]string, 0, len(changedSet))
-	for name := range changedSet {
-		changedProviders = append(changedProviders, name)
-	}
-	slices.Sort(changedProviders)
+	changedProviders := diffProviderNames(
+		previousVersions,
+		versions,
+		currentRoute.ruleSets,
+		ruleSets,
+	)
 	if previousVersions != nil && !maps.Equal(versions, previousVersions) {
 		structural = true
 	}

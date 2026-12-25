@@ -25,12 +25,13 @@ func startRequestPoller() {
 		ticker := time.NewTicker(requestPollInterval)
 		defer ticker.Stop()
 		seen := make(map[string]struct{})
+		current := make(map[string]struct{})
 		for {
 			select {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
-				seen = pollRequests(seen)
+				seen, current = pollRequestsInto(seen, current), seen
 			}
 		}
 	})
@@ -46,7 +47,11 @@ func stopRequestPoller() {
 }
 
 func pollRequests(seen map[string]struct{}) map[string]struct{} {
-	current := make(map[string]struct{})
+	return pollRequestsInto(seen, make(map[string]struct{}, len(seen)))
+}
+
+func pollRequestsInto(seen, current map[string]struct{}) map[string]struct{} {
+	clear(current)
 	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
 		id := tracker.ID()
 		current[id] = struct{}{}

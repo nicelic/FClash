@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:collection';
+import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'config.dart';
@@ -11,7 +15,81 @@ import 'database.dart';
 import 'state.dart';
 
 const _maxAutoSeenProcesses = 500;
-const _seenEmitInterval = Duration(milliseconds: 500);
+const _maxSeenConnectionIds = 2000;
+const _seenEmitInterval = Duration(seconds: 2);
+const _seenPersistInterval = Duration(seconds: 30);
+const _seenManualPersistDelay = Duration(milliseconds: 500);
+
+class _SeenProcessesFileStore {
+  Future<void> _writeChain = Future.value();
+
+  Future<File?> _file() async {
+    if (!appPath.dataDir.isCompleted) {
+      return null;
+    }
+    return File(await appPath.seenProcessesPath);
+  }
+
+  Future<({List<SeenProcessEntry> entries, bool exists})> load() async {
+    final file = await _file();
+    if (file == null) {
+      return (entries: const <SeenProcessEntry>[], exists: false);
+    }
+    try {
+      if (!await file.exists()) {
+        return (entries: const <SeenProcessEntry>[], exists: false);
+      }
+      final raw = await file.readAsString();
+      if (raw.isEmpty) {
+        return (entries: const <SeenProcessEntry>[], exists: true);
+      }
+      final decoded = json.decode(raw);
+      if (decoded is! List) {
+        return (entries: const <SeenProcessEntry>[], exists: true);
+      }
+      return (
+        entries: [
+          for (final item in decoded)
+            if (item is Map)
+              SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
+        ],
+        exists: true,
+      );
+    } catch (error) {
+      commonPrint.log(
+        'load seen processes failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+      return (entries: const <SeenProcessEntry>[], exists: false);
+    }
+  }
+
+  Future<bool> save(List<SeenProcessEntry> entries) {
+    final completer = Completer<bool>();
+    final snapshot = [for (final entry in entries) entry.toJson()];
+    _writeChain = _writeChain.then((_) async {
+      final file = await _file();
+      if (file == null) {
+        completer.complete(false);
+        return;
+      }
+      try {
+        await file.parent.create(recursive: true);
+        final temp = File('${file.path}.tmp');
+        await temp.writeAsString(json.encode(snapshot));
+        await temp.rename(file.path);
+        completer.complete(true);
+      } catch (error) {
+        commonPrint.log(
+          'save seen processes failed: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+        completer.complete(false);
+      }
+    });
+    return completer.future;
+  }
+}
 
 var _pendingCloseRevision = 0;
 final _pendingCloseRules =
@@ -82,29 +160,62 @@ class AppAccessFallbackStatusStore
   }
 }
 
-class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
+class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
+    with WidgetsBindingObserver {
+  final _fileStore = _SeenProcessesFileStore();
   var _loaded = false;
   var _loading = false;
   var _clearedBeforeLoad = false;
+  var _dirtyDisk = false;
+  var _migratingLegacy = false;
   Timer? _emitTimer;
+  Timer? _persistTimer;
   final Map<String, SeenProcessEntry> _entries = {};
+  final LinkedHashMap<String, String> _seenConnectionIds = LinkedHashMap();
   final Set<String> _removedBeforeLoad = {};
   final Set<String> _protectedOnClear = {};
 
   @override
   List<SeenProcessEntry> build() {
+    WidgetsBinding.instance.addObserver(this);
     ref.onDispose(() {
+      WidgetsBinding.instance.removeObserver(this);
       _emitTimer?.cancel();
       _emitTimer = null;
+      _persistTimer?.cancel();
+      _persistTimer = null;
+      if (_dirtyDisk) {
+        _dirtyDisk = false;
+        unawaited(_fileStore.save(_entries.values.toList()));
+      }
     });
     unawaited(_load());
     return const [];
   }
 
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      _flushPersist();
+    }
+  }
+
   Future<void> _load() async {
     if (_loaded || _loading) return;
     _loading = true;
-    final stored = await preferences.getSeenProcesses();
+    final loaded = await _fileStore.load();
+    List<SeenProcessEntry> stored;
+    if (loaded.exists) {
+      stored = loaded.entries;
+    } else {
+      stored = await preferences.getSeenProcesses();
+      if (stored.isNotEmpty) {
+        _migratingLegacy = true;
+        _dirtyDisk = true;
+      }
+    }
     _loading = false;
     _loaded = true;
     if (!ref.mounted || stored.isEmpty) {
@@ -147,6 +258,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     _trimIfNeeded();
     if (changed) {
       _emitNow();
+    }
+    if (_migratingLegacy) {
+      _schedulePersist(delay: _seenManualPersistDelay);
     }
   }
 
@@ -227,7 +341,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     );
     _entries[key] = next;
     _emitNow();
-    _scheduleSave();
+    _schedulePersist(delay: _seenManualPersistDelay);
     return next;
   }
 
@@ -237,7 +351,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     }
     if (_entries.remove(key) == null) return;
     _emitNow();
-    _scheduleSave();
+    _schedulePersist(delay: _seenManualPersistDelay);
   }
 
   void clearUnconfigured(Set<String> protectedKeys) {
@@ -254,7 +368,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     );
     if (_entries.length != before) {
       _emitNow();
-      _scheduleSave();
+      _schedulePersist(delay: _seenManualPersistDelay);
     }
   }
 
@@ -262,6 +376,11 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     TrackerInfo trackerInfo,
     int nowMillis,
   ) {
+    final connectionId = trackerInfo.id;
+    if (connectionId.isNotEmpty &&
+        _seenConnectionIds.containsKey(connectionId)) {
+      return (changed: false, isNew: false);
+    }
     final metadata = trackerInfo.metadata;
     final process = metadata.process.trim();
     final processPath = metadata.processPath.trim();
@@ -278,6 +397,12 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     );
     if (key.isEmpty) {
       return (changed: false, isNew: false);
+    }
+    if (connectionId.isNotEmpty) {
+      while (_seenConnectionIds.length >= _maxSeenConnectionIds) {
+        _seenConnectionIds.remove(_seenConnectionIds.keys.first);
+      }
+      _seenConnectionIds[connectionId] = key;
     }
     final existing = _entries[key];
     if (existing == null) {
@@ -308,6 +433,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
   }
 
   void _trimIfNeeded() {
+    if (_entries.length <= _maxAutoSeenProcesses) {
+      return;
+    }
     final autoEntries = _entries.values.where((entry) => !entry.manual).toList()
       ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
     if (autoEntries.length <= _maxAutoSeenProcesses) {
@@ -339,11 +467,39 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
     state = list;
   }
 
-  void _scheduleSave() {
-    debouncer.call(FunctionTag.saveSeenProcesses, () async {
-      if (!ref.mounted) return;
-      await preferences.saveSeenProcesses(_entries.values.toList());
-    }, duration: const Duration(seconds: 2));
+  void _schedulePersist({Duration delay = _seenPersistInterval}) {
+    _dirtyDisk = true;
+    if (delay == _seenManualPersistDelay) {
+      _persistTimer?.cancel();
+      _persistTimer = Timer(delay, _flushPersist);
+      return;
+    }
+    _persistTimer ??= Timer(delay, _flushPersist);
+  }
+
+  void _flushPersist() {
+    _persistTimer?.cancel();
+    _persistTimer = null;
+    if (!ref.mounted || !_dirtyDisk) {
+      return;
+    }
+    _dirtyDisk = false;
+    final clearLegacy = _migratingLegacy;
+    _migratingLegacy = false;
+    unawaited(
+      _fileStore.save(_entries.values.toList()).then((saved) {
+        if (!saved) {
+          _dirtyDisk = true;
+          if (clearLegacy) {
+            _migratingLegacy = true;
+          }
+          return;
+        }
+        if (clearLegacy) {
+          unawaited(preferences.clearSeenProcesses());
+        }
+      }),
+    );
   }
 }
 

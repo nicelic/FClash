@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/providers/bounded_keep_alive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -63,6 +64,8 @@ Future<IpDetail> fetchIpDetail(
   return detail;
 }
 
+final _ipDetailKeepAlive = BoundedKeepAliveCache<IpDetailQuery>(100);
+
 final ipDetailProvider = FutureProvider.autoDispose
     .family<IpDetail, IpDetailQuery>((ref, query) async {
       final cancelToken = CancelToken();
@@ -72,6 +75,11 @@ final ipDetailProvider = FutureProvider.autoDispose
         isZh: query.isZh,
         cancelToken: cancelToken,
       );
-      ref.keepAlive();
+      if (!ref.mounted) {
+        return detail;
+      }
+      final close = ref.keepAlive().close;
+      _ipDetailKeepAlive.retain(query, close);
+      ref.onDispose(() => _ipDetailKeepAlive.release(query, close));
       return detail;
     });

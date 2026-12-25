@@ -266,7 +266,9 @@ class _DelayTextState extends ConsumerState<_DelayText> {
                     height: measure.labelSmallHeight,
                     width: measure.labelSmallHeight,
                     child: _withFocusRing(context, switch (phase) {
-                      DelayTestPhase.running => const CommonCircleLoading(),
+                      DelayTestPhase.running => const CircularProgressIndicator(
+                        strokeWidth: 1.8,
+                      ),
                       DelayTestPhase.queued => GlyphIcon(
                         AppGlyphs.clock,
                         size: measure.labelSmallHeight,

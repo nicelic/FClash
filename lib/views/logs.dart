@@ -56,18 +56,41 @@ class _LogsViewState extends ConsumerState<LogsView>
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
+  var _isPageActive = true;
+  var _isVisible = true;
+  var _pendingRefresh = false;
 
   @override
   void initState() {
     super.initState();
+    _isVisible = ref.read(appVisibleProvider);
     _scrollController = sheetScrollController(
       context,
       initialScrollOffset: double.maxFinite,
     );
     _listController.setLogs(ref.read(logsProvider).list);
+    ref.listenManual(appVisibleProvider, (_, next) {
+      _isVisible = next;
+      if (next && _isPageActive && _pendingRefresh) {
+        _flushPendingLogs();
+      }
+    });
     ref.listenManual(logsProvider.select((state) => state.revision), (_, _) {
       updateLogsThrottler();
     });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isPageActive = PageActivityScope.isActiveOf(context);
+    if (_isPageActive == isPageActive) {
+      return;
+    }
+    _isPageActive = isPageActive;
+    if (_isPageActive && _isVisible && _pendingRefresh) {
+      _flushPendingLogs();
+    }
   }
 
   List<IconButtonData> _buildActions() {
@@ -82,6 +105,7 @@ class _LogsViewState extends ConsumerState<LogsView>
 
   @override
   void dispose() {
+    throttler.cancel(FunctionTag.logs);
     _listController.dispose();
     _scrollController.dispose();
     super.dispose();
@@ -101,14 +125,27 @@ class _LogsViewState extends ConsumerState<LogsView>
     );
   }
 
+  void _flushPendingLogs() {
+    _pendingRefresh = false;
+    updateWhenRouteSettled(
+      () => _listController.setLogs(ref.read(logsProvider).list),
+    );
+  }
+
   void updateLogsThrottler() {
+    if (!_isPageActive || !_isVisible) {
+      _pendingRefresh = true;
+      return;
+    }
     throttler.call(FunctionTag.logs, () {
       if (!mounted) {
         return;
       }
-      updateWhenRouteSettled(
-        () => _listController.setLogs(ref.read(logsProvider).list),
-      );
+      if (!_isPageActive || !_isVisible) {
+        _pendingRefresh = true;
+        return;
+      }
+      _flushPendingLogs();
     }, duration: renderThrottleDuration);
   }
 

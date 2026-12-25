@@ -100,6 +100,11 @@ class AppPath {
     return join(directory.path, 'shared_preferences.json');
   }
 
+  Future<String> get seenProcessesPath async {
+    final directory = await dataDir.future;
+    return join(directory.path, 'seen_processes.json');
+  }
+
   Future<String> get profilesPath async {
     final directory = await dataDir.future;
     return join(directory.path, profilesDirectoryName);

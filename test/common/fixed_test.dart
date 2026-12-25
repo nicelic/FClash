@@ -83,6 +83,24 @@ void main() {
       }
       expect(list.list, [3, 4]);
     });
+
+    test('ring wrap preserves order, indexing, and clear resets slots', () {
+      final list = FixedList<int>(3);
+      for (var i = 1; i <= 8; i++) {
+        list.add(i);
+      }
+      expect(list.length, 3);
+      expect(list[0], 6);
+      expect(list[1], 7);
+      expect(list[2], 8);
+      expect(list.list, [6, 7, 8]);
+      expect(() => list[3], throwsRangeError);
+      list.clear();
+      expect(list.length, 0);
+      expect(list.list, isEmpty);
+      list.add(99);
+      expect(list.list, [99]);
+    });
   });
 
   group('retainTrimmedHead', () {

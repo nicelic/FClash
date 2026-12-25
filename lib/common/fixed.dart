@@ -1,55 +1,116 @@
-import 'iterable.dart';
+import 'dart:math' as math;
+
+class _RingBuffer<T> {
+  _RingBuffer(this.capacity, [Iterable<T>? initial])
+    : _slots = List<T?>.filled(capacity, null) {
+    if (initial != null) {
+      for (final item in initial) {
+        add(item);
+      }
+    }
+  }
+
+  final int capacity;
+  final List<T?> _slots;
+  int _head = 0;
+  int _length = 0;
+
+  int get length => _length;
+
+  void add(T item) {
+    if (_length < capacity) {
+      _slots[(_head + _length) % capacity] = item;
+      _length++;
+      return;
+    }
+    _slots[_head] = item;
+    _head = (_head + 1) % capacity;
+  }
+
+  void clear() {
+    _slots.fillRange(0, capacity, null);
+    _head = 0;
+    _length = 0;
+  }
+
+  T operator [](int index) {
+    if (index < 0 || index >= _length) {
+      throw RangeError.index(index, this, 'index', null, _length);
+    }
+    return _slots[(_head + index) % capacity] as T;
+  }
+
+  List<T> toUnmodifiableList() {
+    if (_length == 0) {
+      return const [];
+    }
+    return List.unmodifiable(
+      List<T>.generate(
+        _length,
+        (i) => _slots[(_head + i) % capacity] as T,
+        growable: false,
+      ),
+    );
+  }
+
+  _RingBuffer<T> copy() {
+    final next = _RingBuffer<T>(capacity);
+    for (var i = 0; i < _length; i++) {
+      next.add(this[i]);
+    }
+    return next;
+  }
+}
 
 class FixedList<T> {
   final int maxLength;
-  final List<T> _list;
+  final _RingBuffer<T> _buffer;
 
   final int _revision;
   List<T>? _snapshot;
 
   FixedList(this.maxLength, {List<T>? list})
     : assert(maxLength > 0, 'FixedList without a cap grows without bound'),
-      _list = (list ?? [])..truncate(maxLength),
+      _buffer = _RingBuffer<T>(maxLength, list),
       _revision = 0;
 
-  FixedList._(this.maxLength, this._list, this._revision);
+  FixedList._(this.maxLength, this._buffer, this._revision);
 
   int get revision => _revision;
 
   void add(T item) {
-    _list.add(item);
-    _list.truncate(maxLength);
+    _buffer.add(item);
     _snapshot = null;
   }
 
   void clear() {
-    _list.clear();
+    _buffer.clear();
     _snapshot = null;
   }
 
   FixedList<T> append(T item) {
     add(item);
-    return FixedList._(maxLength, _list, _revision + 1);
+    return FixedList._(maxLength, _buffer, _revision + 1);
   }
 
-  List<T> get list => _snapshot ??= List.unmodifiable(_list);
+  List<T> get list => _snapshot ??= _buffer.toUnmodifiableList();
 
-  int get length => _list.length;
+  int get length => _buffer.length;
 
-  T operator [](int index) => _list[index];
+  T operator [](int index) => _buffer[index];
 
   FixedList<T> copyWith() {
-    return FixedList(maxLength, list: List.of(_list));
+    return FixedList._(maxLength, _buffer.copy(), 0);
   }
 
   @override
   bool operator ==(Object other) =>
       other is FixedList<T> &&
-      identical(other._list, _list) &&
+      identical(other._buffer, _buffer) &&
       other._revision == _revision;
 
   @override
-  int get hashCode => Object.hash(identityHashCode(_list), _revision);
+  int get hashCode => Object.hash(identityHashCode(_buffer), _revision);
 }
 
 /// Restores the head that [latest] trimmed off [current] so a paused view
@@ -62,6 +123,13 @@ List<T> retainTrimmedHead<T>(List<T> current, List<T> latest, int limit) {
   if (index == 0) {
     return latest;
   }
-  final head = index > 0 ? current.sublist(0, index) : current;
-  return List.unmodifiable([...head, ...latest].take(limit));
+  final headLength = index > 0 ? index : current.length;
+  final totalLength = math.min(headLength + latest.length, limit);
+  return List.unmodifiable(
+    List<T>.generate(
+      totalLength,
+      (i) => i < headLength ? current[i] : latest[i - headLength],
+      growable: false,
+    ),
+  );
 }

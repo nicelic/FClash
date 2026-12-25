@@ -69,14 +69,23 @@ class MemoryInfo extends ConsumerStatefulWidget {
 
 class _MemoryInfoState extends ConsumerState<MemoryInfo>
     with WidgetsBindingObserver, ActivePollingMixin<MemoryInfo> {
+  static const _coreStatsInterval = Duration(seconds: 6);
+  static const _inactivePollInterval = Duration(seconds: 10);
+
   final _memoryStateNotifier = ValueNotifier<MemorySnapshot>(
     const MemorySnapshot(),
   );
+  CoreMemoryStats? _lastCoreStats;
+  DateTime? _lastCoreReadAt;
+  var _detailOpen = false;
 
   CoreController get _core => ref.read(coreHandlerProvider);
 
   @override
   Duration get pollInterval => const Duration(seconds: 2);
+
+  @override
+  Duration get inactivePollInterval => _inactivePollInterval;
 
   @override
   void dispose() {
@@ -111,10 +120,30 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   Future<MemorySnapshot> _readSnapshot() async {
     final rss = ProcessInfo.currentRss;
     final coreConnected = ref.read(coreStatusProvider) == CoreStatus.connected;
-    final core = coreConnected ? await _core.getMemoryStats() : null;
+    if (!coreConnected) {
+      _lastCoreStats = null;
+      _lastCoreReadAt = null;
+      return MemorySnapshot.resolve(
+        rss: rss,
+        core: null,
+        coreInProcess: system.isAndroid,
+      );
+    }
+    final now = DateTime.now();
+    final focused = isWindowFocused(WidgetsBinding.instance.lifecycleState);
+    final stale =
+        _lastCoreReadAt == null ||
+        now.difference(_lastCoreReadAt!) >= _coreStatsInterval;
+    // ReadMemStats triggers a Go STW pause, so throttle it while closed.
+    final shouldQueryCore =
+        _lastCoreReadAt == null || _detailOpen || (focused && stale);
+    if (shouldQueryCore) {
+      _lastCoreStats = await _core.getMemoryStats();
+      _lastCoreReadAt = now;
+    }
     return MemorySnapshot.resolve(
       rss: rss,
-      core: core,
+      core: _lastCoreStats,
       coreInProcess: system.isAndroid,
     );
   }
@@ -122,6 +151,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   Future<int> _releaseMemory() async {
     final before = _memoryStateNotifier.value.total;
     await _core.requestGc();
+    _lastCoreReadAt = null;
     final memory = await _readMemory();
     if (memory == null || !mounted) {
       return 0;
@@ -131,6 +161,8 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   }
 
   void _showDetail() {
+    _detailOpen = true;
+    _lastCoreReadAt = null;
     showSheet(
       context: context,
       builder: (_) {
@@ -139,7 +171,9 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
           onRelease: _releaseMemory,
         );
       },
-    );
+    ).whenComplete(() {
+      _detailOpen = false;
+    });
   }
 
   @override

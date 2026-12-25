@@ -109,15 +109,20 @@ internal class NotificationModule(
     }
 
     private val stopIntent by lazy { QuickAction.STOP.quickIntent.toPendingIntent }
+    private var lastActionSignature: Pair<Boolean, String>? = null
 
     private fun update(params: ExtendedNotificationParams) {
+        val actionSignature = params.showStopAction to params.stopText
         service.startForeground(
             with(notificationBuilder) {
                 setContentTitle(params.title)
                 setContentText(params.contentText)
-                clearActions()
-                if (params.showStopAction) {
-                    addAction(0, params.stopText, stopIntent)
+                if (lastActionSignature != actionSignature) {
+                    lastActionSignature = actionSignature
+                    clearActions()
+                    if (params.showStopAction) {
+                        addAction(0, params.stopText, stopIntent)
+                    }
                 }
                 build()
             },

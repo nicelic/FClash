@@ -27,6 +27,7 @@ class SetupAction extends _$SetupAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   Timer? _runtimeTimer;
+  var _inactiveTrafficSkip = 0;
   final _setupScheduler = SerialTaskScheduler();
   final _listenerScheduler = SerialTaskScheduler();
   _RunRequest? _latestRunRequest;
@@ -120,10 +121,22 @@ class SetupAction extends _$SetupAction {
   void _stopRuntimeTicker() {
     _runtimeTimer?.cancel();
     _runtimeTimer = null;
+    _inactiveTrafficSkip = 0;
   }
 
   void _refreshRunningState() {
     _updateRunTime();
+    final macOsTray = _macOsTrayTitleShown;
+    if (system.isWindows &&
+        !macOsTray &&
+        !isWindowFocused(WidgetsBinding.instance.lifecycleState)) {
+      _inactiveTrafficSkip = (_inactiveTrafficSkip + 1) % 3;
+      if (_inactiveTrafficSkip != 1) {
+        return;
+      }
+    } else {
+      _inactiveTrafficSkip = 0;
+    }
     unawaited(ref.read(commonActionProvider.notifier).updateTraffic());
   }
 

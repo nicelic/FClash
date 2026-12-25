@@ -59,14 +59,24 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
+  var _isPageActive = true;
+  var _isVisible = true;
+  var _pendingRefresh = false;
 
   @override
   void initState() {
     super.initState();
+    _isVisible = ref.read(appVisibleProvider);
     _scrollController =
         widget.scrollController ??
         sheetScrollController(context, initialScrollOffset: double.maxFinite);
     _listController.setDnsQueries(ref.read(dnsQueriesProvider).list);
+    ref.listenManual(appVisibleProvider, (_, next) {
+      _isVisible = next;
+      if (next && _isPageActive && _pendingRefresh) {
+        _flushPendingDnsQueries();
+      }
+    });
     ref.listenManual(dnsQueriesProvider.select((state) => state.revision), (
       _,
       _,
@@ -76,7 +86,21 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isPageActive = PageActivityScope.isActiveOf(context);
+    if (_isPageActive == isPageActive) {
+      return;
+    }
+    _isPageActive = isPageActive;
+    if (_isPageActive && _isVisible && _pendingRefresh) {
+      _flushPendingDnsQueries();
+    }
+  }
+
+  @override
   void dispose() {
+    throttler.cancel(FunctionTag.dnsQueries);
     _listController.dispose();
     if (widget.scrollController == null) {
       _scrollController.dispose();
@@ -84,14 +108,27 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
     super.dispose();
   }
 
+  void _flushPendingDnsQueries() {
+    _pendingRefresh = false;
+    updateWhenRouteSettled(
+      () => _listController.setDnsQueries(ref.read(dnsQueriesProvider).list),
+    );
+  }
+
   void _updateDnsQueriesThrottler() {
+    if (!_isPageActive || !_isVisible) {
+      _pendingRefresh = true;
+      return;
+    }
     throttler.call(FunctionTag.dnsQueries, () {
       if (!mounted) {
         return;
       }
-      updateWhenRouteSettled(
-        () => _listController.setDnsQueries(ref.read(dnsQueriesProvider).list),
-      );
+      if (!_isPageActive || !_isVisible) {
+        _pendingRefresh = true;
+        return;
+      }
+      _flushPendingDnsQueries();
     }, duration: renderThrottleDuration);
   }
 

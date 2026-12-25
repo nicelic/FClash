@@ -130,7 +130,12 @@ class Database extends _$Database {
           await _addColumnIfMissing(m, profiles, profiles.proxyFallbackGroup);
         }
       }),
-      beforeOpen: (_) => customStatement('PRAGMA foreign_keys = ON'),
+      beforeOpen: (_) async {
+        await customStatement('PRAGMA foreign_keys = ON');
+        await customStatement('PRAGMA journal_mode = WAL');
+        await customStatement('PRAGMA synchronous = NORMAL');
+        await customStatement('PRAGMA busy_timeout = 5000');
+      },
     );
   }
 

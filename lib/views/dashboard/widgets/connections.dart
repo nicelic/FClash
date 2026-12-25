@@ -30,6 +30,9 @@ class _ConnectionsCardState extends ConsumerState<ConnectionsCard>
   Duration get pollInterval => const Duration(seconds: 2);
 
   @override
+  Duration get inactivePollInterval => const Duration(seconds: 6);
+
+  @override
   void dispose() {
     _countNotifier.dispose();
     super.dispose();

@@ -44,8 +44,10 @@ func (pump *logPump) run() {
 		if pump.stopped.Load() {
 			continue
 		}
-		if query, ok := parseDnsLog(event.Payload, time.Now()); ok {
-			sendMessage(DnsMessage, query)
+		if isDnsLogCandidate(event.Payload) {
+			if query, ok := parseDnsLog(event.Payload, time.Now()); ok {
+				sendMessage(DnsMessage, query)
+			}
 		}
 		emitDialerLoopFallback(event.Payload)
 		if event.LogLevel < log.Level() {
@@ -61,6 +63,39 @@ func isLoopLogMessage(lower string) bool {
 		strings.Contains(lower, "proxy loop")
 }
 
+func hasLoopLogMessage(payload string) bool {
+	return containsFoldASCII(payload, "reject loopback connection") ||
+		containsFoldASCII(payload, "dialer loop") ||
+		containsFoldASCII(payload, "proxy loop")
+}
+
+func containsFoldASCII(s, lowerSubstr string) bool {
+	n := len(lowerSubstr)
+	if n == 0 {
+		return true
+	}
+	if len(s) < n {
+		return false
+	}
+	for i := 0; i <= len(s)-n; i++ {
+		matched := true
+		for j := 0; j < n; j++ {
+			ch := s[i+j]
+			if ch >= 'A' && ch <= 'Z' {
+				ch += 'a' - 'A'
+			}
+			if ch != lowerSubstr[j] {
+				matched = false
+				break
+			}
+		}
+		if matched {
+			return true
+		}
+	}
+	return false
+}
+
 func clearDialerLoopCache() {
 	dialerLoopMu.Lock()
 	clear(dialerLoopLast)
@@ -68,11 +103,10 @@ func clearDialerLoopCache() {
 }
 
 func emitDialerLoopFallback(payload string) {
-	trimmed := strings.TrimSpace(payload)
-	lower := strings.ToLower(trimmed)
-	if !isLoopLogMessage(lower) {
+	if !hasLoopLogMessage(payload) {
 		return
 	}
+	trimmed := strings.TrimSpace(payload)
 	now := time.Now()
 	dialerLoopMu.Lock()
 	for key, last := range dialerLoopLast {

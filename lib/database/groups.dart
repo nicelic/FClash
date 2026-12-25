@@ -66,14 +66,23 @@ class ProxyGroupsDao extends DatabaseAccessor<Database>
     Iterable<ProxyGroup> groups,
     ProxyGroup Function(ProxyGroup group) rewrite,
   ) async {
+    final updates = <(int id, ProxyGroupsCompanion companion)>[];
     for (final group in groups) {
       final next = rewrite(group);
       if (next != group) {
-        await (proxyGroups.update()..where((t) => t.id.equals(group.id))).write(
-          next.toCompanion(),
-        );
+        updates.add((group.id, next.toCompanion()));
       }
     }
+    if (updates.isEmpty) {
+      return;
+    }
+    await transaction(() async {
+      for (final (id, companion) in updates) {
+        await (proxyGroups.update()..where((t) => t.id.equals(id))).write(
+          companion,
+        );
+      }
+    });
   }
 
   Selectable<String> names({int? except}) {
@@ -108,13 +117,15 @@ class ProxyGroupsDao extends DatabaseAccessor<Database>
         await (proxyGroups.select()
               ..where((t) => t.profileId.isIn(profileIds) & t.use.isNotNull()))
             .get();
+    final updates = <(int id, ProxyGroupsCompanion companion)>[];
     for (final row in rows) {
       final use = row.use!;
       if (!use.contains(oldName)) {
         continue;
       }
       final usePosition = row.toProxyGroup().usePosition;
-      await (proxyGroups.update()..where((t) => t.id.equals(row.id))).write(
+      updates.add((
+        row.id,
         ProxyGroupsCompanion(
           use: Value([
             for (final name in use) name == oldName ? newName : name,
@@ -131,8 +142,18 @@ class ProxyGroupsDao extends DatabaseAccessor<Database>
                 )
               : const Value.absent(),
         ),
-      );
+      ));
     }
+    if (updates.isEmpty) {
+      return;
+    }
+    await transaction(() async {
+      for (final (id, companion) in updates) {
+        await (proxyGroups.update()..where((t) => t.id.equals(id))).write(
+          companion,
+        );
+      }
+    });
   }
 
   void setAllWithBatch(Batch batch, Iterable<ProxyGroup> proxyGroups) {

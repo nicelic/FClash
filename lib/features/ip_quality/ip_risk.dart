@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/providers/bounded_keep_alive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 enum IpRiskLevel { low, medium, high, veryHigh }
@@ -265,6 +266,8 @@ Future<IpRiskReport> fetchIpRisk(
   return risk;
 }
 
+final _ipRiskKeepAlive = BoundedKeepAliveCache<String>(100);
+
 final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   ref,
   ip,
@@ -272,7 +275,12 @@ final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   final cancelToken = CancelToken();
   ref.onDispose(cancelToken.cancel);
   final risk = await fetchIpRisk(ip, cancelToken: cancelToken);
-  ref.keepAlive();
+  if (!ref.mounted) {
+    return risk;
+  }
+  final close = ref.keepAlive().close;
+  _ipRiskKeepAlive.retain(ip, close);
+  ref.onDispose(() => _ipRiskKeepAlive.release(ip, close));
   return risk;
 });
 

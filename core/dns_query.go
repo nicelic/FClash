@@ -28,61 +28,67 @@ var (
 	dnsErrorLog        = regexp.MustCompile("^\\[DNS Server\\]\\s+Exchange\\s+(.+?)\\s+failed:\\s+(.+)$")
 )
 
+func isDnsLogCandidate(payload string) bool {
+	return strings.HasPrefix(payload, "[DNS] ") || strings.HasPrefix(payload, "[DNS Server] ")
+}
+
 func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
-	switch {
-	case dnsResolveErrorLog.MatchString(payload):
-		match := dnsResolveErrorLog.FindStringSubmatch(payload)
-		return DnsQuery{
-			Domain:  trimDnsName(match[1]),
-			Answers: []string{},
-			Error:   strings.TrimSpace(match[2]),
-			Time:    now,
-		}, true
-	case dnsResolveLog.MatchString(payload):
-		match := dnsResolveLog.FindStringSubmatch(payload)
-		return DnsQuery{
-			Domain:   trimDnsName(match[1]),
-			Type:     strings.ToUpper(match[2]),
-			Upstream: strings.TrimSpace(match[3]),
-			Answers:  []string{},
-			Time:     now,
-		}, true
-	case dnsResultLog.MatchString(payload):
-		match := dnsResultLog.FindStringSubmatch(payload)
-		return DnsQuery{
-			Domain:   trimDnsName(match[1]),
-			Upstream: strings.TrimSpace(match[3]),
-			Answers:  splitDnsAnswers(match[2]),
-			Time:     now,
-		}, true
-	case dnsCacheLog.MatchString(payload):
-		match := dnsCacheLog.FindStringSubmatch(payload)
-		return DnsQuery{
-			Domain:  trimDnsName(match[1]),
-			Cached:  true,
-			Answers: splitDnsAnswers(match[2]),
-			Time:    now,
-		}, true
-	case dnsResultNoSource.MatchString(payload):
-		match := dnsResultNoSource.FindStringSubmatch(payload)
-		return DnsQuery{
-			Domain:  trimDnsName(match[1]),
-			Answers: splitDnsAnswers(match[2]),
-			Time:    now,
-		}, true
-	case dnsErrorLog.MatchString(payload):
-		match := dnsErrorLog.FindStringSubmatch(payload)
-		domain, qType := parseDnsQuestion(match[1])
-		return DnsQuery{
-			Domain:  domain,
-			Type:    qType,
-			Answers: []string{},
-			Error:   strings.TrimSpace(match[2]),
-			Time:    now,
-		}, true
-	default:
+	if strings.HasPrefix(payload, "[DNS] ") {
+		if match := dnsResolveErrorLog.FindStringSubmatch(payload); match != nil {
+			return DnsQuery{
+				Domain:  trimDnsName(match[1]),
+				Answers: []string{},
+				Error:   strings.TrimSpace(match[2]),
+				Time:    now,
+			}, true
+		}
+		if match := dnsResolveLog.FindStringSubmatch(payload); match != nil {
+			return DnsQuery{
+				Domain:   trimDnsName(match[1]),
+				Type:     strings.ToUpper(match[2]),
+				Upstream: strings.TrimSpace(match[3]),
+				Answers:  []string{},
+				Time:     now,
+			}, true
+		}
+		if match := dnsResultLog.FindStringSubmatch(payload); match != nil {
+			return DnsQuery{
+				Domain:   trimDnsName(match[1]),
+				Upstream: strings.TrimSpace(match[3]),
+				Answers:  splitDnsAnswers(match[2]),
+				Time:     now,
+			}, true
+		}
+		if match := dnsCacheLog.FindStringSubmatch(payload); match != nil {
+			return DnsQuery{
+				Domain:  trimDnsName(match[1]),
+				Cached:  true,
+				Answers: splitDnsAnswers(match[2]),
+				Time:    now,
+			}, true
+		}
+		if match := dnsResultNoSource.FindStringSubmatch(payload); match != nil {
+			return DnsQuery{
+				Domain:  trimDnsName(match[1]),
+				Answers: splitDnsAnswers(match[2]),
+				Time:    now,
+			}, true
+		}
 		return DnsQuery{}, false
 	}
+	if strings.HasPrefix(payload, "[DNS Server] ") {
+		if match := dnsErrorLog.FindStringSubmatch(payload); match != nil {
+			domain, qType := parseDnsQuestion(match[1])
+			return DnsQuery{
+				Domain:  domain,
+				Type:    qType,
+				Answers: []string{},
+				Error:   strings.TrimSpace(match[2]),
+				Time:    now,
+			}, true
+		}
+	}
+	return DnsQuery{}, false
 }
 
 func parseDnsQuestion(raw string) (domain, qType string) {

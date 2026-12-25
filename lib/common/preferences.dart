@@ -184,6 +184,11 @@ class Preferences {
     );
   }
 
+  Future<void> clearSeenProcesses() async {
+    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+    await sharedPreferencesIns?.remove(seenProcessesKey);
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await sharedPreferencesCompleter.future;
     await sharedPreferencesIns?.clear();

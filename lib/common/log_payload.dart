@@ -1,6 +1,9 @@
+import 'dart:collection';
+
 // Mirrors the wording of the routing and dial-failure lines in mihomo's
 // tunnel/tunnel.go; a line that stops matching falls back to plain text.
 const _endpoint = r'((?:\[[^\]]+\]|[^\s\[\]()]+):\d+|mihomo)(?:\((.*)\))?';
+const _maxLogPayloadCacheEntries = 512;
 
 final _tagPattern = RegExp(r'^\[([^\]]+)\] (.+)$', dotAll: true);
 
@@ -13,6 +16,8 @@ final _dialPattern = RegExp(
   '^dial (.+?) (?:\\(match (.+?)\\) )?$_endpoint --> (\\S+) error: (.+)\$',
   dotAll: true,
 );
+
+final _parseCache = LinkedHashMap<String, LogPayload>();
 
 class LogRoute {
   final String source;
@@ -40,6 +45,26 @@ class LogPayload {
   const LogPayload({this.tag = '', required this.message, this.route});
 
   factory LogPayload.parse(String payload) {
+    if (payload.length > _maxLogPayloadCacheEntries) {
+      return _parseUncached(payload);
+    }
+    final cached = _parseCache.remove(payload);
+    if (cached != null) {
+      _parseCache[payload] = cached;
+      return cached;
+    }
+    final parsed = _parseUncached(payload);
+    while (_parseCache.length >= _maxLogPayloadCacheEntries) {
+      _parseCache.remove(_parseCache.keys.first);
+    }
+    _parseCache[payload] = parsed;
+    return parsed;
+  }
+
+  static LogPayload _parseUncached(String payload) {
+    if (!payload.startsWith('[')) {
+      return LogPayload(message: payload);
+    }
     final tagged = _tagPattern.firstMatch(payload);
     if (tagged == null) {
       return LogPayload(message: payload);
@@ -53,26 +78,30 @@ class LogPayload {
   }
 
   static LogRoute? _parseRoute(String message) {
-    final route = _routePattern.firstMatch(message);
-    if (route != null) {
-      return LogRoute(
-        source: route[1]!,
-        sourceDetail: route[2] ?? '',
-        destination: route[3]!,
-        rule: route[4] ?? route[5] ?? '',
-        proxy: route[6]!,
-      );
-    }
-    final dial = _dialPattern.firstMatch(message);
-    if (dial != null) {
-      return LogRoute(
-        proxy: dial[1]!,
-        rule: dial[2] ?? '',
-        source: dial[3]!,
-        sourceDetail: dial[4] ?? '',
-        destination: dial[5]!,
-        error: dial[6]!,
-      );
+    if (message.contains(' --> ')) {
+      final route = _routePattern.firstMatch(message);
+      if (route != null) {
+        return LogRoute(
+          source: route[1]!,
+          sourceDetail: route[2] ?? '',
+          destination: route[3]!,
+          rule: route[4] ?? route[5] ?? '',
+          proxy: route[6]!,
+        );
+      }
+      if (message.startsWith('dial ')) {
+        final dial = _dialPattern.firstMatch(message);
+        if (dial != null) {
+          return LogRoute(
+            proxy: dial[1]!,
+            rule: dial[2] ?? '',
+            source: dial[3]!,
+            sourceDetail: dial[4] ?? '',
+            destination: dial[5]!,
+            error: dial[6]!,
+          );
+        }
+      }
     }
     return null;
   }

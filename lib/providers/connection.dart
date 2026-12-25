@@ -196,7 +196,10 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
 
   void _schedulePoll() {
     _pollTimer?.cancel();
-    _pollTimer = Timer(const Duration(seconds: 1), () {
+    final interval = _isFocused
+        ? const Duration(seconds: 1)
+        : const Duration(seconds: 3);
+    _pollTimer = Timer(interval, () {
       _pollTimer = null;
       unawaited(_runPoll());
     });

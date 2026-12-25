@@ -12,7 +12,7 @@ import 'package:flutter_svg/svg.dart';
 import 'route_motion_hold.dart';
 import 'text.dart';
 
-const _maxCachedIconBytes = 16 << 20;
+final int _maxCachedIconBytes = system.isAndroid ? 6 << 20 : 12 << 20;
 
 // The precache and the widget must resolve equal providers to share one
 // ImageCache entry; 192 physical pixels cover a 48 dp icon box at 4x.
