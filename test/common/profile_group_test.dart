@@ -231,10 +231,7 @@ void main() {
           'proxies': [_proxy('香港')],
         };
         final sub2 = <String, dynamic>{
-          'proxies': [
-            _proxy('香港'),
-            _proxy('出口', dialerProxy: '香港'),
-          ],
+          'proxies': [_proxy('香港'), _proxy('出口', dialerProxy: '香港')],
         };
         final tag1 = groupMemberTag(1001);
         final tag2 = groupMemberTag(1002);

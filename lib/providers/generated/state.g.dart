@@ -3799,7 +3799,7 @@ final class RawProfileConfigProvider
   }
 }
 
-String _$rawProfileConfigHash() => r'913a565b4da51df4587077c4e98dcc1018489bed';
+String _$rawProfileConfigHash() => r'ad9d543afb605b5702386f3b6daec1ee926785ba';
 
 final class RawProfileConfigFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<Map<String, dynamic>>, int> {
@@ -3873,7 +3873,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'15df54dc0ba59904d0a63416b2e99b08e58985f6';
+String _$setupStateHash() => r'43578930ee8a731606a5962977ced4fd801532dc';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {
