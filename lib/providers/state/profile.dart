@@ -140,6 +140,7 @@ Future<SetupState> setupState(Ref ref, int? profileId) async {
         profileType != ProfileType.custom && extendType == ExtendType.standard
         ? profile?.matchTarget
         : null,
+    proxyFallbackGroup: profile?.proxyFallbackGroup,
   );
 }
 

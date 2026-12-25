@@ -220,6 +220,12 @@ enum TunStack { gvisor, system, mixed, mips }
 
 enum AccessControlMode { acceptSelected, rejectSelected }
 
+enum AppAccessAction { direct, proxy, reject }
+
+enum AppAccessMatchType { processPath, processName }
+
+enum ProxyFallbackSource { manual, auto, autoReplaced, none }
+
 enum AccessSortType { none, name, time }
 
 enum ConnectionSortOrder {
@@ -497,6 +503,8 @@ enum FunctionTag {
   coreErrorNotifier,
   dialerLoopNotifier,
   reloadPackages,
+  appAccessFallbackNotifier,
+  saveSeenProcesses,
 }
 
 enum DashboardWidget {

@@ -151,6 +151,39 @@ class Preferences {
     await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
   }
 
+  Future<List<SeenProcessEntry>> getSeenProcesses() async {
+    try {
+      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+      final raw = sharedPreferencesIns?.getString(seenProcessesKey);
+      if (raw == null || raw.isEmpty) {
+        return const [];
+      }
+      final decoded = json.decode(raw);
+      if (decoded is! List) {
+        return const [];
+      }
+      return [
+        for (final item in decoded)
+          if (item is Map)
+            SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
+      ];
+    } catch (e) {
+      commonPrint.log(
+        'getSeenProcesses error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return const [];
+    }
+  }
+
+  Future<void> saveSeenProcesses(List<SeenProcessEntry> entries) async {
+    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+    await sharedPreferencesIns?.setString(
+      seenProcessesKey,
+      json.encode([for (final entry in entries) entry.toJson()]),
+    );
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await sharedPreferencesCompleter.future;
     await sharedPreferencesIns?.clear();

@@ -2,7 +2,13 @@ part of '../action.dart';
 
 enum _SetupTaskResult { completed, handoffToCoreRestart, failed }
 
-typedef _SetupInputs = (SetupState, PatchClashConfig, NetworkProps, String);
+typedef _SetupInputs = (
+  SetupState,
+  PatchClashConfig,
+  NetworkProps,
+  String,
+  AppAccessControlConfig,
+);
 
 class _RunRequest {
   final bool running;
@@ -347,6 +353,7 @@ class SetupAction extends _$SetupAction {
           _effectivePatchConfig(ref.read(patchClashConfigProvider)),
           ref.read(networkSettingProvider),
           _testUrlOverride,
+          ref.read(appAccessControlSettingProvider),
         );
   }
 
@@ -410,13 +417,28 @@ class SetupAction extends _$SetupAction {
     }
   }
 
-  Future<({String yaml, String md5})> getProfile({
+  Future<
+    ({
+      String yaml,
+      String md5,
+      ProxyFallbackResolution? accessResolution,
+      bool hasProxyAccessEntries,
+    })
+  >
+  getProfile({
     required SetupState setupState,
     required PatchClashConfig patchConfig,
     String? testUrlOverride,
   }) async {
     final profileId = setupState.profileId;
-    if (profileId == null) return (yaml: '', md5: '');
+    if (profileId == null) {
+      return (
+        yaml: '',
+        md5: '',
+        accessResolution: null,
+        hasProxyAccessEntries: false,
+      );
+    }
     final defaultUA = globalState.packageInfo.ua;
     final networkSetting = ref.read(
       networkSettingProvider.select(
@@ -458,7 +480,8 @@ class SetupAction extends _$SetupAction {
       proxyGroups: proxyGroups,
       rules: rules,
     );
-    final res = makeRealProfileTask(
+    final appAccessControlConfig = ref.read(appAccessControlSettingProvider);
+    final res = await makeRealProfileWithAccessTask(
       MakeRealProfileState(
         rules: rules,
         proxyGroups: proxyGroups,
@@ -476,11 +499,19 @@ class SetupAction extends _$SetupAction {
         defaultUA: defaultUA,
         authentication: networkSetting.authentication.credentials,
         matchTarget: setupState.matchTarget,
+        proxyFallbackGroup: setupState.proxyFallbackGroup,
+        appAccessControlConfig: appAccessControlConfig,
+        accessControlPlatformKey: currentAccessControlPlatformKey(),
         safeMode: ref.read(safeModeProvider),
         testUrlOverride: testUrlOverride ?? _testUrlOverride,
       ),
     );
-    return res;
+    return (
+      yaml: res.yaml,
+      md5: res.md5,
+      accessResolution: res.accessResolution,
+      hasProxyAccessEntries: res.hasProxyAccessEntries,
+    );
   }
 
   /// Only what the custom profile actually references is injected, so an
@@ -656,6 +687,7 @@ class SetupAction extends _$SetupAction {
     }
     final realPatchConfig = _effectivePatchConfig(patchConfig);
     final networkSetting = ref.read(networkSettingProvider);
+    final appAccessControlConfig = ref.read(appAccessControlSettingProvider);
     final testUrlOverride = _testUrlOverride;
     SetupState? setupState;
     final realProfile = await globalState.safeRun(() async {
@@ -668,12 +700,20 @@ class SetupAction extends _$SetupAction {
       );
     }, title: 'build profile');
     final profileFailed = realProfile == null;
+    if (!profileFailed) {
+      _notifyAppAccessFallback(
+        realProfile.accessResolution,
+        enabled: appAccessControlConfig.enable,
+        hasProxyEntries: realProfile.hasProxyAccessEntries,
+      );
+    }
     final inputs = switch (setupState) {
       final state? when !profileFailed => (
         state,
         realPatchConfig,
         networkSetting,
         testUrlOverride,
+        appAccessControlConfig,
       ),
       _ => null,
     };
@@ -739,5 +779,39 @@ class SetupAction extends _$SetupAction {
       return _SetupTaskResult.failed;
     }
     return _SetupTaskResult.completed;
+  }
+
+  void _notifyAppAccessFallback(
+    ProxyFallbackResolution? resolution, {
+    required bool enabled,
+    required bool hasProxyEntries,
+  }) {
+    ref.read(appAccessFallbackStatusProvider.notifier).setStatus(resolution);
+    if (!enabled || !hasProxyEntries || resolution == null) {
+      return;
+    }
+    final l10n = currentAppLocalizations;
+    final String? message = switch (resolution.source) {
+      ProxyFallbackSource.autoReplaced => l10n.accessControlFallbackReplaced(
+        resolution.previousManualGroup ?? '',
+        resolution.group ?? '',
+      ),
+      ProxyFallbackSource.none =>
+        resolution.previousManualGroup != null
+            ? l10n.accessControlFallbackMissingWithPrevious(
+                resolution.previousManualGroup!,
+              )
+            : l10n.accessControlFallbackMissing,
+      _ => null,
+    };
+    if (message == null) {
+      return;
+    }
+    throttler.call(
+      FunctionTag.appAccessFallbackNotifier,
+      () => dialogs.showNotifier(message, level: MessageLevel.warning),
+      duration: const Duration(seconds: 3),
+      fire: true,
+    );
   }
 }

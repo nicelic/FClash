@@ -143,11 +143,31 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
               detailTitle: appLocalizations.details(
                 appLocalizations.connection,
               ),
-              actionBuilder: (trackerInfo) => _BlockConnectionButton(
-                onPressed: () {
-                  _handleBlockConnection(trackerInfo.id);
-                },
-              ),
+              actionBuilder: (trackerInfo) {
+                final metadata = trackerInfo.metadata;
+                final hasProcess =
+                    metadata.process.trim().isNotEmpty ||
+                    metadata.processPath.trim().isNotEmpty;
+                if (!hasProcess) {
+                  return _BlockConnectionButton(
+                    onPressed: () {
+                      _handleBlockConnection(trackerInfo.id);
+                    },
+                  );
+                }
+                return Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    _ProcessAccessMenuButton(trackerInfo: trackerInfo),
+                    _BlockConnectionButton(
+                      onPressed: () {
+                        _handleBlockConnection(trackerInfo.id);
+                      },
+                    ),
+                  ],
+                );
+              },
             ),
           );
         },
@@ -234,6 +254,112 @@ class _ConnectionSortButton extends StatelessWidget {
       ConnectionSortOrder.trafficDesc => ConnectionSortOrder.trafficAsc,
       ConnectionSortOrder.trafficAsc => ConnectionSortOrder.trafficAsc,
     };
+  }
+}
+
+class _ProcessAccessMenuButton extends ConsumerWidget {
+  final TrackerInfo trackerInfo;
+
+  const _ProcessAccessMenuButton({required this.trackerInfo});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final platformKey = currentAccessControlPlatformKey();
+    final metadata = trackerInfo.metadata;
+    final processName = metadata.process.trim();
+    final processPath = metadata.processPath.trim();
+    final defaultMatchType =
+        platformKey != 'android' && processPath.isNotEmpty
+        ? AppAccessMatchType.processPath
+        : AppAccessMatchType.processName;
+    final id = normalizeProcessKey(
+      process: processName,
+      processPath: processPath,
+      matchType: defaultMatchType,
+      isWindows: platformKey == 'windows',
+    );
+    final currentAction = ref.watch(
+      appAccessControlSettingProvider.select(
+        (state) => state.ruleForId(platformKey, id)?.action,
+      ),
+    );
+    final displayName = processName.isNotEmpty
+        ? processName
+        : extractProcessBasename(processPath);
+
+    Future<void> applyAction(AppAccessAction? action) async {
+      await applyAppAccessRuleChange(
+        ref,
+        platformKey: platformKey,
+        id: id,
+        action: action,
+        matchType: defaultMatchType,
+        displayName: displayName,
+        processName: processName.isNotEmpty ? processName : displayName,
+        processPath: processPath,
+        ensureEnabled: action != null,
+      );
+      if (!context.mounted || action != AppAccessAction.proxy) {
+        return;
+      }
+      final status = ref.read(appAccessFallbackStatusProvider);
+      if (status != null && status.needsSelection) {
+        context.showNotifier(
+          appLocalizations.accessControlFallbackMissing,
+          level: MessageLevel.warning,
+        );
+      }
+    }
+
+    return CommonPopupBox(
+      targetBuilder: (open) => Tooltip(
+        message: appLocalizations.accessControl,
+        child: Semantics(
+          button: true,
+          child: InkResponse(
+            onTap: () => open(offset: Offset(0, context.isMobileView ? 0 : 20)),
+            radius: 14,
+            child: SizedBox.square(
+              dimension: 28,
+              child: Center(
+                child: GlyphIcon(
+                  AppGlyphs.appsList,
+                  size: 16,
+                  color: currentAction == null
+                      ? context.colorScheme.onSurfaceVariant
+                      : context.colorScheme.primary,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      popupBuilder: (_) => CommonPopupMenu(
+        items: [
+          CommonPopupMenuItem(
+            label: appLocalizations.defaultText,
+            checked: currentAction == null,
+            onPressed: () => unawaited(applyAction(null)),
+          ),
+          CommonPopupMenuItem(
+            label: appLocalizations.direct,
+            checked: currentAction == AppAccessAction.direct,
+            onPressed: () => unawaited(applyAction(AppAccessAction.direct)),
+          ),
+          CommonPopupMenuItem(
+            label: appLocalizations.proxies,
+            checked: currentAction == AppAccessAction.proxy,
+            onPressed: () => unawaited(applyAction(AppAccessAction.proxy)),
+          ),
+          CommonPopupMenuItem(
+            label: appLocalizations.accessControlReject,
+            checked: currentAction == AppAccessAction.reject,
+            onPressed: () => unawaited(applyAction(AppAccessAction.reject)),
+          ),
+        ],
+      ),
+    );
   }
 }
 

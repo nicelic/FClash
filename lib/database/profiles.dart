@@ -25,6 +25,8 @@ class Profiles extends Table {
 
   TextColumn get matchTarget => text().nullable()();
 
+  TextColumn get proxyFallbackGroup => text().nullable()();
+
   IntColumn get autoUpdateDurationMillis => integer()();
 
   TextColumn get subscriptionInfo =>
@@ -198,6 +200,7 @@ extension RawProfilExt on RawProfile {
       extendType: extendType,
       scriptId: scriptId,
       matchTarget: matchTarget,
+      proxyFallbackGroup: proxyFallbackGroup,
       order: order,
       overrides: overrides ?? const ProfileOverrides(),
       groupMembers: groupMembers ?? const [],
@@ -223,6 +226,7 @@ extension ProfilesCompanionExt on Profile {
       extendType: extendType,
       scriptId: Value(scriptId),
       matchTarget: Value(matchTarget),
+      proxyFallbackGroup: Value(proxyFallbackGroup),
       order: Value(order ?? this.order),
       overrides: Value(overrides),
       groupMembers: Value(groupMembers.isEmpty ? null : groupMembers),

@@ -80,6 +80,7 @@ const defaultNetworkProps = NetworkProps();
 const defaultProxiesStyleProps = ProxiesStyleProps();
 const defaultWindowProps = WindowProps();
 const defaultAccessControlProps = AccessControlProps();
+const defaultAppAccessControlConfig = AppAccessControlConfig();
 const defaultThemeProps = ThemeProps(primaryColor: defaultPrimaryColor);
 
 HotKeyAction _defaultHotKeyAction(HotAction action, PhysicalKeyboardKey key) {
@@ -262,6 +263,94 @@ extension AccessControlPropsExt on AccessControlProps {
 }
 
 @freezed
+abstract class AppAccessRule with _$AppAccessRule {
+  const factory AppAccessRule({
+    required String id,
+    required AppAccessAction action,
+    @Default(AppAccessMatchType.processPath) AppAccessMatchType matchType,
+    @Default('') String displayName,
+    @Default('') String processName,
+    @Default('') String processPath,
+  }) = _AppAccessRule;
+
+  factory AppAccessRule.fromJson(Map<String, Object?> json) =>
+      _$AppAccessRuleFromJson(json);
+}
+
+@freezed
+abstract class AppAccessControlConfig with _$AppAccessControlConfig {
+  const factory AppAccessControlConfig({
+    @Default(false) bool enable,
+    @Default(true) bool keepPrivateDirect,
+    @Default({}) Map<String, List<AppAccessRule>> rulesByPlatform,
+  }) = _AppAccessControlConfig;
+
+  factory AppAccessControlConfig.fromJson(Map<String, Object?> json) =>
+      _$AppAccessControlConfigFromJson(json);
+
+  factory AppAccessControlConfig.safeFromJson(Map<String, Object?>? json) {
+    if (json == null) {
+      return defaultAppAccessControlConfig;
+    }
+    return decodeSalvaging(
+      'app access control',
+      json,
+      AppAccessControlConfig.fromJson,
+    );
+  }
+}
+
+extension AppAccessControlConfigExt on AppAccessControlConfig {
+  List<AppAccessRule> rulesFor(String platformKey) =>
+      rulesByPlatform[platformKey] ?? const [];
+
+  bool hasRulesFor(String platformKey) => rulesFor(platformKey).isNotEmpty;
+
+  bool hasProxyRulesFor(String platformKey) =>
+      rulesFor(platformKey).any((rule) => rule.action == AppAccessAction.proxy);
+
+  AppAccessRule? ruleForId(String platformKey, String id) {
+    for (final rule in rulesFor(platformKey)) {
+      if (rule.id == id) return rule;
+    }
+    return null;
+  }
+
+  AppAccessControlConfig withRule(String platformKey, AppAccessRule rule) {
+    final nextList = [
+      for (final item in rulesFor(platformKey))
+        if (item.id != rule.id) item,
+      rule,
+    ]..sort((a, b) => a.id.compareTo(b.id));
+    return copyWith(
+      rulesByPlatform: {...rulesByPlatform, platformKey: nextList},
+    );
+  }
+
+  AppAccessControlConfig withoutRule(String platformKey, String id) {
+    final nextList = [
+      for (final item in rulesFor(platformKey))
+        if (item.id != id) item,
+    ];
+    final nextMap = Map<String, List<AppAccessRule>>.from(rulesByPlatform);
+    if (nextList.isEmpty) {
+      nextMap.remove(platformKey);
+    } else {
+      nextMap[platformKey] = nextList;
+    }
+    return copyWith(rulesByPlatform: nextMap);
+  }
+
+  AppAccessControlConfig mergeFromBackup(AppAccessControlConfig incoming) {
+    return copyWith(
+      enable: incoming.enable,
+      keepPrivateDirect: incoming.keepPrivateDirect,
+      rulesByPlatform: {...rulesByPlatform, ...incoming.rulesByPlatform},
+    );
+  }
+}
+
+@freezed
 abstract class WindowProps with _$WindowProps {
   const factory WindowProps({
     @Default(0) double width,
@@ -409,6 +498,9 @@ abstract class Config with _$Config {
     DAVProps? davProps,
     @Default(defaultNetworkProps) NetworkProps networkProps,
     @Default(defaultVpnProps) VpnProps vpnProps,
+    @JsonKey(fromJson: AppAccessControlConfig.safeFromJson)
+    @Default(defaultAppAccessControlConfig)
+    AppAccessControlConfig appAccessControlConfig,
     @JsonKey(fromJson: ThemeProps.safeFromJson) required ThemeProps themeProps,
     @Default(defaultProxiesStyleProps) ProxiesStyleProps proxiesStyleProps,
     @Default(defaultWindowProps) WindowProps windowProps,

@@ -147,6 +147,9 @@ class BackupAction extends _$BackupAction {
     final accessControlProps = config.vpnProps.accessControlProps.hasPackages
         ? config.vpnProps.accessControlProps
         : ref.read(vpnSettingProvider).accessControlProps;
+    final mergedAppAccess = ref
+        .read(appAccessControlSettingProvider)
+        .mergeFromBackup(config.appAccessControlConfig);
     writeConfig(
       ref,
       config.copyWith(
@@ -154,6 +157,7 @@ class BackupAction extends _$BackupAction {
         vpnProps: config.vpnProps.copyWith(
           accessControlProps: accessControlProps,
         ),
+        appAccessControlConfig: mergedAppAccess,
       ),
     );
   }

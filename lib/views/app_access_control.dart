@@ -1,0 +1,1011 @@
+import 'dart:async';
+
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/views/access.dart';
+import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+const _autoFallbackOptionValue = '__flclash_auto_proxy_fallback__';
+
+class _AccessEntry {
+  final String id;
+  final String displayName;
+  final String subtitle;
+  final String processName;
+  final String processPath;
+  final AppAccessMatchType defaultMatchType;
+  final Package? androidPackage;
+  final SeenProcessEntry? seenEntry;
+  final AppAccessRule? rule;
+
+  const _AccessEntry({
+    required this.id,
+    required this.displayName,
+    required this.subtitle,
+    required this.processName,
+    required this.processPath,
+    required this.defaultMatchType,
+    this.androidPackage,
+    this.seenEntry,
+    this.rule,
+  });
+
+  AppAccessAction? get action => rule?.action;
+
+  AppAccessMatchType get effectiveMatchType =>
+      rule?.matchType ?? defaultMatchType;
+
+  bool get canToggleMatchType =>
+      androidPackage == null &&
+      processPath.isNotEmpty &&
+      processName.isNotEmpty;
+}
+
+class AppAccessControlView extends ConsumerStatefulWidget {
+  final String? platformKeyOverride;
+
+  const AppAccessControlView({super.key, this.platformKeyOverride});
+
+  @override
+  ConsumerState<AppAccessControlView> createState() =>
+      _AppAccessControlViewState();
+}
+
+class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
+    with RouteSettledMixin<AppAccessControlView> {
+  String _searchQuery = '';
+  var _filterSystemApps = true;
+  var _filterNonInternetApps = true;
+  var _loadingAndroidApps = false;
+  var _androidPackagesLoaded = false;
+
+  String get _platformKey =>
+      widget.platformKeyOverride ?? currentAccessControlPlatformKey();
+
+  bool get _isAndroid => _platformKey == 'android';
+
+  @override
+  void didSettleRoute() {
+    if (_isAndroid && !_androidPackagesLoaded) {
+      unawaited(_loadAndroidPackages());
+    }
+  }
+
+  Future<void> _loadAndroidPackages() async {
+    _androidPackagesLoaded = true;
+    setState(() {
+      _loadingAndroidApps = true;
+    });
+    try {
+      await ref.read(systemActionProvider.notifier).getPackages();
+    } finally {
+      if (mounted) {
+        setState(() {
+          _loadingAndroidApps = false;
+        });
+      }
+    }
+  }
+
+  void _toggleEnable(bool enable) {
+    ref
+        .read(appAccessControlSettingProvider.notifier)
+        .update((state) => state.copyWith(enable: enable));
+  }
+
+  void _toggleKeepPrivateDirect(bool value) {
+    ref
+        .read(appAccessControlSettingProvider.notifier)
+        .update((state) => state.copyWith(keepPrivateDirect: value));
+  }
+
+  Future<void> _handleSelectFallbackGroup({
+    required int? profileId,
+    required String? currentManualGroup,
+    required List<String> candidates,
+  }) async {
+    final appLocalizations = context.appLocalizations;
+    if (profileId == null) {
+      return;
+    }
+    if (candidates.isEmpty) {
+      await dialogs.showMessage(
+        title: appLocalizations.accessControlFallbackGroup,
+        message: TextSpan(text: appLocalizations.accessControlFallbackMissing),
+        cancelable: false,
+      );
+      return;
+    }
+    final options = <String>[_autoFallbackOptionValue, ...candidates];
+    final initial =
+        currentManualGroup != null && candidates.contains(currentManualGroup)
+        ? currentManualGroup
+        : _autoFallbackOptionValue;
+    final selected = await dialogs.showCommonDialog<String>(
+      child: OptionsDialog<String>(
+        title: appLocalizations.accessControlFallbackGroup,
+        options: options,
+        textBuilder: (value) => value == _autoFallbackOptionValue
+            ? appLocalizations.accessControlFallbackAuto
+            : value,
+        value: initial,
+      ),
+    );
+    if (!mounted || selected == null) {
+      return;
+    }
+    final nextGroup = selected == _autoFallbackOptionValue ? null : selected;
+    setProfileProxyFallbackGroup(
+      ref,
+      profileId: profileId,
+      groupName: nextGroup,
+    );
+    ref.read(setupActionProvider.notifier).applyProfileDebounce(silence: true);
+  }
+
+  Future<void> _handlePickExecutable() async {
+    final appLocalizations = context.appLocalizations;
+    final file = await picker.pickerFile();
+    final path = file?.path?.trim() ?? '';
+    if (!mounted || path.isEmpty) {
+      return;
+    }
+    final entry = ref
+        .read(seenProcessesProvider.notifier)
+        .addManualProcess(
+          process: extractProcessBasename(path),
+          processPath: path,
+        );
+    if (entry != null && mounted) {
+      context.showNotifier(
+        appLocalizations.accessControlAddedProcess(entry.displayName),
+      );
+    }
+  }
+
+  Future<void> _handleAddProcessName() async {
+    final appLocalizations = context.appLocalizations;
+    final input = await dialogs.showCommonDialog<String>(
+      child: InputDialog(
+        title: appLocalizations.accessControlAddProcessName,
+        value: '',
+        labelText: appLocalizations.process,
+        inputFormatters: [FilteringTextInputFormatter.singleLineFormatter],
+        validator: (value) {
+          if (value == null || value.trim().isEmpty) {
+            return appLocalizations.emptyTip(appLocalizations.process);
+          }
+          return null;
+        },
+      ),
+    );
+    if (!mounted || input == null) {
+      return;
+    }
+    final name = input.trim();
+    if (name.isEmpty) {
+      return;
+    }
+    final entry = ref
+        .read(seenProcessesProvider.notifier)
+        .addManualProcess(process: name, processPath: '');
+    if (entry != null && mounted) {
+      context.showNotifier(
+        appLocalizations.accessControlAddedProcess(entry.displayName),
+      );
+    }
+  }
+
+  void _handleClearHistory() {
+    final rules = ref
+        .read(appAccessControlSettingProvider)
+        .rulesFor(_platformKey);
+    final protectedKeys = {
+      for (final rule in rules) ...[
+        rule.id,
+        normalizeProcessKey(
+          process: rule.processName,
+          processPath: rule.processPath,
+          matchType: rule.processPath.isNotEmpty
+              ? AppAccessMatchType.processPath
+              : AppAccessMatchType.processName,
+          isWindows: _platformKey == 'windows',
+        ),
+      ],
+    };
+    ref.read(seenProcessesProvider.notifier).clearUnconfigured(protectedKeys);
+  }
+
+  Future<void> _handleOpenLegacyVpnBypass() async {
+    await Navigator.of(
+      context,
+    ).push(MaterialPageRoute<void>(builder: (_) => const AccessView()));
+  }
+
+  Future<void> _handleActionChange(
+    _AccessEntry entry,
+    AppAccessAction? nextAction, {
+    required int? profileId,
+    required String? currentManualGroup,
+    required List<String> candidates,
+    required ProxyFallbackResolution resolution,
+  }) async {
+    final nextId = entry.rule?.id ?? entry.id;
+    await applyAppAccessRuleChange(
+      ref,
+      platformKey: _platformKey,
+      id: nextId,
+      action: nextAction,
+      matchType: entry.effectiveMatchType,
+      displayName: entry.displayName,
+      processName: entry.processName,
+      processPath: entry.processPath,
+      ensureEnabled: nextAction != null,
+    );
+    if (!mounted) {
+      return;
+    }
+    if (nextAction == AppAccessAction.proxy && resolution.needsSelection) {
+      await _handleSelectFallbackGroup(
+        profileId: profileId,
+        currentManualGroup: currentManualGroup,
+        candidates: candidates,
+      );
+    }
+  }
+
+  void _handleToggleMatchType(_AccessEntry entry) {
+    final rule = entry.rule;
+    if (rule == null || !entry.canToggleMatchType) {
+      return;
+    }
+    final nextMatchType = rule.matchType == AppAccessMatchType.processPath
+        ? AppAccessMatchType.processName
+        : AppAccessMatchType.processPath;
+    unawaited(
+      applyAppAccessRuleChange(
+        ref,
+        platformKey: _platformKey,
+        id: rule.id,
+        action: rule.action,
+        matchType: nextMatchType,
+        displayName: rule.displayName,
+        processName: rule.processName,
+        processPath: rule.processPath,
+      ),
+    );
+  }
+
+  ({
+    ProxyFallbackResolution resolution,
+    List<String> candidates,
+    String? manualGroup,
+  })
+  _resolveProfileFallback(int? profileId) {
+    final lastStatus = ref.watch(appAccessFallbackStatusProvider);
+    if (profileId == null) {
+      return (
+        resolution:
+            lastStatus ??
+            const ProxyFallbackResolution(
+              group: null,
+              source: ProxyFallbackSource.none,
+            ),
+        candidates: const [],
+        manualGroup: null,
+      );
+    }
+    final profile = ref.watch(profileProvider(profileId));
+    final manualGroup = profile?.proxyFallbackGroup;
+    final setupStateAsync = ref.watch(setupStateProvider(profileId));
+    final rawConfigAsync = ref.watch(rawProfileConfigProvider(profileId));
+    final setupState = setupStateAsync.value;
+    final rawConfig = rawConfigAsync.value;
+    if (setupState == null && rawConfig == null) {
+      return (
+        resolution:
+            lastStatus ??
+            const ProxyFallbackResolution(
+              group: null,
+              source: ProxyFallbackSource.none,
+            ),
+        candidates: const [],
+        manualGroup: manualGroup,
+      );
+    }
+    final isCustom = setupState?.profileType == ProfileType.custom;
+    final configMap = isCustom
+        ? <String, dynamic>{
+            'proxies': [
+              for (final proxy in setupState!.appProxies) {'name': proxy.name},
+            ],
+          }
+        : (rawConfig ?? const <String, dynamic>{});
+    final groupDefs = extractProxyGroupDefs(
+      configMap,
+      customProxyGroups: isCustom ? setupState!.proxyGroups : const [],
+    );
+    final proxyNames = extractProxyNames(configMap);
+    final effectiveRules = isCustom
+        ? [for (final rule in setupState!.rules) rule.rawValue]
+        : (configMap['rules'] is List
+              ? [for (final item in configMap['rules'] as List) item.toString()]
+              : const <String>[]);
+    final resolution = resolveProxyFallbackGroup(
+      proxyGroupDefs: groupDefs,
+      proxyNames: proxyNames,
+      rules: effectiveRules,
+      manualGroup: manualGroup,
+      overrideMatchTarget: setupState?.matchTarget,
+    );
+    final candidates = listUsableProxyFallbackCandidates(
+      proxyGroupDefs: groupDefs,
+      proxyNames: proxyNames,
+    );
+    return (
+      resolution: resolution,
+      candidates: candidates,
+      manualGroup: manualGroup,
+    );
+  }
+
+  List<_AccessEntry> _buildEntries(AppAccessControlConfig config) {
+    final configuredRules = config.rulesFor(_platformKey);
+    final rulesById = {for (final rule in configuredRules) rule.id: rule};
+    final matchedRuleIds = <String>{};
+    final entries = <_AccessEntry>[];
+
+    if (_isAndroid) {
+      final packages = ref.watch(packagesProvider);
+      final visiblePackages = packages.whereVisible(
+        isFilterSystemApp: _filterSystemApps,
+        isFilterNonInternetApp: _filterNonInternetApps,
+      );
+      for (final package in visiblePackages) {
+        final rule = rulesById[package.packageName];
+        if (rule != null) {
+          matchedRuleIds.add(rule.id);
+        }
+        entries.add(
+          _AccessEntry(
+            id: package.packageName,
+            displayName: package.label,
+            subtitle: package.packageName,
+            processName: package.packageName,
+            processPath: '',
+            defaultMatchType: AppAccessMatchType.processName,
+            androidPackage: package,
+            rule: rule,
+          ),
+        );
+      }
+    } else {
+      final seenEntries = ref.watch(seenProcessesProvider);
+      for (final seen in seenEntries) {
+        final rule = rulesById[seen.key];
+        if (rule != null) {
+          matchedRuleIds.add(rule.id);
+        }
+        entries.add(
+          _AccessEntry(
+            id: seen.key,
+            displayName: seen.displayName,
+            subtitle: seen.processPath.isNotEmpty
+                ? seen.processPath
+                : seen.process,
+            processName: seen.process,
+            processPath: seen.processPath,
+            defaultMatchType: seen.processPath.isNotEmpty
+                ? AppAccessMatchType.processPath
+                : AppAccessMatchType.processName,
+            seenEntry: seen,
+            rule: rule,
+          ),
+        );
+      }
+    }
+
+    for (final rule in configuredRules) {
+      if (matchedRuleIds.contains(rule.id)) {
+        continue;
+      }
+      entries.add(
+        _AccessEntry(
+          id: rule.id,
+          displayName: rule.displayName.isNotEmpty
+              ? rule.displayName
+              : (rule.processName.isNotEmpty
+                    ? rule.processName
+                    : rule.processPath),
+          subtitle: rule.processPath.isNotEmpty
+              ? rule.processPath
+              : rule.processName,
+          processName: rule.processName,
+          processPath: rule.processPath,
+          defaultMatchType: rule.matchType,
+          rule: rule,
+        ),
+      );
+    }
+
+    final query = _searchQuery.trim().toLowerCase();
+    final filtered = query.isEmpty
+        ? entries
+        : [
+            for (final entry in entries)
+              if (entry.displayName.toLowerCase().contains(query) ||
+                  entry.subtitle.toLowerCase().contains(query) ||
+                  entry.processName.toLowerCase().contains(query))
+                entry,
+          ];
+
+    filtered.sort((a, b) {
+      final aHasRule = a.action != null;
+      final bHasRule = b.action != null;
+      if (aHasRule != bHasRule) {
+        return aHasRule ? -1 : 1;
+      }
+      if (!_isAndroid) {
+        final aTime = a.seenEntry?.lastSeenMillis ?? 0;
+        final bTime = b.seenEntry?.lastSeenMillis ?? 0;
+        if (aTime != bTime) {
+          return bTime.compareTo(aTime);
+        }
+      }
+      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+    });
+    return filtered;
+  }
+
+  List<CommonPopupMenuItem> _buildMenuItems(
+    BuildContext context,
+    AppAccessControlConfig config,
+  ) {
+    final appLocalizations = context.appLocalizations;
+    return [
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.toggle,
+        label: appLocalizations.accessControl,
+        subItems: [
+          CommonPopupMenuItem(
+            label: appLocalizations.turnOn,
+            checked: config.enable,
+            onPressed: () => _toggleEnable(true),
+          ),
+          CommonPopupMenuItem(
+            label: appLocalizations.turnOff,
+            checked: !config.enable,
+            onPressed: () => _toggleEnable(false),
+          ),
+        ],
+      ),
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.sliders,
+        label: appLocalizations.accessControlKeepPrivateDirect,
+        checked: config.keepPrivateDirect,
+        onPressed: () => _toggleKeepPrivateDirect(!config.keepPrivateDirect),
+      ),
+      if (!_isAndroid) ...[
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.file,
+          label: appLocalizations.accessControlAddExecutable,
+          onPressed: _handlePickExecutable,
+        ),
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.edit,
+          label: appLocalizations.accessControlAddProcessName,
+          onPressed: _handleAddProcessName,
+        ),
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.delete,
+          label: appLocalizations.accessControlClearHistory,
+          onPressed: _handleClearHistory,
+        ),
+      ] else ...[
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.filter,
+          label: appLocalizations.accessControlFilterSystemApps,
+          checked: _filterSystemApps,
+          onPressed: () => setState(() {
+            _filterSystemApps = !_filterSystemApps;
+          }),
+        ),
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.filter,
+          label: appLocalizations.accessControlFilterNonInternetApps,
+          checked: _filterNonInternetApps,
+          onPressed: () => setState(() {
+            _filterNonInternetApps = !_filterNonInternetApps;
+          }),
+        ),
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.swapHorizontal,
+          label: appLocalizations.accessControlLegacyVpnBypass,
+          onPressed: _handleOpenLegacyVpnBypass,
+        ),
+      ],
+    ];
+  }
+
+  Widget _buildPrerequisiteBanners(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final mode = ref.watch(
+      patchClashConfigProvider.select((state) => state.mode),
+    );
+    final findProcessMode = ref.watch(
+      patchClashConfigProvider.select((state) => state.findProcessMode),
+    );
+    final vpnEnable = _isAndroid
+        ? ref.watch(vpnSettingProvider.select((state) => state.enable))
+        : true;
+    final banners = <Widget>[];
+    if (mode != Mode.rule) {
+      banners.add(
+        MaterialBanner(
+          leading: GlyphIcon(
+            AppGlyphs.warning,
+            color: context.colorScheme.error,
+          ),
+          content: Text(appLocalizations.accessControlRequiresRuleMode),
+          actions: [
+            CommonMinFilledButtonTheme(
+              child: FilledButton.tonal(
+                onPressed: () =>
+                    ref.read(setupActionProvider.notifier).changeMode(Mode.rule),
+                child: Text(appLocalizations.rule),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (findProcessMode != FindProcessMode.always) {
+      banners.add(
+        MaterialBanner(
+          leading: GlyphIcon(
+            AppGlyphs.warning,
+            color: context.colorScheme.error,
+          ),
+          content: Text(appLocalizations.accessControlRequiresFindProcess),
+          actions: [
+            CommonMinFilledButtonTheme(
+              child: FilledButton.tonal(
+                onPressed: () => ref
+                    .read(patchClashConfigProvider.notifier)
+                    .update(
+                      (state) =>
+                          state.copyWith(findProcessMode: FindProcessMode.always),
+                    ),
+                child: Text(appLocalizations.turnOn),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (_isAndroid && !vpnEnable) {
+      banners.add(
+        MaterialBanner(
+          leading: GlyphIcon(
+            AppGlyphs.info,
+            color: context.colorScheme.outline,
+          ),
+          content: Text(appLocalizations.accessControlAndroidVpnHint),
+          actions: const [SizedBox.shrink()],
+        ),
+      );
+    }
+    if (banners.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Column(children: banners);
+  }
+
+  Widget _buildFallbackCard(
+    BuildContext context, {
+    required int? profileId,
+    required ProxyFallbackResolution resolution,
+    required String? manualGroup,
+    required List<String> candidates,
+  }) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final statusText = switch (resolution.source) {
+      ProxyFallbackSource.manual => appLocalizations.accessControlFallbackManual,
+      ProxyFallbackSource.auto => appLocalizations.accessControlFallbackAutoTag,
+      ProxyFallbackSource.autoReplaced =>
+        appLocalizations.accessControlFallbackReplaced(
+          resolution.previousManualGroup ?? '',
+          resolution.group ?? '',
+        ),
+      ProxyFallbackSource.none =>
+        resolution.previousManualGroup != null
+            ? appLocalizations.accessControlFallbackMissingWithPrevious(
+                resolution.previousManualGroup!,
+              )
+            : appLocalizations.accessControlFallbackMissing,
+    };
+    final isWarning =
+        resolution.source == ProxyFallbackSource.autoReplaced ||
+        resolution.source == ProxyFallbackSource.none;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: isWarning
+              ? colorScheme.errorContainer.withValues(alpha: 0.45)
+              : colorScheme.surfaceContainerLow,
+          shape: AppShape.xl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+          child: Row(
+            children: [
+              GlyphIcon(
+                isWarning ? AppGlyphs.warning : AppGlyphs.link,
+                color: isWarning ? colorScheme.error : colorScheme.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      resolution.group == null
+                          ? appLocalizations.accessControlFallbackGroup
+                          : '${appLocalizations.accessControlFallbackGroup}: '
+                                '${resolution.group}',
+                      style: context.textTheme.titleSmall,
+                    ),
+                    Text(
+                      statusText,
+                      style: context.textTheme.bodySmall?.copyWith(
+                        color: isWarning
+                            ? colorScheme.error
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              if (resolution.source == ProxyFallbackSource.manual &&
+                  profileId != null)
+                IconButton(
+                  tooltip: appLocalizations.accessControlFallbackAuto,
+                  onPressed: () {
+                    setProfileProxyFallbackGroup(
+                      ref,
+                      profileId: profileId,
+                      groupName: null,
+                    );
+                    ref
+                        .read(setupActionProvider.notifier)
+                        .applyProfileDebounce(silence: true);
+                  },
+                  icon: const GlyphIcon(AppGlyphs.reset),
+                ),
+              TextButton(
+                onPressed: profileId == null
+                    ? null
+                    : () => _handleSelectFallbackGroup(
+                        profileId: profileId,
+                        currentManualGroup: manualGroup,
+                        candidates: candidates,
+                      ),
+                child: Text(appLocalizations.accessControlSelect),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEnableBanner(
+    BuildContext context,
+    AppAccessControlConfig config,
+  ) {
+    if (config.enable) {
+      return const SizedBox.shrink();
+    }
+    final appLocalizations = context.appLocalizations;
+    return MaterialBanner(
+      leading: GlyphIcon(AppGlyphs.info, color: context.colorScheme.outline),
+      content: Text(appLocalizations.accessControlDisabledDesc),
+      actions: [
+        CommonMinFilledButtonTheme(
+          child: FilledButton.tonal(
+            onPressed: () => _toggleEnable(true),
+            child: Text(appLocalizations.turnOn),
+          ),
+        ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final config = ref.watch(appAccessControlSettingProvider);
+    final profileId = ref.watch(currentProfileIdProvider);
+    final fallbackInfo = _resolveProfileFallback(profileId);
+    final entries = _buildEntries(config);
+    return CommonScaffold(
+      isLoading: _isAndroid && _loadingAndroidApps,
+      title: appLocalizations.accessControl,
+      searchState: AppBarSearchState(
+        onSearch: (value) => setState(() {
+          _searchQuery = value;
+        }),
+      ),
+      iconActions: [
+        if (!_isAndroid)
+          IconButtonData(
+            glyph: AppGlyphs.add,
+            tooltip: appLocalizations.accessControlAddExecutable,
+            onPressed: _handlePickExecutable,
+          ),
+      ],
+      menuItems: _buildMenuItems(context, config),
+      body: AppBarClearance(
+        child: Column(
+          children: [
+            _buildEnableBanner(context, config),
+            _buildPrerequisiteBanners(context),
+            _buildFallbackCard(
+              context,
+              profileId: profileId,
+              resolution: fallbackInfo.resolution,
+              manualGroup: fallbackInfo.manualGroup,
+              candidates: fallbackInfo.candidates,
+            ),
+            const SizedBox(height: 4),
+            Expanded(
+              child: entries.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Text(
+                          _isAndroid
+                              ? appLocalizations.accessControlEmptyAndroid
+                              : appLocalizations.accessControlEmptyDesktop,
+                          textAlign: TextAlign.center,
+                          style: context.textTheme.bodyMedium?.copyWith(
+                            color: context.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Builder(
+                      builder: (context) => ListView.builder(
+                        controller: sheetScrollController(context),
+                        padding: EdgeInsets.only(
+                          bottom: 20 + BottomInsetScope.of(context),
+                        ),
+                        itemCount: entries.length,
+                        itemBuilder: (context, index) {
+                          final entry = entries[index];
+                          return _AppAccessListItem(
+                            entry: entry,
+                            isAndroid: _isAndroid,
+                            onActionSelected: (action) => _handleActionChange(
+                              entry,
+                              action,
+                              profileId: profileId,
+                              currentManualGroup: fallbackInfo.manualGroup,
+                              candidates: fallbackInfo.candidates,
+                              resolution: fallbackInfo.resolution,
+                            ),
+                            onToggleMatchType: entry.canToggleMatchType &&
+                                    entry.rule != null
+                                ? () => _handleToggleMatchType(entry)
+                                : null,
+                            onRemove: !_isAndroid && entry.rule == null
+                                ? () => ref
+                                      .read(seenProcessesProvider.notifier)
+                                      .removeByKey(entry.id)
+                                : null,
+                          );
+                        },
+                      ),
+                    ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _AppAccessListItem extends StatelessWidget {
+  final _AccessEntry entry;
+  final bool isAndroid;
+  final ValueChanged<AppAccessAction?> onActionSelected;
+  final VoidCallback? onToggleMatchType;
+  final VoidCallback? onRemove;
+
+  const _AppAccessListItem({
+    required this.entry,
+    required this.isAndroid,
+    required this.onActionSelected,
+    this.onToggleMatchType,
+    this.onRemove,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final seen = entry.seenEntry;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+      child: DecoratedBox(
+        decoration: ShapeDecoration(
+          color: colorScheme.surfaceContainerLow,
+          shape: AppShape.xl,
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 8,
+            children: [
+              Row(
+                children: [
+                  if (isAndroid && entry.androidPackage != null) ...[
+                    PackageIcon(
+                      packageName: entry.androidPackage!.packageName,
+                      size: 40,
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          entry.displayName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.textTheme.bodyLarge,
+                        ),
+                        if (entry.subtitle.isNotEmpty &&
+                            entry.subtitle != entry.displayName)
+                          Text(
+                            entry.subtitle,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: context.textTheme.bodySmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        if (!isAndroid && seen != null)
+                          Text(
+                            seen.manual
+                                ? appLocalizations.accessControlManualEntry
+                                : appLocalizations.accessControlSeenCount(
+                                    seen.hitCount,
+                                  ),
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.outline,
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (onToggleMatchType != null)
+                    Padding(
+                      padding: const EdgeInsets.only(left: 8),
+                      child: TonalChip(
+                        label:
+                            entry.effectiveMatchType ==
+                                AppAccessMatchType.processPath
+                            ? appLocalizations.accessControlMatchPath
+                            : appLocalizations.accessControlMatchName,
+                        color: colorScheme.secondaryContainer,
+                        foregroundColor: colorScheme.onSecondaryContainer,
+                        onPressed: onToggleMatchType,
+                      ),
+                    ),
+                  if (onRemove != null)
+                    IconButton(
+                      tooltip: appLocalizations.delete,
+                      onPressed: onRemove,
+                      icon: const GlyphIcon(AppGlyphs.delete, size: 18),
+                    ),
+                ],
+              ),
+              _ActionPillGroup(
+                selected: entry.action,
+                onSelected: onActionSelected,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ActionPillGroup extends StatelessWidget {
+  final AppAccessAction? selected;
+  final ValueChanged<AppAccessAction?> onSelected;
+
+  const _ActionPillGroup({required this.selected, required this.onSelected});
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final items = <(AppAccessAction?, String)>[
+      (null, appLocalizations.defaultText),
+      (AppAccessAction.direct, appLocalizations.direct),
+      (AppAccessAction.proxy, appLocalizations.proxies),
+      (AppAccessAction.reject, appLocalizations.accessControlReject),
+    ];
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final (value, label) in items)
+          _ActionPill(
+            label: label,
+            isSelected: selected == value,
+            isReject: value == AppAccessAction.reject,
+            onTap: () => onSelected(value),
+          ),
+      ],
+    );
+  }
+}
+
+class _ActionPill extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final bool isReject;
+  final VoidCallback onTap;
+
+  const _ActionPill({
+    required this.label,
+    required this.isSelected,
+    required this.isReject,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final bgColor = isSelected
+        ? (isReject ? colorScheme.errorContainer : colorScheme.primaryContainer)
+        : colorScheme.surfaceContainerHighest;
+    final fgColor = isSelected
+        ? (isReject
+              ? colorScheme.onErrorContainer
+              : colorScheme.onPrimaryContainer)
+        : colorScheme.onSurfaceVariant;
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: bgColor, shape: AppShape.full),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: AppShape.full,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              label,
+              style: context.textTheme.labelMedium?.copyWith(color: fgColor),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

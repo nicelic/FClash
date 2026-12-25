@@ -1,0 +1,476 @@
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:yaml/yaml.dart';
+
+void main() {
+  const baseGroups = <Map<String, dynamic>>[
+    {
+      'name': '节点选择',
+      'type': 'select',
+      'proxies': ['HK-1', 'JP-1', 'DIRECT'],
+    },
+    {
+      'name': 'AI服务',
+      'type': 'select',
+      'proxies': ['US-1', 'JP-1'],
+    },
+    {
+      'name': '国内直连',
+      'type': 'select',
+      'proxies': ['DIRECT'],
+    },
+    {
+      'name': '广告拦截',
+      'type': 'select',
+      'proxies': ['REJECT'],
+    },
+    {
+      'name': '混合国内组',
+      'type': 'select',
+      'proxies': ['DIRECT', 'HK-1'],
+    },
+  ];
+  const baseProxies = ['HK-1', 'JP-1', 'US-1'];
+
+  group('resolveProxyFallbackGroup', () {
+    test('keeps valid manual selection locked even if MATCH differs', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+        rules: const ['DOMAIN-SUFFIX,openai.com,AI服务', 'MATCH,节点选择'],
+        manualGroup: 'AI服务',
+      );
+      expect(res.group, 'AI服务');
+      expect(res.source, ProxyFallbackSource.manual);
+      expect(res.previousManualGroup, isNull);
+    });
+
+    test('auto replaces stale manual selection instead of failing', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+        rules: const ['MATCH,节点选择'],
+        manualGroup: '旧节点选择',
+      );
+      expect(res.group, '节点选择');
+      expect(res.source, ProxyFallbackSource.autoReplaced);
+      expect(res.previousManualGroup, '旧节点选择');
+    });
+
+    test('handles MATCH,DIRECT whitelist profile via rule frequency', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+        rules: const [
+          'DOMAIN-SUFFIX,google.com,节点选择',
+          'DOMAIN-SUFFIX,youtube.com,节点选择',
+          'DOMAIN-SUFFIX,openai.com,AI服务',
+          'RULE-SET,geoip-cn,DIRECT,no-resolve',
+          'MATCH,DIRECT',
+        ],
+      );
+      expect(res.group, '节点选择');
+      expect(res.source, ProxyFallbackSource.auto);
+    });
+
+    test('ignores pure direct/reject/GLOBAL groups in auto detection', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '直连选择',
+            'type': 'select',
+            'proxies': ['DIRECT'],
+          },
+          {
+            'name': '广告选择',
+            'type': 'select',
+            'proxies': ['REJECT'],
+          },
+          {
+            'name': 'ProxyMain',
+            'type': 'select',
+            'proxies': ['NodeA'],
+          },
+        ],
+        proxyNames: const ['NodeA'],
+        rules: const ['MATCH,DIRECT'],
+        overrideMatchTarget: 'GLOBAL',
+      );
+      expect(res.group, 'ProxyMain');
+      expect(res.source, ProxyFallbackSource.auto);
+    });
+
+    test('reports none when no usable proxy target exists', () {
+      final res = resolveProxyFallbackGroup(
+        proxyGroupDefs: const [
+          {
+            'name': '仅直连',
+            'type': 'select',
+            'proxies': ['DIRECT'],
+          },
+        ],
+        proxyNames: const [],
+        rules: const ['MATCH,DIRECT'],
+        manualGroup: '已删除分组',
+      );
+      expect(res.group, isNull);
+      expect(res.source, ProxyFallbackSource.none);
+      expect(res.previousManualGroup, '已删除分组');
+      expect(res.needsSelection, isTrue);
+    });
+  });
+
+  group('buildAppAccessControlRules', () {
+    test('orders REJECT, DIRECT, SUB-RULE and rewrites direct targets', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        keepPrivateDirect: true,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(
+              id: r'c:\program files (x86)\app\proxy.exe',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processPath,
+              processName: 'proxy.exe',
+              processPath: r'C:\Program Files (x86)\App\proxy.exe',
+            ),
+            AppAccessRule(
+              id: r'c:\tools\direct.exe',
+              action: AppAccessAction.direct,
+              matchType: AppAccessMatchType.processPath,
+              processName: 'direct.exe',
+              processPath: r'C:\Tools\direct.exe',
+            ),
+            AppAccessRule(
+              id: 'blocked.exe',
+              action: AppAccessAction.reject,
+              matchType: AppAccessMatchType.processName,
+              processName: 'blocked.exe',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'windows',
+        effectiveRules: const [
+          'DOMAIN-SUFFIX,openai.com,AI服务',
+          'RULE-SET,geoip-cn,DIRECT,no-resolve',
+          'RULE-SET,geoip-private,DIRECT,no-resolve',
+          'RULE-SET,geosite-private,DIRECT',
+          'RULE-SET,geosite-cn,国内直连',
+          'DOMAIN-SUFFIX,ads.example,广告拦截',
+          'DOMAIN-SUFFIX,mix.example,混合国内组',
+          'IP-CIDR,192.168.1.0/24,DIRECT,no-resolve',
+          'MATCH,DIRECT',
+        ],
+        existingSubRules: const {},
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+      );
+
+      expect(built.prependRules, [
+        'PROCESS-NAME,blocked.exe,REJECT',
+        r'PROCESS-PATH,C:\Tools\direct.exe,DIRECT',
+        r'SUB-RULE,(PROCESS-PATH,C:\Program Files (x86)\App\proxy.exe),flclash_force_proxy',
+      ]);
+      expect(built.subRules['flclash_force_proxy'], [
+        'DOMAIN-SUFFIX,openai.com,AI服务',
+        'RULE-SET,geoip-cn,节点选择,no-resolve',
+        'RULE-SET,geoip-private,DIRECT,no-resolve',
+        'RULE-SET,geosite-private,DIRECT',
+        'RULE-SET,geosite-cn,节点选择',
+        'DOMAIN-SUFFIX,ads.example,广告拦截',
+        'DOMAIN-SUFFIX,mix.example,混合国内组',
+        'IP-CIDR,192.168.1.0/24,DIRECT,no-resolve',
+        'MATCH,节点选择',
+      ]);
+    });
+
+    test('rewrites private direct rules when keepPrivateDirect is false', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        keepPrivateDirect: false,
+        rulesByPlatform: {
+          'android': [
+            AppAccessRule(
+              id: 'com.example.app',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processName,
+              processName: 'com.example.app',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'android',
+        effectiveRules: const [
+          'GEOIP,private,DIRECT,no-resolve',
+          'IP-CIDR,10.0.0.0/8,DIRECT',
+          'IP-CIDR6,::1/128,DIRECT',
+        ],
+        existingSubRules: const {},
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+      );
+      expect(built.subRules['flclash_force_proxy'], [
+        'GEOIP,private,节点选择,no-resolve',
+        'IP-CIDR,10.0.0.0/8,节点选择',
+        'IP-CIDR6,::1/128,节点选择',
+        'MATCH,节点选择',
+      ]);
+    });
+
+    test('keeps REJECT and DIRECT active when no proxy group exists', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'android': [
+            AppAccessRule(
+              id: 'com.example.block',
+              action: AppAccessAction.reject,
+              matchType: AppAccessMatchType.processName,
+              processName: 'com.example.block',
+            ),
+            AppAccessRule(
+              id: 'com.example.direct',
+              action: AppAccessAction.direct,
+              matchType: AppAccessMatchType.processName,
+              processName: 'com.example.direct',
+            ),
+            AppAccessRule(
+              id: 'com.example.proxy',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processName,
+              processName: 'com.example.proxy',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'android',
+        effectiveRules: const ['MATCH,DIRECT'],
+        existingSubRules: const {},
+        proxyGroupDefs: const [],
+        proxyNames: const [],
+      );
+      expect(built.prependRules, [
+        'PROCESS-NAME,com.example.block,REJECT',
+        'PROCESS-NAME,com.example.direct,DIRECT',
+      ]);
+      expect(built.subRules, isEmpty);
+      expect(built.resolution.needsSelection, isTrue);
+    });
+
+    test('clones nested SUB-RULE and avoids name collision', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'linux': [
+            AppAccessRule(
+              id: '/usr/bin/curl',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processPath,
+              processName: 'curl',
+              processPath: '/usr/bin/curl',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'linux',
+        effectiveRules: const [
+          'SUB-RULE,(NETWORK,UDP),nested',
+          'MATCH,节点选择',
+        ],
+        existingSubRules: const {
+          'flclash_force_proxy': ['MATCH,DIRECT'],
+          'nested': ['DOMAIN-SUFFIX,cn,DIRECT', 'SUB-RULE,(NETWORK,TCP),nested'],
+        },
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+      );
+      expect(
+        built.prependRules,
+        const [
+          'SUB-RULE,(PROCESS-PATH,/usr/bin/curl),flclash_force_proxy_1',
+        ],
+      );
+      expect(
+        built.subRules['flclash_force_proxy_1'],
+        const [
+          'SUB-RULE,(NETWORK,UDP),flclash_force_proxy_1__nested',
+          'MATCH,节点选择',
+        ],
+      );
+      expect(
+        built.subRules['flclash_force_proxy_1__nested'],
+        const [
+          'DOMAIN-SUFFIX,cn,节点选择',
+          'SUB-RULE,(NETWORK,TCP),flclash_force_proxy_1__nested',
+        ],
+      );
+    });
+
+    test('escapes unbalanced parentheses inside SUB-RULE process matcher', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(
+              id: 'weird(app.exe',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processPath,
+              processName: 'weird(app.exe',
+              processPath: r'C:\Apps\weird(app.exe',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'windows',
+        effectiveRules: const ['MATCH,节点选择'],
+        existingSubRules: const {},
+        proxyGroupDefs: baseGroups,
+        proxyNames: baseProxies,
+      );
+      expect(
+        built.prependRules.single,
+        startsWith('SUB-RULE,(PROCESS-PATH-REGEX,'),
+      );
+      expect(built.prependRules.single, endsWith('),flclash_force_proxy'));
+    });
+
+    test('makeRealProfileTask prepends rules even when custom rules override', () async {
+      final result = await makeRealProfileTask(
+        const MakeRealProfileState(
+          profilesPath: '/tmp/profiles',
+          profileId: 1,
+          rawConfig: {
+            'proxies': [
+              {'name': 'HK-1', 'type': 'ss'},
+            ],
+            'proxy-groups': [
+              {
+                'name': '节点选择',
+                'type': 'select',
+                'proxies': ['HK-1', 'DIRECT'],
+              },
+            ],
+            'rules': ['MATCH,DIRECT'],
+          },
+          realPatchConfig: defaultClashConfig,
+          appendSystemDns: false,
+          proxyGroups: [],
+          rules: [
+            Rule(
+              ruleAction: RuleAction.MATCH,
+              ruleTarget: 'DIRECT',
+            ),
+          ],
+          addedRules: [],
+          defaultUA: 'FlClash',
+          appAccessControlConfig: AppAccessControlConfig(
+            enable: true,
+            rulesByPlatform: {
+              'android': [
+                AppAccessRule(
+                  id: 'com.example.reject',
+                  action: AppAccessAction.reject,
+                  matchType: AppAccessMatchType.processName,
+                  processName: 'com.example.reject',
+                ),
+                AppAccessRule(
+                  id: 'com.example.proxy',
+                  action: AppAccessAction.proxy,
+                  matchType: AppAccessMatchType.processName,
+                  processName: 'com.example.proxy',
+                ),
+              ],
+            },
+          ),
+          accessControlPlatformKey: 'android',
+        ),
+      );
+      final decoded = loadYaml(result.yaml) as YamlMap;
+      final rules = (decoded['rules'] as YamlList).cast<String>().toList();
+      expect(rules.take(2).toList(), [
+        'PROCESS-NAME,com.example.reject,REJECT',
+        'SUB-RULE,(PROCESS-NAME,com.example.proxy),flclash_force_proxy',
+      ]);
+      final subRules = decoded['sub-rules'] as YamlMap;
+      expect(
+        (subRules['flclash_force_proxy'] as YamlList).cast<String>().toList(),
+        ['MATCH,节点选择'],
+      );
+    });
+  });
+
+  group('helpers', () {
+    test('mergeFromBackup keeps local rules for other platforms', () {
+      const local = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'android': [
+            AppAccessRule(
+              id: 'com.local.app',
+              action: AppAccessAction.reject,
+            ),
+          ],
+        },
+      );
+      const backup = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(
+              id: r'c:\app.exe',
+              action: AppAccessAction.direct,
+            ),
+          ],
+        },
+      );
+      final merged = local.mergeFromBackup(backup);
+      expect(merged.rulesFor('android').map((e) => e.id), ['com.local.app']);
+      expect(merged.rulesFor('windows').map((e) => e.id), [r'c:\app.exe']);
+    });
+
+    test('normalizeProcessKey folds case on Windows only', () {
+      expect(
+        normalizeProcessKey(
+          process: 'Edge.EXE',
+          processPath: r'C:\Program Files\Edge.EXE',
+          isWindows: true,
+        ),
+        r'c:\program files\edge.exe',
+      );
+      expect(
+        normalizeProcessKey(
+          process: 'Curl',
+          processPath: '/usr/bin/Curl',
+          isWindows: false,
+        ),
+        '/usr/bin/Curl',
+      );
+    });
+
+    test('isPrivateDirectRule detects private cidrs and rule sets', () {
+      expect(isPrivateDirectRule('GEOIP,private,DIRECT,no-resolve'), isTrue);
+      expect(
+        isPrivateDirectRule('RULE-SET,geoip-private,DIRECT,no-resolve'),
+        isTrue,
+      );
+      expect(isPrivateDirectRule('RULE-SET,geosite-private,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('IP-CIDR,192.168.10.0/24,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('IP-CIDR,1.1.1.1/32,DIRECT'), isFalse);
+      expect(isPrivateDirectRule('DOMAIN-SUFFIX,localhost,DIRECT'), isTrue);
+      expect(isPrivateDirectRule('RULE-SET,geoip-cn,DIRECT'), isFalse);
+    });
+  });
+}

@@ -350,6 +350,10 @@ abstract class MakeRealProfileState with _$MakeRealProfileState {
     @Default({}) Map<String, dynamic> injectedRuleProviders,
     @Default([]) List<ProxyChain> proxyChains,
     String? matchTarget,
+    String? proxyFallbackGroup,
+    @Default(defaultAppAccessControlConfig)
+    AppAccessControlConfig appAccessControlConfig,
+    @Default('') String accessControlPlatformKey,
     @Default(false) bool safeMode,
     @Default('') String testUrlOverride,
   }) = _MakeRealProfileState;
@@ -390,5 +394,6 @@ abstract class SetupState with _$SetupState {
     @Default({}) Map<int, String> proxyDialers,
     @Default([]) List<ProxyChain> proxyChains,
     String? matchTarget,
+    String? proxyFallbackGroup,
   }) = _SetupState;
 }

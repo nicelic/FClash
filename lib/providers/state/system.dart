@@ -23,7 +23,12 @@ UpdateParams updateParams(Ref ref) {
 }
 
 @riverpod
-({PatchClashConfig patchConfig, bool appendSystemDns, String testUrlOverride})
+({
+  PatchClashConfig patchConfig,
+  bool appendSystemDns,
+  String testUrlOverride,
+  AppAccessControlConfig appAccessControlConfig,
+})
 setupPatch(Ref ref) {
   final testUrlOverride = ref.watch(
     appSettingProvider.select(
@@ -38,6 +43,7 @@ setupPatch(Ref ref) {
       networkSettingProvider.select((state) => state.appendSystemDns),
     ),
     testUrlOverride: testUrlOverride,
+    appAccessControlConfig: ref.watch(appAccessControlSettingProvider),
   );
 }
 

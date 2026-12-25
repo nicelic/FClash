@@ -93,6 +93,7 @@ abstract class Profile with _$Profile {
     @Default(ExtendType.standard) ExtendType extendType,
     int? scriptId,
     String? matchTarget,
+    String? proxyFallbackGroup,
     int? order,
     @Default(ProfileOverrides())
     @JsonKey(fromJson: ProfileOverrides.safeFromJson)

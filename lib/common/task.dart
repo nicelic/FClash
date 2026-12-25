@@ -110,15 +110,31 @@ ClashConfig buildClashConfig(Map<String, dynamic> configMap) {
 Future<({String yaml, String md5})> makeRealProfileTask(
   MakeRealProfileState data,
 ) async {
-  return compute<MakeRealProfileState, ({String yaml, String md5})>(
-    _makeRealProfileTask,
-    data,
-  );
+  final result = await compute(_makeRealProfileWithAccessTask, data);
+  return (yaml: result.yaml, md5: result.md5);
 }
 
-Future<({String yaml, String md5})> _makeRealProfileTask(
-  MakeRealProfileState data,
-) async {
+Future<
+  ({
+    String yaml,
+    String md5,
+    ProxyFallbackResolution accessResolution,
+    bool hasProxyAccessEntries,
+  })
+>
+makeRealProfileWithAccessTask(MakeRealProfileState data) async {
+  return compute(_makeRealProfileWithAccessTask, data);
+}
+
+Future<
+  ({
+    String yaml,
+    String md5,
+    ProxyFallbackResolution accessResolution,
+    bool hasProxyAccessEntries,
+  })
+>
+_makeRealProfileWithAccessTask(MakeRealProfileState data) async {
   final rawConfig = Map.from(data.rawConfig);
   final realPatchConfig = data.realPatchConfig;
   final profilesPath = data.profilesPath;
@@ -391,8 +407,38 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
     data.testUrlOverride,
     skipGroups: chainResult.generatedGroupNames,
   );
+  final effectiveRules = nextConfig['rules'] is List
+      ? [for (final item in nextConfig['rules'] as List) item.toString()]
+      : <String>[];
+  final existingSubRules = extractSubRules(nextConfig);
+  final proxyGroupDefs = extractProxyGroupDefs(nextConfig);
+  final proxyNames = extractProxyNames(nextConfig);
+  final accessBuild = buildAppAccessControlRules(
+    config: data.appAccessControlConfig,
+    platformKey: data.accessControlPlatformKey,
+    effectiveRules: effectiveRules,
+    existingSubRules: existingSubRules,
+    proxyGroupDefs: proxyGroupDefs,
+    proxyNames: proxyNames,
+    manualGroup: data.proxyFallbackGroup,
+    overrideMatchTarget: data.matchTarget,
+  );
+  if (accessBuild.subRules.isNotEmpty) {
+    nextConfig['sub-rules'] = {
+      ...existingSubRules,
+      ...accessBuild.subRules,
+    };
+  }
+  if (accessBuild.prependRules.isNotEmpty) {
+    nextConfig['rules'] = [...accessBuild.prependRules, ...effectiveRules];
+  }
   final yaml = await _encodeYaml(nextConfig);
-  return (yaml: yaml, md5: yaml.toMd5());
+  return (
+    yaml: yaml,
+    md5: yaml.toMd5(),
+    accessResolution: accessBuild.resolution,
+    hasProxyAccessEntries: accessBuild.hasProxyEntries,
+  );
 }
 
 const _autoTestGroupTypes = {'url-test', 'fallback', 'load-balance'};

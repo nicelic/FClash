@@ -9,6 +9,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/tracker_speed_ranker.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/app_access.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:flutter/widgets.dart';
@@ -217,6 +218,9 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
           update.changed &&
           _shouldPoll &&
           generation == _pollGeneration) {
+        ref
+            .read(seenProcessesProvider.notifier)
+            .recordTrackerInfos(update.trackerInfos);
         state = state.copyWith(trackerInfos: update.trackerInfos);
       }
     } catch (error) {
