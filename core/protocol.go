@@ -41,6 +41,9 @@ const (
 	getConnectionsMethod           CoreMethod = "getConnections"
 	getConnectionsDeltaMethod      CoreMethod = "getConnectionsDelta"
 	getConnectionCountMethod       CoreMethod = "getConnectionCount"
+	getProcessTrafficMethod        CoreMethod = "getProcessTraffic"
+	resetProcessTrafficMethod      CoreMethod = "resetProcessTraffic"
+	setProcessTrafficConfigMethod  CoreMethod = "setProcessTrafficConfig"
 	closeConnectionsMethod         CoreMethod = "closeConnections"
 	resetConnectionsMethod         CoreMethod = "resetConnections"
 	closeConnectionMethod          CoreMethod = "closeConnection"
@@ -267,4 +270,28 @@ type GeoUpdateStatus struct {
 	Updating bool   `json:"updating"`
 	Skipped  bool   `json:"skipped,omitempty"`
 	Error    string `json:"error,omitempty"`
+}
+
+type ProcessTrafficRequest struct {
+	SinceRev uint64 `json:"sinceRev,omitempty"`
+}
+
+type ProcessTrafficItem struct {
+	Key        string `json:"key"`
+	DirectUp   uint64 `json:"directUp"`
+	DirectDown uint64 `json:"directDown"`
+	ProxyUp    uint64 `json:"proxyUp"`
+	ProxyDown  uint64 `json:"proxyDown"`
+}
+
+type ProcessTrafficSnapshot struct {
+	Rev              uint64               `json:"rev"`
+	Unchanged        bool                 `json:"unchanged,omitempty"`
+	ResetDays        int                  `json:"resetDays"`
+	CycleStartMillis int64                `json:"cycleStartMillis"`
+	Items            []ProcessTrafficItem `json:"items,omitempty"`
+}
+
+type ProcessTrafficConfigParams struct {
+	ResetDays int `json:"resetDays"`
 }

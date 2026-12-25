@@ -1077,5 +1077,14 @@
   "accessControlManualEntry": "手动添加",
   "accessControlSeenCount": "已捕获 {count} 次",
   "accessControlMatchPath": "路径",
-  "accessControlMatchName": "进程名"
+  "accessControlMatchName": "进程名",
+  "accessControlTrafficResetCycle": "流量重置周期",
+  "accessControlTrafficResetNever": "不自动重置",
+  "accessControlTrafficResetDays": "每 {days} 天",
+  "accessControlTrafficResetCustom": "自定义天数",
+  "accessControlTrafficResetDaysLabel": "天数",
+  "accessControlTrafficResetInvalidDays": "请输入 1 到 3650 之间的整数天数",
+  "accessControlClearTrafficStats": "清除统计",
+  "accessControlClearTrafficStatsConfirm": "确定清除所有进程和应用的流量统计吗？不会影响已配置的访问控制规则。",
+  "accessControlTrafficStatsCleared": "已清除流量统计"
 }

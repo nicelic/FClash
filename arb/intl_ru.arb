@@ -1077,5 +1077,14 @@
   "accessControlManualEntry": "Добавлено вручную",
   "accessControlSeenCount": "Обнаружено раз: {count}",
   "accessControlMatchPath": "Путь",
-  "accessControlMatchName": "Имя"
+  "accessControlMatchName": "Имя",
+  "accessControlTrafficResetCycle": "Цикл сброса трафика",
+  "accessControlTrafficResetNever": "Не сбрасывать",
+  "accessControlTrafficResetDays": "Каждые {days} дн.",
+  "accessControlTrafficResetCustom": "Своё число дней",
+  "accessControlTrafficResetDaysLabel": "Дни",
+  "accessControlTrafficResetInvalidDays": "Введите целое число от 1 до 3650",
+  "accessControlClearTrafficStats": "Очистить статистику",
+  "accessControlClearTrafficStatsConfirm": "Очистить статистику трафика всех процессов и приложений? Правила контроля доступа не изменятся.",
+  "accessControlTrafficStatsCleared": "Статистика трафика очищена"
 }

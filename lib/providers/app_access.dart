@@ -5,12 +5,15 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
+import 'package:fl_clash/core/process_traffic.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'app.dart';
 import 'config.dart';
+import 'core.dart';
 import 'database.dart';
 import 'state.dart';
 
@@ -19,6 +22,7 @@ const _maxSeenConnectionIds = 2000;
 const _seenEmitInterval = Duration(seconds: 2);
 const _seenPersistInterval = Duration(seconds: 30);
 const _seenManualPersistDelay = Duration(milliseconds: 500);
+const _processTrafficPollInterval = Duration(seconds: 1);
 
 class _SeenProcessesFileStore {
   Future<void> _writeChain = Future.value();
@@ -144,6 +148,225 @@ final seenProcessesProvider =
     NotifierProvider<SeenProcessesStore, List<SeenProcessEntry>>(
       SeenProcessesStore.new,
     );
+
+final processTrafficProvider =
+    NotifierProvider<ProcessTrafficStore, ProcessTrafficState>(
+      ProcessTrafficStore.new,
+    );
+
+class ProcessTrafficState {
+  final int rev;
+  final int resetDays;
+  final int cycleStartMillis;
+  final Map<String, ProcessTrafficItem> byKey;
+  final Map<String, ProcessTrafficItem> byBasename;
+
+  const ProcessTrafficState({
+    this.rev = 0,
+    this.resetDays = 0,
+    this.cycleStartMillis = 0,
+    this.byKey = const {},
+    this.byBasename = const {},
+  });
+
+  factory ProcessTrafficState.fromSnapshot(ProcessTrafficSnapshot snapshot) {
+    final byKey = <String, ProcessTrafficItem>{};
+    final byBasename = <String, ProcessTrafficItem>{};
+    for (final item in snapshot.items) {
+      if (item.key.isEmpty || !item.hasAny) {
+        continue;
+      }
+      byKey[item.key] = item;
+      final base = extractProcessBasename(item.key);
+      final existing = byBasename[base];
+      byBasename[base] = existing == null ? item : existing.add(item);
+    }
+    return ProcessTrafficState(
+      rev: snapshot.rev,
+      resetDays: snapshot.resetDays,
+      cycleStartMillis: snapshot.cycleStartMillis,
+      byKey: byKey,
+      byBasename: byBasename,
+    );
+  }
+
+  ProcessTrafficItem? lookup({
+    required String id,
+    required String processName,
+    required String processPath,
+    required AppAccessMatchType matchType,
+    required bool isAndroid,
+    required bool isWindows,
+  }) {
+    if (isAndroid) {
+      return byKey[id];
+    }
+    if (matchType == AppAccessMatchType.processName) {
+      final rawName = processName.trim().isNotEmpty
+          ? processName.trim()
+          : (processPath.trim().isNotEmpty
+                ? extractProcessBasename(processPath.trim())
+                : id);
+      final normalized = isWindows ? rawName.toLowerCase() : rawName;
+      return byBasename[normalized] ?? byKey[normalized];
+    }
+    final normalizedPath = normalizeProcessKey(
+      process: processName,
+      processPath: processPath,
+      matchType: AppAccessMatchType.processPath,
+      isWindows: isWindows,
+    );
+    return byKey[normalizedPath] ?? byKey[id];
+  }
+}
+
+class ProcessTrafficStore extends Notifier<ProcessTrafficState>
+    with WidgetsBindingObserver {
+  final _clients = <Object>{};
+  Timer? _pollTimer;
+  var _pollInFlight = false;
+  var _refreshRequested = false;
+  var _allowsPolling = true;
+  var _pollGeneration = 0;
+
+  CoreController get _core => ref.read(coreHandlerProvider);
+
+  @override
+  ProcessTrafficState build() {
+    WidgetsBinding.instance.addObserver(this);
+    _allowsPolling = allowsLivePolling(
+      WidgetsBinding.instance.lifecycleState,
+      isWindows: system.isDesktop,
+    );
+    ref.listen(appVisibleProvider, (_, isVisible) {
+      _syncPolling(immediate: isVisible);
+    });
+    ref.onDispose(() {
+      WidgetsBinding.instance.removeObserver(this);
+      _pollTimer?.cancel();
+      _pollTimer = null;
+    });
+    return const ProcessTrafficState();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final wasAllowed = _allowsPolling;
+    _allowsPolling = allowsLivePolling(state, isWindows: system.isDesktop);
+    _syncPolling(immediate: _allowsPolling && !wasAllowed);
+  }
+
+  void attach(Object client) {
+    final added = _clients.add(client);
+    _syncPolling(immediate: added);
+  }
+
+  void detach(Object client) {
+    _clients.remove(client);
+    _syncPolling();
+  }
+
+  Future<bool> setResetDays(int days) async {
+    try {
+      final snapshot = await _core.setProcessTrafficConfig(days);
+      if (snapshot == null || !ref.mounted) {
+        return false;
+      }
+      _pollGeneration++;
+      state = ProcessTrafficState.fromSnapshot(snapshot);
+      return true;
+    } catch (error) {
+      commonPrint.log(
+        'setProcessTrafficConfig error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+      return false;
+    }
+  }
+
+  Future<bool> clearStats() async {
+    try {
+      final snapshot = await _core.resetProcessTraffic();
+      if (snapshot == null || !ref.mounted) {
+        return false;
+      }
+      _pollGeneration++;
+      state = ProcessTrafficState.fromSnapshot(snapshot);
+      return true;
+    } catch (error) {
+      commonPrint.log(
+        'resetProcessTraffic error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+      return false;
+    }
+  }
+
+  bool get _shouldPoll =>
+      _allowsPolling && ref.read(appVisibleProvider) && _clients.isNotEmpty;
+
+  void _syncPolling({bool immediate = false}) {
+    if (!_shouldPoll) {
+      _pollGeneration++;
+      _pollTimer?.cancel();
+      _pollTimer = null;
+      _refreshRequested = false;
+      return;
+    }
+    if (immediate && !_pollInFlight && _pollTimer == null) {
+      unawaited(_runPoll());
+      return;
+    }
+    if (!_pollInFlight && _pollTimer == null) {
+      _schedulePoll();
+    }
+  }
+
+  void _schedulePoll() {
+    _pollTimer?.cancel();
+    _pollTimer = Timer(_processTrafficPollInterval, () {
+      _pollTimer = null;
+      unawaited(_runPoll());
+    });
+  }
+
+  Future<void> _runPoll() async {
+    if (!_shouldPoll) {
+      return;
+    }
+    if (_pollInFlight) {
+      _refreshRequested = true;
+      return;
+    }
+    _pollInFlight = true;
+    final generation = _pollGeneration;
+    try {
+      final snapshot = await _core.getProcessTraffic(
+        ProcessTrafficRequest(sinceRev: state.rev),
+      );
+      if (snapshot != null &&
+          !snapshot.unchanged &&
+          ref.mounted &&
+          generation == _pollGeneration) {
+        state = ProcessTrafficState.fromSnapshot(snapshot);
+      }
+    } catch (error) {
+      commonPrint.log(
+        'getProcessTraffic error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+    } finally {
+      _pollInFlight = false;
+      final runAgain = _refreshRequested && _shouldPoll;
+      _refreshRequested = false;
+      if (runAgain) {
+        unawaited(_runPoll());
+      } else if (_shouldPoll) {
+        _schedulePoll();
+      }
+    }
+  }
+}
 
 final appAccessFallbackStatusProvider =
     NotifierProvider<AppAccessFallbackStatusStore, AppAccessFallbackSnapshot?>(

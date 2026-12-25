@@ -1077,5 +1077,14 @@
   "accessControlManualEntry": "Added manually",
   "accessControlSeenCount": "Captured {count} times",
   "accessControlMatchPath": "Path",
-  "accessControlMatchName": "Name"
+  "accessControlMatchName": "Name",
+  "accessControlTrafficResetCycle": "Traffic reset cycle",
+  "accessControlTrafficResetNever": "Never",
+  "accessControlTrafficResetDays": "Every {days} d",
+  "accessControlTrafficResetCustom": "Custom days",
+  "accessControlTrafficResetDaysLabel": "Days",
+  "accessControlTrafficResetInvalidDays": "Enter an integer between 1 and 3650",
+  "accessControlClearTrafficStats": "Clear traffic stats",
+  "accessControlClearTrafficStatsConfirm": "Clear recorded traffic stats for all processes and apps? Access control rules will not be affected.",
+  "accessControlTrafficStatsCleared": "Traffic stats cleared"
 }

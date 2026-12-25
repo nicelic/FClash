@@ -7,6 +7,7 @@ import 'package:fl_clash/models/models.dart';
 import 'connection_delta.dart';
 import 'desktop/model.dart';
 import 'method.dart';
+import 'process_traffic.dart';
 
 mixin CoreInterface {
   Future<CoreLifecycleResult> start();
@@ -97,6 +98,14 @@ mixin CoreInterface {
   FutureOr<ConnectionsDelta?> getConnectionsDelta(
     ConnectionsDeltaRequest request,
   );
+
+  FutureOr<ProcessTrafficSnapshot?> getProcessTraffic(
+    ProcessTrafficRequest request,
+  );
+
+  FutureOr<ProcessTrafficSnapshot?> resetProcessTraffic();
+
+  FutureOr<ProcessTrafficSnapshot?> setProcessTrafficConfig(int resetDays);
 
   FutureOr<int> getConnectionCount();
 
@@ -449,6 +458,43 @@ abstract class CoreHandlerInterface with CoreInterface {
       return null;
     }
     return ConnectionsDelta.fromJson(data);
+  }
+
+  @override
+  Future<ProcessTrafficSnapshot?> getProcessTraffic(
+    ProcessTrafficRequest request,
+  ) async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.getProcessTraffic,
+      arguments: request.toJson(),
+    );
+    if (data == null) {
+      return null;
+    }
+    return ProcessTrafficSnapshot.fromJson(data);
+  }
+
+  @override
+  Future<ProcessTrafficSnapshot?> resetProcessTraffic() async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.resetProcessTraffic,
+    );
+    if (data == null) {
+      return null;
+    }
+    return ProcessTrafficSnapshot.fromJson(data);
+  }
+
+  @override
+  Future<ProcessTrafficSnapshot?> setProcessTrafficConfig(int resetDays) async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.setProcessTrafficConfig,
+      arguments: {'resetDays': resetDays},
+    );
+    if (data == null) {
+      return null;
+    }
+    return ProcessTrafficSnapshot.fromJson(data);
   }
 
   @override

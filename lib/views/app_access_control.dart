@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/process_traffic.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/access.dart';
@@ -12,6 +14,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _autoFallbackOptionValue = '__flclash_auto_proxy_fallback__';
+const _customResetDaysOption = -1;
+const _trafficResetPresetDays = [0, 1, 7, 30, _customResetDaysOption];
+const _maxTrafficResetDays = 3650;
 
 class _AccessEntry {
   final String id;
@@ -64,6 +69,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   var _filterNonInternetApps = true;
   var _loadingAndroidApps = false;
   var _androidPackagesLoaded = false;
+  final _trafficClient = Object();
+  late final ProcessTrafficStore _trafficStore;
 
   String get _platformKey =>
       widget.platformKeyOverride ?? currentAccessControlPlatformKey();
@@ -71,7 +78,20 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   bool get _isAndroid => _platformKey == 'android';
 
   @override
+  void initState() {
+    super.initState();
+    _trafficStore = ref.read(processTrafficProvider.notifier);
+  }
+
+  @override
+  void dispose() {
+    _trafficStore.detach(_trafficClient);
+    super.dispose();
+  }
+
+  @override
   void didSettleRoute() {
+    _trafficStore.attach(_trafficClient);
     if (_isAndroid && !_androidPackagesLoaded) {
       unawaited(_loadAndroidPackages());
     }
@@ -226,6 +246,87 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const AccessView()));
+  }
+
+  String _formatResetCycle(
+    AppLocalizations appLocalizations,
+    int days,
+  ) {
+    if (days <= 0) {
+      return appLocalizations.accessControlTrafficResetNever;
+    }
+    return appLocalizations.accessControlTrafficResetDays(days);
+  }
+
+  Future<void> _handleSelectTrafficResetCycle(int currentDays) async {
+    final appLocalizations = context.appLocalizations;
+    final initial = _trafficResetPresetDays.contains(currentDays)
+        ? currentDays
+        : _customResetDaysOption;
+    final selected = await dialogs.showCommonDialog<int>(
+      child: OptionsDialog<int>(
+        title: appLocalizations.accessControlTrafficResetCycle,
+        options: _trafficResetPresetDays,
+        textBuilder: (value) => value == _customResetDaysOption
+            ? appLocalizations.accessControlTrafficResetCustom
+            : _formatResetCycle(appLocalizations, value),
+        value: initial,
+      ),
+    );
+    if (!mounted || selected == null) {
+      return;
+    }
+    var nextDays = selected;
+    if (selected == _customResetDaysOption) {
+      final input = await dialogs.showCommonDialog<String>(
+        child: InputDialog(
+          title: appLocalizations.accessControlTrafficResetCustom,
+          value: currentDays > 0 ? '$currentDays' : '',
+          labelText: appLocalizations.accessControlTrafficResetDaysLabel,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          selectAll: true,
+          validator: (value) {
+            final parsed = int.tryParse(value?.trim() ?? '');
+            if (parsed == null ||
+                parsed < 1 ||
+                parsed > _maxTrafficResetDays) {
+              return appLocalizations.accessControlTrafficResetInvalidDays;
+            }
+            return null;
+          },
+        ),
+      );
+      if (!mounted || input == null) {
+        return;
+      }
+      final parsed = int.tryParse(input.trim());
+      if (parsed == null || parsed < 1 || parsed > _maxTrafficResetDays) {
+        return;
+      }
+      nextDays = parsed;
+    }
+    if (nextDays == currentDays) {
+      return;
+    }
+    await _trafficStore.setResetDays(nextDays);
+  }
+
+  Future<void> _handleClearTrafficStats() async {
+    final appLocalizations = context.appLocalizations;
+    final confirmed = await dialogs.showMessage(
+      title: appLocalizations.accessControlClearTrafficStats,
+      message: TextSpan(
+        text: appLocalizations.accessControlClearTrafficStatsConfirm,
+      ),
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    final cleared = await _trafficStore.clearStats();
+    if (cleared && mounted) {
+      context.showNotifier(appLocalizations.accessControlTrafficStatsCleared);
+    }
   }
 
   Future<void> _handleActionChange(
@@ -483,6 +584,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     AppAccessControlConfig config,
   ) {
     final appLocalizations = context.appLocalizations;
+    final resetDays = ref.watch(
+      processTrafficProvider.select((state) => state.resetDays),
+    );
     return [
       CommonPopupMenuItem(
         glyph: AppGlyphs.toggle,
@@ -545,6 +649,18 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           onPressed: _handleOpenLegacyVpnBypass,
         ),
       ],
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.clock,
+        label:
+            '${appLocalizations.accessControlTrafficResetCycle}: '
+            '${_formatResetCycle(appLocalizations, resetDays)}',
+        onPressed: () => _handleSelectTrafficResetCycle(resetDays),
+      ),
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.reset,
+        label: appLocalizations.accessControlClearTrafficStats,
+        onPressed: _handleClearTrafficStats,
+      ),
     ];
   }
 
@@ -819,6 +935,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                           return _AppAccessListItem(
                             entry: entry,
                             isAndroid: _isAndroid,
+                            isWindows: _platformKey == 'windows',
                             onActionSelected: (action) => _handleActionChange(
                               entry,
                               action,
@@ -852,6 +969,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
 class _AppAccessListItem extends StatelessWidget {
   final _AccessEntry entry;
   final bool isAndroid;
+  final bool isWindows;
   final ValueChanged<AppAccessAction?> onActionSelected;
   final VoidCallback? onToggleMatchType;
   final VoidCallback? onRemove;
@@ -859,6 +977,7 @@ class _AppAccessListItem extends StatelessWidget {
   const _AppAccessListItem({
     required this.entry,
     required this.isAndroid,
+    required this.isWindows,
     required this.onActionSelected,
     this.onToggleMatchType,
     this.onRemove,
@@ -948,14 +1067,124 @@ class _AppAccessListItem extends StatelessWidget {
                     ),
                 ],
               ),
-              _ActionPillGroup(
-                selected: entry.action,
-                onSelected: onActionSelected,
+              SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 6,
+                  children: [
+                    _ActionPillGroup(
+                      selected: entry.action,
+                      onSelected: onActionSelected,
+                    ),
+                    _ProcessTrafficStats(
+                      entry: entry,
+                      isAndroid: isAndroid,
+                      isWindows: isWindows,
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
         ),
       ),
+    );
+  }
+}
+
+class _ProcessTrafficStats extends ConsumerWidget {
+  final _AccessEntry entry;
+  final bool isAndroid;
+  final bool isWindows;
+
+  const _ProcessTrafficStats({
+    required this.entry,
+    required this.isAndroid,
+    required this.isWindows,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final stats = ref.watch(
+      processTrafficProvider.select(
+        (state) => state.lookup(
+          id: entry.id,
+          processName: entry.processName,
+          processPath: entry.processPath,
+          matchType: entry.effectiveMatchType,
+          isAndroid: isAndroid,
+          isWindows: isWindows,
+        ),
+      ),
+    );
+    if (stats == null || !stats.hasAny) {
+      return const SizedBox.shrink();
+    }
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    final textStyle = context.textTheme.labelSmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      spacing: 2,
+      children: [
+        if (stats.hasDirect)
+          _TrafficDirectionRow(
+            label: appLocalizations.direct,
+            upload: stats.directUp,
+            download: stats.directDown,
+            textStyle: textStyle,
+            iconColor: colorScheme.outline,
+          ),
+        if (stats.hasProxy)
+          _TrafficDirectionRow(
+            label: appLocalizations.proxies,
+            upload: stats.proxyUp,
+            download: stats.proxyDown,
+            textStyle: textStyle,
+            iconColor: colorScheme.primary,
+          ),
+      ],
+    );
+  }
+}
+
+class _TrafficDirectionRow extends StatelessWidget {
+  final String label;
+  final int upload;
+  final int download;
+  final TextStyle? textStyle;
+  final Color iconColor;
+
+  const _TrafficDirectionRow({
+    required this.label,
+    required this.upload,
+    required this.download,
+    required this.textStyle,
+    required this.iconColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: textStyle),
+        const SizedBox(width: 6),
+        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: iconColor),
+        const SizedBox(width: 2),
+        Text(formatProcessTrafficBytes(upload), style: textStyle),
+        const SizedBox(width: 8),
+        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: iconColor),
+        const SizedBox(width: 2),
+        Text(formatProcessTrafficBytes(download), style: textStyle),
+      ],
     );
   }
 }

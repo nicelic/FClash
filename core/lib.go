@@ -181,6 +181,7 @@ func handleStopTun() {
 	tunLock.Lock()
 	defer tunLock.Unlock()
 	stopTunLocked()
+	defaultProcessTraffic.flushSync()
 }
 
 func stopTunLocked() {

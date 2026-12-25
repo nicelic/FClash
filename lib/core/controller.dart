@@ -222,6 +222,20 @@ class CoreController {
     return _interface.getConnectionsDelta(request);
   }
 
+  Future<ProcessTrafficSnapshot?> getProcessTraffic(
+    ProcessTrafficRequest request,
+  ) async {
+    return _interface.getProcessTraffic(request);
+  }
+
+  Future<ProcessTrafficSnapshot?> resetProcessTraffic() async {
+    return _interface.resetProcessTraffic();
+  }
+
+  Future<ProcessTrafficSnapshot?> setProcessTrafficConfig(int resetDays) async {
+    return _interface.setProcessTrafficConfig(resetDays);
+  }
+
   Future<int> getConnectionCount() async {
     return _interface.getConnectionCount();
   }

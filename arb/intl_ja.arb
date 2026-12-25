@@ -1077,5 +1077,14 @@
   "accessControlManualEntry": "手動追加",
   "accessControlSeenCount": "{count} 回検出",
   "accessControlMatchPath": "パス",
-  "accessControlMatchName": "名前"
+  "accessControlMatchName": "名前",
+  "accessControlTrafficResetCycle": "通信量リセット周期",
+  "accessControlTrafficResetNever": "自動リセットしない",
+  "accessControlTrafficResetDays": "{days} 日ごと",
+  "accessControlTrafficResetCustom": "カスタム日数",
+  "accessControlTrafficResetDaysLabel": "日数",
+  "accessControlTrafficResetInvalidDays": "1〜3650 の整数を入力してください",
+  "accessControlClearTrafficStats": "統計をクリア",
+  "accessControlClearTrafficStatsConfirm": "すべてのプロセスとアプリの通信量統計をクリアしますか？アクセス制御ルールには影響しません。",
+  "accessControlTrafficStatsCleared": "通信量統計をクリアしました"
 }

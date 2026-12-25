@@ -52,14 +52,18 @@ func pollRequests(seen map[string]struct{}) map[string]struct{} {
 
 func pollRequestsInto(seen, current map[string]struct{}) map[string]struct{} {
 	clear(current)
+	stamp, nowMillis := defaultProcessTraffic.beginPoll()
 	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
 		id := tracker.ID()
 		current[id] = struct{}{}
+		info := tracker.Info()
+		defaultProcessTraffic.observe(id, info, stamp, nowMillis)
 		if _, existed := seen[id]; !existed {
 			notifyProbeRoute(tracker)
-			sendMessage(RequestMessage, tracker.Info())
+			sendMessage(RequestMessage, info)
 		}
 		return true
 	})
+	defaultProcessTraffic.endPoll(stamp)
 	return current
 }

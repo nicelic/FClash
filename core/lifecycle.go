@@ -57,6 +57,7 @@ func handleStopListener() bool {
 	defer configMu.Unlock()
 	isRunning.Store(false)
 	stopRequestPoller()
+	defaultProcessTraffic.flushSync()
 	stopProviderPoller()
 	stopListeners()
 	resolver.ResetConnection()
@@ -112,6 +113,8 @@ func updateListenersErr(cfg *config.Config) error {
 func handleShutdown() bool {
 	handleStopLog()
 	stopRequestPoller()
+	defaultProcessTraffic.flushSync()
+	defaultProcessTraffic.resetMemory()
 	stopProviderPoller()
 	stopRouteWatch()
 	cancelLoadMemoryRelease()
