@@ -5251,6 +5251,546 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
   }
 }
 
+class $ProtocolParamOverridesTable extends ProtocolParamOverrides
+    with TableInfo<$ProtocolParamOverridesTable, RawProtocolParamOverride> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $ProtocolParamOverridesTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _idMeta = const VerificationMeta('id');
+  @override
+  late final GeneratedColumn<int> id = GeneratedColumn<int>(
+    'id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _profileIdMeta = const VerificationMeta(
+    'profileId',
+  );
+  @override
+  late final GeneratedColumn<int> profileId = GeneratedColumn<int>(
+    'profile_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.int,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'REFERENCES profiles (id) ON DELETE CASCADE',
+    ),
+  );
+  @override
+  late final GeneratedColumnWithTypeConverter<ProtocolParamType, String>
+  protocol =
+      GeneratedColumn<String>(
+        'protocol',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<ProtocolParamType>(
+        $ProtocolParamOverridesTable.$converterprotocol,
+      );
+  @override
+  late final GeneratedColumnWithTypeConverter<Map<String, String>, String>
+  values =
+      GeneratedColumn<String>(
+        'values',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: true,
+      ).withConverter<Map<String, String>>(
+        $ProtocolParamOverridesTable.$convertervalues,
+      );
+  static const VerificationMeta _fastOpenMeta = const VerificationMeta(
+    'fastOpen',
+  );
+  @override
+  late final GeneratedColumn<bool> fastOpen = GeneratedColumn<bool>(
+    'fast_open',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("fast_open" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _zeroRttMeta = const VerificationMeta(
+    'zeroRtt',
+  );
+  @override
+  late final GeneratedColumn<bool> zeroRtt = GeneratedColumn<bool>(
+    'zero_rtt',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("zero_rtt" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _disableMtuDiscoveryMeta =
+      const VerificationMeta('disableMtuDiscovery');
+  @override
+  late final GeneratedColumn<bool> disableMtuDiscovery = GeneratedColumn<bool>(
+    'disable_mtu_discovery',
+    aliasedName,
+    false,
+    type: DriftSqlType.bool,
+    requiredDuringInsert: true,
+    defaultConstraints: GeneratedColumn.constraintIsAlways(
+      'CHECK ("disable_mtu_discovery" IN (0, 1))',
+    ),
+  );
+  static const VerificationMeta _orderMeta = const VerificationMeta('order');
+  @override
+  late final GeneratedColumn<int> order = GeneratedColumn<int>(
+    'order',
+    aliasedName,
+    true,
+    type: DriftSqlType.int,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    id,
+    profileId,
+    protocol,
+    values,
+    fastOpen,
+    zeroRtt,
+    disableMtuDiscovery,
+    order,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'protocol_param_overrides';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RawProtocolParamOverride> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('id')) {
+      context.handle(_idMeta, id.isAcceptableOrUnknown(data['id']!, _idMeta));
+    }
+    if (data.containsKey('profile_id')) {
+      context.handle(
+        _profileIdMeta,
+        profileId.isAcceptableOrUnknown(data['profile_id']!, _profileIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_profileIdMeta);
+    }
+    if (data.containsKey('fast_open')) {
+      context.handle(
+        _fastOpenMeta,
+        fastOpen.isAcceptableOrUnknown(data['fast_open']!, _fastOpenMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_fastOpenMeta);
+    }
+    if (data.containsKey('zero_rtt')) {
+      context.handle(
+        _zeroRttMeta,
+        zeroRtt.isAcceptableOrUnknown(data['zero_rtt']!, _zeroRttMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_zeroRttMeta);
+    }
+    if (data.containsKey('disable_mtu_discovery')) {
+      context.handle(
+        _disableMtuDiscoveryMeta,
+        disableMtuDiscovery.isAcceptableOrUnknown(
+          data['disable_mtu_discovery']!,
+          _disableMtuDiscoveryMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_disableMtuDiscoveryMeta);
+    }
+    if (data.containsKey('order')) {
+      context.handle(
+        _orderMeta,
+        order.isAcceptableOrUnknown(data['order']!, _orderMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => {id};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {profileId, protocol},
+  ];
+  @override
+  RawProtocolParamOverride map(
+    Map<String, dynamic> data, {
+    String? tablePrefix,
+  }) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RawProtocolParamOverride(
+      id: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}id'],
+      )!,
+      profileId: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}profile_id'],
+      )!,
+      protocol: $ProtocolParamOverridesTable.$converterprotocol.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}protocol'],
+        )!,
+      ),
+      values: $ProtocolParamOverridesTable.$convertervalues.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}values'],
+        )!,
+      ),
+      fastOpen: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}fast_open'],
+      )!,
+      zeroRtt: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}zero_rtt'],
+      )!,
+      disableMtuDiscovery: attachedDatabase.typeMapping.read(
+        DriftSqlType.bool,
+        data['${effectivePrefix}disable_mtu_discovery'],
+      )!,
+      order: attachedDatabase.typeMapping.read(
+        DriftSqlType.int,
+        data['${effectivePrefix}order'],
+      ),
+    );
+  }
+
+  @override
+  $ProtocolParamOverridesTable createAlias(String alias) {
+    return $ProtocolParamOverridesTable(attachedDatabase, alias);
+  }
+
+  static JsonTypeConverter2<ProtocolParamType, String, String>
+  $converterprotocol = const EnumNameConverter<ProtocolParamType>(
+    ProtocolParamType.values,
+  );
+  static TypeConverter<Map<String, String>, String> $convertervalues =
+      const StringMapConverter();
+}
+
+class RawProtocolParamOverride extends DataClass
+    implements Insertable<RawProtocolParamOverride> {
+  final int id;
+  final int profileId;
+  final ProtocolParamType protocol;
+  final Map<String, String> values;
+  final bool fastOpen;
+  final bool zeroRtt;
+  final bool disableMtuDiscovery;
+  final int? order;
+  const RawProtocolParamOverride({
+    required this.id,
+    required this.profileId,
+    required this.protocol,
+    required this.values,
+    required this.fastOpen,
+    required this.zeroRtt,
+    required this.disableMtuDiscovery,
+    this.order,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['id'] = Variable<int>(id);
+    map['profile_id'] = Variable<int>(profileId);
+    {
+      map['protocol'] = Variable<String>(
+        $ProtocolParamOverridesTable.$converterprotocol.toSql(protocol),
+      );
+    }
+    {
+      map['values'] = Variable<String>(
+        $ProtocolParamOverridesTable.$convertervalues.toSql(values),
+      );
+    }
+    map['fast_open'] = Variable<bool>(fastOpen);
+    map['zero_rtt'] = Variable<bool>(zeroRtt);
+    map['disable_mtu_discovery'] = Variable<bool>(disableMtuDiscovery);
+    if (!nullToAbsent || order != null) {
+      map['order'] = Variable<int>(order);
+    }
+    return map;
+  }
+
+  ProtocolParamOverridesCompanion toCompanion(bool nullToAbsent) {
+    return ProtocolParamOverridesCompanion(
+      id: Value(id),
+      profileId: Value(profileId),
+      protocol: Value(protocol),
+      values: Value(values),
+      fastOpen: Value(fastOpen),
+      zeroRtt: Value(zeroRtt),
+      disableMtuDiscovery: Value(disableMtuDiscovery),
+      order: order == null && nullToAbsent
+          ? const Value.absent()
+          : Value(order),
+    );
+  }
+
+  factory RawProtocolParamOverride.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RawProtocolParamOverride(
+      id: serializer.fromJson<int>(json['id']),
+      profileId: serializer.fromJson<int>(json['profileId']),
+      protocol: $ProtocolParamOverridesTable.$converterprotocol.fromJson(
+        serializer.fromJson<String>(json['protocol']),
+      ),
+      values: serializer.fromJson<Map<String, String>>(json['values']),
+      fastOpen: serializer.fromJson<bool>(json['fastOpen']),
+      zeroRtt: serializer.fromJson<bool>(json['zeroRtt']),
+      disableMtuDiscovery: serializer.fromJson<bool>(
+        json['disableMtuDiscovery'],
+      ),
+      order: serializer.fromJson<int?>(json['order']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'id': serializer.toJson<int>(id),
+      'profileId': serializer.toJson<int>(profileId),
+      'protocol': serializer.toJson<String>(
+        $ProtocolParamOverridesTable.$converterprotocol.toJson(protocol),
+      ),
+      'values': serializer.toJson<Map<String, String>>(values),
+      'fastOpen': serializer.toJson<bool>(fastOpen),
+      'zeroRtt': serializer.toJson<bool>(zeroRtt),
+      'disableMtuDiscovery': serializer.toJson<bool>(disableMtuDiscovery),
+      'order': serializer.toJson<int?>(order),
+    };
+  }
+
+  RawProtocolParamOverride copyWith({
+    int? id,
+    int? profileId,
+    ProtocolParamType? protocol,
+    Map<String, String>? values,
+    bool? fastOpen,
+    bool? zeroRtt,
+    bool? disableMtuDiscovery,
+    Value<int?> order = const Value.absent(),
+  }) => RawProtocolParamOverride(
+    id: id ?? this.id,
+    profileId: profileId ?? this.profileId,
+    protocol: protocol ?? this.protocol,
+    values: values ?? this.values,
+    fastOpen: fastOpen ?? this.fastOpen,
+    zeroRtt: zeroRtt ?? this.zeroRtt,
+    disableMtuDiscovery: disableMtuDiscovery ?? this.disableMtuDiscovery,
+    order: order.present ? order.value : this.order,
+  );
+  RawProtocolParamOverride copyWithCompanion(
+    ProtocolParamOverridesCompanion data,
+  ) {
+    return RawProtocolParamOverride(
+      id: data.id.present ? data.id.value : this.id,
+      profileId: data.profileId.present ? data.profileId.value : this.profileId,
+      protocol: data.protocol.present ? data.protocol.value : this.protocol,
+      values: data.values.present ? data.values.value : this.values,
+      fastOpen: data.fastOpen.present ? data.fastOpen.value : this.fastOpen,
+      zeroRtt: data.zeroRtt.present ? data.zeroRtt.value : this.zeroRtt,
+      disableMtuDiscovery: data.disableMtuDiscovery.present
+          ? data.disableMtuDiscovery.value
+          : this.disableMtuDiscovery,
+      order: data.order.present ? data.order.value : this.order,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RawProtocolParamOverride(')
+          ..write('id: $id, ')
+          ..write('profileId: $profileId, ')
+          ..write('protocol: $protocol, ')
+          ..write('values: $values, ')
+          ..write('fastOpen: $fastOpen, ')
+          ..write('zeroRtt: $zeroRtt, ')
+          ..write('disableMtuDiscovery: $disableMtuDiscovery, ')
+          ..write('order: $order')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    id,
+    profileId,
+    protocol,
+    values,
+    fastOpen,
+    zeroRtt,
+    disableMtuDiscovery,
+    order,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RawProtocolParamOverride &&
+          other.id == this.id &&
+          other.profileId == this.profileId &&
+          other.protocol == this.protocol &&
+          other.values == this.values &&
+          other.fastOpen == this.fastOpen &&
+          other.zeroRtt == this.zeroRtt &&
+          other.disableMtuDiscovery == this.disableMtuDiscovery &&
+          other.order == this.order);
+}
+
+class ProtocolParamOverridesCompanion
+    extends UpdateCompanion<RawProtocolParamOverride> {
+  final Value<int> id;
+  final Value<int> profileId;
+  final Value<ProtocolParamType> protocol;
+  final Value<Map<String, String>> values;
+  final Value<bool> fastOpen;
+  final Value<bool> zeroRtt;
+  final Value<bool> disableMtuDiscovery;
+  final Value<int?> order;
+  const ProtocolParamOverridesCompanion({
+    this.id = const Value.absent(),
+    this.profileId = const Value.absent(),
+    this.protocol = const Value.absent(),
+    this.values = const Value.absent(),
+    this.fastOpen = const Value.absent(),
+    this.zeroRtt = const Value.absent(),
+    this.disableMtuDiscovery = const Value.absent(),
+    this.order = const Value.absent(),
+  });
+  ProtocolParamOverridesCompanion.insert({
+    this.id = const Value.absent(),
+    required int profileId,
+    required ProtocolParamType protocol,
+    required Map<String, String> values,
+    required bool fastOpen,
+    required bool zeroRtt,
+    required bool disableMtuDiscovery,
+    this.order = const Value.absent(),
+  }) : profileId = Value(profileId),
+       protocol = Value(protocol),
+       values = Value(values),
+       fastOpen = Value(fastOpen),
+       zeroRtt = Value(zeroRtt),
+       disableMtuDiscovery = Value(disableMtuDiscovery);
+  static Insertable<RawProtocolParamOverride> custom({
+    Expression<int>? id,
+    Expression<int>? profileId,
+    Expression<String>? protocol,
+    Expression<String>? values,
+    Expression<bool>? fastOpen,
+    Expression<bool>? zeroRtt,
+    Expression<bool>? disableMtuDiscovery,
+    Expression<int>? order,
+  }) {
+    return RawValuesInsertable({
+      if (id != null) 'id': id,
+      if (profileId != null) 'profile_id': profileId,
+      if (protocol != null) 'protocol': protocol,
+      if (values != null) 'values': values,
+      if (fastOpen != null) 'fast_open': fastOpen,
+      if (zeroRtt != null) 'zero_rtt': zeroRtt,
+      if (disableMtuDiscovery != null)
+        'disable_mtu_discovery': disableMtuDiscovery,
+      if (order != null) 'order': order,
+    });
+  }
+
+  ProtocolParamOverridesCompanion copyWith({
+    Value<int>? id,
+    Value<int>? profileId,
+    Value<ProtocolParamType>? protocol,
+    Value<Map<String, String>>? values,
+    Value<bool>? fastOpen,
+    Value<bool>? zeroRtt,
+    Value<bool>? disableMtuDiscovery,
+    Value<int?>? order,
+  }) {
+    return ProtocolParamOverridesCompanion(
+      id: id ?? this.id,
+      profileId: profileId ?? this.profileId,
+      protocol: protocol ?? this.protocol,
+      values: values ?? this.values,
+      fastOpen: fastOpen ?? this.fastOpen,
+      zeroRtt: zeroRtt ?? this.zeroRtt,
+      disableMtuDiscovery: disableMtuDiscovery ?? this.disableMtuDiscovery,
+      order: order ?? this.order,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (id.present) {
+      map['id'] = Variable<int>(id.value);
+    }
+    if (profileId.present) {
+      map['profile_id'] = Variable<int>(profileId.value);
+    }
+    if (protocol.present) {
+      map['protocol'] = Variable<String>(
+        $ProtocolParamOverridesTable.$converterprotocol.toSql(protocol.value),
+      );
+    }
+    if (values.present) {
+      map['values'] = Variable<String>(
+        $ProtocolParamOverridesTable.$convertervalues.toSql(values.value),
+      );
+    }
+    if (fastOpen.present) {
+      map['fast_open'] = Variable<bool>(fastOpen.value);
+    }
+    if (zeroRtt.present) {
+      map['zero_rtt'] = Variable<bool>(zeroRtt.value);
+    }
+    if (disableMtuDiscovery.present) {
+      map['disable_mtu_discovery'] = Variable<bool>(disableMtuDiscovery.value);
+    }
+    if (order.present) {
+      map['order'] = Variable<int>(order.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('ProtocolParamOverridesCompanion(')
+          ..write('id: $id, ')
+          ..write('profileId: $profileId, ')
+          ..write('protocol: $protocol, ')
+          ..write('values: $values, ')
+          ..write('fastOpen: $fastOpen, ')
+          ..write('zeroRtt: $zeroRtt, ')
+          ..write('disableMtuDiscovery: $disableMtuDiscovery, ')
+          ..write('order: $order')
+          ..write(')'))
+        .toString();
+  }
+}
+
 abstract class _$Database extends GeneratedDatabase {
   _$Database(QueryExecutor e) : super(e);
   $DatabaseManager get managers => $DatabaseManager(this);
@@ -5265,6 +5805,8 @@ abstract class _$Database extends GeneratedDatabase {
   late final $CustomProxiesTable customProxies = $CustomProxiesTable(this);
   late final $ProxyDialersTable proxyDialers = $ProxyDialersTable(this);
   late final $ProxyChainsTable proxyChains = $ProxyChainsTable(this);
+  late final $ProtocolParamOverridesTable protocolParamOverrides =
+      $ProtocolParamOverridesTable(this);
   late final Index idxRuleTarget = Index(
     'idx_rule_target',
     'CREATE INDEX idx_rule_target ON rules (rule_target)',
@@ -5285,6 +5827,10 @@ abstract class _$Database extends GeneratedDatabase {
     'idx_proxy_chains_profile_order',
     'CREATE INDEX idx_proxy_chains_profile_order ON proxy_chains (profile_id, "order")',
   );
+  late final Index idxProtocolParamOverridesProfileOrder = Index(
+    'idx_protocol_param_overrides_profile_order',
+    'CREATE INDEX idx_protocol_param_overrides_profile_order ON protocol_param_overrides (profile_id, "order")',
+  );
   late final ProfilesDao profilesDao = ProfilesDao(this as Database);
   late final ScriptsDao scriptsDao = ScriptsDao(this as Database);
   late final RulesDao rulesDao = RulesDao(this as Database);
@@ -5301,6 +5847,8 @@ abstract class _$Database extends GeneratedDatabase {
     this as Database,
   );
   late final ProxyChainsDao proxyChainsDao = ProxyChainsDao(this as Database);
+  late final ProtocolParamOverridesDao protocolParamOverridesDao =
+      ProtocolParamOverridesDao(this as Database);
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -5317,11 +5865,13 @@ abstract class _$Database extends GeneratedDatabase {
     customProxies,
     proxyDialers,
     proxyChains,
+    protocolParamOverrides,
     idxRuleTarget,
     idxRulesProfileOrder,
     idxProxyGroupsProfileOrder,
     lastAccessedUrl,
     idxProxyChainsProfileOrder,
+    idxProtocolParamOverridesProfileOrder,
   ];
   @override
   StreamQueryUpdateRules get streamUpdateRules => const StreamQueryUpdateRules([
@@ -5373,6 +5923,15 @@ abstract class _$Database extends GeneratedDatabase {
         limitUpdateKind: UpdateKind.delete,
       ),
       result: [TableUpdate('proxy_chains', kind: UpdateKind.delete)],
+    ),
+    WritePropagation(
+      on: TableUpdateQuery.onTableName(
+        'profiles',
+        limitUpdateKind: UpdateKind.delete,
+      ),
+      result: [
+        TableUpdate('protocol_param_overrides', kind: UpdateKind.delete),
+      ],
     ),
   ]);
 }
@@ -5510,6 +6069,31 @@ final class $$ProfilesTableReferences
     ).filter((f) => f.profileId.id.sqlEquals($_itemColumn<int>('id')!));
 
     final cache = $_typedResult.readTableOrNull(_proxyChainsRefsTable($_db));
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: cache),
+    );
+  }
+
+  static MultiTypedResultKey<
+    $ProtocolParamOverridesTable,
+    List<RawProtocolParamOverride>
+  >
+  _protocolParamOverridesRefsTable(_$Database db) =>
+      MultiTypedResultKey.fromTable(
+        db.protocolParamOverrides,
+        aliasName: 'profiles__id__protocol_param_overrides__profile_id',
+      );
+
+  $$ProtocolParamOverridesTableProcessedTableManager
+  get protocolParamOverridesRefs {
+    final manager = $$ProtocolParamOverridesTableTableManager(
+      $_db,
+      $_db.protocolParamOverrides,
+    ).filter((f) => f.profileId.id.sqlEquals($_itemColumn<int>('id')!));
+
+    final cache = $_typedResult.readTableOrNull(
+      _protocolParamOverridesRefsTable($_db),
+    );
     return ProcessedTableManager(
       manager.$state.copyWith(prefetchedData: cache),
     );
@@ -5752,6 +6336,32 @@ class $$ProfilesTableFilterComposer
                 $removeJoinBuilderFromRootComposer,
           ),
     );
+    return f(composer);
+  }
+
+  Expression<bool> protocolParamOverridesRefs(
+    Expression<bool> Function($$ProtocolParamOverridesTableFilterComposer f) f,
+  ) {
+    final $$ProtocolParamOverridesTableFilterComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.protocolParamOverrides,
+          getReferencedColumn: (t) => t.profileId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProtocolParamOverridesTableFilterComposer(
+                $db: $db,
+                $table: $db.protocolParamOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
     return f(composer);
   }
 }
@@ -6067,6 +6677,32 @@ class $$ProfilesTableAnnotationComposer
     );
     return f(composer);
   }
+
+  Expression<T> protocolParamOverridesRefs<T extends Object>(
+    Expression<T> Function($$ProtocolParamOverridesTableAnnotationComposer a) f,
+  ) {
+    final $$ProtocolParamOverridesTableAnnotationComposer composer =
+        $composerBuilder(
+          composer: this,
+          getCurrentColumn: (t) => t.id,
+          referencedTable: $db.protocolParamOverrides,
+          getReferencedColumn: (t) => t.profileId,
+          builder:
+              (
+                joinBuilder, {
+                $addJoinBuilderToRootComposer,
+                $removeJoinBuilderFromRootComposer,
+              }) => $$ProtocolParamOverridesTableAnnotationComposer(
+                $db: $db,
+                $table: $db.protocolParamOverrides,
+                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+                joinBuilder: joinBuilder,
+                $removeJoinBuilderFromRootComposer:
+                    $removeJoinBuilderFromRootComposer,
+              ),
+        );
+    return f(composer);
+  }
 }
 
 class $$ProfilesTableTableManager
@@ -6088,6 +6724,7 @@ class $$ProfilesTableTableManager
             bool proxyGroupsRefs,
             bool proxyDialersRefs,
             bool proxyChainsRefs,
+            bool protocolParamOverridesRefs,
           })
         > {
   $$ProfilesTableTableManager(_$Database db, $ProfilesTable table)
@@ -6200,6 +6837,7 @@ class $$ProfilesTableTableManager
                 proxyGroupsRefs = false,
                 proxyDialersRefs = false,
                 proxyChainsRefs = false,
+                protocolParamOverridesRefs = false,
               }) {
                 return PrefetchHooks(
                   db: db,
@@ -6209,6 +6847,7 @@ class $$ProfilesTableTableManager
                     if (proxyGroupsRefs) db.proxyGroups,
                     if (proxyDialersRefs) db.proxyDialers,
                     if (proxyChainsRefs) db.proxyChains,
+                    if (protocolParamOverridesRefs) db.protocolParamOverrides,
                   ],
                   addJoins: null,
                   getPrefetchedDataCallback: (items) async {
@@ -6318,6 +6957,27 @@ class $$ProfilesTableTableManager
                               ),
                           typedResults: items,
                         ),
+                      if (protocolParamOverridesRefs)
+                        await $_getPrefetchedData<
+                          RawProfile,
+                          $ProfilesTable,
+                          RawProtocolParamOverride
+                        >(
+                          currentTable: table,
+                          referencedTable: $$ProfilesTableReferences
+                              ._protocolParamOverridesRefsTable(db),
+                          managerFromTypedResult: (p0) =>
+                              $$ProfilesTableReferences(
+                                db,
+                                table,
+                                p0,
+                              ).protocolParamOverridesRefs,
+                          referencedItemsForCurrentItem:
+                              (item, referencedItems) => referencedItems.where(
+                                (e) => e.profileId == item.id,
+                              ),
+                          typedResults: items,
+                        ),
                     ];
                   },
                 );
@@ -6344,6 +7004,7 @@ typedef $$ProfilesTableProcessedTableManager =
         bool proxyGroupsRefs,
         bool proxyDialersRefs,
         bool proxyChainsRefs,
+        bool protocolParamOverridesRefs,
       })
     >;
 typedef $$ScriptsTableCreateCompanionBuilder =
@@ -9566,6 +10227,407 @@ typedef $$ProxyChainsTableProcessedTableManager =
       RawProxyChain,
       PrefetchHooks Function({bool profileId})
     >;
+typedef $$ProtocolParamOverridesTableCreateCompanionBuilder =
+    ProtocolParamOverridesCompanion Function({
+      Value<int> id,
+      required int profileId,
+      required ProtocolParamType protocol,
+      required Map<String, String> values,
+      required bool fastOpen,
+      required bool zeroRtt,
+      required bool disableMtuDiscovery,
+      Value<int?> order,
+    });
+typedef $$ProtocolParamOverridesTableUpdateCompanionBuilder =
+    ProtocolParamOverridesCompanion Function({
+      Value<int> id,
+      Value<int> profileId,
+      Value<ProtocolParamType> protocol,
+      Value<Map<String, String>> values,
+      Value<bool> fastOpen,
+      Value<bool> zeroRtt,
+      Value<bool> disableMtuDiscovery,
+      Value<int?> order,
+    });
+
+final class $$ProtocolParamOverridesTableReferences
+    extends
+        BaseReferences<
+          _$Database,
+          $ProtocolParamOverridesTable,
+          RawProtocolParamOverride
+        > {
+  $$ProtocolParamOverridesTableReferences(
+    super.$_db,
+    super.$_table,
+    super.$_typedResult,
+  );
+
+  static $ProfilesTable _profileIdTable(_$Database db) => db.profiles
+      .createAlias('protocol_param_overrides__profile_id__profiles__id');
+
+  $$ProfilesTableProcessedTableManager get profileId {
+    final $_column = $_itemColumn<int>('profile_id')!;
+
+    final manager = $$ProfilesTableTableManager(
+      $_db,
+      $_db.profiles,
+    ).filter((f) => f.id.sqlEquals($_column));
+    final item = $_typedResult.readTableOrNull(_profileIdTable($_db));
+    if (item == null) return manager;
+    return ProcessedTableManager(
+      manager.$state.copyWith(prefetchedData: [item]),
+    );
+  }
+}
+
+class $$ProtocolParamOverridesTableFilterComposer
+    extends Composer<_$Database, $ProtocolParamOverridesTable> {
+  $$ProtocolParamOverridesTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<ProtocolParamType, ProtocolParamType, String>
+  get protocol => $composableBuilder(
+    column: $table.protocol,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<
+    Map<String, String>,
+    Map<String, String>,
+    String
+  >
+  get values => $composableBuilder(
+    column: $table.values,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnFilters<bool> get fastOpen => $composableBuilder(
+    column: $table.fastOpen,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get zeroRtt => $composableBuilder(
+    column: $table.zeroRtt,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<bool> get disableMtuDiscovery => $composableBuilder(
+    column: $table.disableMtuDiscovery,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<int> get order => $composableBuilder(
+    column: $table.order,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  $$ProfilesTableFilterComposer get profileId {
+    final $$ProfilesTableFilterComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableFilterComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProtocolParamOverridesTableOrderingComposer
+    extends Composer<_$Database, $ProtocolParamOverridesTable> {
+  $$ProtocolParamOverridesTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<int> get id => $composableBuilder(
+    column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get protocol => $composableBuilder(
+    column: $table.protocol,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get values => $composableBuilder(
+    column: $table.values,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get fastOpen => $composableBuilder(
+    column: $table.fastOpen,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get zeroRtt => $composableBuilder(
+    column: $table.zeroRtt,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<bool> get disableMtuDiscovery => $composableBuilder(
+    column: $table.disableMtuDiscovery,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<int> get order => $composableBuilder(
+    column: $table.order,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  $$ProfilesTableOrderingComposer get profileId {
+    final $$ProfilesTableOrderingComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableOrderingComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProtocolParamOverridesTableAnnotationComposer
+    extends Composer<_$Database, $ProtocolParamOverridesTable> {
+  $$ProtocolParamOverridesTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<int> get id =>
+      $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<ProtocolParamType, String> get protocol =>
+      $composableBuilder(column: $table.protocol, builder: (column) => column);
+
+  GeneratedColumnWithTypeConverter<Map<String, String>, String> get values =>
+      $composableBuilder(column: $table.values, builder: (column) => column);
+
+  GeneratedColumn<bool> get fastOpen =>
+      $composableBuilder(column: $table.fastOpen, builder: (column) => column);
+
+  GeneratedColumn<bool> get zeroRtt =>
+      $composableBuilder(column: $table.zeroRtt, builder: (column) => column);
+
+  GeneratedColumn<bool> get disableMtuDiscovery => $composableBuilder(
+    column: $table.disableMtuDiscovery,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<int> get order =>
+      $composableBuilder(column: $table.order, builder: (column) => column);
+
+  $$ProfilesTableAnnotationComposer get profileId {
+    final $$ProfilesTableAnnotationComposer composer = $composerBuilder(
+      composer: this,
+      getCurrentColumn: (t) => t.profileId,
+      referencedTable: $db.profiles,
+      getReferencedColumn: (t) => t.id,
+      builder:
+          (
+            joinBuilder, {
+            $addJoinBuilderToRootComposer,
+            $removeJoinBuilderFromRootComposer,
+          }) => $$ProfilesTableAnnotationComposer(
+            $db: $db,
+            $table: $db.profiles,
+            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
+            joinBuilder: joinBuilder,
+            $removeJoinBuilderFromRootComposer:
+                $removeJoinBuilderFromRootComposer,
+          ),
+    );
+    return composer;
+  }
+}
+
+class $$ProtocolParamOverridesTableTableManager
+    extends
+        RootTableManager<
+          _$Database,
+          $ProtocolParamOverridesTable,
+          RawProtocolParamOverride,
+          $$ProtocolParamOverridesTableFilterComposer,
+          $$ProtocolParamOverridesTableOrderingComposer,
+          $$ProtocolParamOverridesTableAnnotationComposer,
+          $$ProtocolParamOverridesTableCreateCompanionBuilder,
+          $$ProtocolParamOverridesTableUpdateCompanionBuilder,
+          (RawProtocolParamOverride, $$ProtocolParamOverridesTableReferences),
+          RawProtocolParamOverride,
+          PrefetchHooks Function({bool profileId})
+        > {
+  $$ProtocolParamOverridesTableTableManager(
+    _$Database db,
+    $ProtocolParamOverridesTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$ProtocolParamOverridesTableFilterComposer(
+                $db: db,
+                $table: table,
+              ),
+          createOrderingComposer: () =>
+              $$ProtocolParamOverridesTableOrderingComposer(
+                $db: db,
+                $table: table,
+              ),
+          createComputedFieldComposer: () =>
+              $$ProtocolParamOverridesTableAnnotationComposer(
+                $db: db,
+                $table: table,
+              ),
+          updateCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                Value<int> profileId = const Value.absent(),
+                Value<ProtocolParamType> protocol = const Value.absent(),
+                Value<Map<String, String>> values = const Value.absent(),
+                Value<bool> fastOpen = const Value.absent(),
+                Value<bool> zeroRtt = const Value.absent(),
+                Value<bool> disableMtuDiscovery = const Value.absent(),
+                Value<int?> order = const Value.absent(),
+              }) => ProtocolParamOverridesCompanion(
+                id: id,
+                profileId: profileId,
+                protocol: protocol,
+                values: values,
+                fastOpen: fastOpen,
+                zeroRtt: zeroRtt,
+                disableMtuDiscovery: disableMtuDiscovery,
+                order: order,
+              ),
+          createCompanionCallback:
+              ({
+                Value<int> id = const Value.absent(),
+                required int profileId,
+                required ProtocolParamType protocol,
+                required Map<String, String> values,
+                required bool fastOpen,
+                required bool zeroRtt,
+                required bool disableMtuDiscovery,
+                Value<int?> order = const Value.absent(),
+              }) => ProtocolParamOverridesCompanion.insert(
+                id: id,
+                profileId: profileId,
+                protocol: protocol,
+                values: values,
+                fastOpen: fastOpen,
+                zeroRtt: zeroRtt,
+                disableMtuDiscovery: disableMtuDiscovery,
+                order: order,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map(
+                (e) => (
+                  e.readTable<
+                    $ProtocolParamOverridesTable,
+                    RawProtocolParamOverride
+                  >(table),
+                  $$ProtocolParamOverridesTableReferences(db, table, e),
+                ),
+              )
+              .toList(),
+          prefetchHooksCallback: ({profileId = false}) {
+            return PrefetchHooks(
+              db: db,
+              explicitlyWatchedTables: [],
+              addJoins:
+                  <
+                    T extends TableManagerState<
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic,
+                      dynamic
+                    >
+                  >(state) {
+                    if (profileId) {
+                      state =
+                          state.withJoin(
+                                currentTable: table,
+                                currentColumn: table.profileId,
+                                referencedTable:
+                                    $$ProtocolParamOverridesTableReferences
+                                        ._profileIdTable(db),
+                                referencedColumn:
+                                    $$ProtocolParamOverridesTableReferences
+                                        ._profileIdTable(db)
+                                        .id,
+                              )
+                              as T;
+                    }
+
+                    return state;
+                  },
+              getPrefetchedDataCallback: (items) async {
+                return [];
+              },
+            );
+          },
+        ),
+      );
+}
+
+typedef $$ProtocolParamOverridesTableProcessedTableManager =
+    ProcessedTableManager<
+      _$Database,
+      $ProtocolParamOverridesTable,
+      RawProtocolParamOverride,
+      $$ProtocolParamOverridesTableFilterComposer,
+      $$ProtocolParamOverridesTableOrderingComposer,
+      $$ProtocolParamOverridesTableAnnotationComposer,
+      $$ProtocolParamOverridesTableCreateCompanionBuilder,
+      $$ProtocolParamOverridesTableUpdateCompanionBuilder,
+      (RawProtocolParamOverride, $$ProtocolParamOverridesTableReferences),
+      RawProtocolParamOverride,
+      PrefetchHooks Function({bool profileId})
+    >;
 
 class $DatabaseManager {
   final _$Database _db;
@@ -9592,6 +10654,11 @@ class $DatabaseManager {
       $$ProxyDialersTableTableManager(_db, _db.proxyDialers);
   $$ProxyChainsTableTableManager get proxyChains =>
       $$ProxyChainsTableTableManager(_db, _db.proxyChains);
+  $$ProtocolParamOverridesTableTableManager get protocolParamOverrides =>
+      $$ProtocolParamOverridesTableTableManager(
+        _db,
+        _db.protocolParamOverrides,
+      );
 }
 
 mixin _$ProfilesDaoMixin on DatabaseAccessor<Database> {
@@ -9733,4 +10800,24 @@ class ProxyChainsDaoManager {
       $$ProfilesTableTableManager(_db.attachedDatabase, _db.profiles);
   $$ProxyChainsTableTableManager get proxyChains =>
       $$ProxyChainsTableTableManager(_db.attachedDatabase, _db.proxyChains);
+}
+
+mixin _$ProtocolParamOverridesDaoMixin on DatabaseAccessor<Database> {
+  $ProfilesTable get profiles => attachedDatabase.profiles;
+  $ProtocolParamOverridesTable get protocolParamOverrides =>
+      attachedDatabase.protocolParamOverrides;
+  ProtocolParamOverridesDaoManager get managers =>
+      ProtocolParamOverridesDaoManager(this);
+}
+
+class ProtocolParamOverridesDaoManager {
+  final _$ProtocolParamOverridesDaoMixin _db;
+  ProtocolParamOverridesDaoManager(this._db);
+  $$ProfilesTableTableManager get profiles =>
+      $$ProfilesTableTableManager(_db.attachedDatabase, _db.profiles);
+  $$ProtocolParamOverridesTableTableManager get protocolParamOverrides =>
+      $$ProtocolParamOverridesTableTableManager(
+        _db.attachedDatabase,
+        _db.protocolParamOverrides,
+      );
 }

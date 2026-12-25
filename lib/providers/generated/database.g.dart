@@ -1032,3 +1032,107 @@ abstract class _$ProxyChains extends $StreamNotifier<List<ProxyChain>> {
     return element.handleCreate(ref, () => build(_$args));
   }
 }
+
+@ProviderFor(ProtocolParamOverrides)
+final protocolParamOverridesProvider = ProtocolParamOverridesFamily._();
+
+final class ProtocolParamOverridesProvider
+    extends
+        $StreamNotifierProvider<
+          ProtocolParamOverrides,
+          List<ProtocolParamOverride>
+        > {
+  ProtocolParamOverridesProvider._({
+    required ProtocolParamOverridesFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'protocolParamOverridesProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$protocolParamOverridesHash();
+
+  @override
+  String toString() {
+    return r'protocolParamOverridesProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  ProtocolParamOverrides create() => ProtocolParamOverrides();
+
+  @override
+  bool operator ==(Object other) {
+    return other is ProtocolParamOverridesProvider &&
+        other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$protocolParamOverridesHash() =>
+    r'82b92588075684da10c85add67914a301b001d53';
+
+final class ProtocolParamOverridesFamily extends $Family
+    with
+        $ClassFamilyOverride<
+          ProtocolParamOverrides,
+          AsyncValue<List<ProtocolParamOverride>>,
+          List<ProtocolParamOverride>,
+          Stream<List<ProtocolParamOverride>>,
+          int
+        > {
+  ProtocolParamOverridesFamily._()
+    : super(
+        retry: null,
+        name: r'protocolParamOverridesProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  ProtocolParamOverridesProvider call(int profileId) =>
+      ProtocolParamOverridesProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'protocolParamOverridesProvider';
+}
+
+abstract class _$ProtocolParamOverrides
+    extends $StreamNotifier<List<ProtocolParamOverride>> {
+  late final _$args = ref.$arg as int;
+  int get profileId => _$args;
+
+  Stream<List<ProtocolParamOverride>> build(int profileId);
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref
+            as $Ref<
+              AsyncValue<List<ProtocolParamOverride>>,
+              List<ProtocolParamOverride>
+            >;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<
+                AsyncValue<List<ProtocolParamOverride>>,
+                List<ProtocolParamOverride>
+              >,
+              AsyncValue<List<ProtocolParamOverride>>,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, () => build(_$args));
+  }
+}

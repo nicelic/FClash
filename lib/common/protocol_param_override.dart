@@ -401,9 +401,9 @@ Map<String, String> buildProtocolYamlEntries(ProtocolParamOverride rule) {
 Map<String, String> _buildHysteriaSpeedMbps(ProtocolParamOverride rule) {
   final result = <String, String>{};
   for (final key in const ['up', 'down']) {
-    final spec = fieldsForProtocol(rule.protocol).firstWhere(
-      (item) => item.key == key,
-    );
+    final spec = fieldsForProtocol(
+      rule.protocol,
+    ).firstWhere((item) => item.key == key);
     final raw = rule.values[key];
     if (raw == null || raw.trim().isEmpty) {
       continue;
@@ -704,7 +704,11 @@ String _formatScalarReplacement(
       insertPos++;
     }
     if (insertPos >= source.length) {
-      return (start: source.length, end: source.length, replacement: '$eol$block');
+      return (
+        start: source.length,
+        end: source.length,
+        replacement: '$eol$block',
+      );
     }
     if (source.codeUnitAt(insertPos) == 0x0D &&
         insertPos + 1 < source.length &&

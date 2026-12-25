@@ -196,6 +196,7 @@ const _$DashboardWidgetEnumMap = {
   DashboardWidget.proxyGroups: 'proxyGroups',
   DashboardWidget.profiles: 'profiles',
   DashboardWidget.proxyChains: 'proxyChains',
+  DashboardWidget.protocolParams: 'protocolParams',
 };
 
 _AccessControlProps _$AccessControlPropsFromJson(Map<String, dynamic> json) =>

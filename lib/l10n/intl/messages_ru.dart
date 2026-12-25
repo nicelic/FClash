@@ -166,61 +166,90 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m57(label) =>
       "Значение «${label}» должно быть от 1024 до 49151";
 
-  static String m58(label, profiles) =>
+  static String m58(count, matched) =>
+      "Задано: ${count} · совпадений: ${matched}";
+
+  static String m59(protocol) =>
+      "Удалить правило изменения параметров для ${protocol}? Текущие значения в файле профиля не откатятся и сбросятся при следующем обновлении подписки.";
+
+  static String m60(max) => "Превышено допустимое значение (макс. ${max})";
+
+  static String m61(value) => "Целое число, по умолч. ${value}";
+
+  static String m62(value) => "мс, без единицы (по умолч. ${value})";
+
+  static String m63(value) => "МБ, без единицы (по умолч. ${value})";
+
+  static String m64(bytes) => "→ ${bytes} B";
+
+  static String m65(mbps) => "→ ${mbps} Mbps";
+
+  static String m66(rounded, mbps) =>
+      "Округлено до ${rounded} МБ/с → ${mbps} Mbps";
+
+  static String m67(count) => "${count} правил(а) протоколов";
+
+  static String m68(modified, matched) =>
+      "Обновлено узлов: ${modified} / ${matched}, конфигурация перезагружена";
+
+  static String m69(matched) =>
+      "Правило сохранено (совпадений: ${matched}, файл не изменён)";
+
+  static String m70(label, profiles) =>
       "«${label}» всё ещё используется профилями: ${profiles}. После удаления они будут работать неправильно. Вы уверены, что хотите удалить его?";
 
-  static String m59(count, label) =>
+  static String m71(count, label) =>
       "${Intl.plural(count, other: '${label} прокси')}";
 
-  static String m60(name, count) => "${name} и другие (${count} прокси)";
+  static String m72(name, count) => "${name} и другие (${count} прокси)";
 
-  static String m61(removed) =>
+  static String m73(removed) =>
       "Будут удалены прокси: ${removed}. Строка с изменённым именем считается новым прокси, а пользовательские профили, ссылающиеся на удалённые, пометят их как отсутствующие. Применить?";
 
-  static String m62(removed, added) =>
+  static String m74(removed, added) =>
       "Будут удалены прокси: ${removed}. Будут добавлены: ${added}. Строка с изменённым именем считается новым прокси, а пользовательские профили, ссылающиеся на удалённые, пометят их как отсутствующие. Применить?";
 
-  static String m63(names) => "Удалены цепочки без доступных узлов: ${names}.";
+  static String m75(names) => "Удалены цепочки без доступных узлов: ${names}.";
 
-  static String m64(count) => "Цепочек: ${count}";
+  static String m76(count) => "Цепочек: ${count}";
 
-  static String m65(name) =>
+  static String m77(name) =>
       "Удалить цепочку «${name}» и очистить её упоминания?";
 
-  static String m66(details) => "Удалены отсутствующие узлы: ${details}.";
+  static String m78(details) => "Удалены отсутствующие узлы: ${details}.";
 
-  static String m67(count) => "Выбрано: ${count}";
+  static String m79(count) => "Выбрано: ${count}";
 
-  static String m68(label) =>
+  static String m80(label) =>
       "На «${label}» всё ещё ссылаются правила, группы прокси, прокси для подключения, DNS или NTP этого профиля, и после удаления эти ссылки перестанут работать. Вы уверены, что хотите удалить её?";
 
-  static String m69(count, label) =>
+  static String m81(count, label) =>
       "${Intl.plural(count, one: '${label} правило', few: '${label} правила', many: '${label} правил', other: '${label} правила')}";
 
-  static String m70(appName) => "${appName} (Безопасный режим)";
+  static String m82(appName) => "${appName} (Безопасный режим)";
 
-  static String m71(count) =>
+  static String m83(count) =>
       "${Intl.plural(count, one: '${count} секунда', few: '${count} секунды', many: '${count} секунд', other: '${count} секунды')}";
 
-  static String m72(count) => "Действуют: ${count}";
+  static String m84(count) => "Действуют: ${count}";
 
-  static String m73(count) => "Выбрано: ${count}";
+  static String m85(count) => "Выбрано: ${count}";
 
-  static String m74(time) => "Проверено в ${time}";
+  static String m86(time) => "Проверено в ${time}";
 
-  static String m75(count) =>
+  static String m87(count) =>
       "${Intl.plural(count, one: '${count} настройка', few: '${count} настройки', many: '${count} настроек', other: '${count} настройки')}";
 
-  static String m76(link) => "Не удалось прочитать прокси из ${link}";
+  static String m88(link) => "Не удалось прочитать прокси из ${link}";
 
-  static String m77(label) => "«${label}» — только одно значение";
+  static String m89(label) => "«${label}» — только одно значение";
 
-  static String m78(label) => "Значение «${label}» должно быть URL";
+  static String m90(label) => "Значение «${label}» должно быть URL";
 
-  static String m79(count) =>
+  static String m91(count) =>
       "${Intl.plural(count, one: '${count} год назад', few: '${count} года назад', many: '${count} лет назад', other: '${count} года назад')}";
 
-  static String m80(count) =>
+  static String m92(count) =>
       "${Intl.plural(count, one: '${count} г. назад', few: '${count} г. назад', many: '${count} л. назад', other: '${count} г. назад')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
@@ -1511,29 +1540,108 @@ class MessageLookup extends MessageLookupByLibrary {
     "project": MessageLookupByLibrary.simpleMessage("Проект"),
     "protocol": MessageLookupByLibrary.simpleMessage("Протокол"),
     "protocolParam": MessageLookupByLibrary.simpleMessage("Параметр протокола"),
+    "protocolParams": MessageLookupByLibrary.simpleMessage(
+      "Изменение параметров",
+    ),
+    "protocolParamsAdd": MessageLookupByLibrary.simpleMessage(
+      "Добавить протокол",
+    ),
+    "protocolParamsAddTitle": MessageLookupByLibrary.simpleMessage(
+      "Выберите протоколы",
+    ),
+    "protocolParamsAddedBadge": MessageLookupByLibrary.simpleMessage(
+      "Добавлен",
+    ),
+    "protocolParamsAgeUnsupported": MessageLookupByLibrary.simpleMessage(
+      "Зашифрованные профили нельзя изменять автоматически",
+    ),
+    "protocolParamsAllAdded": MessageLookupByLibrary.simpleMessage(
+      "Все три протокола уже добавлены",
+    ),
+    "protocolParamsCardSummary": m58,
+    "protocolParamsCustomUnsupported": MessageLookupByLibrary.simpleMessage(
+      "Пользовательские профили не поддерживаются",
+    ),
+    "protocolParamsDeleteConfirm": m59,
+    "protocolParamsEmpty": MessageLookupByLibrary.simpleMessage(
+      "В этом профиле нет правил параметров",
+    ),
+    "protocolParamsErrorInitialExceedsMax":
+        MessageLookupByLibrary.simpleMessage(
+          "Начальное окно не может превышать максимальное",
+        ),
+    "protocolParamsErrorIntegerOnly": MessageLookupByLibrary.simpleMessage(
+      "Допускается только целое число",
+    ),
+    "protocolParamsErrorInvalidNumber": MessageLookupByLibrary.simpleMessage(
+      "Введите только цифры без единиц и символов",
+    ),
+    "protocolParamsErrorNegative": MessageLookupByLibrary.simpleMessage(
+      "Отрицательные значения не допускаются",
+    ),
+    "protocolParamsErrorOutOfRange": m60,
+    "protocolParamsFileMissing": MessageLookupByLibrary.simpleMessage(
+      "Файл профиля не найден",
+    ),
+    "protocolParamsHintIntDefault": m61,
+    "protocolParamsHintMillisDefault": m62,
+    "protocolParamsHintRate": MessageLookupByLibrary.simpleMessage(
+      "МБ/с, без единицы",
+    ),
+    "protocolParamsHintWindow": MessageLookupByLibrary.simpleMessage(
+      "МБ, без единицы (0 = по умолч.)",
+    ),
+    "protocolParamsHintWindowDefault": m63,
+    "protocolParamsHysteriaWindowTip": MessageLookupByLibrary.simpleMessage(
+      "В mihomo recv-window-conn задаёт окно потока, а recv-window — соединения. Существующие up-speed / down-speed обновляются синхронно.",
+    ),
+    "protocolParamsLeaveBlankHint": MessageLookupByLibrary.simpleMessage(
+      "Пустые числовые поля не изменяют текущие значения. Значение 0 для скорости, потоков или cwnd считается пустым. Удаление правила не откатывает файл.",
+    ),
+    "protocolParamsNoProfile": MessageLookupByLibrary.simpleMessage(
+      "Сначала выберите профиль",
+    ),
+    "protocolParamsPreviewBytes": m64,
+    "protocolParamsPreviewRate": m65,
+    "protocolParamsPreviewRateRounded": m66,
+    "protocolParamsRuleCount": m67,
+    "protocolParamsSavedModified": m68,
+    "protocolParamsSavedNoChange": m69,
+    "protocolParamsSavedReloadFailed": MessageLookupByLibrary.simpleMessage(
+      "Сохранено в файл, но перезагрузка не удалась; перезапустите ядро",
+    ),
+    "protocolParamsUnsavedBadge": MessageLookupByLibrary.simpleMessage(
+      "Не сохранено",
+    ),
+    "protocolParamsYamlInvalid": MessageLookupByLibrary.simpleMessage(
+      "Не удалось разобрать YAML профиля; изменения не внесены",
+    ),
+    "protocolParamsZeroRttTip": MessageLookupByLibrary.simpleMessage(
+      "Включено по умолчанию; отключите при ошибках 0-RTT на сервере",
+    ),
     "protocolVersion": MessageLookupByLibrary.simpleMessage("Версия протокола"),
-    "providerInUse": m58,
+    "providerInUse": m70,
     "providerUrlTip": MessageLookupByLibrary.simpleMessage(
       "Поддерживаются только удалённые ресурсы",
     ),
     "providers": MessageLookupByLibrary.simpleMessage("Внешние ресурсы"),
     "provinceOrCity": MessageLookupByLibrary.simpleMessage("Область / город"),
     "proxies": MessageLookupByLibrary.simpleMessage("Прокси"),
-    "proxiesCount": m59,
+    "proxiesCount": m71,
     "proxiesEmpty": MessageLookupByLibrary.simpleMessage("Список прокси пуст"),
-    "proxiesProfileLabel": m60,
-    "proxiesRemovedTip": m61,
-    "proxiesReplacedTip": m62,
+    "proxiesProfileLabel": m72,
+    "proxiesRemovedTip": m73,
+    "proxiesReplacedTip": m74,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("Добавить цепочку"),
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "При 2 и более узлах на любой стороне mihomo обязательно включает URL-проверку по параметрам ниже.",
     ),
-    "proxyChainAutoRemovedTip": m63,
-    "proxyChainCount": m64,
+    "proxyChainAutoRemovedTip": m75,
+    "proxyChainCount": m76,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "В пользовательских профилях dialer-proxy настраивается в редакторе профиля.",
     ),
-    "proxyChainDeleteConfirm": m65,
+    "proxyChainDeleteConfirm": m77,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "Когда с обеих сторон больше 1 узла, лимит — по 10 узлов с каждой стороны. Сначала удалите лишние узлы на другой стороне.",
     ),
@@ -1569,7 +1677,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNoProfile": MessageLookupByLibrary.simpleMessage(
       "Сначала добавьте или выберите профиль",
     ),
-    "proxyChainNodesPrunedTip": m66,
+    "proxyChainNodesPrunedTip": m78,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "Выберите хотя бы по одному промежуточному и выходному узлу",
     ),
@@ -1579,7 +1687,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage(
       "Выбрать узлы",
     ),
-    "proxyChainSelectedCount": m67,
+    "proxyChainSelectedCount": m79,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "При одном промежуточном и одном выходном узле автопроверка URL не выполняется.",
     ),
@@ -1615,7 +1723,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage(
       "Группа прокси пуста",
     ),
-    "proxyGroupInUse": m68,
+    "proxyGroupInUse": m80,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Название группы прокси уже используется",
     ),
@@ -1871,10 +1979,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "Правило должно начинаться с поддерживаемого типа, например DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("Правила"),
-    "rulesCount": m69,
+    "rulesCount": m81,
     "runTime": MessageLookupByLibrary.simpleMessage("Время работы"),
     "safeMode": MessageLookupByLibrary.simpleMessage("Безопасный режим"),
-    "safeModeAppTitle": m70,
+    "safeModeAppTitle": m82,
     "save": MessageLookupByLibrary.simpleMessage("Сохранить"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("Сохранить изменения?"),
     "script": MessageLookupByLibrary.simpleMessage("Скрипт"),
@@ -1886,9 +1994,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Поиск"),
     "seconds": MessageLookupByLibrary.simpleMessage("секунд"),
-    "secondsCount": m71,
+    "secondsCount": m83,
     "secretKey": MessageLookupByLibrary.simpleMessage("Ключ"),
-    "sectionsInEffect": m72,
+    "sectionsInEffect": m84,
     "selectAll": MessageLookupByLibrary.simpleMessage("Выбрать всё"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("Выбрать профиль"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Выбрать прокси"),
@@ -1905,13 +2013,13 @@ class MessageLookup extends MessageLookupByLibrary {
       "Выберите подправило",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Выбрано"),
-    "selectedCountTitle": m73,
+    "selectedCountTitle": m85,
     "server": MessageLookupByLibrary.simpleMessage("Сервер"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("Доступен"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("Заблокировано"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("Проверить"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("Проверить все"),
-    "serviceCheckedAt": m74,
+    "serviceCheckedAt": m86,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("Скоро появится"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage(
       "Недопустимый провайдер",
@@ -1934,8 +2042,8 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "settingEntries": MessageLookupByLibrary.simpleMessage("параметры"),
     "settings": MessageLookupByLibrary.simpleMessage("Настройки"),
-    "settingsCount": m75,
-    "shareLinkUnreadable": m76,
+    "settingsCount": m87,
+    "shareLinkUnreadable": m88,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage(
       "Не удалось прочитать прокси из ссылок",
     ),
@@ -1962,7 +2070,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "Здесь укажите одну ссылку, несколько можно задать в быстром редактировании списка",
     ),
-    "singleValueTip": m77,
+    "singleValueTip": m89,
     "size": MessageLookupByLibrary.simpleMessage("Размер"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage(
       "Пропускать проверку сертификата",
@@ -2121,7 +2229,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Отдача"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Скорость отдачи"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m78,
+    "urlTip": m90,
     "useHosts": MessageLookupByLibrary.simpleMessage("Использовать hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage(
       "Использовать системный hosts",
@@ -2156,8 +2264,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "«Записывать в систему» также устанавливает системные часы; Android это игнорирует.",
     ),
-    "yearsAgo": m79,
-    "yearsAgoShort": m80,
+    "yearsAgo": m91,
+    "yearsAgoShort": m92,
     "yes": MessageLookupByLibrary.simpleMessage("Да"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Упрощённый китайский"),
   };

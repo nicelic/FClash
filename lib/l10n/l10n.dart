@@ -8726,6 +8726,346 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Parameter Overrides`
+  String get protocolParams {
+    return Intl.message(
+      'Parameter Overrides',
+      name: 'protocolParams',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add protocol`
+  String get protocolParamsAdd {
+    return Intl.message(
+      'Add protocol',
+      name: 'protocolParamsAdd',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select protocols to override`
+  String get protocolParamsAddTitle {
+    return Intl.message(
+      'Select protocols to override',
+      name: 'protocolParamsAddTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `All three protocols are already added`
+  String get protocolParamsAllAdded {
+    return Intl.message(
+      'All three protocols are already added',
+      name: 'protocolParamsAllAdded',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Added`
+  String get protocolParamsAddedBadge {
+    return Intl.message(
+      'Added',
+      name: 'protocolParamsAddedBadge',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Unsaved`
+  String get protocolParamsUnsavedBadge {
+    return Intl.message(
+      'Unsaved',
+      name: 'protocolParamsUnsavedBadge',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select a profile first`
+  String get protocolParamsNoProfile {
+    return Intl.message(
+      'Select a profile first',
+      name: 'protocolParamsNoProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Custom profiles are not supported`
+  String get protocolParamsCustomUnsupported {
+    return Intl.message(
+      'Custom profiles are not supported',
+      name: 'protocolParamsCustomUnsupported',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Encrypted profiles cannot be patched automatically`
+  String get protocolParamsAgeUnsupported {
+    return Intl.message(
+      'Encrypted profiles cannot be patched automatically',
+      name: 'protocolParamsAgeUnsupported',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Profile file does not exist`
+  String get protocolParamsFileMissing {
+    return Intl.message(
+      'Profile file does not exist',
+      name: 'protocolParamsFileMissing',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Failed to parse profile YAML; no changes were made`
+  String get protocolParamsYamlInvalid {
+    return Intl.message(
+      'Failed to parse profile YAML; no changes were made',
+      name: 'protocolParamsYamlInvalid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No protocol parameter rules in this profile`
+  String get protocolParamsEmpty {
+    return Intl.message(
+      'No protocol parameter rules in this profile',
+      name: 'protocolParamsEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{count} protocol rules`
+  String protocolParamsRuleCount(Object count) {
+    return Intl.message(
+      '$count protocol rules',
+      name: 'protocolParamsRuleCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `{count} set · {matched} matched`
+  String protocolParamsCardSummary(Object count, Object matched) {
+    return Intl.message(
+      '$count set · $matched matched',
+      name: 'protocolParamsCardSummary',
+      desc: '',
+      args: [count, matched],
+    );
+  }
+
+  /// `Delete the parameter override rule for {protocol}? Current values in the profile file will not be reverted and will reset on the next subscription update.`
+  String protocolParamsDeleteConfirm(Object protocol) {
+    return Intl.message(
+      'Delete the parameter override rule for $protocol? Current values in the profile file will not be reverted and will reset on the next subscription update.',
+      name: 'protocolParamsDeleteConfirm',
+      desc: '',
+      args: [protocol],
+    );
+  }
+
+  /// `Updated {modified} / {matched} nodes and reloaded`
+  String protocolParamsSavedModified(Object modified, Object matched) {
+    return Intl.message(
+      'Updated $modified / $matched nodes and reloaded',
+      name: 'protocolParamsSavedModified',
+      desc: '',
+      args: [modified, matched],
+    );
+  }
+
+  /// `Rule saved ({matched} matched, file unchanged)`
+  String protocolParamsSavedNoChange(Object matched) {
+    return Intl.message(
+      'Rule saved ($matched matched, file unchanged)',
+      name: 'protocolParamsSavedNoChange',
+      desc: '',
+      args: [matched],
+    );
+  }
+
+  /// `Saved to profile file, but hot reload failed; please restart the core`
+  String get protocolParamsSavedReloadFailed {
+    return Intl.message(
+      'Saved to profile file, but hot reload failed; please restart the core',
+      name: 'protocolParamsSavedReloadFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `MB/s, digits only`
+  String get protocolParamsHintRate {
+    return Intl.message(
+      'MB/s, digits only',
+      name: 'protocolParamsHintRate',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `MB, digits only (0 = default)`
+  String get protocolParamsHintWindow {
+    return Intl.message(
+      'MB, digits only (0 = default)',
+      name: 'protocolParamsHintWindow',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `MB, digits only (default {value})`
+  String protocolParamsHintWindowDefault(Object value) {
+    return Intl.message(
+      'MB, digits only (default $value)',
+      name: 'protocolParamsHintWindowDefault',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `Integer only, default {value}`
+  String protocolParamsHintIntDefault(Object value) {
+    return Intl.message(
+      'Integer only, default $value',
+      name: 'protocolParamsHintIntDefault',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `ms, digits only (default {value})`
+  String protocolParamsHintMillisDefault(Object value) {
+    return Intl.message(
+      'ms, digits only (default $value)',
+      name: 'protocolParamsHintMillisDefault',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `→ {mbps} Mbps`
+  String protocolParamsPreviewRate(Object mbps) {
+    return Intl.message(
+      '→ $mbps Mbps',
+      name: 'protocolParamsPreviewRate',
+      desc: '',
+      args: [mbps],
+    );
+  }
+
+  /// `Rounded to {rounded} MB/s → {mbps} Mbps`
+  String protocolParamsPreviewRateRounded(Object rounded, Object mbps) {
+    return Intl.message(
+      'Rounded to $rounded MB/s → $mbps Mbps',
+      name: 'protocolParamsPreviewRateRounded',
+      desc: '',
+      args: [rounded, mbps],
+    );
+  }
+
+  /// `→ {bytes} B`
+  String protocolParamsPreviewBytes(Object bytes) {
+    return Intl.message(
+      '→ $bytes B',
+      name: 'protocolParamsPreviewBytes',
+      desc: '',
+      args: [bytes],
+    );
+  }
+
+  /// `Enter digits only, without units or symbols`
+  String get protocolParamsErrorInvalidNumber {
+    return Intl.message(
+      'Enter digits only, without units or symbols',
+      name: 'protocolParamsErrorInvalidNumber',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enter an integer only`
+  String get protocolParamsErrorIntegerOnly {
+    return Intl.message(
+      'Enter an integer only',
+      name: 'protocolParamsErrorIntegerOnly',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Negative values are not allowed`
+  String get protocolParamsErrorNegative {
+    return Intl.message(
+      'Negative values are not allowed',
+      name: 'protocolParamsErrorNegative',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Exceeds allowed maximum ({max})`
+  String protocolParamsErrorOutOfRange(Object max) {
+    return Intl.message(
+      'Exceeds allowed maximum ($max)',
+      name: 'protocolParamsErrorOutOfRange',
+      desc: '',
+      args: [max],
+    );
+  }
+
+  /// `Initial window cannot exceed max window`
+  String get protocolParamsErrorInitialExceedsMax {
+    return Intl.message(
+      'Initial window cannot exceed max window',
+      name: 'protocolParamsErrorInitialExceedsMax',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `On by default; turn off if a server rejects 0-RTT handshakes`
+  String get protocolParamsZeroRttTip {
+    return Intl.message(
+      'On by default; turn off if a server rejects 0-RTT handshakes',
+      name: 'protocolParamsZeroRttTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields are updated in sync.`
+  String get protocolParamsHysteriaWindowTip {
+    return Intl.message(
+      'In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields are updated in sync.',
+      name: 'protocolParamsHysteriaWindowTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Leave number fields blank to keep existing values. Entering 0 for rate/streams/cwnd leaves them unset. Deleting a rule does not revert the file.`
+  String get protocolParamsLeaveBlankHint {
+    return Intl.message(
+      'Leave number fields blank to keep existing values. Entering 0 for rate/streams/cwnd leaves them unset. Deleting a rule does not revert the file.',
+      name: 'protocolParamsLeaveBlankHint',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -43,42 +43,47 @@ void main() {
       });
     });
 
-    test('rejects units, negatives, decimals on ints, and inverted windows', () {
-      final bad = validateProtocolParamInputs(ProtocolParamType.shadowquic, {
-        'up': '40MB',
-        'down': '-5',
-        'max-open-streams': '12.5',
-        'keep-alive-interval': '10000ms',
-        'recv-window': '8MB',
-      });
-      expect(bad.fieldErrors['up'], ProtocolParamInputError.invalidNumber);
-      expect(
-        bad.fieldErrors['down'],
-        ProtocolParamInputError.negativeNotAllowed,
-      );
-      expect(
-        bad.fieldErrors['max-open-streams'],
-        ProtocolParamInputError.integerOnly,
-      );
-      expect(
-        bad.fieldErrors['keep-alive-interval'],
-        ProtocolParamInputError.invalidNumber,
-      );
-      expect(
-        bad.fieldErrors['recv-window'],
-        ProtocolParamInputError.invalidNumber,
-      );
+    test(
+      'rejects units, negatives, decimals on ints, and inverted windows',
+      () {
+        final bad = validateProtocolParamInputs(ProtocolParamType.shadowquic, {
+          'up': '40MB',
+          'down': '-5',
+          'max-open-streams': '12.5',
+          'keep-alive-interval': '10000ms',
+          'recv-window': '8MB',
+        });
+        expect(bad.fieldErrors['up'], ProtocolParamInputError.invalidNumber);
+        expect(
+          bad.fieldErrors['down'],
+          ProtocolParamInputError.negativeNotAllowed,
+        );
+        expect(
+          bad.fieldErrors['max-open-streams'],
+          ProtocolParamInputError.integerOnly,
+        );
+        expect(
+          bad.fieldErrors['keep-alive-interval'],
+          ProtocolParamInputError.invalidNumber,
+        );
+        expect(
+          bad.fieldErrors['recv-window'],
+          ProtocolParamInputError.invalidNumber,
+        );
 
-      final inverted =
-          validateProtocolParamInputs(ProtocolParamType.hysteria2, {
+        final inverted = validateProtocolParamInputs(
+          ProtocolParamType.hysteria2,
+          {
             'initial-stream-receive-window': '16',
             'max-stream-receive-window': '8',
-          });
-      expect(
-        inverted.fieldErrors['initial-stream-receive-window'],
-        ProtocolParamInputError.initialExceedsMax,
-      );
-    });
+          },
+        );
+        expect(
+          inverted.fieldErrors['initial-stream-receive-window'],
+          ProtocolParamInputError.initialExceedsMax,
+        );
+      },
+    );
 
     test('converts MB windows using 1048576 bytes per MB', () {
       final result = validateProtocolParamInputs(ProtocolParamType.hysteria2, {
@@ -104,8 +109,10 @@ void main() {
   });
 
   group('patchYamlProtocolParams', () {
-    test('preserves comments, ignored nodes, inline comments, and flow maps', () {
-      const source = '''
+    test(
+      'preserves comments, ignored nodes, inline comments, and flow maps',
+      () {
+        const source = '''
 # header comment
 proxies:
   # - name: commented-hy1
@@ -131,82 +138,88 @@ proxies:
     port: 443
 ''';
 
-      final rules = [
-        ProtocolParamOverride.defaultFor(
-          id: 1,
-          profileId: 1,
-          protocol: ProtocolParamType.hysteria,
-        ).copyWith(values: {'up': '40', 'recv-window-conn': '12'}),
-        ProtocolParamOverride.defaultFor(
-          id: 2,
-          profileId: 1,
-          protocol: ProtocolParamType.hysteria2,
-        ).copyWith(
-          values: {'down': '12.5', 'initial-stream-receive-window': '8'},
-        ),
-        ProtocolParamOverride.defaultFor(
-          id: 3,
-          profileId: 1,
-          protocol: ProtocolParamType.shadowquic,
-        ).copyWith(values: {'keep-alive-interval': '10000', 'cwnd': '64'}),
-      ];
+        final rules = [
+          ProtocolParamOverride.defaultFor(
+            id: 1,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria,
+          ).copyWith(values: {'up': '40', 'recv-window-conn': '12'}),
+          ProtocolParamOverride.defaultFor(
+            id: 2,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria2,
+          ).copyWith(
+            values: {'down': '12.5', 'initial-stream-receive-window': '8'},
+          ),
+          ProtocolParamOverride.defaultFor(
+            id: 3,
+            profileId: 1,
+            protocol: ProtocolParamType.shadowquic,
+          ).copyWith(values: {'keep-alive-interval': '10000', 'cwnd': '64'}),
+        ];
 
-      final patched = patchYamlProtocolParams(source, rules);
-      expect(patched.matchedProxies, 3);
-      expect(patched.modifiedProxies, 3);
-      expect(patched.yaml, contains('# header comment'));
-      expect(patched.yaml, contains('# - name: commented-hy1'));
-      expect(patched.yaml, contains('#   up: 10 Mbps'));
-      expect(patched.yaml, contains('up: 320 Mbps # keep inline'));
-      expect(patched.yaml, contains('up-speed: 320'));
-      expect(patched.yaml, contains('# recv-window-conn: 123'));
-      expect(patched.yaml, contains('recv-window-conn: 12582912'));
-      expect(patched.yaml, contains('fast-open: true'));
-      expect(patched.yaml, contains('password: p # tail comment'));
-      expect(
-        patched.yaml,
-        contains(
-          '- {name: hy2-flow, type: hysteria2, server: hy2.example.com, '
-          'port: 443, down: 100 Mbps, initial-stream-receive-window: 8388608}',
-        ),
-      );
-      expect(patched.yaml, contains('keep-alive-interval: 10000'));
-      expect(patched.yaml, contains('cwnd: 64'));
-      expect(patched.yaml, contains('zero-rtt: true'));
-      expect(patched.yaml, contains('disable-mtu-discovery: false'));
+        final patched = patchYamlProtocolParams(source, rules);
+        expect(patched.matchedProxies, 3);
+        expect(patched.modifiedProxies, 3);
+        expect(patched.yaml, contains('# header comment'));
+        expect(patched.yaml, contains('# - name: commented-hy1'));
+        expect(patched.yaml, contains('#   up: 10 Mbps'));
+        expect(patched.yaml, contains('up: 320 Mbps # keep inline'));
+        expect(patched.yaml, contains('up-speed: 320'));
+        expect(patched.yaml, contains('# recv-window-conn: 123'));
+        expect(patched.yaml, contains('recv-window-conn: 12582912'));
+        expect(patched.yaml, contains('fast-open: true'));
+        expect(patched.yaml, contains('password: p # tail comment'));
+        expect(
+          patched.yaml,
+          contains(
+            '- {name: hy2-flow, type: hysteria2, server: hy2.example.com, '
+            'port: 443, down: 100 Mbps, initial-stream-receive-window: 8388608}',
+          ),
+        );
+        expect(patched.yaml, contains('keep-alive-interval: 10000'));
+        expect(patched.yaml, contains('cwnd: 64'));
+        expect(patched.yaml, contains('zero-rtt: true'));
+        expect(patched.yaml, contains('disable-mtu-discovery: false'));
 
-      final parsed = loadYaml(patched.yaml) as YamlMap;
-      final proxies = parsed['proxies'] as YamlList;
-      expect(proxies.length, 4);
-      final vmess = proxies[3] as YamlMap;
-      expect(vmess.containsKey('up'), isFalse);
-      expect(vmess.containsKey('fast-open'), isFalse);
-    });
+        final parsed = loadYaml(patched.yaml) as YamlMap;
+        final proxies = parsed['proxies'] as YamlList;
+        expect(proxies.length, 4);
+        final vmess = proxies[3] as YamlMap;
+        expect(vmess.containsKey('up'), isFalse);
+        expect(vmess.containsKey('fast-open'), isFalse);
+      },
+    );
 
-    test('preserves CRLF and works with yaml merge anchor without mutating it', () {
-      const source =
-          'base: &base\r\n'
-          '  type: shadowquic\r\n'
-          'proxies:\r\n'
-          '  - name: sq-anchor\r\n'
-          '    <<: *base\r\n'
-          '    server: a.example.com\r\n';
-      final patched = patchYamlProtocolParams(source, [
-        ProtocolParamOverride.defaultFor(
-          id: 1,
-          profileId: 1,
-          protocol: ProtocolParamType.shadowquic,
-        ).copyWith(values: {'up': '25'}),
-      ]);
-      expect(patched.matchedProxies, 1);
-      expect(patched.modifiedProxies, 1);
-      expect(patched.yaml, contains('\r\n'));
-      expect(patched.yaml, isNot(contains('  type: shadowquic\r\n  up:')));
-      expect(patched.yaml, contains('    up: 200 Mbps\r\n'));
-    });
+    test(
+      'preserves CRLF and works with yaml merge anchor without mutating it',
+      () {
+        const source =
+            'base: &base\r\n'
+            '  type: shadowquic\r\n'
+            'proxies:\r\n'
+            '  - name: sq-anchor\r\n'
+            '    <<: *base\r\n'
+            '    server: a.example.com\r\n';
+        final patched = patchYamlProtocolParams(source, [
+          ProtocolParamOverride.defaultFor(
+            id: 1,
+            profileId: 1,
+            protocol: ProtocolParamType.shadowquic,
+          ).copyWith(values: {'up': '25'}),
+        ]);
+        expect(patched.matchedProxies, 1);
+        expect(patched.modifiedProxies, 1);
+        expect(patched.yaml, contains('\r\n'));
+        expect(patched.yaml, isNot(contains('  type: shadowquic\r\n  up:')));
+        expect(patched.yaml, contains('    up: 200 Mbps\r\n'));
+      },
+    );
 
-    test('patches empty scalar values and chain proxies inherit updated params', () {
-      const source = '''
+    test(
+      'patches empty scalar values and chain proxies inherit updated params',
+      () {
+        const source = '''
 proxies:
   - name: relay-hy2
     type: hysteria2
@@ -218,44 +231,45 @@ proxies:
     server: l.example.com
     port: 10443
 ''';
-      final patched = patchYamlProtocolParams(source, [
-        ProtocolParamOverride.defaultFor(
-          id: 1,
-          profileId: 1,
-          protocol: ProtocolParamType.hysteria2,
-        ).copyWith(values: {'up': '20'}),
-        ProtocolParamOverride.defaultFor(
-          id: 2,
-          profileId: 1,
-          protocol: ProtocolParamType.shadowquic,
-        ).copyWith(values: {'down': '50'}),
-      ]);
-      expect(patched.yaml, contains('up: 160 Mbps'));
-      final parsed = loadYaml(patched.yaml) as YamlMap;
-      final configMap = {
-        'proxies': [
-          for (final item in parsed['proxies'] as YamlList)
-            Map<String, dynamic>.from(item as YamlMap),
-        ],
-        'proxy-groups': <Map<String, dynamic>>[],
-      };
-      final chained = applyProxyChainsToConfig(configMap, [
-        const ProxyChain(
-          id: 7,
-          profileId: 1,
-          name: 'c1',
-          relayNodes: ['relay-hy2'],
-          landingNodes: ['land-sq'],
-        ),
-      ]);
-      final allProxies = chained['proxies'] as List;
-      final derived = allProxies.last as Map<String, dynamic>;
-      expect(derived['dialer-proxy'], 'relay-hy2');
-      expect(derived['down'], '400 Mbps');
-      expect(derived['zero-rtt'], isTrue);
-      expect(derived['disable-mtu-discovery'], isFalse);
-      final relay = allProxies.first as Map<String, dynamic>;
-      expect(relay['up'], '160 Mbps');
-    });
+        final patched = patchYamlProtocolParams(source, [
+          ProtocolParamOverride.defaultFor(
+            id: 1,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria2,
+          ).copyWith(values: {'up': '20'}),
+          ProtocolParamOverride.defaultFor(
+            id: 2,
+            profileId: 1,
+            protocol: ProtocolParamType.shadowquic,
+          ).copyWith(values: {'down': '50'}),
+        ]);
+        expect(patched.yaml, contains('up: 160 Mbps'));
+        final parsed = loadYaml(patched.yaml) as YamlMap;
+        final configMap = {
+          'proxies': [
+            for (final item in parsed['proxies'] as YamlList)
+              Map<String, dynamic>.from(item as YamlMap),
+          ],
+          'proxy-groups': <Map<String, dynamic>>[],
+        };
+        final chained = applyProxyChainsToConfig(configMap, [
+          const ProxyChain(
+            id: 7,
+            profileId: 1,
+            name: 'c1',
+            relayNodes: ['relay-hy2'],
+            landingNodes: ['land-sq'],
+          ),
+        ]);
+        final allProxies = chained['proxies'] as List;
+        final derived = allProxies.last as Map<String, dynamic>;
+        expect(derived['dialer-proxy'], 'relay-hy2');
+        expect(derived['down'], '400 Mbps');
+        expect(derived['zero-rtt'], isTrue);
+        expect(derived['disable-mtu-discovery'], isFalse);
+        final relay = allProxies.first as Map<String, dynamic>;
+        expect(relay['up'], '160 Mbps');
+      },
+    );
   });
 }
