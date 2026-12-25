@@ -270,10 +270,9 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
         isSupported &&
         (rulesAsync?.isLoading ?? false) &&
         !(rulesAsync?.hasValue ?? false);
-    final loadError =
-        isSupported && !(rulesAsync?.hasValue ?? false)
-            ? rulesAsync?.error
-            : null;
+    final loadError = isSupported && !(rulesAsync?.hasValue ?? false)
+        ? rulesAsync?.error
+        : null;
 
     final canAddMore =
         isSupported &&
