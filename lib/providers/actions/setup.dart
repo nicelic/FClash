@@ -636,9 +636,13 @@ class SetupAction extends _$SetupAction {
     var profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
     // A refresh failure is surfaced by safeRun; setup keeps the old profile.
     final nextProfile = await globalState.safeRun(
-      () => profile?.checkAndUpdateAndCopy(
-        validate: (path, key) => _core.validateProfile(path, key),
-      ),
+      () => profile?.isGroup == true
+          ? ref
+                .read(profilesActionProvider.notifier)
+                .ensureGroupConfigFile(profile!)
+          : profile?.checkAndUpdateAndCopy(
+              validate: (path, key) => _core.validateProfile(path, key),
+            ),
     );
     if (nextProfile != null) {
       profile = nextProfile;

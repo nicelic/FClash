@@ -55,6 +55,11 @@ Future<Map<String, dynamic>> rawProfileConfig(Ref ref, int profileId) async {
       (state) => (
         type: state?.type,
         updatedAt: state?.lastUpdateDate?.millisecondsSinceEpoch,
+        memberKey: state == null || !state.isGroup
+            ? ''
+            : state.groupMembers
+                  .map((m) => '${m.id}:${m.kind.name}:${m.url}')
+                  .join('|'),
       ),
     ),
   );

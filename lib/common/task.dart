@@ -376,20 +376,32 @@ Future<({String yaml, String md5})> _makeRealProfileTask(
         .toList();
   }
   rawConfig['rules'] = rules;
-  final nextConfig = data.proxyChains.isEmpty
-      ? Map<String, dynamic>.from(rawConfig)
-      : applyProxyChainsToConfig(
+  final chainResult = data.proxyChains.isEmpty
+      ? (
+          config: Map<String, dynamic>.from(rawConfig),
+          generatedGroupNames: const <String>{},
+        )
+      : applyProxyChainsWithMetadata(
           Map<String, dynamic>.from(rawConfig),
           data.proxyChains,
         );
-  _applyTestUrlOverride(nextConfig, data.testUrlOverride);
+  final nextConfig = chainResult.config;
+  _applyTestUrlOverride(
+    nextConfig,
+    data.testUrlOverride,
+    skipGroups: chainResult.generatedGroupNames,
+  );
   final yaml = await _encodeYaml(nextConfig);
   return (yaml: yaml, md5: yaml.toMd5());
 }
 
 const _autoTestGroupTypes = {'url-test', 'fallback', 'load-balance'};
 
-void _applyTestUrlOverride(Map<String, dynamic> config, String testUrl) {
+void _applyTestUrlOverride(
+  Map<String, dynamic> config,
+  String testUrl, {
+  Set<String> skipGroups = const {},
+}) {
   if (testUrl.isEmpty) {
     return;
   }
@@ -398,7 +410,11 @@ void _applyTestUrlOverride(Map<String, dynamic> config, String testUrl) {
     config['proxy-groups'] = [
       for (final item in rawGroups)
         if (item is Map)
-          _overrideGroupTestUrl(Map<String, dynamic>.from(item), testUrl)
+          _overrideGroupTestUrl(
+            Map<String, dynamic>.from(item),
+            testUrl,
+            skipGroups: skipGroups,
+          )
         else
           item,
     ];
@@ -414,8 +430,12 @@ void _applyTestUrlOverride(Map<String, dynamic> config, String testUrl) {
 
 Map<String, dynamic> _overrideGroupTestUrl(
   Map<String, dynamic> group,
-  String testUrl,
-) {
+  String testUrl, {
+  Set<String> skipGroups = const {},
+}) {
+  if (skipGroups.contains(group['name'])) {
+    return group;
+  }
   if (group.containsKey('url') || _autoTestGroupTypes.contains(group['type'])) {
     group['url'] = testUrl;
     group.remove('expected-status');
@@ -446,6 +466,7 @@ typedef ShakingStoreArgs = ({
   Iterable<int> profileIds,
   Iterable<int> scriptIds,
   Iterable<String> providerFileNames,
+  Map<int, Set<int>>? liveGroupMemberIds,
 });
 
 Future<List<String>> shakingProfileTask(ShakingStoreArgs data) async {
@@ -463,6 +484,7 @@ Future<List<String>> _shakingProfileTask(
     profileIds: data.args.profileIds,
     scriptIds: data.args.scriptIds,
     providerFileNames: data.args.providerFileNames,
+    liveGroupMemberIds: data.args.liveGroupMemberIds,
     profilesDirPath: await appPath.profilesPath,
     groupMembersDirPath: await appPath.groupMembersRootPath,
     providersDirPath: await appPath.getProvidersRootPath(),
@@ -476,6 +498,7 @@ List<String> shakeOrphanFiles({
   required Iterable<int> profileIds,
   required Iterable<int> scriptIds,
   required Iterable<String> providerFileNames,
+  Map<int, Set<int>>? liveGroupMemberIds,
   required String profilesDirPath,
   String? groupMembersDirPath,
   required String providersDirPath,
@@ -513,6 +536,16 @@ List<String> shakeOrphanFiles({
       isLiveId(profileIds),
       includeDirectories: true,
     );
+    if (liveGroupMemberIds != null) {
+      final profileIdSet = profileIds.toSet();
+      for (final entry in liveGroupMemberIds.entries) {
+        if (!profileIdSet.contains(entry.key)) continue;
+        scanDirectory(
+          Directory(join(groupMembersDirPath, entry.key.toString())),
+          isLiveId(entry.value),
+        );
+      }
+    }
   }
   scanDirectory(
     Directory(providersDirPath),

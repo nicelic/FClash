@@ -2,8 +2,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
-const _autoGroupTypes = {'url-test', 'fallback', 'load-balance'};
-const _reservedProxyNames = {
+const proxyChainReservedNames = {
   'DIRECT',
   'REJECT',
   'REJECT-DROP',
@@ -12,6 +11,8 @@ const _reservedProxyNames = {
   'PASS-RULE',
   'GLOBAL',
 };
+
+const _autoGroupTypes = {'url-test', 'fallback', 'load-balance'};
 const _udpDependentProxyTypes = {
   'hysteria',
   'hysteria2',
@@ -19,21 +20,77 @@ const _udpDependentProxyTypes = {
   'shadowquic',
   'wireguard',
 };
+const _suspiciousShrinkMaxNodes = 3;
 
 final _proxyChainExcludePattern = '^${RegExp.escape(proxyChainDerivedPrefix)}';
+final _httpStatusTokenPattern = RegExp(r'^(\d{3})(?:-(\d{3}))?$');
+
+typedef ProxyChainApplyResult = ({
+  Map<String, dynamic> config,
+  Set<String> generatedGroupNames,
+});
+
+bool isReservedOrDerivedProxyChainName(String name) {
+  final trimmed = name.trim();
+  return proxyChainReservedNames.contains(trimmed) ||
+      trimmed.startsWith(proxyChainDerivedPrefix);
+}
+
+bool isValidProxyChainTestUrl(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return true;
+  }
+  final uri = Uri.tryParse(trimmed);
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
+}
+
+bool isValidProxyChainExpectedStatus(String raw) {
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return true;
+  }
+  for (final part in trimmed.split('/')) {
+    final match = _httpStatusTokenPattern.firstMatch(part.trim());
+    if (match == null) {
+      return false;
+    }
+    final start = int.parse(match.group(1)!);
+    final endText = match.group(2);
+    final end = endText == null ? start : int.parse(endText);
+    if (start < 100 || end > 599 || start > end) {
+      return false;
+    }
+  }
+  return true;
+}
+
+int? parseBoundedInt(String raw, {required int min, required int max}) {
+  final value = int.tryParse(raw.trim());
+  if (value == null || value < min || value > max) {
+    return null;
+  }
+  return value;
+}
 
 class ProxyChainReconcileResult {
   final List<ProxyChain> keptChains;
   final List<ProxyChain> removedChains;
   final Map<String, List<String>> removedNodesByChain;
   final bool skippedEmptySubscription;
+  final bool skippedSuspiciousShrink;
 
   const ProxyChainReconcileResult({
     required this.keptChains,
     required this.removedChains,
     required this.removedNodesByChain,
     this.skippedEmptySubscription = false,
+    this.skippedSuspiciousShrink = false,
   });
+
+  bool get isSkipped => skippedEmptySubscription || skippedSuspiciousShrink;
 
   bool get hasChanges =>
       removedChains.isNotEmpty || removedNodesByChain.isNotEmpty;
@@ -42,12 +99,29 @@ class ProxyChainReconcileResult {
 List<String> _dedupeExisting(Iterable<String> names, Set<String> available) {
   final seen = <String>{};
   final result = <String>[];
-  for (final name in names) {
+  for (final raw in names) {
+    final name = raw.trim();
     if (available.contains(name) && seen.add(name)) {
       result.add(name);
     }
   }
   return result;
+}
+
+bool _isPureReservedGroup(Map<String, dynamic> group) {
+  if (group['include-all'] == true ||
+      group['include-all-proxies'] == true ||
+      group['include-all-providers'] == true ||
+      (group['use'] is List && (group['use'] as List).isNotEmpty)) {
+    return false;
+  }
+  final rawMembers = group['proxies'];
+  if (rawMembers is! List || rawMembers.isEmpty) {
+    return false;
+  }
+  return rawMembers.every(
+    (item) => proxyChainReservedNames.contains(item.toString().trim()),
+  );
 }
 
 Set<String> extractRawProxyNames(Map<String, dynamic> rawConfig) {
@@ -61,10 +135,11 @@ Set<String> extractRawProxyNames(Map<String, dynamic> rawConfig) {
       continue;
     }
     final name = entry['name'];
-    if (name is String &&
-        name.isNotEmpty &&
-        !name.startsWith(proxyChainDerivedPrefix)) {
-      names.add(name);
+    if (name is String) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty && !trimmed.startsWith(proxyChainDerivedPrefix)) {
+        names.add(trimmed);
+      }
     }
   }
   return names;
@@ -81,8 +156,11 @@ Set<String> extractRawGroupNames(Map<String, dynamic> rawConfig) {
       continue;
     }
     final name = entry['name'];
-    if (name is String && name.isNotEmpty) {
-      names.add(name);
+    if (name is String) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty) {
+        names.add(trimmed);
+      }
     }
   }
   return names;
@@ -101,34 +179,61 @@ ProxyChainReconcileResult reconcileProxyChains({
           chains.isNotEmpty && availableProxyNames.isEmpty,
     );
   }
+  final trimmedAvailable = {
+    for (final name in availableProxyNames) name.trim(),
+  };
   final kept = <ProxyChain>[];
   final removed = <ProxyChain>[];
   final removedNodesByChain = <String, List<String>>{};
+  var anyOverlap = false;
   for (final chain in chains) {
-    final validLandings = _dedupeExisting(
-      chain.landingNodes,
-      availableProxyNames,
-    );
+    for (final name in chain.relayNodes) {
+      if (trimmedAvailable.contains(name.trim())) {
+        anyOverlap = true;
+      }
+    }
+    for (final name in chain.landingNodes) {
+      if (trimmedAvailable.contains(name.trim())) {
+        anyOverlap = true;
+      }
+    }
+    final validLandings = _dedupeExisting(chain.landingNodes, trimmedAvailable);
     final landingSet = validLandings.toSet();
     final validRelays = _dedupeExisting(
       chain.relayNodes,
-      availableProxyNames,
+      trimmedAvailable,
     ).where((name) => !landingSet.contains(name)).toList();
     final removedNodes = <String>[
       for (final name in chain.relayNodes)
-        if (!validRelays.contains(name)) name,
+        if (!validRelays.contains(name.trim())) name,
       for (final name in chain.landingNodes)
-        if (!validLandings.contains(name)) name,
+        if (!validLandings.contains(name.trim())) name,
     ];
     if (validRelays.isEmpty || validLandings.isEmpty) {
       removed.add(chain);
       continue;
     }
+    final trimmedName = chain.name.trim();
     if (removedNodes.isNotEmpty) {
-      removedNodesByChain[chain.name] = removedNodes.toSet().toList();
+      removedNodesByChain[trimmedName] = removedNodes.toSet().toList();
     }
     kept.add(
-      chain.copyWith(relayNodes: validRelays, landingNodes: validLandings),
+      chain.copyWith(
+        name: trimmedName,
+        relayNodes: validRelays,
+        landingNodes: validLandings,
+      ),
+    );
+  }
+  // Guard against expired subscriptions that replace nodes with a few notices.
+  if (removed.length == chains.length &&
+      !anyOverlap &&
+      trimmedAvailable.length <= _suspiciousShrinkMaxNodes) {
+    return ProxyChainReconcileResult(
+      keptChains: chains,
+      removedChains: const [],
+      removedNodesByChain: const {},
+      skippedSuspiciousShrink: true,
     );
   }
   return ProxyChainReconcileResult(
@@ -175,11 +280,13 @@ Map<String, Map<String, dynamic>> extractRawProxyMap(
       continue;
     }
     final name = entry['name'];
-    if (name is String &&
-        name.isNotEmpty &&
-        !name.startsWith(proxyChainDerivedPrefix) &&
-        !result.containsKey(name)) {
-      result[name] = Map<String, dynamic>.from(entry);
+    if (name is String) {
+      final trimmed = name.trim();
+      if (trimmed.isNotEmpty &&
+          !trimmed.startsWith(proxyChainDerivedPrefix) &&
+          !result.containsKey(trimmed)) {
+        result[trimmed] = Map<String, dynamic>.from(entry);
+      }
     }
   }
   return result;
@@ -189,23 +296,30 @@ Map<String, dynamic> applyProxyChainsToConfig(
   Map<String, dynamic> rawConfig,
   List<ProxyChain> chains,
 ) {
+  return applyProxyChainsWithMetadata(rawConfig, chains).config;
+}
+
+ProxyChainApplyResult applyProxyChainsWithMetadata(
+  Map<String, dynamic> rawConfig,
+  List<ProxyChain> chains,
+) {
   if (chains.isEmpty) {
-    return rawConfig;
+    return (config: rawConfig, generatedGroupNames: const {});
   }
   final rawProxies = rawConfig['proxies'];
   if (rawProxies is! List) {
-    return rawConfig;
+    return (config: rawConfig, generatedGroupNames: const {});
   }
   final proxyMap = extractRawProxyMap(rawConfig);
   if (proxyMap.isEmpty) {
-    return rawConfig;
+    return (config: rawConfig, generatedGroupNames: const {});
   }
   final availableNames = proxyMap.keys.toSet();
   final rawGroupsList = rawConfig['proxy-groups'] is List
       ? rawConfig['proxy-groups'] as List
       : const [];
   final existingNames = <String>{
-    ..._reservedProxyNames,
+    ...proxyChainReservedNames,
     ...availableNames,
     ...extractRawGroupNames(rawConfig),
   };
@@ -267,7 +381,7 @@ Map<String, dynamic> applyProxyChainsToConfig(
           ? proxyChainMinIntervalSeconds
           : chain.interval;
       final timeout = chain.timeout < proxyChainMinTimeoutMillis
-          ? proxyChainDefaultTimeoutMillis
+          ? proxyChainMinTimeoutMillis
           : chain.timeout;
       final maxFailedTimes = chain.maxFailedTimes < proxyChainMinMaxFailedTimes
           ? proxyChainMinMaxFailedTimes
@@ -292,7 +406,7 @@ Map<String, dynamic> applyProxyChainsToConfig(
   }
 
   if (exposedGroupNames.isEmpty) {
-    return rawConfig;
+    return (config: rawConfig, generatedGroupNames: const {});
   }
 
   final updatedGroups = <Map<String, dynamic>>[];
@@ -311,7 +425,10 @@ Map<String, dynamic> applyProxyChainsToConfig(
     final name = group['name'];
     final isHidden = group['hidden'] == true;
     final isAuto = type is String && _autoGroupTypes.contains(type);
-    if (!isAuto && !isHidden && name != 'GLOBAL') {
+    if (!isAuto &&
+        !isHidden &&
+        name != 'GLOBAL' &&
+        !_isPureReservedGroup(group)) {
       final proxies = group['proxies'] is List
           ? List<String>.from(
               (group['proxies'] as List).map((e) => e.toString()),
@@ -330,7 +447,7 @@ Map<String, dynamic> applyProxyChainsToConfig(
   final nextConfig = Map<String, dynamic>.from(rawConfig);
   nextConfig['proxies'] = [...rawProxies, ...addedProxies];
   nextConfig['proxy-groups'] = [...updatedGroups, ...addedGroups];
-  return nextConfig;
+  return (config: nextConfig, generatedGroupNames: exposedGroupNames.toSet());
 }
 
 String _uniqueName(String base, Set<String> taken) {

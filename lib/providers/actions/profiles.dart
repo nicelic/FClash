@@ -12,7 +12,7 @@ typedef _RemoteMemberResult = ({
 
 @Riverpod(keepAlive: true)
 class ProfilesAction extends _$ProfilesAction {
-  final _groupLocks = <int, Future<void>>{};
+  final _profileLocks = <int, Future<void>>{};
 
   CoreController get _core => ref.read(coreHandlerProvider);
 
@@ -31,22 +31,27 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  bool _profileExists(int id) =>
+      ref.read(profilesProvider).any((item) => item.id == id);
+
   Future<void> deleteProfile(int id) async {
-    await ref.read(profilesProvider.notifier).del(id);
-    ref.read(proxiesActionProvider.notifier).clearPendingAutoDelayTest(id);
-    ref.read(nodeRegionProvider.notifier).removeProfile(id);
-    await clearEffect(id);
-    final currentProfileId = ref.read(currentProfileIdProvider);
-    if (currentProfileId == id) {
-      final profiles = ref.read(profilesProvider);
-      if (profiles.isNotEmpty) {
-        final updateId = profiles.first.id;
-        ref.read(currentProfileIdProvider.notifier).value = updateId;
-      } else {
-        ref.read(currentProfileIdProvider.notifier).value = null;
-        unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
+    await _runProfileExclusive(id, () async {
+      await ref.read(profilesProvider.notifier).del(id);
+      ref.read(proxiesActionProvider.notifier).clearPendingAutoDelayTest(id);
+      ref.read(nodeRegionProvider.notifier).removeProfile(id);
+      await clearEffect(id);
+      final currentProfileId = ref.read(currentProfileIdProvider);
+      if (currentProfileId == id) {
+        final profiles = ref.read(profilesProvider);
+        if (profiles.isNotEmpty) {
+          final updateId = profiles.first.id;
+          ref.read(currentProfileIdProvider.notifier).value = updateId;
+        } else {
+          ref.read(currentProfileIdProvider.notifier).value = null;
+          unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
+        }
       }
-    }
+    });
   }
 
   Future<String> validateConfigWithData(String data) async {
@@ -68,7 +73,7 @@ class ProfilesAction extends _$ProfilesAction {
         continue;
       }
       try {
-        await updateProfile(profile);
+        await updateProfile(profile, interactive: false);
       } catch (e) {
         commonPrint.log(compactError(e), logLevel: LogLevel.warning);
       }
@@ -162,38 +167,54 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> updateProfile(
     Profile profile, {
     bool showLoading = false,
+    bool interactive = true,
   }) async {
     if (profile.type == ProfileType.group) {
-      await updateGroupProfile(profile, showLoading: showLoading);
+      await updateGroupProfile(
+        profile,
+        showLoading: showLoading,
+        interactive: interactive,
+      );
       return;
     }
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
     try {
-      ref.read(profilesProvider.notifier).put(profile);
-      final newProfile = await profile.update(
-        validate: (path, key) => _core.validateProfile(path, key),
-      );
-      ref.read(profilesProvider.notifier).put(newProfile);
-      await _reconcileProxyChains(newProfile);
-      if (profile.id == ref.read(currentProfileIdProvider)) {
-        ref
-            .read(setupActionProvider.notifier)
-            .applyProfileDebounce(silence: true);
-      } else {
-        final label = ref
-            .read(profilesProvider.notifier)
-            .labeled(newProfile)
-            .realLabel;
-        unawaited(
-          ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
-            ProviderKind.proxy,
-            {label},
-            force: true,
-          ),
+      await _runProfileExclusive(profile.id, () async {
+        if (!_profileExists(profile.id)) {
+          return;
+        }
+        ref.read(profilesProvider.notifier).put(profile);
+        final newProfile = await profile.update(
+          validate: (path, key) => _core.validateProfile(path, key),
         );
-      }
+        if (!_profileExists(profile.id)) {
+          await File(
+            await appPath.getProfilePath(profile.id.toString()),
+          ).safeDelete();
+          return;
+        }
+        ref.read(profilesProvider.notifier).put(newProfile);
+        await _reconcileProxyChainsLocked(newProfile);
+        if (profile.id == ref.read(currentProfileIdProvider)) {
+          ref
+              .read(setupActionProvider.notifier)
+              .applyProfileDebounce(silence: true);
+        } else {
+          final label = ref
+              .read(profilesProvider.notifier)
+              .labeled(newProfile)
+              .realLabel;
+          unawaited(
+            ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
+              ProviderKind.proxy,
+              {label},
+              force: true,
+            ),
+          );
+        }
+      });
     } finally {
       if (operation != null) {
         ref
@@ -494,8 +515,8 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(profilesProvider.notifier).reorder(profiles);
   }
 
-  Future<void> _reconcileProxyChains(Profile profile) async {
-    if (profile.type == ProfileType.custom) {
+  Future<void> _reconcileProxyChainsLocked(Profile profile) async {
+    if (profile.type == ProfileType.custom || !_profileExists(profile.id)) {
       return;
     }
     final chains = await database.proxyChainsDao.query(profile.id).get();
@@ -512,12 +533,15 @@ class ProfilesAction extends _$ProfilesAction {
       );
       return;
     }
+    if (!_profileExists(profile.id)) {
+      return;
+    }
     final availableNames = extractRawProxyNames(rawConfig);
     final ProxyChainReconcileResult result = reconcileProxyChains(
       chains: chains,
       availableProxyNames: availableNames,
     );
-    if (result.skippedEmptySubscription) {
+    if (result.isSkipped) {
       dialogs.showNotifier(
         currentAppLocalizations.proxyChainSkippedEmptyTip,
         level: MessageLevel.warning,
@@ -567,40 +591,118 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  void saveProxyChain(ProxyChain chain, {String? previousName}) {
+  Future<void> saveProxyChain(ProxyChain chain, {String? previousName}) {
     final profileId = chain.profileId;
-    ref.read(proxyChainsProvider(profileId).notifier).put(chain);
-    if (previousName != null && previousName != chain.name) {
-      final profile = ref.read(profilesProvider).getProfile(profileId);
-      if (profile != null) {
-        ref
-            .read(profilesProvider.notifier)
-            .put(
-              renameProxyChainInProfile(
-                profile,
-                oldName: previousName,
-                newName: chain.name,
-              ),
-            );
+    return _runProfileExclusive(profileId, () async {
+      if (!_profileExists(profileId)) {
+        return;
       }
-    }
-    if (profileId == ref.read(currentProfileIdProvider)) {
-      ref.read(setupActionProvider.notifier).applyProfileDebounce();
-    }
+      final trimmedName = chain.name.trim();
+      if (trimmedName.isEmpty) {
+        throw MessageException(currentAppLocalizations.proxyChainNameRequired);
+      }
+      if (isReservedOrDerivedProxyChainName(trimmedName)) {
+        throw MessageException(currentAppLocalizations.proxyChainNameDuplicate);
+      }
+      final existing = await database.proxyChainsDao.query(profileId).get();
+      if (existing.any(
+        (item) => item.id != chain.id && item.name.trim() == trimmedName,
+      )) {
+        throw MessageException(currentAppLocalizations.proxyChainNameDuplicate);
+      }
+      final matchIndex = existing.indexWhere((item) => item.id == chain.id);
+      final order = matchIndex == -1
+          ? (existing.isEmpty
+                ? 0
+                : existing.fold<int>(
+                        0,
+                        (max, item) =>
+                            (item.order ?? 0) > max ? (item.order ?? 0) : max,
+                      ) +
+                      1)
+          : (chain.order ?? existing[matchIndex].order ?? matchIndex);
+      final saved = chain.copyWith(
+        name: trimmedName,
+        profileId: profileId,
+        order: order,
+        relayNodes: [for (final node in chain.relayNodes) node.trim()],
+        landingNodes: [for (final node in chain.landingNodes) node.trim()],
+      );
+      await database.proxyChainsDao.put(saved);
+      final oldName = previousName?.trim();
+      if (oldName != null && oldName.isNotEmpty && oldName != trimmedName) {
+        final profile = ref.read(profilesProvider).getProfile(profileId);
+        if (profile != null) {
+          ref
+              .read(profilesProvider.notifier)
+              .put(
+                renameProxyChainInProfile(
+                  profile,
+                  oldName: oldName,
+                  newName: trimmedName,
+                ),
+              );
+        }
+      }
+      if (profileId == ref.read(currentProfileIdProvider)) {
+        ref.read(setupActionProvider.notifier).applyProfileDebounce();
+      }
+    });
   }
 
-  void deleteProxyChain(ProxyChain chain) {
+  Future<void> deleteProxyChain(ProxyChain chain) {
     final profileId = chain.profileId;
-    ref.read(proxyChainsProvider(profileId).notifier).del(chain.id);
-    final profile = ref.read(profilesProvider).getProfile(profileId);
-    if (profile != null) {
-      ref
-          .read(profilesProvider.notifier)
-          .put(cleanRemovedProxyChainsFromProfile(profile, {chain.name}));
+    return _runProfileExclusive(profileId, () async {
+      await database.proxyChainsDao.del(chain.id);
+      final profile = ref.read(profilesProvider).getProfile(profileId);
+      if (profile != null) {
+        final removedNames = {chain.name, chain.name.trim()};
+        ref
+            .read(profilesProvider.notifier)
+            .put(cleanRemovedProxyChainsFromProfile(profile, removedNames));
+      }
+      if (profileId == ref.read(currentProfileIdProvider)) {
+        ref.read(setupActionProvider.notifier).applyProfileDebounce();
+      }
+    });
+  }
+
+  Future<Profile?> ensureGroupConfigFile(Profile profile) async {
+    if (!profile.isGroup) {
+      return null;
     }
-    if (profileId == ref.read(currentProfileIdProvider)) {
-      ref.read(setupActionProvider.notifier).applyProfileDebounce();
+    final mergedPath = await appPath.getProfilePath(profile.id.toString());
+    if (await File(mergedPath).exists()) {
+      return null;
     }
+    return _runProfileExclusive(profile.id, () async {
+      final latest = ref.read(profilesProvider).getProfile(profile.id);
+      if (latest == null ||
+          !latest.isGroup ||
+          latest.groupMembers.isEmpty ||
+          await File(mergedPath).exists()) {
+        return null;
+      }
+      final mainCacheExists = await File(
+        await appPath.getGroupMemberPath(
+          latest.id,
+          latest.groupMembers.first.id,
+        ),
+      ).exists();
+      if (mainCacheExists) {
+        return _rebuildAndSaveGroupConfig(latest, notify: false);
+      }
+      if (latest.hasRemoteGroupMembers) {
+        await _updateGroupProfileLocked(
+          latest,
+          showLoading: false,
+          interactive: false,
+          notify: false,
+        );
+        return ref.read(profilesProvider).getProfile(latest.id);
+      }
+      return null;
+    });
   }
 
   Future<void> clearEffect(int profileId) async {
@@ -627,21 +729,21 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  Future<T> _runGroupExclusive<T>(
-    int groupId,
+  Future<T> _runProfileExclusive<T>(
+    int profileId,
     Future<T> Function() action,
   ) async {
-    final previous = _groupLocks[groupId] ?? Future<void>.value();
+    final previous = _profileLocks[profileId] ?? Future<void>.value();
     final gate = Completer<void>();
     final tail = gate.future;
-    _groupLocks[groupId] = tail;
+    _profileLocks[profileId] = tail;
     await previous;
     try {
       return await action();
     } finally {
       gate.complete();
-      if (identical(_groupLocks[groupId], tail)) {
-        unawaited(_groupLocks.remove(groupId));
+      if (identical(_profileLocks[profileId], tail)) {
+        unawaited(_profileLocks.remove(profileId));
       }
     }
   }
@@ -847,6 +949,7 @@ class ProfilesAction extends _$ProfilesAction {
   Future<void> updateGroupProfile(
     Profile profile, {
     bool showLoading = false,
+    bool interactive = true,
   }) async {
     if (!profile.hasRemoteGroupMembers) {
       return;
@@ -855,73 +958,14 @@ class ProfilesAction extends _$ProfilesAction {
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
     try {
-      await _runGroupExclusive(profile.id, () async {
-        final appLocalizations = currentAppLocalizations;
-        final latest =
-            ref.read(profilesProvider).getProfile(profile.id) ?? profile;
-        final members = List<ProfileGroupMember>.from(latest.groupMembers);
-        final remoteIndices = <int>{
-          for (var i = 0; i < members.length; i++)
-            if (members[i].kind == GroupMemberKind.url) i,
-        };
-        if (remoteIndices.isEmpty) {
-          return;
-        }
-        final results = await _fetchRemoteMembers(
-          latest.id,
-          members,
-          remoteIndices,
-        );
-        var anySucceeded = false;
-        var nextSubscriptionInfo = latest.subscriptionInfo;
-        for (final i in remoteIndices.toList()..sort()) {
-          final result = results[i]!;
-          if (result.error != null) {
-            members[i] = members[i].copyWith(
-              lastError: userFacingErrorMessage(
-                result.error!,
-                appLocalizations,
-              ),
-            );
-          } else {
-            anySucceeded = true;
-            members[i] = result.member.copyWith(lastError: null);
-            if (i == 0 && result.subscriptionInfo != null) {
-              nextSubscriptionInfo = result.subscriptionInfo;
-            }
-          }
-        }
-        final updated = latest.copyWith(
-          groupMembers: members,
-          subscriptionInfo: nextSubscriptionInfo,
-          url: members.first.kind == GroupMemberKind.url
-              ? members.first.url
-              : latest.url,
-          ageSecretKey: members.first.kind == GroupMemberKind.url
-              ? members.first.ageSecretKey
-              : latest.ageSecretKey,
-        );
-        final mainCacheExists = await File(
-          await appPath.getGroupMemberPath(latest.id, members.first.id),
-        ).exists();
-        if (!mainCacheExists) {
-          ref.read(profilesProvider.notifier).put(updated);
-          final mainResult = results[0];
-          final mainError = mainResult?.error;
-          if (mainError != null) {
-            Error.throwWithStackTrace(
-              mainError,
-              mainResult?.stackTrace ?? StackTrace.current,
-            );
-          }
-          return;
-        }
-        if (!anySucceeded) {
-          ref.read(profilesProvider.notifier).put(updated);
-          return;
-        }
-        await _rebuildAndSaveGroupConfig(updated, reconcileChains: true);
-      });
+      await _runProfileExclusive(
+        profile.id,
+        () => _updateGroupProfileLocked(
+          profile,
+          showLoading: showLoading,
+          interactive: interactive,
+        ),
+      );
     } finally {
       if (operation != null) {
         ref
@@ -931,10 +975,123 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  Future<void> _updateGroupProfileLocked(
+    Profile profile, {
+    required bool showLoading,
+    required bool interactive,
+    bool notify = true,
+  }) async {
+    final appLocalizations = currentAppLocalizations;
+    final latest = ref.read(profilesProvider).getProfile(profile.id);
+    if (latest == null || latest.groupMembers.isEmpty) {
+      return;
+    }
+    final members = List<ProfileGroupMember>.from(latest.groupMembers);
+    final remoteIndices = <int>{
+      for (var i = 0; i < members.length; i++)
+        if (members[i].kind == GroupMemberKind.url) i,
+    };
+    if (remoteIndices.isEmpty) {
+      return;
+    }
+    final stagingDir = await _createGroupStagingDir(latest.id);
+    try {
+      final targetPaths = <int, String>{
+        for (final i in remoteIndices)
+          i: join(stagingDir.path, '${members[i].id}.yaml'),
+      };
+      final results = await _fetchRemoteMembers(
+        latest.id,
+        members,
+        remoteIndices,
+        interactive: interactive,
+        targetPaths: targetPaths,
+      );
+      if (!_profileExists(latest.id)) {
+        return;
+      }
+      var anySucceeded = false;
+      final mainSucceeded =
+          !remoteIndices.contains(0) || results[0]?.error == null;
+      final stagedMemberPaths = <int, String>{};
+      final failures = <UpdatingMessage>[];
+      var nextSubscriptionInfo = latest.subscriptionInfo;
+      for (final i in remoteIndices.toList()..sort()) {
+        final result = results[i]!;
+        if (result.error != null) {
+          final message = userFacingErrorMessage(
+            result.error!,
+            appLocalizations,
+          );
+          members[i] = members[i].copyWith(lastError: message);
+          failures.add(
+            UpdatingMessage(label: members[i].url, message: message),
+          );
+        } else {
+          anySucceeded = true;
+          members[i] = result.member.copyWith(lastError: null);
+          stagedMemberPaths[members[i].id] = targetPaths[i]!;
+          if (i == 0 && result.subscriptionInfo != null) {
+            nextSubscriptionInfo = result.subscriptionInfo;
+          }
+        }
+      }
+      final updated = latest.copyWith(
+        groupMembers: members,
+        subscriptionInfo: nextSubscriptionInfo,
+        url: members.first.kind == GroupMemberKind.url
+            ? members.first.url
+            : latest.url,
+        ageSecretKey: members.first.kind == GroupMemberKind.url
+            ? members.first.ageSecretKey
+            : latest.ageSecretKey,
+      );
+      final mainMemberId = members.first.id;
+      final mainAvailable =
+          stagedMemberPaths.containsKey(mainMemberId) ||
+          await File(
+            await appPath.getGroupMemberPath(latest.id, mainMemberId),
+          ).exists();
+      if (!mainAvailable) {
+        ref.read(profilesProvider.notifier).put(updated);
+        final mainResult = results[0];
+        final mainError = mainResult?.error;
+        if (mainError != null) {
+          Error.throwWithStackTrace(
+            mainError,
+            mainResult?.stackTrace ?? StackTrace.current,
+          );
+        }
+        return;
+      }
+      if (!anySucceeded) {
+        ref.read(profilesProvider.notifier).put(updated);
+        if (showLoading) {
+          dialogs.showFailures(failures);
+        }
+        return;
+      }
+      await _rebuildAndSaveGroupConfig(
+        updated,
+        reconcileChains: true,
+        notify: notify,
+        advanceLastUpdate: mainSucceeded,
+        stagedMemberPaths: stagedMemberPaths,
+      );
+      if (showLoading && failures.isNotEmpty) {
+        dialogs.showFailures(failures);
+      }
+    } finally {
+      await stagingDir.safeDelete(recursive: true);
+    }
+  }
+
   Future<void> removeGroupMember(Profile profile, int memberId) async {
-    await _runGroupExclusive(profile.id, () async {
-      final latest =
-          ref.read(profilesProvider).getProfile(profile.id) ?? profile;
+    await _runProfileExclusive(profile.id, () async {
+      final latest = ref.read(profilesProvider).getProfile(profile.id);
+      if (latest == null || latest.groupMembers.isEmpty) {
+        return;
+      }
       final index = latest.groupMembers.indexWhere(
         (member) => member.id == memberId,
       );
@@ -943,18 +1100,28 @@ class ProfilesAction extends _$ProfilesAction {
       }
       final nextMembers = List<ProfileGroupMember>.from(latest.groupMembers)
         ..removeAt(index);
-      await File(
-        await appPath.getGroupMemberPath(latest.id, memberId),
-      ).safeDelete();
-      final updated = latest.copyWith(groupMembers: nextMembers);
+      final hasRemote = nextMembers.any(
+        (member) => member.kind == GroupMemberKind.url,
+      );
+      final updated = latest.copyWith(
+        groupMembers: nextMembers,
+        autoUpdate: hasRemote && latest.autoUpdate,
+      );
       final mainCacheExists = await File(
         await appPath.getGroupMemberPath(latest.id, nextMembers.first.id),
       ).exists();
       if (!mainCacheExists) {
+        await File(
+          await appPath.getGroupMemberPath(latest.id, memberId),
+        ).safeDelete();
         ref.read(profilesProvider.notifier).put(updated);
         return;
       }
-      await _rebuildAndSaveGroupConfig(updated, reconcileChains: true);
+      await _rebuildAndSaveGroupConfig(
+        updated,
+        reconcileChains: true,
+        deletedMemberIds: [memberId],
+      );
     });
   }
 
@@ -966,124 +1133,172 @@ class ProfilesAction extends _$ProfilesAction {
     required List<ProfileGroupMember> nextMembers,
     Uint8List? uploadedFileData,
   }) async {
-    await _runGroupExclusive(original.id, () async {
+    await _runProfileExclusive(original.id, () async {
       final appLocalizations = currentAppLocalizations;
+      final latest = ref.read(profilesProvider).getProfile(original.id);
+      if (latest == null) {
+        return;
+      }
+      if (nextMembers.isEmpty) {
+        throw MessageException(appLocalizations.profileGroupMembersEmpty);
+      }
       final oldById = {
-        for (final member in original.groupMembers) member.id: member,
+        for (final member in latest.groupMembers) member.id: member,
       };
       final nextIds = {for (final member in nextMembers) member.id};
-      for (final oldId in oldById.keys) {
-        if (!nextIds.contains(oldId)) {
-          await File(
-            await appPath.getGroupMemberPath(original.id, oldId),
-          ).safeDelete();
-        }
-      }
+      final deletedMemberIds = [
+        for (final oldId in oldById.keys)
+          if (!nextIds.contains(oldId)) oldId,
+      ];
 
       final members = List<ProfileGroupMember>.from(nextMembers);
       final remoteToFetch = <int>{};
       var membersDirty =
-          members.length != original.groupMembers.length ||
+          members.length != latest.groupMembers.length ||
           List.generate(
             members.length,
             (i) =>
-                members[i].id != original.groupMembers[i].id ||
-                members[i].url != original.groupMembers[i].url ||
-                members[i].ageSecretKey !=
-                    original.groupMembers[i].ageSecretKey,
+                members[i].id != latest.groupMembers[i].id ||
+                members[i].kind != latest.groupMembers[i].kind ||
+                members[i].url != latest.groupMembers[i].url ||
+                members[i].ageSecretKey != latest.groupMembers[i].ageSecretKey,
           ).any((changed) => changed);
       var anyRemoteSucceeded = false;
-      var nextSubscriptionInfo = original.subscriptionInfo;
+      var mainSucceeded = true;
+      var nextSubscriptionInfo = latest.subscriptionInfo;
 
-      for (var i = 0; i < members.length; i++) {
-        final member = members[i];
-        final previous = oldById[member.id];
-        final cacheFile = File(
-          await appPath.getGroupMemberPath(original.id, member.id),
-        );
-        final cacheExists = await cacheFile.exists();
-        final sourceChanged =
-            previous == null ||
-            previous.kind != member.kind ||
-            previous.url != member.url ||
-            previous.ageSecretKey != member.ageSecretKey;
-        if (member.kind == GroupMemberKind.shareLink &&
-            (sourceChanged || !cacheExists)) {
-          final shareLabel = await _writeShareLinkMemberToCache(
-            original.id,
-            member,
+      final stagingDir = await _createGroupStagingDir(latest.id);
+      final stagedMemberPaths = <int, String>{};
+      try {
+        for (var i = 0; i < members.length; i++) {
+          final member = members[i];
+          final previous = oldById[member.id];
+          final cacheFile = File(
+            await appPath.getGroupMemberPath(latest.id, member.id),
           );
-          members[i] = member.copyWith(label: shareLabel, lastError: null);
-          membersDirty = true;
-        } else if (member.kind == GroupMemberKind.url &&
-            (sourceChanged || !cacheExists)) {
-          members[i] = member.copyWith(lastError: null);
-          remoteToFetch.add(i);
-        } else if (previous != null) {
-          members[i] = member.copyWith(lastError: previous.lastError);
-        }
-      }
-
-      if (remoteToFetch.isNotEmpty) {
-        final results = await _fetchRemoteMembers(
-          original.id,
-          members,
-          remoteToFetch,
-        );
-        for (final i in remoteToFetch.toList()..sort()) {
-          final result = results[i]!;
-          if (result.error != null) {
-            members[i] = members[i].copyWith(
-              lastError: userFacingErrorMessage(
-                result.error!,
-                appLocalizations,
-              ),
+          final cacheExists = await cacheFile.exists();
+          final sourceChanged =
+              previous == null ||
+              previous.kind != member.kind ||
+              previous.url != member.url ||
+              previous.ageSecretKey != member.ageSecretKey;
+          if (i == 0 && uploadedFileData != null) {
+            continue;
+          }
+          if (member.kind == GroupMemberKind.shareLink &&
+              (sourceChanged || !cacheExists)) {
+            final stagedPath = join(stagingDir.path, '${member.id}.yaml');
+            final shareLabel = await _writeShareLinkMemberToCache(
+              latest.id,
+              member,
+              targetPath: stagedPath,
             );
-          } else {
-            anyRemoteSucceeded = true;
-            members[i] = result.member.copyWith(lastError: null);
-            if (i == 0 && result.subscriptionInfo != null) {
-              nextSubscriptionInfo = result.subscriptionInfo;
+            stagedMemberPaths[member.id] = stagedPath;
+            members[i] = member.copyWith(label: shareLabel, lastError: null);
+            membersDirty = true;
+          } else if (member.kind == GroupMemberKind.url &&
+              (sourceChanged || !cacheExists)) {
+            members[i] = member.copyWith(lastError: null);
+            remoteToFetch.add(i);
+          } else if (previous != null) {
+            members[i] = member.copyWith(lastError: previous.lastError);
+          }
+        }
+
+        if (uploadedFileData != null) {
+          final mainMember = members.first;
+          final stagedMainPath = join(stagingDir.path, '${mainMember.id}.yaml');
+          final tempFile = File(stagedMainPath);
+          await tempFile.safeWriteAsBytes(uploadedFileData);
+          final message = await _core.validateProfile(
+            stagedMainPath,
+            mainMember.ageSecretKey,
+          );
+          if (message.isNotEmpty) {
+            throw MessageException(message);
+          }
+          stagedMemberPaths[mainMember.id] = stagedMainPath;
+          membersDirty = true;
+        }
+
+        if (remoteToFetch.isNotEmpty) {
+          final targetPaths = <int, String>{
+            for (final i in remoteToFetch)
+              i: join(stagingDir.path, '${members[i].id}.yaml'),
+          };
+          final results = await _fetchRemoteMembers(
+            latest.id,
+            members,
+            remoteToFetch,
+            targetPaths: targetPaths,
+          );
+          if (!_profileExists(latest.id)) {
+            return;
+          }
+          mainSucceeded =
+              !remoteToFetch.contains(0) || results[0]?.error == null;
+          for (final i in remoteToFetch.toList()..sort()) {
+            final result = results[i]!;
+            if (result.error != null) {
+              members[i] = members[i].copyWith(
+                lastError: userFacingErrorMessage(
+                  result.error!,
+                  appLocalizations,
+                ),
+              );
+            } else {
+              anyRemoteSucceeded = true;
+              members[i] = result.member.copyWith(lastError: null);
+              stagedMemberPaths[members[i].id] = targetPaths[i]!;
+              if (i == 0 && result.subscriptionInfo != null) {
+                nextSubscriptionInfo = result.subscriptionInfo;
+              }
             }
           }
         }
-      }
 
-      final mainMember = members.first;
-      var updated = original.copyWith(
-        label: formatGroupProfileLabel(label, fallback: original.realLabel),
-        url: mainMember.kind == GroupMemberKind.url ? mainMember.url : '',
-        ageSecretKey: mainMember.kind == GroupMemberKind.url
-            ? mainMember.ageSecretKey
-            : '',
-        autoUpdate: autoUpdate,
-        autoUpdateDuration: autoUpdateDuration,
-        subscriptionInfo: nextSubscriptionInfo,
-        groupMembers: members,
-      );
-
-      if (uploadedFileData != null) {
-        updated = await updated.saveFile(
-          uploadedFileData,
-          validate: (path, key) => _core.validateProfile(path, key),
-        );
-        ref.read(profilesProvider.notifier).put(updated);
-        await _reconcileProxyChains(updated);
-        if (updated.id == ref.read(currentProfileIdProvider)) {
-          ref
-              .read(setupActionProvider.notifier)
-              .applyProfileDebounce(silence: true);
+        if (!_profileExists(latest.id)) {
+          return;
         }
-        return;
-      }
-
-      final mainCacheExists = await File(
-        await appPath.getGroupMemberPath(original.id, mainMember.id),
-      ).exists();
-      if ((membersDirty || anyRemoteSucceeded) && mainCacheExists) {
-        await _rebuildAndSaveGroupConfig(updated, reconcileChains: true);
-      } else {
-        ref.read(profilesProvider.notifier).put(updated);
+        final mainMember = members.first;
+        final hasRemote = members.any(
+          (member) => member.kind == GroupMemberKind.url,
+        );
+        final updated = latest.copyWith(
+          label: formatGroupProfileLabel(label, fallback: latest.realLabel),
+          url: mainMember.kind == GroupMemberKind.url ? mainMember.url : '',
+          ageSecretKey: mainMember.kind == GroupMemberKind.url
+              ? mainMember.ageSecretKey
+              : '',
+          autoUpdate: hasRemote && autoUpdate,
+          autoUpdateDuration: autoUpdateDuration,
+          subscriptionInfo: nextSubscriptionInfo,
+          groupMembers: members,
+        );
+        final mainAvailable =
+            stagedMemberPaths.containsKey(mainMember.id) ||
+            await File(
+              await appPath.getGroupMemberPath(latest.id, mainMember.id),
+            ).exists();
+        if ((membersDirty || anyRemoteSucceeded) && mainAvailable) {
+          await _rebuildAndSaveGroupConfig(
+            updated,
+            reconcileChains: true,
+            advanceLastUpdate: mainSucceeded,
+            stagedMemberPaths: stagedMemberPaths,
+            deletedMemberIds: deletedMemberIds,
+          );
+        } else {
+          await _commitStagedMemberFiles(latest.id, stagedMemberPaths);
+          ref.read(profilesProvider.notifier).put(updated);
+          for (final oldId in deletedMemberIds) {
+            await File(
+              await appPath.getGroupMemberPath(latest.id, oldId),
+            ).safeDelete();
+          }
+        }
+      } finally {
+        await stagingDir.safeDelete(recursive: true);
       }
     });
   }
@@ -1131,8 +1346,9 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<String> _writeShareLinkMemberToCache(
     int groupId,
-    ProfileGroupMember member,
-  ) async {
+    ProfileGroupMember member, {
+    String? targetPath,
+  }) async {
     final decoded = await _decodeShareLinkYaml([member.url]);
     final tempPath = await appPath.tempFilePath;
     final tempFile = File(tempPath);
@@ -1142,7 +1358,8 @@ class ProfilesAction extends _$ProfilesAction {
       if (message.isNotEmpty) {
         throw MessageException(message);
       }
-      final cachePath = await appPath.getGroupMemberPath(groupId, member.id);
+      final cachePath =
+          targetPath ?? await appPath.getGroupMemberPath(groupId, member.id);
       await File(cachePath).writeAsStringAtomically(decoded.yaml);
       return decoded.label;
     } finally {
@@ -1153,8 +1370,10 @@ class ProfilesAction extends _$ProfilesAction {
   Future<Map<int, _RemoteMemberResult>> _fetchRemoteMembers(
     int groupId,
     List<ProfileGroupMember> members,
-    Set<int> indices,
-  ) async {
+    Set<int> indices, {
+    bool interactive = true,
+    Map<int, String>? targetPaths,
+  }) async {
     final pool = TaskPool(maxConcurrentImports);
     final sorted = indices.toList()..sort();
     final rawResults = await Future.wait([
@@ -1163,6 +1382,7 @@ class ProfilesAction extends _$ProfilesAction {
           final result = await _fetchSingleRemoteMember(
             groupId,
             members[index],
+            targetPath: targetPaths?[index],
           );
           return (
             index: index,
@@ -1178,6 +1398,9 @@ class ProfilesAction extends _$ProfilesAction {
     final map = <int, _RemoteMemberResult>{
       for (final item in rawResults) item.index: item,
     };
+    if (!interactive) {
+      return map;
+    }
     for (final index in sorted) {
       final current = map[index]!;
       if (!current.needsAgeKey) {
@@ -1190,6 +1413,7 @@ class ProfilesAction extends _$ProfilesAction {
       final retried = await _fetchSingleRemoteMember(
         groupId,
         members[index].copyWith(ageSecretKey: key),
+        targetPath: targetPaths?[index],
       );
       map[index] = (
         index: index,
@@ -1206,8 +1430,9 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<_RemoteMemberResult> _fetchSingleRemoteMember(
     int groupId,
-    ProfileGroupMember member,
-  ) async {
+    ProfileGroupMember member, {
+    String? targetPath,
+  }) async {
     final tempPath = await appPath.tempFilePath;
     final tempFile = File(tempPath);
     try {
@@ -1224,7 +1449,8 @@ class ProfilesAction extends _$ProfilesAction {
         throw MessageException(message);
       }
       final plaintext = await tempFile.readAsString();
-      final cachePath = await appPath.getGroupMemberPath(groupId, member.id);
+      final cachePath =
+          targetPath ?? await appPath.getGroupMemberPath(groupId, member.id);
       await File(cachePath).writeAsStringAtomically(plaintext);
       return (
         index: 0,
@@ -1260,20 +1486,50 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  Future<Directory> _createGroupStagingDir(int groupId) async {
+    final dir = Directory(
+      join(await appPath.tempPath, 'group_stage_${groupId}_$uniqueId'),
+    );
+    await dir.create(recursive: true);
+    return dir;
+  }
+
+  Future<void> _commitStagedMemberFiles(
+    int groupId,
+    Map<int, String> stagedMemberPaths,
+  ) async {
+    for (final entry in stagedMemberPaths.entries) {
+      final content = await File(entry.value).readAsString();
+      final livePath = await appPath.getGroupMemberPath(groupId, entry.key);
+      await File(livePath).writeAsStringAtomically(content);
+    }
+  }
+
   Future<Profile> _rebuildAndSaveGroupConfig(
     Profile group, {
     bool isNew = false,
     bool reconcileChains = false,
+    bool notify = true,
+    bool advanceLastUpdate = true,
+    Map<int, String> stagedMemberPaths = const {},
+    Iterable<int> deletedMemberIds = const [],
   }) async {
-    final mainPath = await appPath.getGroupMemberPath(
-      group.id,
-      group.groupMembers.first.id,
-    );
+    if (group.groupMembers.isEmpty) {
+      throw MessageException(currentAppLocalizations.profileGroupMembersEmpty);
+    }
+    final mainMemberId = group.groupMembers.first.id;
+    final mainPath =
+        stagedMemberPaths[mainMemberId] ??
+        await appPath.getGroupMemberPath(group.id, mainMemberId);
     final mainConfig = await _core.getConfigAtPath(mainPath);
     final subConfigs = <Map<String, dynamic>?>[];
+    final subTags = <String>[];
     for (var i = 1; i < group.groupMembers.length; i++) {
       final member = group.groupMembers[i];
-      final subPath = await appPath.getGroupMemberPath(group.id, member.id);
+      subTags.add(groupMemberTag(member.id));
+      final subPath =
+          stagedMemberPaths[member.id] ??
+          await appPath.getGroupMemberPath(group.id, member.id);
       if (!await File(subPath).exists()) {
         subConfigs.add(null);
         continue;
@@ -1292,6 +1548,7 @@ class ProfilesAction extends _$ProfilesAction {
     final mergedConfig = await mergeProfileGroupConfigsTask((
       mainConfig: mainConfig,
       subConfigs: subConfigs,
+      subTags: subTags,
     ));
     final mergedYaml = await encodeYamlTask(mergedConfig);
     final tempPath = await appPath.tempFilePath;
@@ -1302,33 +1559,46 @@ class ProfilesAction extends _$ProfilesAction {
       if (message.isNotEmpty) {
         throw MessageException(message);
       }
+      if (!isNew && !_profileExists(group.id)) {
+        return group;
+      }
       final targetFile = await group.file;
       await targetFile.writeAsStringAtomically(mergedYaml);
+      await _commitStagedMemberFiles(group.id, stagedMemberPaths);
+      for (final oldId in deletedMemberIds) {
+        await File(
+          await appPath.getGroupMemberPath(group.id, oldId),
+        ).safeDelete();
+      }
     } finally {
       await tempFile.safeDelete();
     }
-    final updated = group.copyWith(lastUpdateDate: DateTime.now());
+    final updated = advanceLastUpdate
+        ? group.copyWith(lastUpdateDate: DateTime.now())
+        : group;
     if (!isNew) {
       ref.read(profilesProvider.notifier).put(updated);
       if (reconcileChains) {
-        await _reconcileProxyChains(updated);
+        await _reconcileProxyChainsLocked(updated);
       }
-      if (updated.id == ref.read(currentProfileIdProvider)) {
-        ref
-            .read(setupActionProvider.notifier)
-            .applyProfileDebounce(silence: true);
-      } else {
-        final label = ref
-            .read(profilesProvider.notifier)
-            .labeled(updated)
-            .realLabel;
-        unawaited(
-          ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
-            ProviderKind.proxy,
-            {label},
-            force: true,
-          ),
-        );
+      if (notify) {
+        if (updated.id == ref.read(currentProfileIdProvider)) {
+          ref
+              .read(setupActionProvider.notifier)
+              .applyProfileDebounce(silence: true);
+        } else {
+          final label = ref
+              .read(profilesProvider.notifier)
+              .labeled(updated)
+              .realLabel;
+          unawaited(
+            ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
+              ProviderKind.proxy,
+              {label},
+              force: true,
+            ),
+          );
+        }
       }
     }
     return updated;

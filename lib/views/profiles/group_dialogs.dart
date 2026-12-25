@@ -140,6 +140,7 @@ class _CreateProfileGroupDialog extends ConsumerStatefulWidget {
 class _CreateProfileGroupDialogState
     extends ConsumerState<_CreateProfileGroupDialog> {
   final _nameController = TextEditingController();
+  late final List<Profile> _mainCandidates;
   late int? _mainProfileId;
   // Secondary profile count is intentionally unlimited per user requirement.
   final _subRows = <({int key, int profileId})>[];
@@ -148,10 +149,14 @@ class _CreateProfileGroupDialogState
   @override
   void initState() {
     super.initState();
-    final candidates = widget.candidates;
-    _mainProfileId = candidates.firstOrNull?.id;
-    if (candidates.length > 1) {
-      _subRows.add((key: _nextRowKey++, profileId: candidates[1].id));
+    _mainCandidates = [
+      for (final profile in widget.candidates)
+        if (profile.type != ProfileType.custom) profile,
+    ];
+    _mainProfileId = _mainCandidates.firstOrNull?.id;
+    final firstSub = _firstUnusedCandidate();
+    if (firstSub != null) {
+      _subRows.add((key: _nextRowKey++, profileId: firstSub.id));
     }
   }
 
@@ -159,6 +164,24 @@ class _CreateProfileGroupDialogState
   void dispose() {
     _nameController.dispose();
     super.dispose();
+  }
+
+  Set<int> _selectedIds({int? exceptRowIndex}) {
+    return {
+      ?_mainProfileId,
+      for (var i = 0; i < _subRows.length; i++)
+        if (i != exceptRowIndex) _subRows[i].profileId,
+    };
+  }
+
+  Profile? _firstUnusedCandidate() {
+    final used = _selectedIds();
+    for (final profile in widget.candidates) {
+      if (!used.contains(profile.id)) {
+        return profile;
+      }
+    }
+    return null;
   }
 
   Profile? _findProfile(int? id) {
@@ -170,9 +193,8 @@ class _CreateProfileGroupDialogState
   }
 
   void _insertSubRowAfter(int index) {
-    final candidates = widget.candidates;
-    if (candidates.isEmpty) return;
-    final nextProfile = candidates[(index + 1) % candidates.length];
+    final nextProfile = _firstUnusedCandidate();
+    if (nextProfile == null) return;
     setState(() {
       _subRows.insert(index + 1, (
         key: _nextRowKey++,
@@ -190,9 +212,14 @@ class _CreateProfileGroupDialogState
   void _handleSubmit() {
     final mainProfile = _findProfile(_mainProfileId);
     if (mainProfile == null) return;
-    final subProfiles = <Profile>[
-      for (final row in _subRows) ?_findProfile(row.profileId),
-    ];
+    final seen = <int>{mainProfile.id};
+    final subProfiles = <Profile>[];
+    for (final row in _subRows) {
+      final profile = _findProfile(row.profileId);
+      if (profile != null && seen.add(profile.id)) {
+        subProfiles.add(profile);
+      }
+    }
     Navigator.of(context).pop<CreateProfileGroupResult>((
       name: _nameController.text.trim(),
       mainProfile: mainProfile,
@@ -203,8 +230,7 @@ class _CreateProfileGroupDialogState
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final candidates = widget.candidates;
-    if (candidates.isEmpty) {
+    if (_mainCandidates.isEmpty) {
       return CommonDialog(
         title: appLocalizations.profileGroup,
         actions: [
@@ -216,6 +242,7 @@ class _CreateProfileGroupDialogState
         child: Text(appLocalizations.profileGroupNoOtherProfiles),
       );
     }
+    final canAddSub = _firstUnusedCandidate() != null;
     return CommonDialog(
       title: appLocalizations.profileGroup,
       actions: [
@@ -254,7 +281,7 @@ class _CreateProfileGroupDialogState
             initialValue: _mainProfileId,
             isExpanded: true,
             items: [
-              for (final profile in candidates)
+              for (final profile in _mainCandidates)
                 DropdownMenuItem(
                   value: profile.id,
                   child: Text(
@@ -265,7 +292,10 @@ class _CreateProfileGroupDialogState
                 ),
             ],
             onChanged: (value) {
-              setState(() => _mainProfileId = value);
+              setState(() {
+                _mainProfileId = value;
+                _subRows.removeWhere((row) => row.profileId == value);
+              });
             },
           ),
           const SizedBox(height: 16),
@@ -287,15 +317,18 @@ class _CreateProfileGroupDialogState
                     initialValue: _subRows[i].profileId,
                     isExpanded: true,
                     items: [
-                      for (final profile in candidates)
-                        DropdownMenuItem(
-                          value: profile.id,
-                          child: Text(
-                            profile.realLabel,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                      for (final profile in widget.candidates)
+                        if (!_selectedIds(
+                          exceptRowIndex: i,
+                        ).contains(profile.id))
+                          DropdownMenuItem(
+                            value: profile.id,
+                            child: Text(
+                              profile.realLabel,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
                           ),
-                        ),
                     ],
                     onChanged: (value) {
                       if (value == null) return;
@@ -313,15 +346,16 @@ class _CreateProfileGroupDialogState
                     color: context.colorScheme.error,
                   ),
                 ),
-                IconButton(
-                  tooltip: appLocalizations.addSubProfile,
-                  onPressed: () => _insertSubRowAfter(i),
-                  icon: const GlyphIcon(AppGlyphs.addCircle),
-                ),
+                if (canAddSub)
+                  IconButton(
+                    tooltip: appLocalizations.addSubProfile,
+                    onPressed: () => _insertSubRowAfter(i),
+                    icon: const GlyphIcon(AppGlyphs.addCircle),
+                  ),
               ],
             ),
           ],
-          if (_subRows.isEmpty)
+          if (_subRows.isEmpty && canAddSub)
             Align(
               alignment: AlignmentDirectional.centerStart,
               child: TextButton.icon(
@@ -349,9 +383,26 @@ class _MultiLinkImportDialogState extends State<_MultiLinkImportDialog> {
   final _mainRow = GroupLinkRowState();
   // Secondary link count is intentionally unlimited per user requirement.
   final _subRows = <GroupLinkRowState>[];
+  var _hadSubLinks = false;
 
   bool get _hasSubLinks =>
       _subRows.any((row) => row.urlController.text.trim().isNotEmpty);
+
+  void _onLinkChanged() {
+    final hasSubs = _hasSubLinks;
+    if (hasSubs && !_hadSubLinks) {
+      final maxLen = TextInputLimits.name - profileGroupLabelPrefix.length;
+      final truncated = _labelController.text.take(maxLen);
+      if (truncated != _labelController.text) {
+        _labelController.value = TextEditingValue(
+          text: truncated,
+          selection: TextSelection.collapsed(offset: truncated.length),
+        );
+      }
+    }
+    _hadSubLinks = hasSubs;
+    setState(() {});
+  }
 
   @override
   void dispose() {
@@ -372,7 +423,7 @@ class _MultiLinkImportDialogState extends State<_MultiLinkImportDialog> {
   void _removeSubRow(int index) {
     final removed = _subRows.removeAt(index);
     removed.dispose();
-    setState(() {});
+    _onLinkChanged();
   }
 
   void _handleSubmit() {
@@ -439,7 +490,7 @@ class _MultiLinkImportDialogState extends State<_MultiLinkImportDialog> {
               row: _mainRow,
               label: appLocalizations.mainLink,
               requiredField: true,
-              onChanged: () => setState(() {}),
+              onChanged: _onLinkChanged,
               onToggleAgeKey: () =>
                   setState(() => _mainRow.showAgeKey = !_mainRow.showAgeKey),
             ),
@@ -461,7 +512,7 @@ class _MultiLinkImportDialogState extends State<_MultiLinkImportDialog> {
                 row: _subRows[i],
                 label: '${appLocalizations.subLinks} ${i + 1}',
                 requiredField: false,
-                onChanged: () => setState(() {}),
+                onChanged: _onLinkChanged,
                 onToggleAgeKey: () => setState(
                   () => _subRows[i].showAgeKey = !_subRows[i].showAgeKey,
                 ),

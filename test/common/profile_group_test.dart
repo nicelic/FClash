@@ -66,6 +66,13 @@ void main() {
           isExcludedGroupSubProxy(_proxy('PASS-RULE', type: 'trojan')),
           isTrue,
         );
+        expect(isExcludedGroupSubProxy(_proxy('GLOBAL', type: 'ss')), isTrue);
+        expect(
+          isExcludedGroupSubProxy(
+            _proxy('${proxyChainDerivedPrefix}1_0_0_a', type: 'ss'),
+          ),
+          isTrue,
+        );
         expect(
           isExcludedGroupSubProxy(_proxy('HK-1', type: 'hysteria2')),
           isFalse,
@@ -147,30 +154,120 @@ void main() {
         ]);
 
         final groups = merged['proxy-groups'] as List;
-        for (final rawGroup in groups) {
-          final members = (rawGroup as Map)['proxies'] as List;
-          expect(members.sublist(members.length - 4), [
-            's1-1',
-            's1-2',
-            's2-1',
-            's2-2',
-          ]);
-        }
-        expect((groups[2] as Map)['proxies'], [
-          'DIRECT',
+        expect((groups[0] as Map)['proxies'], [
+          '自动选择',
+          'main-1',
+          'main-2',
           's1-1',
           's1-2',
           's2-1',
           's2-2',
         ]);
-        expect((groups[3] as Map)['proxies'], [
-          'REJECT',
+        expect((groups[1] as Map)['proxies'], [
+          'main-1',
+          'main-2',
           's1-1',
           's1-2',
           's2-1',
           's2-2',
         ]);
-        expect((groups[4] as Map)['proxies'], ['s1-1', 's1-2', 's2-1', 's2-2']);
+        expect((groups[2] as Map)['proxies'], ['DIRECT']);
+        expect((groups[3] as Map)['proxies'], ['REJECT']);
+        expect((groups[4] as Map)['use'], ['sub-provider']);
+        expect((groups[4] as Map).containsKey('proxies'), isFalse);
+      },
+    );
+
+    test('skips hidden, GLOBAL, filtered, and include-all groups', () {
+        final main = <String, dynamic>{
+          'proxies': [_proxy('m1')],
+          'proxy-groups': [
+            {
+              'name': 'hidden-grp',
+              'type': 'select',
+              'hidden': true,
+              'proxies': ['m1'],
+            },
+            {
+              'name': 'GLOBAL',
+              'type': 'select',
+              'proxies': ['m1'],
+            },
+            {
+              'name': 'filtered-grp',
+              'type': 'url-test',
+              'filter': 'HK',
+              'proxies': ['m1'],
+            },
+            {
+              'name': 'include-all-grp',
+              'type': 'select',
+              'include-all-proxies': true,
+            },
+          ],
+        };
+        final merged = mergeProfileGroupConfigs(
+          mainConfig: main,
+          subConfigs: [
+            {
+              'proxies': [_proxy('s1')],
+            },
+          ],
+        );
+        final groups = merged['proxy-groups'] as List;
+        expect((groups[0] as Map)['proxies'], ['m1']);
+        expect((groups[1] as Map)['proxies'], ['m1']);
+        expect((groups[2] as Map)['proxies'], ['m1']);
+        expect((groups[3] as Map).containsKey('proxies'), isFalse);
+      },
+    );
+
+    test(
+      'uses stable subTags so removing an earlier member keeps later names',
+      () {
+        final main = <String, dynamic>{
+          'proxies': [_proxy('香港')],
+        };
+        final sub1 = <String, dynamic>{
+          'proxies': [_proxy('香港')],
+        };
+        final sub2 = <String, dynamic>{
+          'proxies': [
+            _proxy('香港'),
+            _proxy('出口', dialerProxy: '香港'),
+          ],
+        };
+        final tag1 = groupMemberTag(1001);
+        final tag2 = groupMemberTag(1002);
+
+        final withBoth = mergeProfileGroupConfigs(
+          mainConfig: main,
+          subConfigs: [sub1, sub2],
+          subTags: [tag1, tag2],
+        );
+        final withoutFirst = mergeProfileGroupConfigs(
+          mainConfig: main,
+          subConfigs: [sub2],
+          subTags: [tag2],
+        );
+
+        final bothProxies = (withBoth['proxies'] as List)
+            .cast<Map<String, dynamic>>();
+        final afterProxies = (withoutFirst['proxies'] as List)
+            .cast<Map<String, dynamic>>();
+        expect(afterProxies.map((p) => p['name']).toList(), [
+          '香港',
+          '香港-$tag2',
+          '出口',
+        ]);
+        expect(
+          bothProxies.firstWhere((p) => p['name'] == '出口')['dialer-proxy'],
+          '香港-$tag2',
+        );
+        expect(
+          afterProxies.firstWhere((p) => p['name'] == '出口')['dialer-proxy'],
+          '香港-$tag2',
+        );
       },
     );
 
@@ -345,20 +442,25 @@ void main() {
 
         final membersRoot = Directory(join(temp.path, 'group_members'))
           ..createSync(recursive: true);
-        Directory(join(membersRoot.path, '1')).createSync();
+        final liveDir = Directory(join(membersRoot.path, '1'))..createSync();
+        File(join(liveDir.path, '11.yaml')).writeAsStringSync('keep');
+        File(join(liveDir.path, '88.yaml')).writeAsStringSync('drop');
         Directory(join(membersRoot.path, '99')).createSync();
 
         final orphans = shakeOrphanFiles(
           profileIds: const [1],
           scriptIds: const [],
           providerFileNames: const [],
+          liveGroupMemberIds: const {
+            1: {11},
+          },
           profilesDirPath: join(temp.path, 'missing'),
           groupMembersDirPath: membersRoot.path,
           providersDirPath: join(temp.path, 'missing'),
           providerCacheDirPath: join(temp.path, 'missing'),
           scriptsDirPath: join(temp.path, 'missing'),
         );
-        expect(orphans.map(basename), ['99']);
+        expect(orphans.map(basename), unorderedEquals(['99', '88.yaml']));
 
         final entries = BackupEntries.of(
           profileIds: const [1],

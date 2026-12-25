@@ -40,6 +40,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
       id: snowflake.id,
       profileId: profile.id,
       name: '',
+      lazy: true,
       order: existing.length,
     );
     setState(() {
@@ -54,24 +55,45 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     });
   }
 
-  void _handleSaved(ProxyChain saved, {required bool isNew, String? oldName}) {
-    ref
-        .read(profilesActionProvider.notifier)
-        .saveProxyChain(saved, previousName: oldName);
+  void _handleCancel(ProxyChain chain, {required bool isNew}) {
+    setState(() {
+      if (isNew && _newDraft?.id == chain.id) {
+        _newDraft = null;
+      }
+      if (_expandedId == chain.id) {
+        _expandedId = null;
+      }
+    });
+  }
+
+  Future<String?> _handleSaved(
+    ProxyChain saved, {
+    required bool isNew,
+    String? oldName,
+  }) async {
+    final appLocalizations = context.appLocalizations;
+    try {
+      await ref
+          .read(profilesActionProvider.notifier)
+          .saveProxyChain(saved, previousName: oldName);
+    } catch (error) {
+      return userFacingErrorMessage(error, appLocalizations);
+    }
+    if (!mounted) {
+      return null;
+    }
     setState(() {
       if (isNew) {
         _newDraft = null;
       }
       _expandedId = null;
     });
+    return null;
   }
 
   Future<void> _handleDelete(ProxyChain chain, {required bool isNew}) async {
     if (isNew) {
-      setState(() {
-        _newDraft = null;
-        _expandedId = null;
-      });
+      _handleCancel(chain, isNew: true);
       return;
     }
     final appLocalizations = context.appLocalizations;
@@ -95,7 +117,12 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     if (confirmed != true || !mounted) {
       return;
     }
-    ref.read(profilesActionProvider.notifier).deleteProxyChain(chain);
+    await globalState.safeRun(
+      () => ref.read(profilesActionProvider.notifier).deleteProxyChain(chain),
+    );
+    if (!mounted) {
+      return;
+    }
     setState(() {
       if (_expandedId == chain.id) {
         _expandedId = null;
@@ -145,6 +172,12 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                 !(chainsAsync?.hasValue ?? false) ||
             (rawConfigAsync?.isLoading ?? false) &&
                 !(rawConfigAsync?.hasValue ?? false));
+    final loadError = isSupported
+        ? (!(chainsAsync?.hasValue ?? false) ? chainsAsync?.error : null) ??
+              (!(rawConfigAsync?.hasValue ?? false)
+                  ? rawConfigAsync?.error
+                  : null)
+        : null;
 
     final nullLabel = switch (profile) {
       null => appLocalizations.proxyChainNoProfile,
@@ -155,7 +188,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
 
     return CommonScaffold(
       title: appLocalizations.proxyChains,
-      primaryAction: isSupported && !isLoading
+      primaryAction: isSupported && !isLoading && loadError == null
           ? IconButtonData(
               glyph: AppGlyphs.add,
               tooltip: appLocalizations.proxyChainAdd,
@@ -194,52 +227,90 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                   ),
                 ),
               Expanded(
-                child: NullStatusSwitcher(
-                  isLoading: isLoading,
-                  isEmpty: !isSupported || items.isEmpty,
-                  isSearching: false,
-                  nullStatus: NullStatus(
-                    illustration: NullStatusIllustration.proxies,
-                    label: isLoading ? null : nullLabel,
-                  ),
-                  child: ListView.builder(
-                    padding: EdgeInsets.fromLTRB(
-                      16,
-                      profile == null ? topPadding : 4,
-                      16,
-                      24 + bottomInset,
-                    ),
-                    itemCount: items.length,
-                    itemBuilder: (_, index) {
-                      final entry = items[index];
-                      final chain = entry.chain;
-                      return Padding(
-                        key: ValueKey('${chain.profileId}_${chain.id}'),
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: _ProxyChainCard(
-                          chain: chain,
-                          isNew: entry.isNew,
-                          expanded: _expandedId == chain.id,
-                          proxyMap: proxyMap,
-                          takenNames: {
-                            ...proxyMap.keys,
-                            ...rawGroupNames,
-                            for (final other in chains)
-                              if (other.id != chain.id) other.name,
-                          },
-                          onToggle: () => _toggleExpand(chain.id),
-                          onSave: (saved) => _handleSaved(
-                            saved,
-                            isNew: entry.isNew,
-                            oldName: entry.isNew ? null : chain.name,
+                child: loadError != null && profile != null
+                    ? Center(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(
+                            24,
+                            16,
+                            24,
+                            24 + bottomInset,
                           ),
-                          onDelete: () =>
-                              _handleDelete(chain, isNew: entry.isNew),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              NullStatus(
+                                illustration: NullStatusIllustration.proxies,
+                                label: userFacingErrorMessage(
+                                  loadError,
+                                  appLocalizations,
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                              FilledButton(
+                                onPressed: () {
+                                  ref.invalidate(
+                                    proxyChainsProvider(profile.id),
+                                  );
+                                  ref.invalidate(
+                                    rawProfileConfigProvider(profile.id),
+                                  );
+                                },
+                                child: Text(appLocalizations.retry),
+                              ),
+                            ],
+                          ),
                         ),
-                      );
-                    },
-                  ),
-                ),
+                      )
+                    : NullStatusSwitcher(
+                        isLoading: isLoading,
+                        isEmpty: !isSupported || items.isEmpty,
+                        isSearching: false,
+                        nullStatus: NullStatus(
+                          illustration: NullStatusIllustration.proxies,
+                          label: isLoading ? null : nullLabel,
+                        ),
+                        child: ListView.builder(
+                          padding: EdgeInsets.fromLTRB(
+                            16,
+                            profile == null ? topPadding : 4,
+                            16,
+                            24 + bottomInset,
+                          ),
+                          itemCount: items.length,
+                          itemBuilder: (_, index) {
+                            final entry = items[index];
+                            final chain = entry.chain;
+                            return Padding(
+                              key: ValueKey('${chain.profileId}_${chain.id}'),
+                              padding: const EdgeInsets.only(bottom: 12),
+                              child: _ProxyChainCard(
+                                chain: chain,
+                                isNew: entry.isNew,
+                                expanded: _expandedId == chain.id,
+                                proxyMap: proxyMap,
+                                takenNames: {
+                                  ...proxyChainReservedNames,
+                                  ...proxyMap.keys,
+                                  ...rawGroupNames,
+                                  for (final other in chains)
+                                    if (other.id != chain.id) other.name.trim(),
+                                },
+                                onToggle: () => _toggleExpand(chain.id),
+                                onCancel: () =>
+                                    _handleCancel(chain, isNew: entry.isNew),
+                                onSave: (saved) => _handleSaved(
+                                  saved,
+                                  isNew: entry.isNew,
+                                  oldName: entry.isNew ? null : chain.name,
+                                ),
+                                onDelete: () =>
+                                    _handleDelete(chain, isNew: entry.isNew),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
               ),
             ],
           );
@@ -256,7 +327,8 @@ class _ProxyChainCard extends StatefulWidget {
   final Map<String, Map<String, dynamic>> proxyMap;
   final Set<String> takenNames;
   final VoidCallback onToggle;
-  final ValueChanged<ProxyChain> onSave;
+  final VoidCallback onCancel;
+  final Future<String?> Function(ProxyChain chain) onSave;
   final VoidCallback onDelete;
 
   const _ProxyChainCard({
@@ -266,6 +338,7 @@ class _ProxyChainCard extends StatefulWidget {
     required this.proxyMap,
     required this.takenNames,
     required this.onToggle,
+    required this.onCancel,
     required this.onSave,
     required this.onDelete,
   });
@@ -288,6 +361,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   late ProxyChainStrategy _strategy;
   late bool _lazy;
   late bool _disableUdp;
+  var _dirty = false;
+  var _saving = false;
   String? _errorText;
 
   @override
@@ -306,11 +381,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   @override
   void didUpdateWidget(covariant _ProxyChainCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.chain != widget.chain && !widget.expanded) {
-      _resetFromWidget();
-    } else if (oldWidget.chain != widget.chain &&
-        oldWidget.chain.id == widget.chain.id &&
-        !widget.isNew) {
+    if (oldWidget.chain != widget.chain && (!widget.expanded || !_dirty)) {
       _resetFromWidget();
     }
   }
@@ -329,6 +400,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _strategy = chain.strategy;
     _lazy = chain.lazy;
     _disableUdp = chain.disableUdp;
+    _dirty = false;
     _errorText = null;
   }
 
@@ -342,6 +414,11 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _toleranceController.dispose();
     _statusController.dispose();
     super.dispose();
+  }
+
+  void _markDirty() {
+    _dirty = true;
+    _errorText = null;
   }
 
   Future<void> _pickNodes({required bool isRelay}) async {
@@ -373,7 +450,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       } else {
         _landingNodes = picked;
       }
-      _errorText = null;
+      _markDirty();
     });
   }
 
@@ -384,18 +461,41 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       } else {
         _landingNodes = _landingNodes.where((item) => item != name).toList();
       }
-      _errorText = null;
+      _markDirty();
     });
   }
 
-  void _submit() {
+  void _moveNode(int index, int delta, {required bool isRelay}) {
+    final target = index + delta;
+    final source = isRelay ? _relayNodes : _landingNodes;
+    if (target < 0 || target >= source.length) {
+      return;
+    }
+    setState(() {
+      final next = List<String>.from(source);
+      final moved = next.removeAt(index);
+      next.insert(target, moved);
+      if (isRelay) {
+        _relayNodes = next;
+      } else {
+        _landingNodes = next;
+      }
+      _markDirty();
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_saving) {
+      return;
+    }
     final appLocalizations = context.appLocalizations;
     final name = _nameController.text.trim();
     if (name.isEmpty) {
       setState(() => _errorText = appLocalizations.proxyChainNameRequired);
       return;
     }
-    if (widget.takenNames.contains(name)) {
+    if (isReservedOrDerivedProxyChainName(name) ||
+        widget.takenNames.contains(name)) {
       setState(() => _errorText = appLocalizations.proxyChainNameDuplicate);
       return;
     }
@@ -410,39 +510,115 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       setState(() => _errorText = appLocalizations.proxyChainDualLimitTip);
       return;
     }
-    final interval =
-        (int.tryParse(_intervalController.text.trim()) ??
-                proxyChainDefaultIntervalSeconds)
-            .clamp(proxyChainMinIntervalSeconds, 86400);
-    final timeout =
-        (int.tryParse(_timeoutController.text.trim()) ??
-                proxyChainDefaultTimeoutMillis)
-            .clamp(proxyChainMinTimeoutMillis, proxyChainMaxTimeoutMillis);
-    final maxFailedTimes =
-        (int.tryParse(_maxFailedController.text.trim()) ??
-                proxyChainMinMaxFailedTimes)
-            .clamp(proxyChainMinMaxFailedTimes, 100);
-    final tolerance =
-        (int.tryParse(_toleranceController.text.trim()) ??
-                proxyChainDefaultToleranceMillis)
-            .clamp(0, 10000);
-    final testUrl = _urlController.text.trim();
-    widget.onSave(
+    final usesAutoCheck = _relayNodes.length > 1 || _landingNodes.length > 1;
+    var interval = widget.chain.interval;
+    var timeout = widget.chain.timeout;
+    var maxFailedTimes = widget.chain.maxFailedTimes;
+    var tolerance = widget.chain.tolerance;
+    var testUrl = widget.chain.testUrl;
+    var expectedStatus = widget.chain.expectedStatus;
+    if (usesAutoCheck) {
+      final rawUrl = _urlController.text.trim();
+      if (!isValidProxyChainTestUrl(rawUrl)) {
+        setState(() => _errorText = appLocalizations.invalidLinkTip);
+        return;
+      }
+      testUrl = rawUrl.isEmpty ? defaultTestUrl : rawUrl;
+      expectedStatus = _statusController.text.trim();
+      if (!isValidProxyChainExpectedStatus(expectedStatus)) {
+        setState(() => _errorText = appLocalizations.invalidRangeContent);
+        return;
+      }
+      final parsedInterval = parseBoundedInt(
+        _intervalController.text,
+        min: proxyChainMinIntervalSeconds,
+        max: 86400,
+      );
+      if (parsedInterval == null) {
+        setState(
+          () => _errorText =
+              '${appLocalizations.proxyChainIntervalSeconds}: '
+              '$proxyChainMinIntervalSeconds-86400',
+        );
+        return;
+      }
+      final parsedTimeout = parseBoundedInt(
+        _timeoutController.text,
+        min: proxyChainMinTimeoutMillis,
+        max: proxyChainMaxTimeoutMillis,
+      );
+      if (parsedTimeout == null) {
+        setState(
+          () => _errorText =
+              '${appLocalizations.proxyChainTimeoutMillis}: '
+              '$proxyChainMinTimeoutMillis-$proxyChainMaxTimeoutMillis',
+        );
+        return;
+      }
+      final parsedMaxFailed = parseBoundedInt(
+        _maxFailedController.text,
+        min: proxyChainMinMaxFailedTimes,
+        max: 100,
+      );
+      if (parsedMaxFailed == null) {
+        setState(
+          () => _errorText =
+              '${appLocalizations.maxFailedTimes}: '
+              '$proxyChainMinMaxFailedTimes-100',
+        );
+        return;
+      }
+      if (_strategy == ProxyChainStrategy.urlTest) {
+        final parsedTolerance = parseBoundedInt(
+          _toleranceController.text,
+          min: 0,
+          max: 10000,
+        );
+        if (parsedTolerance == null) {
+          setState(
+            () => _errorText =
+                '${appLocalizations.proxyChainToleranceMillis}: 0-10000',
+          );
+          return;
+        }
+        tolerance = parsedTolerance;
+      }
+      interval = parsedInterval;
+      timeout = parsedTimeout;
+      maxFailedTimes = parsedMaxFailed;
+    }
+
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    final error = await widget.onSave(
       widget.chain.copyWith(
         name: name,
         relayNodes: _relayNodes,
         landingNodes: _landingNodes,
         strategy: _strategy,
-        testUrl: testUrl.isEmpty ? defaultTestUrl : testUrl,
+        testUrl: testUrl,
         interval: interval,
         timeout: timeout,
         maxFailedTimes: maxFailedTimes,
         lazy: _lazy,
         tolerance: tolerance,
-        expectedStatus: _statusController.text.trim(),
+        expectedStatus: expectedStatus,
         disableUdp: _disableUdp,
       ),
     );
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _saving = false;
+      if (error != null) {
+        _errorText = error;
+      } else {
+        _dirty = false;
+      }
+    });
   }
 
   @override
@@ -537,11 +713,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                             labelText: appLocalizations.proxyChainName,
                             isDense: true,
                           ),
-                          onChanged: (_) {
-                            if (_errorText != null) {
-                              setState(() => _errorText = null);
-                            }
-                          },
+                          onChanged: (_) => setState(_markDirty),
                         ),
                         const SizedBox(height: 12),
                         _NodeSelectionSection(
@@ -549,6 +721,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                           nodes: _relayNodes,
                           onAdd: () => _pickNodes(isRelay: true),
                           onRemove: (name) => _removeNode(name, isRelay: true),
+                          onMove: (index, delta) =>
+                              _moveNode(index, delta, isRelay: true),
                         ),
                         const SizedBox(height: 12),
                         _NodeSelectionSection(
@@ -556,6 +730,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                           nodes: _landingNodes,
                           onAdd: () => _pickNodes(isRelay: false),
                           onRemove: (name) => _removeNode(name, isRelay: false),
+                          onMove: (index, delta) =>
+                              _moveNode(index, delta, isRelay: false),
                         ),
                         const SizedBox(height: 12),
                         _HintBanner(
@@ -600,7 +776,10 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                             ],
                             onChanged: (value) {
                               if (value != null) {
-                                setState(() => _strategy = value);
+                                setState(() {
+                                  _strategy = value;
+                                  _markDirty();
+                                });
                               }
                             },
                           ),
@@ -611,7 +790,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                               labelText: appLocalizations.testUrl,
                               isDense: true,
                             ),
-                            onChanged: (_) => setState(() {}),
+                            onChanged: (_) => setState(_markDirty),
                           ),
                           if (_urlController.text
                               .trim()
@@ -635,7 +814,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                         .proxyChainIntervalSeconds,
                                     isDense: true,
                                   ),
-                                  onChanged: (_) => setState(() {}),
+                                  onChanged: (_) => setState(_markDirty),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -648,7 +827,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                         .proxyChainTimeoutMillis,
                                     isDense: true,
                                   ),
-                                  onChanged: (_) => setState(() {}),
+                                  onChanged: (_) => setState(_markDirty),
                                 ),
                               ),
                             ],
@@ -678,6 +857,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     labelText: appLocalizations.maxFailedTimes,
                                     isDense: true,
                                   ),
+                                  onChanged: (_) => setState(_markDirty),
                                 ),
                               ),
                               const SizedBox(width: 10),
@@ -688,6 +868,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     labelText: appLocalizations.expectedStatus,
                                     isDense: true,
                                   ),
+                                  onChanged: (_) => setState(_markDirty),
                                 ),
                               ),
                             ],
@@ -702,6 +883,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     appLocalizations.proxyChainToleranceMillis,
                                 isDense: true,
                               ),
+                              onChanged: (_) => setState(_markDirty),
                             ),
                           ],
                           const SizedBox(height: 6),
@@ -710,15 +892,20 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                             title: Text(appLocalizations.proxyChainLazy),
                             subtitle: Text(appLocalizations.proxyChainLazyDesc),
                             value: _lazy,
-                            onChanged: (value) => setState(() => _lazy = value),
+                            onChanged: (value) => setState(() {
+                              _lazy = value;
+                              _markDirty();
+                            }),
                           ),
                         ],
                         SwitchListTile(
                           contentPadding: EdgeInsets.zero,
                           title: Text(appLocalizations.disableUDP),
                           value: _disableUdp,
-                          onChanged: (value) =>
-                              setState(() => _disableUdp = value),
+                          onChanged: (value) => setState(() {
+                            _disableUdp = value;
+                            _markDirty();
+                          }),
                         ),
                         if (_errorText != null) ...[
                           const SizedBox(height: 6),
@@ -731,18 +918,27 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                         ],
                         const SizedBox(height: 12),
                         Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
                           children: [
                             TextButton(
-                              onPressed: widget.onDelete,
+                              onPressed: _saving ? null : widget.onDelete,
                               style: TextButton.styleFrom(
                                 foregroundColor: colorScheme.error,
                               ),
                               child: Text(appLocalizations.delete),
                             ),
+                            const Spacer(),
+                            TextButton(
+                              onPressed: _saving
+                                  ? null
+                                  : () {
+                                      setState(_resetFromWidget);
+                                      widget.onCancel();
+                                    },
+                              child: Text(appLocalizations.cancel),
+                            ),
                             const SizedBox(width: 8),
                             FilledButton(
-                              onPressed: _submit,
+                              onPressed: _saving ? null : _submit,
                               child: Text(appLocalizations.save),
                             ),
                           ],
@@ -763,17 +959,20 @@ class _NodeSelectionSection extends StatelessWidget {
   final List<String> nodes;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
+  final void Function(int index, int delta) onMove;
 
   const _NodeSelectionSection({
     required this.label,
     required this.nodes,
     required this.onAdd,
     required this.onRemove,
+    required this.onMove,
   });
 
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -781,7 +980,8 @@ class _NodeSelectionSection extends StatelessWidget {
           children: [
             Expanded(
               child: Text(
-                '$label (${appLocalizations.proxyChainSelectedCount(nodes.length)})',
+                '$label '
+                '(${appLocalizations.proxyChainSelectedCount(nodes.length)})',
                 style: context.textTheme.labelLarge,
               ),
             ),
@@ -791,15 +991,83 @@ class _NodeSelectionSection extends StatelessWidget {
             ),
           ],
         ),
-        if (nodes.isNotEmpty)
+        if (nodes.length == 1)
           Wrap(
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final name in nodes)
-                InputChip(
-                  label: Text(name, overflow: TextOverflow.ellipsis),
-                  onDeleted: () => onRemove(name),
+              InputChip(
+                label: Text(nodes.first, overflow: TextOverflow.ellipsis),
+                onDeleted: () => onRemove(nodes.first),
+              ),
+            ],
+          )
+        else if (nodes.length > 1)
+          Column(
+            children: [
+              for (var i = 0; i < nodes.length; i++)
+                Padding(
+                  padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.45,
+                      ),
+                      shape: AppShape.md,
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.only(left: 12, right: 4),
+                      child: Row(
+                        children: [
+                          Text(
+                            '${i + 1}',
+                            style: context.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              nodes[i],
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodyMedium,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '${appLocalizations.sort} ↑',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: i == 0 ? null : () => onMove(i, -1),
+                            icon: const GlyphIcon(
+                              AppGlyphs.chevronUp,
+                              size: 16,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: '${appLocalizations.sort} ↓',
+                            visualDensity: VisualDensity.compact,
+                            onPressed: i == nodes.length - 1
+                                ? null
+                                : () => onMove(i, 1),
+                            icon: const GlyphIcon(
+                              AppGlyphs.chevronDown,
+                              size: 16,
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: appLocalizations.delete,
+                            visualDensity: VisualDensity.compact,
+                            onPressed: () => onRemove(nodes[i]),
+                            icon: GlyphIcon(
+                              AppGlyphs.close,
+                              size: 16,
+                              color: colorScheme.error,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
                 ),
             ],
           ),
@@ -869,6 +1137,8 @@ class _NodePickerSheet extends StatefulWidget {
 class _NodePickerSheetState extends State<_NodePickerSheet> {
   late final TextEditingController _searchController;
   late final List<String> _selected;
+  late final Set<String> _missingNames;
+  late final List<String> _allOptions;
   String _query = '';
   String? _limitWarning;
 
@@ -877,6 +1147,13 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
     super.initState();
     _searchController = TextEditingController();
     _selected = List<String>.from(widget.initialSelected);
+    final candidateSet = widget.candidates.toSet();
+    final missing = [
+      for (final name in widget.initialSelected)
+        if (!candidateSet.contains(name)) name,
+    ];
+    _missingNames = missing.toSet();
+    _allOptions = [...missing, ...widget.candidates];
   }
 
   @override
@@ -907,11 +1184,12 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
     final query = _query.trim().toLowerCase();
     final filtered = query.isEmpty
-        ? widget.candidates
+        ? _allOptions
         : [
-            for (final name in widget.candidates)
+            for (final name in _allOptions)
               if (name.toLowerCase().contains(query)) name,
           ];
     return CommonScaffold(
@@ -954,13 +1232,21 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
                   itemCount: filtered.length,
                   itemBuilder: (_, index) {
                     final name = filtered[index];
-                    final type =
-                        widget.proxyMap[name]?['type']?.toString() ?? '';
+                    final isMissing = _missingNames.contains(name);
+                    final type = isMissing
+                        ? appLocalizations.unknown
+                        : (widget.proxyMap[name]?['type']?.toString() ?? '');
                     final isSelected = _selected.contains(name);
                     return CheckboxListTile(
                       shape: AppShape.md,
                       value: isSelected,
-                      title: Text(name, overflow: TextOverflow.ellipsis),
+                      title: Text(
+                        name,
+                        overflow: TextOverflow.ellipsis,
+                        style: isMissing
+                            ? TextStyle(color: colorScheme.error)
+                            : null,
+                      ),
                       subtitle: type.isEmpty ? null : Text(type),
                       onChanged: (_) => _toggle(name),
                     );

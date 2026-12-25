@@ -101,6 +101,12 @@ class BackupAction extends _$BackupAction {
         ref.read(appSettingProvider).restoreStrategy ==
         RestoreStrategy.override;
     final previousProviders = await database.clashProvidersDao.query().get();
+    final restoredChains = isOverride || data.proxyChains.isEmpty
+        ? data.proxyChains
+        : _deduplicateRestoredProxyChains(
+            existing: await database.proxyChainsDao.queryAll().get(),
+            incoming: data.proxyChains,
+          );
     final putBack = stagingDirPath == null
         ? null
         : await _copyStagedFiles(data, stagingDirPath);
@@ -114,7 +120,7 @@ class BackupAction extends _$BackupAction {
         clashProviders: data.clashProviders,
         customProxies: data.customProxies,
         proxyDialers: data.proxyDialers,
-        proxyChains: data.proxyChains,
+        proxyChains: restoredChains,
         isOverride: isOverride,
       );
     } catch (_) {
@@ -123,6 +129,9 @@ class BackupAction extends _$BackupAction {
     }
     await _clearReplacedProviderCaches(previousProviders);
     await _clearOutdatedCompiledRuleSets(data.clashProviders);
+    if (isOverride) {
+      await _clearOrphanGroupMemberDirs(data.profiles);
+    }
     if (config == null) {
       return;
     }
@@ -204,6 +213,56 @@ class BackupAction extends _$BackupAction {
     for (final provider in restored) {
       if (!provider.isRemote) {
         await File(await provider.compiledPath).safeDelete();
+      }
+    }
+  }
+
+  List<ProxyChain> _deduplicateRestoredProxyChains({
+    required List<ProxyChain> existing,
+    required List<ProxyChain> incoming,
+  }) {
+    final takenByProfile = <int, Set<String>>{};
+    final existingIdByProfile = <int, Map<int, String>>{};
+    for (final chain in existing) {
+      final name = chain.name.trim();
+      takenByProfile.putIfAbsent(chain.profileId, () => {}).add(name);
+      existingIdByProfile.putIfAbsent(chain.profileId, () => {})[chain.id] =
+          name;
+    }
+    final result = <ProxyChain>[];
+    for (final chain in incoming) {
+      final base = chain.name.trim().isEmpty ? 'chain' : chain.name.trim();
+      final taken = takenByProfile.putIfAbsent(chain.profileId, () => {});
+      final previousName = existingIdByProfile[chain.profileId]?[chain.id];
+      if (previousName != null) {
+        taken.remove(previousName);
+      }
+      var candidate = base;
+      var suffix = 2;
+      while (!taken.add(candidate)) {
+        candidate = '$base ($suffix)';
+        suffix++;
+      }
+      result.add(
+        candidate == chain.name ? chain : chain.copyWith(name: candidate),
+      );
+    }
+    return result;
+  }
+
+  Future<void> _clearOrphanGroupMemberDirs(List<Profile> profiles) async {
+    final root = Directory(await appPath.groupMembersRootPath);
+    if (!await root.exists()) {
+      return;
+    }
+    final liveGroupIds = {
+      for (final profile in profiles)
+        if (profile.type == ProfileType.group) profile.id.toString(),
+    };
+    await for (final entity in root.list(followLinks: false)) {
+      if (entity is! Directory) continue;
+      if (!liveGroupIds.contains(basename(entity.path))) {
+        await entity.safeDelete(recursive: true);
       }
     }
   }

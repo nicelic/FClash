@@ -478,4 +478,79 @@ void main() {
       expect(container.read(appSettingProvider).hideIp, true);
     });
   });
+
+  group('proxy chains and group member caches on restore', () {
+    test('deduplicates colliding proxy chain names in merge mode', () async {
+      final container = buildContainer();
+      final profile = _profile(1, 'Main');
+      await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+      await testDatabase.proxyChainsDao.put(
+        const ProxyChain(
+          id: 10,
+          profileId: 1,
+          name: 'ChainA',
+          relayNodes: ['r1'],
+          landingNodes: ['l1'],
+        ),
+      );
+      container
+          .read(appSettingProvider.notifier)
+          .update(
+            (state) => state.copyWith(restoreStrategy: RestoreStrategy.merge),
+          );
+
+      await actionOf(container).applyRestore(
+        MigrationData(
+          profiles: [profile],
+          proxyChains: const [
+            ProxyChain(
+              id: 20,
+              profileId: 1,
+              name: 'ChainA',
+              relayNodes: ['r2'],
+              landingNodes: ['l2'],
+            ),
+          ],
+        ),
+        RestoreOption.onlyProfiles,
+      );
+
+      final chains = await testDatabase.proxyChainsDao.query(1).get();
+      expect(
+        chains.map((item) => item.name),
+        unorderedEquals(['ChainA', 'ChainA (2)']),
+      );
+    });
+
+    test('removes orphaned group_members dirs in override mode', () async {
+      final container = buildContainer();
+      final staleDir = Directory(await appPath.getGroupMemberDirPath(999))
+        ..createSync(recursive: true);
+      final liveDir = Directory(await appPath.getGroupMemberDirPath(1))
+        ..createSync(recursive: true);
+      container
+          .read(appSettingProvider.notifier)
+          .update(
+            (state) =>
+                state.copyWith(restoreStrategy: RestoreStrategy.override),
+          );
+
+      await actionOf(container).applyRestore(
+        MigrationData(
+          profiles: const [
+            Profile(
+              id: 1,
+              type: ProfileType.group,
+              label: '分组-Live',
+              autoUpdateDuration: Duration.zero,
+            ),
+          ],
+        ),
+        RestoreOption.onlyProfiles,
+      );
+
+      expect(staleDir.existsSync(), isFalse);
+      expect(liveDir.existsSync(), isTrue);
+    });
+  });
 }

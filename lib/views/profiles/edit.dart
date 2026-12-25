@@ -43,6 +43,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   final _fileInfoNotifier = ValueNotifier<FileInfo?>(null);
   late SetupAction _setupAction;
   Uint8List? _fileData;
+  var _savedViaGroupUpdate = false;
 
   @override
   void initState() {
@@ -66,7 +67,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       }
     }
     _setupAction = ref.read(setupActionProvider.notifier);
-    if (widget.profile.type != ProfileType.custom) {
+    if (widget.profile.type != ProfileType.custom && !widget.profile.isGroup) {
       _updateFileInfo();
     }
   }
@@ -83,6 +84,9 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
   Future<void> _handleConfirm() async {
     if (!_formKey.currentState!.validate()) return;
     final profilesAction = ref.read(profilesActionProvider.notifier);
+    final minutes =
+        int.tryParse(_autoUpdateDurationController.text.trim()) ??
+        widget.profile.autoUpdateDuration.inMinutes;
     if (widget.profile.isGroup) {
       final nextMembers = <ProfileGroupMember>[
         if (_groupRows.isNotEmpty) _groupRows.first.toMember(),
@@ -91,17 +95,18 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
               _groupRows[i].urlController.text.trim().isNotEmpty)
             _groupRows[i].toMember(),
       ];
+      final hasRemote = nextMembers.any(
+        (member) => member.kind == GroupMemberKind.url,
+      );
+      _savedViaGroupUpdate = true;
       unawaited(
         globalState.safeRun(
           () => profilesAction.updateGroupDefinition(
             original: widget.profile,
             label: _labelController.text,
-            autoUpdate: _autoUpdate,
-            autoUpdateDuration: Duration(
-              minutes: int.parse(_autoUpdateDurationController.text),
-            ),
+            autoUpdate: hasRemote && _autoUpdate,
+            autoUpdateDuration: Duration(minutes: minutes),
             nextMembers: nextMembers,
-            uploadedFileData: _fileData,
           ),
         ),
       );
@@ -115,9 +120,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       ageSecretKey: _ageSecretKeyController.text.trim(),
       label: _labelController.text,
       autoUpdate: _autoUpdate,
-      autoUpdateDuration: Duration(
-        minutes: int.parse(_autoUpdateDurationController.text),
-      ),
+      autoUpdateDuration: Duration(minutes: minutes),
     );
     final appLocalizations = context.appLocalizations;
     final hasUpdate =
@@ -268,13 +271,18 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       row.dispose();
     }
     super.dispose();
-    _setupAction.autoApplyProfile();
+    if (!_savedViaGroupUpdate) {
+      _setupAction.autoApplyProfile();
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final isGroup = widget.profile.isGroup;
+    final hasRemoteGroupMembers =
+        isGroup &&
+        _groupRows.any((row) => row.toMember().kind == GroupMemberKind.url);
     final items = <Widget>[
       _ProfileNameField(
         controller: _labelController,
@@ -293,6 +301,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
                   ? appLocalizations.mainLink
                   : '${appLocalizations.subLinks} $i',
               requiredField: i == 0,
+              onChanged: () => setState(() {}),
               onToggleAgeKey: () => setState(
                 () => _groupRows[i].showAgeKey = !_groupRows[i].showAgeKey,
               ),
@@ -322,7 +331,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         _ProfileUrlField(controller: _urlController),
       if (widget.profile.type != ProfileType.custom && !isGroup)
         _AgeSecretKeyField(controller: _ageSecretKeyController),
-      if (widget.profile.type == ProfileType.url || isGroup) ...[
+      if (widget.profile.type == ProfileType.url || hasRemoteGroupMembers) ...[
         ListItem.toggle(
           title: Text(appLocalizations.autoUpdate),
           value: _autoUpdate,
@@ -331,7 +340,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
         if (_autoUpdate)
           _AutoUpdateIntervalField(controller: _autoUpdateDurationController),
       ],
-      if (widget.profile.type != ProfileType.custom)
+      if (widget.profile.type != ProfileType.custom && !isGroup)
         _ProfileFileItem(
           fileInfoNotifier: _fileInfoNotifier,
           onEdit: _editProfileFile,
@@ -516,9 +525,8 @@ class _AutoUpdateIntervalField extends StatelessWidget {
           if (value == null || value.isEmpty) {
             return appLocalizations.profileAutoUpdateIntervalNullValidationDesc;
           }
-          try {
-            int.parse(value);
-          } catch (_) {
+          final parsed = int.tryParse(value);
+          if (parsed == null || parsed <= 0) {
             return appLocalizations
                 .profileAutoUpdateIntervalInvalidValidationDesc;
           }

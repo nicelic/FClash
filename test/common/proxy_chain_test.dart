@@ -145,9 +145,9 @@ void main() {
     });
 
     test(
-      'multi-node chain enables health checks and injects at end of non-auto groups',
+      'multi-node chain enables checks and skips auto and reserved groups',
       () {
-        final result = applyProxyChainsToConfig(_sampleConfig(), [
+        final applied = applyProxyChainsWithMetadata(_sampleConfig(), [
           const ProxyChain(
             id: 1,
             profileId: 10,
@@ -157,7 +157,7 @@ void main() {
             strategy: ProxyChainStrategy.urlTest,
             testUrl: 'https://cp.cloudflare.com/generate_204',
             interval: 5,
-            timeout: 2500,
+            timeout: 500,
             maxFailedTimes: 1,
             lazy: false,
             tolerance: 80,
@@ -172,13 +172,14 @@ void main() {
             landingNodes: ['exit-1'],
           ),
         ]);
-        final groups = (result['proxy-groups'] as List)
+        expect(applied.generatedGroupNames, {'链式A', '链式B'});
+        final groups = (applied.config['proxy-groups'] as List)
             .cast<Map<String, dynamic>>();
         final chainA = groups.firstWhere((g) => g['name'] == '链式A');
         expect(chainA['type'], 'url-test');
         expect(chainA['url'], 'https://cp.cloudflare.com/generate_204');
         expect(chainA['interval'], 5);
-        expect(chainA['timeout'], 2500);
+        expect(chainA['timeout'], proxyChainMinTimeoutMillis);
         expect(chainA['max-failed-times'], 2);
         expect(chainA['lazy'], false);
         expect(chainA['tolerance'], 80);
@@ -187,7 +188,7 @@ void main() {
         expect(chainA['disable-udp'], true);
         expect((chainA['proxies'] as List), hasLength(4));
 
-        final proxies = (result['proxies'] as List)
+        final proxies = (applied.config['proxies'] as List)
             .cast<Map<String, dynamic>>();
         final derivedA = [
           for (final name in (chainA['proxies'] as List).cast<String>())
@@ -210,13 +211,9 @@ void main() {
         expect(selectGroup['proxies'], ['自动选择', 'relay-a', '链式A', '链式B']);
         expect(groups.firstWhere((g) => g['name'] == '全球直连')['proxies'], [
           'DIRECT',
-          '链式A',
-          '链式B',
         ]);
         expect(groups.firstWhere((g) => g['name'] == '全球拦截')['proxies'], [
           'REJECT',
-          '链式A',
-          '链式B',
         ]);
         expect(groups.firstWhere((g) => g['name'] == '自动选择')['proxies'], [
           'relay-a',
@@ -367,6 +364,58 @@ void main() {
         ),
         false,
       );
+    });
+  });
+
+  group('validation helpers and suspicious shrink guard', () {
+    test('rejects reserved and derived chain names', () {
+      expect(isReservedOrDerivedProxyChainName('DIRECT'), isTrue);
+      expect(isReservedOrDerivedProxyChainName(' GLOBAL '), isTrue);
+      expect(
+        isReservedOrDerivedProxyChainName('${proxyChainDerivedPrefix}x'),
+        isTrue,
+      );
+      expect(isReservedOrDerivedProxyChainName('MyChain'), isFalse);
+    });
+
+    test('validates testUrl, expectedStatus, and bounded ints', () {
+      expect(isValidProxyChainTestUrl(''), isTrue);
+      expect(
+        isValidProxyChainTestUrl('https://cp.cloudflare.com/generate_204'),
+        isTrue,
+      );
+      expect(isValidProxyChainTestUrl('ftp://example.com'), isFalse);
+      expect(isValidProxyChainTestUrl('not-a-url'), isFalse);
+
+      expect(isValidProxyChainExpectedStatus(''), isTrue);
+      expect(isValidProxyChainExpectedStatus('204'), isTrue);
+      expect(isValidProxyChainExpectedStatus('200-299/301/302-304'), isTrue);
+      expect(isValidProxyChainExpectedStatus('99'), isFalse);
+      expect(isValidProxyChainExpectedStatus('300-200'), isFalse);
+      expect(isValidProxyChainExpectedStatus('abc'), isFalse);
+
+      expect(parseBoundedInt(' 30 ', min: 5, max: 86400), 30);
+      expect(parseBoundedInt('4', min: 5, max: 86400), isNull);
+      expect(parseBoundedInt('bad', min: 5, max: 86400), isNull);
+    });
+
+    test('skips wiping all chains on tiny unrelated notice subscription', () {
+      const chain = ProxyChain(
+        id: 1,
+        profileId: 1,
+        name: '链式A',
+        relayNodes: ['relay-a'],
+        landingNodes: ['exit-1'],
+      );
+      final result = reconcileProxyChains(
+        chains: const [chain],
+        availableProxyNames: const {'剩余流量: 0GB', '官网: example.com'},
+      );
+      expect(result.skippedEmptySubscription, isFalse);
+      expect(result.skippedSuspiciousShrink, isTrue);
+      expect(result.isSkipped, isTrue);
+      expect(result.keptChains, [chain]);
+      expect(result.removedChains, isEmpty);
     });
   });
 }

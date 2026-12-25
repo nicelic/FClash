@@ -10,10 +10,21 @@ class StoreAction extends _$StoreAction {
   Future<void> shakingStore() async {
     // The lists leave out rows they cannot read, whose files must survive, and
     // the tables may not hold an optimistic write yet.
+    final memoryProfiles = ref.read(profilesProvider);
+    final dbProfiles = await database.profilesDao.query().get();
     final profileIds = {
-      ...ref.read(profilesProvider).map((item) => item.id),
+      ...memoryProfiles.map((item) => item.id),
+      ...dbProfiles.map((item) => item.id),
       ...await database.profilesDao.ids().get(),
     };
+    final liveGroupMemberIds = <int, Set<int>>{};
+    for (final profile in [...memoryProfiles, ...dbProfiles]) {
+      if (profile.type != ProfileType.group) continue;
+      final members = liveGroupMemberIds.putIfAbsent(profile.id, () => {});
+      for (final member in profile.groupMembers) {
+        members.add(member.id);
+      }
+    }
     final scripts = await ref.read(scriptsProvider.future);
     final scriptIds = {
       ...scripts.map((item) => item.id),
@@ -26,6 +37,7 @@ class StoreAction extends _$StoreAction {
       profileIds: profileIds,
       scriptIds: scriptIds,
       providerFileNames: providerFileNames,
+      liveGroupMemberIds: liveGroupMemberIds,
     ));
     await Future.wait(pathsToDelete.map(safeDeletePath));
   }

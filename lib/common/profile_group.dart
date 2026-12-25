@@ -1,5 +1,7 @@
 import 'package:fl_clash/common/input_limits.dart';
+import 'package:fl_clash/common/proxy_chain.dart';
 import 'package:fl_clash/common/string.dart';
+import 'package:fl_clash/models/proxy_chain.dart';
 import 'package:flutter/foundation.dart';
 
 const profileGroupLabelPrefix = '分组-';
@@ -19,7 +21,18 @@ const _excludedSubProxyNames = {
   'COMPATIBLE',
   'PASS',
   'PASS-RULE',
+  'GLOBAL',
 };
+
+const _memberTagLength = 6;
+
+String groupMemberTag(int memberId) {
+  final encoded = memberId.abs().toRadixString(36);
+  if (encoded.length <= _memberTagLength) {
+    return encoded;
+  }
+  return encoded.substring(encoded.length - _memberTagLength);
+}
 
 String formatGroupProfileLabel(String name, {String fallback = ''}) {
   var trimmed = name.trim();
@@ -37,10 +50,42 @@ bool isExcludedGroupSubProxy(Map<String, dynamic> proxy) {
     return true;
   }
   final name = proxy['name'];
-  if (name is String && _excludedSubProxyNames.contains(name.trim())) {
-    return true;
+  if (name is String) {
+    final trimmed = name.trim();
+    if (_excludedSubProxyNames.contains(trimmed) ||
+        trimmed.startsWith(proxyChainDerivedPrefix)) {
+      return true;
+    }
   }
   return false;
+}
+
+bool _hasNonEmptyList(Object? value) => value is List && value.isNotEmpty;
+
+bool _hasNonEmptyString(Object? value) =>
+    value is String && value.trim().isNotEmpty;
+
+bool _shouldInjectSubNodes(Map<String, dynamic> group) {
+  if (group['hidden'] == true || group['name'] == 'GLOBAL') {
+    return false;
+  }
+  if (group['include-all'] == true ||
+      group['include-all-proxies'] == true ||
+      group['include-all-providers'] == true ||
+      _hasNonEmptyList(group['use']) ||
+      _hasNonEmptyString(group['filter']) ||
+      _hasNonEmptyString(group['exclude-filter'])) {
+    return false;
+  }
+  final rawMembers = group['proxies'];
+  if (rawMembers is List &&
+      rawMembers.isNotEmpty &&
+      rawMembers.every(
+        (item) => proxyChainReservedNames.contains(item.toString().trim()),
+      )) {
+    return false;
+  }
+  return true;
 }
 
 typedef GroupLinkInput = ({String url, String ageSecretKey});
@@ -48,6 +93,7 @@ typedef GroupLinkInput = ({String url, String ageSecretKey});
 typedef MergeProfileGroupRequest = ({
   Map<String, dynamic> mainConfig,
   List<Map<String, dynamic>?> subConfigs,
+  List<String>? subTags,
 });
 
 Future<Map<String, dynamic>> mergeProfileGroupConfigsTask(
@@ -62,12 +108,14 @@ Map<String, dynamic> _mergeProfileGroupConfigsTask(
   return mergeProfileGroupConfigs(
     mainConfig: request.mainConfig,
     subConfigs: request.subConfigs,
+    subTags: request.subTags,
   );
 }
 
 Map<String, dynamic> mergeProfileGroupConfigs({
   required Map<String, dynamic> mainConfig,
   required List<Map<String, dynamic>?> subConfigs,
+  List<String>? subTags,
 }) {
   final merged = Map<String, dynamic>.from(mainConfig);
   final takenNames = <String>{};
@@ -79,8 +127,8 @@ Map<String, dynamic> mergeProfileGroupConfigs({
       if (entry is! Map) continue;
       final proxy = Map<String, dynamic>.from(entry);
       final name = proxy['name'];
-      if (name is String && name.isNotEmpty) {
-        takenNames.add(name);
+      if (name is String && name.trim().isNotEmpty) {
+        takenNames.add(name.trim());
       }
       mergedProxies.add(proxy);
     }
@@ -91,8 +139,8 @@ Map<String, dynamic> mergeProfileGroupConfigs({
     for (final entry in rawMainGroups) {
       if (entry is! Map) continue;
       final name = entry['name'];
-      if (name is String && name.isNotEmpty) {
-        takenNames.add(name);
+      if (name is String && name.trim().isNotEmpty) {
+        takenNames.add(name.trim());
       }
     }
   }
@@ -101,7 +149,9 @@ Map<String, dynamic> mergeProfileGroupConfigs({
   for (var i = 0; i < subConfigs.length; i++) {
     final subConfig = subConfigs[i];
     if (subConfig == null) continue;
-    final subIndex = i + 1;
+    final tag = subTags != null && i < subTags.length && subTags[i].isNotEmpty
+        ? subTags[i]
+        : '${i + 1}';
     final rawSubProxies = subConfig['proxies'];
     if (rawSubProxies is! List) continue;
 
@@ -113,19 +163,24 @@ Map<String, dynamic> mergeProfileGroupConfigs({
       final proxy = Map<String, dynamic>.from(entry);
       if (isExcludedGroupSubProxy(proxy)) continue;
       final rawName = proxy['name'];
-      if (rawName is! String || rawName.isEmpty) continue;
-      final uniqueName = _allocateSubProxyName(rawName, subIndex, takenNames);
-      if (uniqueName != rawName) {
-        renameMap.putIfAbsent(rawName, () => uniqueName);
+      if (rawName is! String) continue;
+      final trimmedName = rawName.trim();
+      if (trimmedName.isEmpty) continue;
+      final uniqueName = _allocateSubProxyName(trimmedName, tag, takenNames);
+      if (uniqueName != trimmedName) {
+        renameMap.putIfAbsent(trimmedName, () => uniqueName);
       }
-      keptEntries.add((map: proxy, rawName: rawName, name: uniqueName));
+      keptEntries.add((map: proxy, rawName: trimmedName, name: uniqueName));
     }
 
     for (final item in keptEntries) {
       final proxy = item.map..['name'] = item.name;
       final dialer = proxy['dialer-proxy'];
-      if (dialer is String && renameMap.containsKey(dialer)) {
-        proxy['dialer-proxy'] = renameMap[dialer];
+      if (dialer is String) {
+        final trimmedDialer = dialer.trim();
+        if (renameMap.containsKey(trimmedDialer)) {
+          proxy['dialer-proxy'] = renameMap[trimmedDialer];
+        }
       }
       mergedProxies.add(proxy);
       addedSubProxyNames.add(item.name);
@@ -139,17 +194,19 @@ Map<String, dynamic> mergeProfileGroupConfigs({
     for (final entry in rawMainGroups) {
       if (entry is! Map) continue;
       final group = Map<String, dynamic>.from(entry);
-      final rawMembers = group['proxies'];
-      final proxies = rawMembers is List
-          ? [for (final item in rawMembers) item.toString()]
-          : <String>[];
-      final seen = proxies.toSet();
-      for (final name in addedSubProxyNames) {
-        if (seen.add(name)) {
-          proxies.add(name);
+      if (_shouldInjectSubNodes(group)) {
+        final rawMembers = group['proxies'];
+        final proxies = rawMembers is List
+            ? [for (final item in rawMembers) item.toString()]
+            : <String>[];
+        final seen = proxies.toSet();
+        for (final name in addedSubProxyNames) {
+          if (seen.add(name)) {
+            proxies.add(name);
+          }
         }
+        group['proxies'] = proxies;
       }
-      group['proxies'] = proxies;
       updatedGroups.add(group);
     }
     merged['proxy-groups'] = updatedGroups;
@@ -160,19 +217,19 @@ Map<String, dynamic> mergeProfileGroupConfigs({
 
 String _allocateSubProxyName(
   String rawName,
-  int subIndex,
+  String tag,
   Set<String> takenNames,
 ) {
   if (takenNames.add(rawName)) {
     return rawName;
   }
-  final indexed = '$rawName-$subIndex';
-  if (takenNames.add(indexed)) {
-    return indexed;
+  final tagged = '$rawName-$tag';
+  if (takenNames.add(tagged)) {
+    return tagged;
   }
   var fallback = 2;
-  while (!takenNames.add('$indexed-$fallback')) {
+  while (!takenNames.add('$tagged-$fallback')) {
     fallback++;
   }
-  return '$indexed-$fallback';
+  return '$tagged-$fallback';
 }
