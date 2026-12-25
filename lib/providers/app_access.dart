@@ -276,7 +276,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     } else {
       _scheduleEmit();
     }
-    _scheduleSave();
+    _schedulePersist();
   }
 
   void recordTrackerInfos(Iterable<TrackerInfo> trackerInfos) {
@@ -299,7 +299,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     } else {
       _scheduleEmit();
     }
-    _scheduleSave();
+    _schedulePersist();
   }
 
   SeenProcessEntry? addManualProcess({

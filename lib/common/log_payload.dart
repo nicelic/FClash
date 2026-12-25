@@ -1,5 +1,3 @@
-import 'dart:collection';
-
 // Mirrors the wording of the routing and dial-failure lines in mihomo's
 // tunnel/tunnel.go; a line that stops matching falls back to plain text.
 const _endpoint = r'((?:\[[^\]]+\]|[^\s\[\]()]+):\d+|mihomo)(?:\((.*)\))?';
@@ -17,7 +15,7 @@ final _dialPattern = RegExp(
   dotAll: true,
 );
 
-final _parseCache = LinkedHashMap<String, LogPayload>();
+final _parseCache = <String, LogPayload>{};
 
 class LogRoute {
   final String source;
