@@ -110,6 +110,17 @@ class $ProfilesTable extends Profiles
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _proxyFallbackGroupMeta =
+      const VerificationMeta('proxyFallbackGroup');
+  @override
+  late final GeneratedColumn<String> proxyFallbackGroup =
+      GeneratedColumn<String>(
+        'proxy_fallback_group',
+        aliasedName,
+        true,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+      );
   static const VerificationMeta _autoUpdateDurationMillisMeta =
       const VerificationMeta('autoUpdateDurationMillis');
   @override
@@ -204,6 +215,7 @@ class $ProfilesTable extends Profiles
     extendType,
     scriptId,
     matchTarget,
+    proxyFallbackGroup,
     autoUpdateDurationMillis,
     subscriptionInfo,
     autoUpdate,
@@ -286,6 +298,15 @@ class $ProfilesTable extends Profiles
         ),
       );
     }
+    if (data.containsKey('proxy_fallback_group')) {
+      context.handle(
+        _proxyFallbackGroupMeta,
+        proxyFallbackGroup.isAcceptableOrUnknown(
+          data['proxy_fallback_group']!,
+          _proxyFallbackGroupMeta,
+        ),
+      );
+    }
     if (data.containsKey('auto_update_duration_millis')) {
       context.handle(
         _autoUpdateDurationMillisMeta,
@@ -364,6 +385,10 @@ class $ProfilesTable extends Profiles
         DriftSqlType.string,
         data['${effectivePrefix}match_target'],
       ),
+      proxyFallbackGroup: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}proxy_fallback_group'],
+      ),
       autoUpdateDurationMillis: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}auto_update_duration_millis'],
@@ -441,6 +466,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
   final ExtendType extendType;
   final int? scriptId;
   final String? matchTarget;
+  final String? proxyFallbackGroup;
   final int autoUpdateDurationMillis;
   final SubscriptionInfo? subscriptionInfo;
   final bool autoUpdate;
@@ -460,6 +486,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     required this.extendType,
     this.scriptId,
     this.matchTarget,
+    this.proxyFallbackGroup,
     required this.autoUpdateDurationMillis,
     this.subscriptionInfo,
     required this.autoUpdate,
@@ -497,6 +524,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     }
     if (!nullToAbsent || matchTarget != null) {
       map['match_target'] = Variable<String>(matchTarget);
+    }
+    if (!nullToAbsent || proxyFallbackGroup != null) {
+      map['proxy_fallback_group'] = Variable<String>(proxyFallbackGroup);
     }
     map['auto_update_duration_millis'] = Variable<int>(
       autoUpdateDurationMillis,
@@ -555,6 +585,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       matchTarget: matchTarget == null && nullToAbsent
           ? const Value.absent()
           : Value(matchTarget),
+      proxyFallbackGroup: proxyFallbackGroup == null && nullToAbsent
+          ? const Value.absent()
+          : Value(proxyFallbackGroup),
       autoUpdateDurationMillis: Value(autoUpdateDurationMillis),
       subscriptionInfo: subscriptionInfo == null && nullToAbsent
           ? const Value.absent()
@@ -594,6 +627,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       ),
       scriptId: serializer.fromJson<int?>(json['scriptId']),
       matchTarget: serializer.fromJson<String?>(json['matchTarget']),
+      proxyFallbackGroup: serializer.fromJson<String?>(
+        json['proxyFallbackGroup'],
+      ),
       autoUpdateDurationMillis: serializer.fromJson<int>(
         json['autoUpdateDurationMillis'],
       ),
@@ -630,6 +666,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       ),
       'scriptId': serializer.toJson<int?>(scriptId),
       'matchTarget': serializer.toJson<String?>(matchTarget),
+      'proxyFallbackGroup': serializer.toJson<String?>(proxyFallbackGroup),
       'autoUpdateDurationMillis': serializer.toJson<int>(
         autoUpdateDurationMillis,
       ),
@@ -658,6 +695,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     ExtendType? extendType,
     Value<int?> scriptId = const Value.absent(),
     Value<String?> matchTarget = const Value.absent(),
+    Value<String?> proxyFallbackGroup = const Value.absent(),
     int? autoUpdateDurationMillis,
     Value<SubscriptionInfo?> subscriptionInfo = const Value.absent(),
     bool? autoUpdate,
@@ -681,6 +719,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     extendType: extendType ?? this.extendType,
     scriptId: scriptId.present ? scriptId.value : this.scriptId,
     matchTarget: matchTarget.present ? matchTarget.value : this.matchTarget,
+    proxyFallbackGroup: proxyFallbackGroup.present
+        ? proxyFallbackGroup.value
+        : this.proxyFallbackGroup,
     autoUpdateDurationMillis:
         autoUpdateDurationMillis ?? this.autoUpdateDurationMillis,
     subscriptionInfo: subscriptionInfo.present
@@ -715,6 +756,9 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
       matchTarget: data.matchTarget.present
           ? data.matchTarget.value
           : this.matchTarget,
+      proxyFallbackGroup: data.proxyFallbackGroup.present
+          ? data.proxyFallbackGroup.value
+          : this.proxyFallbackGroup,
       autoUpdateDurationMillis: data.autoUpdateDurationMillis.present
           ? data.autoUpdateDurationMillis.value
           : this.autoUpdateDurationMillis,
@@ -749,6 +793,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
           ..write('extendType: $extendType, ')
           ..write('scriptId: $scriptId, ')
           ..write('matchTarget: $matchTarget, ')
+          ..write('proxyFallbackGroup: $proxyFallbackGroup, ')
           ..write('autoUpdateDurationMillis: $autoUpdateDurationMillis, ')
           ..write('subscriptionInfo: $subscriptionInfo, ')
           ..write('autoUpdate: $autoUpdate, ')
@@ -773,6 +818,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
     extendType,
     scriptId,
     matchTarget,
+    proxyFallbackGroup,
     autoUpdateDurationMillis,
     subscriptionInfo,
     autoUpdate,
@@ -796,6 +842,7 @@ class RawProfile extends DataClass implements Insertable<RawProfile> {
           other.extendType == this.extendType &&
           other.scriptId == this.scriptId &&
           other.matchTarget == this.matchTarget &&
+          other.proxyFallbackGroup == this.proxyFallbackGroup &&
           other.autoUpdateDurationMillis == this.autoUpdateDurationMillis &&
           other.subscriptionInfo == this.subscriptionInfo &&
           other.autoUpdate == this.autoUpdate &&
@@ -817,6 +864,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
   final Value<ExtendType> extendType;
   final Value<int?> scriptId;
   final Value<String?> matchTarget;
+  final Value<String?> proxyFallbackGroup;
   final Value<int> autoUpdateDurationMillis;
   final Value<SubscriptionInfo?> subscriptionInfo;
   final Value<bool> autoUpdate;
@@ -836,6 +884,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     this.extendType = const Value.absent(),
     this.scriptId = const Value.absent(),
     this.matchTarget = const Value.absent(),
+    this.proxyFallbackGroup = const Value.absent(),
     this.autoUpdateDurationMillis = const Value.absent(),
     this.subscriptionInfo = const Value.absent(),
     this.autoUpdate = const Value.absent(),
@@ -856,6 +905,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     required ExtendType extendType,
     this.scriptId = const Value.absent(),
     this.matchTarget = const Value.absent(),
+    this.proxyFallbackGroup = const Value.absent(),
     required int autoUpdateDurationMillis,
     this.subscriptionInfo = const Value.absent(),
     required bool autoUpdate,
@@ -883,6 +933,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     Expression<String>? extendType,
     Expression<int>? scriptId,
     Expression<String>? matchTarget,
+    Expression<String>? proxyFallbackGroup,
     Expression<int>? autoUpdateDurationMillis,
     Expression<String>? subscriptionInfo,
     Expression<bool>? autoUpdate,
@@ -903,6 +954,8 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
       if (extendType != null) 'extend_type': extendType,
       if (scriptId != null) 'script_id': scriptId,
       if (matchTarget != null) 'match_target': matchTarget,
+      if (proxyFallbackGroup != null)
+        'proxy_fallback_group': proxyFallbackGroup,
       if (autoUpdateDurationMillis != null)
         'auto_update_duration_millis': autoUpdateDurationMillis,
       if (subscriptionInfo != null) 'subscription_info': subscriptionInfo,
@@ -926,6 +979,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     Value<ExtendType>? extendType,
     Value<int?>? scriptId,
     Value<String?>? matchTarget,
+    Value<String?>? proxyFallbackGroup,
     Value<int>? autoUpdateDurationMillis,
     Value<SubscriptionInfo?>? subscriptionInfo,
     Value<bool>? autoUpdate,
@@ -946,6 +1000,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
       extendType: extendType ?? this.extendType,
       scriptId: scriptId ?? this.scriptId,
       matchTarget: matchTarget ?? this.matchTarget,
+      proxyFallbackGroup: proxyFallbackGroup ?? this.proxyFallbackGroup,
       autoUpdateDurationMillis:
           autoUpdateDurationMillis ?? this.autoUpdateDurationMillis,
       subscriptionInfo: subscriptionInfo ?? this.subscriptionInfo,
@@ -994,6 +1049,9 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
     }
     if (matchTarget.present) {
       map['match_target'] = Variable<String>(matchTarget.value);
+    }
+    if (proxyFallbackGroup.present) {
+      map['proxy_fallback_group'] = Variable<String>(proxyFallbackGroup.value);
     }
     if (autoUpdateDurationMillis.present) {
       map['auto_update_duration_millis'] = Variable<int>(
@@ -1047,6 +1105,7 @@ class ProfilesCompanion extends UpdateCompanion<RawProfile> {
           ..write('extendType: $extendType, ')
           ..write('scriptId: $scriptId, ')
           ..write('matchTarget: $matchTarget, ')
+          ..write('proxyFallbackGroup: $proxyFallbackGroup, ')
           ..write('autoUpdateDurationMillis: $autoUpdateDurationMillis, ')
           ..write('subscriptionInfo: $subscriptionInfo, ')
           ..write('autoUpdate: $autoUpdate, ')
@@ -5948,6 +6007,7 @@ typedef $$ProfilesTableCreateCompanionBuilder =
       required ExtendType extendType,
       Value<int?> scriptId,
       Value<String?> matchTarget,
+      Value<String?> proxyFallbackGroup,
       required int autoUpdateDurationMillis,
       Value<SubscriptionInfo?> subscriptionInfo,
       required bool autoUpdate,
@@ -5969,6 +6029,7 @@ typedef $$ProfilesTableUpdateCompanionBuilder =
       Value<ExtendType> extendType,
       Value<int?> scriptId,
       Value<String?> matchTarget,
+      Value<String?> proxyFallbackGroup,
       Value<int> autoUpdateDurationMillis,
       Value<SubscriptionInfo?> subscriptionInfo,
       Value<bool> autoUpdate,
@@ -6158,6 +6219,11 @@ class $$ProfilesTableFilterComposer
 
   ColumnFilters<String> get matchTarget => $composableBuilder(
     column: $table.matchTarget,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get proxyFallbackGroup => $composableBuilder(
+    column: $table.proxyFallbackGroup,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6425,6 +6491,11 @@ class $$ProfilesTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get proxyFallbackGroup => $composableBuilder(
+    column: $table.proxyFallbackGroup,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get autoUpdateDurationMillis => $composableBuilder(
     column: $table.autoUpdateDurationMillis,
     builder: (column) => ColumnOrderings(column),
@@ -6513,6 +6584,11 @@ class $$ProfilesTableAnnotationComposer
 
   GeneratedColumn<String> get matchTarget => $composableBuilder(
     column: $table.matchTarget,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get proxyFallbackGroup => $composableBuilder(
+    column: $table.proxyFallbackGroup,
     builder: (column) => column,
   );
 
@@ -6750,6 +6826,7 @@ class $$ProfilesTableTableManager
                 Value<ExtendType> extendType = const Value.absent(),
                 Value<int?> scriptId = const Value.absent(),
                 Value<String?> matchTarget = const Value.absent(),
+                Value<String?> proxyFallbackGroup = const Value.absent(),
                 Value<int> autoUpdateDurationMillis = const Value.absent(),
                 Value<SubscriptionInfo?> subscriptionInfo =
                     const Value.absent(),
@@ -6771,6 +6848,7 @@ class $$ProfilesTableTableManager
                 extendType: extendType,
                 scriptId: scriptId,
                 matchTarget: matchTarget,
+                proxyFallbackGroup: proxyFallbackGroup,
                 autoUpdateDurationMillis: autoUpdateDurationMillis,
                 subscriptionInfo: subscriptionInfo,
                 autoUpdate: autoUpdate,
@@ -6792,6 +6870,7 @@ class $$ProfilesTableTableManager
                 required ExtendType extendType,
                 Value<int?> scriptId = const Value.absent(),
                 Value<String?> matchTarget = const Value.absent(),
+                Value<String?> proxyFallbackGroup = const Value.absent(),
                 required int autoUpdateDurationMillis,
                 Value<SubscriptionInfo?> subscriptionInfo =
                     const Value.absent(),
@@ -6813,6 +6892,7 @@ class $$ProfilesTableTableManager
                 extendType: extendType,
                 scriptId: scriptId,
                 matchTarget: matchTarget,
+                proxyFallbackGroup: proxyFallbackGroup,
                 autoUpdateDurationMillis: autoUpdateDurationMillis,
                 subscriptionInfo: subscriptionInfo,
                 autoUpdate: autoUpdate,

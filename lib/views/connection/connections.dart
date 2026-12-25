@@ -269,8 +269,7 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
     final metadata = trackerInfo.metadata;
     final processName = metadata.process.trim();
     final processPath = metadata.processPath.trim();
-    final defaultMatchType =
-        platformKey != 'android' && processPath.isNotEmpty
+    final defaultMatchType = platformKey != 'android' && processPath.isNotEmpty
         ? AppAccessMatchType.processPath
         : AppAccessMatchType.processName;
     final id = normalizeProcessKey(

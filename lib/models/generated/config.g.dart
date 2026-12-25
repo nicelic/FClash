@@ -244,6 +244,64 @@ const _$AccessSortTypeEnumMap = {
   AccessSortType.time: 'time',
 };
 
+_AppAccessRule _$AppAccessRuleFromJson(Map<String, dynamic> json) =>
+    _AppAccessRule(
+      id: json['id'] as String,
+      action: $enumDecode(_$AppAccessActionEnumMap, json['action']),
+      matchType:
+          $enumDecodeNullable(_$AppAccessMatchTypeEnumMap, json['matchType']) ??
+          AppAccessMatchType.processPath,
+      displayName: json['displayName'] as String? ?? '',
+      processName: json['processName'] as String? ?? '',
+      processPath: json['processPath'] as String? ?? '',
+    );
+
+Map<String, dynamic> _$AppAccessRuleToJson(_AppAccessRule instance) =>
+    <String, dynamic>{
+      'id': instance.id,
+      'action': _$AppAccessActionEnumMap[instance.action]!,
+      'matchType': _$AppAccessMatchTypeEnumMap[instance.matchType]!,
+      'displayName': instance.displayName,
+      'processName': instance.processName,
+      'processPath': instance.processPath,
+    };
+
+const _$AppAccessActionEnumMap = {
+  AppAccessAction.direct: 'direct',
+  AppAccessAction.proxy: 'proxy',
+  AppAccessAction.reject: 'reject',
+};
+
+const _$AppAccessMatchTypeEnumMap = {
+  AppAccessMatchType.processPath: 'processPath',
+  AppAccessMatchType.processName: 'processName',
+};
+
+_AppAccessControlConfig _$AppAccessControlConfigFromJson(
+  Map<String, dynamic> json,
+) => _AppAccessControlConfig(
+  enable: json['enable'] as bool? ?? false,
+  keepPrivateDirect: json['keepPrivateDirect'] as bool? ?? true,
+  rulesByPlatform:
+      (json['rulesByPlatform'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(
+          k,
+          (e as List<dynamic>)
+              .map((e) => AppAccessRule.fromJson(e as Map<String, dynamic>))
+              .toList(),
+        ),
+      ) ??
+      const {},
+);
+
+Map<String, dynamic> _$AppAccessControlConfigToJson(
+  _AppAccessControlConfig instance,
+) => <String, dynamic>{
+  'enable': instance.enable,
+  'keepPrivateDirect': instance.keepPrivateDirect,
+  'rulesByPlatform': instance.rulesByPlatform,
+};
+
 _WindowProps _$WindowPropsFromJson(Map<String, dynamic> json) => _WindowProps(
   width: (json['width'] as num?)?.toDouble() ?? 0,
   height: (json['height'] as num?)?.toDouble() ?? 0,
@@ -465,6 +523,11 @@ _Config _$ConfigFromJson(Map<String, dynamic> json) => _Config(
   vpnProps: json['vpnProps'] == null
       ? defaultVpnProps
       : VpnProps.fromJson(json['vpnProps'] as Map<String, dynamic>?),
+  appAccessControlConfig: json['appAccessControlConfig'] == null
+      ? defaultAppAccessControlConfig
+      : AppAccessControlConfig.safeFromJson(
+          json['appAccessControlConfig'] as Map<String, Object?>?,
+        ),
   themeProps: ThemeProps.safeFromJson(
     json['themeProps'] as Map<String, Object?>?,
   ),
@@ -495,6 +558,7 @@ Map<String, dynamic> _$ConfigToJson(_Config instance) => <String, dynamic>{
   'davProps': instance.davProps,
   'networkProps': instance.networkProps,
   'vpnProps': instance.vpnProps,
+  'appAccessControlConfig': instance.appAccessControlConfig,
   'themeProps': instance.themeProps,
   'proxiesStyleProps': instance.proxiesStyleProps,
   'windowProps': instance.windowProps,

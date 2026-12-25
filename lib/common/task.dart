@@ -424,10 +424,7 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
     overrideMatchTarget: data.matchTarget,
   );
   if (accessBuild.subRules.isNotEmpty) {
-    nextConfig['sub-rules'] = {
-      ...existingSubRules,
-      ...accessBuild.subRules,
-    };
+    nextConfig['sub-rules'] = {...existingSubRules, ...accessBuild.subRules};
   }
   if (accessBuild.prependRules.isNotEmpty) {
     nextConfig['rules'] = [...accessBuild.prependRules, ...effectiveRules];

@@ -82,6 +82,7 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
       ExtendType.standard,
   scriptId: (json['scriptId'] as num?)?.toInt(),
   matchTarget: json['matchTarget'] as String?,
+  proxyFallbackGroup: json['proxyFallbackGroup'] as String?,
   order: (json['order'] as num?)?.toInt(),
   overrides: json['overrides'] == null
       ? const ProfileOverrides()
@@ -111,6 +112,7 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'extendType': _$ExtendTypeEnumMap[instance.extendType]!,
   'scriptId': instance.scriptId,
   'matchTarget': instance.matchTarget,
+  'proxyFallbackGroup': instance.proxyFallbackGroup,
   'order': instance.order,
   'overrides': instance.overrides,
   'groupMembers': instance.groupMembers,

@@ -556,8 +556,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           actions: [
             CommonMinFilledButtonTheme(
               child: FilledButton.tonal(
-                onPressed: () =>
-                    ref.read(setupActionProvider.notifier).changeMode(Mode.rule),
+                onPressed: () => ref
+                    .read(setupActionProvider.notifier)
+                    .changeMode(Mode.rule),
                 child: Text(appLocalizations.rule),
               ),
             ),
@@ -579,8 +580,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                 onPressed: () => ref
                     .read(patchClashConfigProvider.notifier)
                     .update(
-                      (state) =>
-                          state.copyWith(findProcessMode: FindProcessMode.always),
+                      (state) => state.copyWith(
+                        findProcessMode: FindProcessMode.always,
+                      ),
                     ),
                 child: Text(appLocalizations.turnOn),
               ),
@@ -617,7 +619,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final statusText = switch (resolution.source) {
-      ProxyFallbackSource.manual => appLocalizations.accessControlFallbackManual,
+      ProxyFallbackSource.manual =>
+        appLocalizations.accessControlFallbackManual,
       ProxyFallbackSource.auto => appLocalizations.accessControlFallbackAutoTag,
       ProxyFallbackSource.autoReplaced =>
         appLocalizations.accessControlFallbackReplaced(
@@ -803,8 +806,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                               candidates: fallbackInfo.candidates,
                               resolution: fallbackInfo.resolution,
                             ),
-                            onToggleMatchType: entry.canToggleMatchType &&
-                                    entry.rule != null
+                            onToggleMatchType:
+                                entry.canToggleMatchType && entry.rule != null
                                 ? () => _handleToggleMatchType(entry)
                                 : null,
                             onRemove: !_isAndroid && entry.rule == null

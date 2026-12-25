@@ -9066,6 +9066,266 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Reject`
+  String get accessControlReject {
+    return Intl.message(
+      'Reject',
+      name: 'accessControlReject',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Select`
+  String get accessControlSelect {
+    return Intl.message(
+      'Select',
+      name: 'accessControlSelect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Keep LAN & loopback direct in Proxy mode`
+  String get accessControlKeepPrivateDirect {
+    return Intl.message(
+      'Keep LAN & loopback direct in Proxy mode',
+      name: 'accessControlKeepPrivateDirect',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add executable`
+  String get accessControlAddExecutable {
+    return Intl.message(
+      'Add executable',
+      name: 'accessControlAddExecutable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Add process name`
+  String get accessControlAddProcessName {
+    return Intl.message(
+      'Add process name',
+      name: 'accessControlAddProcessName',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Added {name}`
+  String accessControlAddedProcess(Object name) {
+    return Intl.message(
+      'Added $name',
+      name: 'accessControlAddedProcess',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Clear unconfigured history`
+  String get accessControlClearHistory {
+    return Intl.message(
+      'Clear unconfigured history',
+      name: 'accessControlClearHistory',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Hide system apps`
+  String get accessControlFilterSystemApps {
+    return Intl.message(
+      'Hide system apps',
+      name: 'accessControlFilterSystemApps',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Hide apps without internet permission`
+  String get accessControlFilterNonInternetApps {
+    return Intl.message(
+      'Hide apps without internet permission',
+      name: 'accessControlFilterNonInternetApps',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Advanced: VPN bypass`
+  String get accessControlLegacyVpnBypass {
+    return Intl.message(
+      'Advanced: VPN bypass',
+      name: 'accessControlLegacyVpnBypass',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Access control rules only apply in Rule mode`
+  String get accessControlRequiresRuleMode {
+    return Intl.message(
+      'Access control rules only apply in Rule mode',
+      name: 'accessControlRequiresRuleMode',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Find process is disabled; rules and process discovery will not run`
+  String get accessControlRequiresFindProcess {
+    return Intl.message(
+      'Find process is disabled; rules and process discovery will not run',
+      name: 'accessControlRequiresFindProcess',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Android app package matching requires VPN mode`
+  String get accessControlAndroidVpnHint {
+    return Intl.message(
+      'Android app package matching requires VPN mode',
+      name: 'accessControlAndroidVpnHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Proxy group`
+  String get accessControlFallbackGroup {
+    return Intl.message(
+      'Proxy group',
+      name: 'accessControlFallbackGroup',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Auto detect`
+  String get accessControlFallbackAuto {
+    return Intl.message(
+      'Auto detect',
+      name: 'accessControlFallbackAuto',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Detected automatically from current profile`
+  String get accessControlFallbackAutoTag {
+    return Intl.message(
+      'Detected automatically from current profile',
+      name: 'accessControlFallbackAutoTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Manually locked for this profile`
+  String get accessControlFallbackManual {
+    return Intl.message(
+      'Manually locked for this profile',
+      name: 'accessControlFallbackManual',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Previous group {previous} is unavailable; automatically switched to {next}`
+  String accessControlFallbackReplaced(Object previous, Object next) {
+    return Intl.message(
+      'Previous group $previous is unavailable; automatically switched to $next',
+      name: 'accessControlFallbackReplaced',
+      desc: '',
+      args: [previous, next],
+    );
+  }
+
+  /// `No usable proxy group found; proxy rules are paused until you select one`
+  String get accessControlFallbackMissing {
+    return Intl.message(
+      'No usable proxy group found; proxy rules are paused until you select one',
+      name: 'accessControlFallbackMissing',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Previous group {previous} is unavailable and auto-detect failed; proxy rules are paused`
+  String accessControlFallbackMissingWithPrevious(Object previous) {
+    return Intl.message(
+      'Previous group $previous is unavailable and auto-detect failed; proxy rules are paused',
+      name: 'accessControlFallbackMissingWithPrevious',
+      desc: '',
+      args: [previous],
+    );
+  }
+
+  /// `No matching apps found`
+  String get accessControlEmptyAndroid {
+    return Intl.message(
+      'No matching apps found',
+      name: 'accessControlEmptyAndroid',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No processes captured yet. Enable Find process and route traffic through FlClash, or add an executable manually.`
+  String get accessControlEmptyDesktop {
+    return Intl.message(
+      'No processes captured yet. Enable Find process and route traffic through FlClash, or add an executable manually.',
+      name: 'accessControlEmptyDesktop',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Added manually`
+  String get accessControlManualEntry {
+    return Intl.message(
+      'Added manually',
+      name: 'accessControlManualEntry',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Captured {count} times`
+  String accessControlSeenCount(Object count) {
+    return Intl.message(
+      'Captured $count times',
+      name: 'accessControlSeenCount',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Path`
+  String get accessControlMatchPath {
+    return Intl.message(
+      'Path',
+      name: 'accessControlMatchPath',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Name`
+  String get accessControlMatchName {
+    return Intl.message(
+      'Name',
+      name: 'accessControlMatchName',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

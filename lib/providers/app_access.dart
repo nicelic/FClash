@@ -206,9 +206,8 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>> {
   }
 
   void _trimIfNeeded() {
-    final autoEntries =
-        _entries.values.where((entry) => !entry.manual).toList()
-          ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
+    final autoEntries = _entries.values.where((entry) => !entry.manual).toList()
+      ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
     if (autoEntries.length <= _maxAutoSeenProcesses) {
       return;
     }

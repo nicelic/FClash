@@ -219,7 +219,8 @@ String normalizeProcessKey({
   AppAccessMatchType matchType = AppAccessMatchType.processPath,
   bool isWindows = false,
 }) {
-  final raw = matchType == AppAccessMatchType.processPath &&
+  final raw =
+      matchType == AppAccessMatchType.processPath &&
           processPath.trim().isNotEmpty
       ? processPath.trim()
       : process.trim().isNotEmpty
@@ -252,9 +253,7 @@ int _ipv4ToInt(int a, int b, int c, int d) {
 bool _isPrivateIpv4Cidr(String cidr) {
   final slash = cidr.indexOf('/');
   final ipText = slash == -1 ? cidr : cidr.substring(0, slash);
-  final prefixLen = slash == -1
-      ? 32
-      : int.tryParse(cidr.substring(slash + 1));
+  final prefixLen = slash == -1 ? 32 : int.tryParse(cidr.substring(slash + 1));
   if (prefixLen == null || prefixLen < 0 || prefixLen > 32) {
     return false;
   }
@@ -268,7 +267,9 @@ bool _isPrivateIpv4Cidr(String cidr) {
     if (prefixLen < maskBits) {
       continue;
     }
-    final mask = maskBits == 0 ? 0 : (0xffffffff << (32 - maskBits)) & 0xffffffff;
+    final mask = maskBits == 0
+        ? 0
+        : (0xffffffff << (32 - maskBits)) & 0xffffffff;
     if ((value & mask) == (network & mask)) {
       return true;
     }
@@ -279,9 +280,7 @@ bool _isPrivateIpv4Cidr(String cidr) {
 bool _isPrivateIpv6Cidr(String cidr) {
   final slash = cidr.indexOf('/');
   final ipText = slash == -1 ? cidr : cidr.substring(0, slash);
-  final prefixLen = slash == -1
-      ? 128
-      : int.tryParse(cidr.substring(slash + 1));
+  final prefixLen = slash == -1 ? 128 : int.tryParse(cidr.substring(slash + 1));
   if (prefixLen == null || prefixLen < 0 || prefixLen > 128) {
     return false;
   }
@@ -887,11 +886,17 @@ BuiltAppAccessRules buildAppAccessControlRules({
 
   final prepend = <String>[];
   for (final entry in rejectEntries) {
-    final rule = _buildProcessMatcherForTopLevel(entry, RuleTarget.REJECT.value);
+    final rule = _buildProcessMatcherForTopLevel(
+      entry,
+      RuleTarget.REJECT.value,
+    );
     if (rule.isNotEmpty) prepend.add(rule);
   }
   for (final entry in directEntries) {
-    final rule = _buildProcessMatcherForTopLevel(entry, RuleTarget.DIRECT.value);
+    final rule = _buildProcessMatcherForTopLevel(
+      entry,
+      RuleTarget.DIRECT.value,
+    );
     if (rule.isNotEmpty) prepend.add(rule);
   }
 

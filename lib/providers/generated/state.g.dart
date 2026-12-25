@@ -57,16 +57,19 @@ final class SetupPatchProvider
     extends
         $FunctionalProvider<
           ({
+            AppAccessControlConfig appAccessControlConfig,
             bool appendSystemDns,
             PatchClashConfig patchConfig,
             String testUrlOverride,
           }),
           ({
+            AppAccessControlConfig appAccessControlConfig,
             bool appendSystemDns,
             PatchClashConfig patchConfig,
             String testUrlOverride,
           }),
           ({
+            AppAccessControlConfig appAccessControlConfig,
             bool appendSystemDns,
             PatchClashConfig patchConfig,
             String testUrlOverride,
@@ -75,6 +78,7 @@ final class SetupPatchProvider
     with
         $Provider<
           ({
+            AppAccessControlConfig appAccessControlConfig,
             bool appendSystemDns,
             PatchClashConfig patchConfig,
             String testUrlOverride,
@@ -98,6 +102,7 @@ final class SetupPatchProvider
   @override
   $ProviderElement<
     ({
+      AppAccessControlConfig appAccessControlConfig,
       bool appendSystemDns,
       PatchClashConfig patchConfig,
       String testUrlOverride,
@@ -106,7 +111,12 @@ final class SetupPatchProvider
   $createElement($ProviderPointer pointer) => $ProviderElement(pointer);
 
   @override
-  ({bool appendSystemDns, PatchClashConfig patchConfig, String testUrlOverride})
+  ({
+    AppAccessControlConfig appAccessControlConfig,
+    bool appendSystemDns,
+    PatchClashConfig patchConfig,
+    String testUrlOverride,
+  })
   create(Ref ref) {
     return setupPatch(ref);
   }
@@ -114,6 +124,7 @@ final class SetupPatchProvider
   /// {@macro riverpod.override_with_value}
   Override overrideWithValue(
     ({
+      AppAccessControlConfig appAccessControlConfig,
       bool appendSystemDns,
       PatchClashConfig patchConfig,
       String testUrlOverride,
@@ -125,6 +136,7 @@ final class SetupPatchProvider
       providerOverride:
           $SyncValueProvider<
             ({
+              AppAccessControlConfig appAccessControlConfig,
               bool appendSystemDns,
               PatchClashConfig patchConfig,
               String testUrlOverride,
@@ -134,7 +146,7 @@ final class SetupPatchProvider
   }
 }
 
-String _$setupPatchHash() => r'94407de0c060dc83507e23a3cb08de472acb28af';
+String _$setupPatchHash() => r'ff2facbfa65ac14a0da549fa14bfd83350228466';
 
 @ProviderFor(trayState)
 final trayStateProvider = TrayStateProvider._();
@@ -3873,7 +3885,7 @@ final class SetupStateProvider
   }
 }
 
-String _$setupStateHash() => r'43578930ee8a731606a5962977ced4fd801532dc';
+String _$setupStateHash() => r'c2bb8496a6d849dee9484cd7e0c0a22cb8e88a78';
 
 final class SetupStateFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<SetupState>, int?> {

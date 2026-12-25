@@ -164,6 +164,61 @@ abstract class _$VpnSetting extends $Notifier<VpnProps> {
   }
 }
 
+@ProviderFor(AppAccessControlSetting)
+final appAccessControlSettingProvider = AppAccessControlSettingProvider._();
+
+final class AppAccessControlSettingProvider
+    extends $NotifierProvider<AppAccessControlSetting, AppAccessControlConfig> {
+  AppAccessControlSettingProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'appAccessControlSettingProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$appAccessControlSettingHash();
+
+  @$internal
+  @override
+  AppAccessControlSetting create() => AppAccessControlSetting();
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(AppAccessControlConfig value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<AppAccessControlConfig>(value),
+    );
+  }
+}
+
+String _$appAccessControlSettingHash() =>
+    r'3a957da7a093ca749675bff69fff7be247767f2f';
+
+abstract class _$AppAccessControlSetting
+    extends $Notifier<AppAccessControlConfig> {
+  AppAccessControlConfig build();
+  @$mustCallSuper
+  @override
+  WhenComplete runBuild() {
+    final ref =
+        this.ref as $Ref<AppAccessControlConfig, AppAccessControlConfig>;
+    final element =
+        ref.element
+            as $ClassProviderElement<
+              AnyNotifier<AppAccessControlConfig, AppAccessControlConfig>,
+              AppAccessControlConfig,
+              Object?,
+              Object?
+            >;
+    return element.handleCreate(ref, build);
+  }
+}
+
 @ProviderFor(NetworkSetting)
 final networkSettingProvider = NetworkSettingProvider._();
 
@@ -619,4 +674,4 @@ final class _ConfigProvider extends $FunctionalProvider<Config, Config, Config>
   }
 }
 
-String _$_configHash() => r'a9e717216fc1ca6b3526907bd578c4982bb6961a';
+String _$_configHash() => r'32531b89abf1ddc13765846e0ebfe0e785eaa390';

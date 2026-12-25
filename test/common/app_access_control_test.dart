@@ -284,37 +284,28 @@ void main() {
       final built = buildAppAccessControlRules(
         config: config,
         platformKey: 'linux',
-        effectiveRules: const [
-          'SUB-RULE,(NETWORK,UDP),nested',
-          'MATCH,节点选择',
-        ],
+        effectiveRules: const ['SUB-RULE,(NETWORK,UDP),nested', 'MATCH,节点选择'],
         existingSubRules: const {
           'flclash_force_proxy': ['MATCH,DIRECT'],
-          'nested': ['DOMAIN-SUFFIX,cn,DIRECT', 'SUB-RULE,(NETWORK,TCP),nested'],
+          'nested': [
+            'DOMAIN-SUFFIX,cn,DIRECT',
+            'SUB-RULE,(NETWORK,TCP),nested',
+          ],
         },
         proxyGroupDefs: baseGroups,
         proxyNames: baseProxies,
       );
-      expect(
-        built.prependRules,
-        const [
-          'SUB-RULE,(PROCESS-PATH,/usr/bin/curl),flclash_force_proxy_1',
-        ],
-      );
-      expect(
-        built.subRules['flclash_force_proxy_1'],
-        const [
-          'SUB-RULE,(NETWORK,UDP),flclash_force_proxy_1__nested',
-          'MATCH,节点选择',
-        ],
-      );
-      expect(
-        built.subRules['flclash_force_proxy_1__nested'],
-        const [
-          'DOMAIN-SUFFIX,cn,节点选择',
-          'SUB-RULE,(NETWORK,TCP),flclash_force_proxy_1__nested',
-        ],
-      );
+      expect(built.prependRules, const [
+        'SUB-RULE,(PROCESS-PATH,/usr/bin/curl),flclash_force_proxy_1',
+      ]);
+      expect(built.subRules['flclash_force_proxy_1'], const [
+        'SUB-RULE,(NETWORK,UDP),flclash_force_proxy_1__nested',
+        'MATCH,节点选择',
+      ]);
+      expect(built.subRules['flclash_force_proxy_1__nested'], const [
+        'DOMAIN-SUFFIX,cn,节点选择',
+        'SUB-RULE,(NETWORK,TCP),flclash_force_proxy_1__nested',
+      ]);
     });
 
     test('escapes unbalanced parentheses inside SUB-RULE process matcher', () {
@@ -347,69 +338,67 @@ void main() {
       expect(built.prependRules.single, endsWith('),flclash_force_proxy'));
     });
 
-    test('makeRealProfileTask prepends rules even when custom rules override', () async {
-      final result = await makeRealProfileTask(
-        const MakeRealProfileState(
-          profilesPath: '/tmp/profiles',
-          profileId: 1,
-          rawConfig: {
-            'proxies': [
-              {'name': 'HK-1', 'type': 'ss'},
-            ],
-            'proxy-groups': [
-              {
-                'name': '节点选择',
-                'type': 'select',
-                'proxies': ['HK-1', 'DIRECT'],
-              },
-            ],
-            'rules': ['MATCH,DIRECT'],
-          },
-          realPatchConfig: defaultClashConfig,
-          appendSystemDns: false,
-          proxyGroups: [],
-          rules: [
-            Rule(
-              ruleAction: RuleAction.MATCH,
-              ruleTarget: 'DIRECT',
-            ),
-          ],
-          addedRules: [],
-          defaultUA: 'FlClash',
-          appAccessControlConfig: AppAccessControlConfig(
-            enable: true,
-            rulesByPlatform: {
-              'android': [
-                AppAccessRule(
-                  id: 'com.example.reject',
-                  action: AppAccessAction.reject,
-                  matchType: AppAccessMatchType.processName,
-                  processName: 'com.example.reject',
-                ),
-                AppAccessRule(
-                  id: 'com.example.proxy',
-                  action: AppAccessAction.proxy,
-                  matchType: AppAccessMatchType.processName,
-                  processName: 'com.example.proxy',
-                ),
+    test(
+      'makeRealProfileTask prepends rules even when custom rules override',
+      () async {
+        final result = await makeRealProfileTask(
+          const MakeRealProfileState(
+            profilesPath: '/tmp/profiles',
+            profileId: 1,
+            rawConfig: {
+              'proxies': [
+                {'name': 'HK-1', 'type': 'ss'},
               ],
+              'proxy-groups': [
+                {
+                  'name': '节点选择',
+                  'type': 'select',
+                  'proxies': ['HK-1', 'DIRECT'],
+                },
+              ],
+              'rules': ['MATCH,DIRECT'],
             },
+            realPatchConfig: defaultClashConfig,
+            appendSystemDns: false,
+            proxyGroups: [],
+            rules: [Rule(ruleAction: RuleAction.MATCH, ruleTarget: 'DIRECT')],
+            addedRules: [],
+            defaultUA: 'FlClash',
+            appAccessControlConfig: AppAccessControlConfig(
+              enable: true,
+              rulesByPlatform: {
+                'android': [
+                  AppAccessRule(
+                    id: 'com.example.reject',
+                    action: AppAccessAction.reject,
+                    matchType: AppAccessMatchType.processName,
+                    processName: 'com.example.reject',
+                  ),
+                  AppAccessRule(
+                    id: 'com.example.proxy',
+                    action: AppAccessAction.proxy,
+                    matchType: AppAccessMatchType.processName,
+                    processName: 'com.example.proxy',
+                  ),
+                ],
+              },
+            ),
+            accessControlPlatformKey: 'android',
           ),
-          accessControlPlatformKey: 'android',
-        ),
-      );
-      final decoded = loadYaml(result.yaml) as YamlMap;
-      final rules = (decoded['rules'] as YamlList).cast<String>().toList();
-      expect(rules.take(2).toList(), [
-        'PROCESS-NAME,com.example.reject,REJECT',
-        'SUB-RULE,(PROCESS-NAME,com.example.proxy),flclash_force_proxy',
-      ]);
-      final subRules = decoded['sub-rules'] as YamlMap;
-      expect(
-        (subRules['flclash_force_proxy'] as YamlList).cast<String>().toList(),
-        ['MATCH,节点选择'],
-      );
-    });
+        );
+        final decoded = loadYaml(result.yaml) as YamlMap;
+        final rules = (decoded['rules'] as YamlList).cast<String>().toList();
+        expect(rules.take(2).toList(), [
+          'PROCESS-NAME,com.example.reject,REJECT',
+          'SUB-RULE,(PROCESS-NAME,com.example.proxy),flclash_force_proxy',
+        ]);
+        final subRules = decoded['sub-rules'] as YamlMap;
+        expect(
+          (subRules['flclash_force_proxy'] as YamlList).cast<String>().toList(),
+          ['MATCH,节点选择'],
+        );
+      },
+    );
   });
 
   group('helpers', () {
@@ -418,10 +407,7 @@ void main() {
         enable: true,
         rulesByPlatform: {
           'android': [
-            AppAccessRule(
-              id: 'com.local.app',
-              action: AppAccessAction.reject,
-            ),
+            AppAccessRule(id: 'com.local.app', action: AppAccessAction.reject),
           ],
         },
       );
@@ -429,10 +415,7 @@ void main() {
         enable: true,
         rulesByPlatform: {
           'windows': [
-            AppAccessRule(
-              id: r'c:\app.exe',
-              action: AppAccessAction.direct,
-            ),
+            AppAccessRule(id: r'c:\app.exe', action: AppAccessAction.direct),
           ],
         },
       );
