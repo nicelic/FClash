@@ -105,7 +105,7 @@ release configuration in [`.github/workflows/release.yml`](.github/workflows/rel
 
 | Module | Language | Version | Notes |
 | --- | --- | --- | --- |
-| Proxy core (`core/`) | Go | `1.27.5` (CI) / `go 1.27.0` (`core/go.mod`) | Built on official `mihomo` `v1.19.35`. Desktop uses `CGO_ENABLED=0` (`with_gvisor`); Android builds an AAR via `gomobile` with the extra `cmfa` tag. |
+| Proxy core (`core/`) | Go | `1.27.5` (CI) / `go 1.27.0` (`core/go.mod`) | Built on official `mihomo` `v1.19.36`. Desktop uses `CGO_ENABLED=0` (`with_gvisor`); Android builds an AAR via `gomobile` with the extra `cmfa` tag. |
 | FFI native library (`plugins/rust_api/rust`) | Rust | `1.99.0` (Edition `2021`) | Pinned in `plugins/rust_api/rust/rust-toolchain.toml` with `flutter_rust_bridge = "=2.13.0"`. Powers the editor (`ropey`), override scripts (`rquickjs`), desktop IPC, and global hotkeys. |
 | Privileged helper (`services/helper`) | Rust | Unpinned (Edition `2021`) | Windows and Linux only; uses the runner/host preinstalled toolchain (`--features windows-service` on Windows). |
 

@@ -99,7 +99,7 @@ FlClash 是纯客户端应用，无独立远程后端。以下版本以 GitHub A
 
 | 模块 | 语言 | 版本 | 说明 |
 | --- | --- | --- | --- |
-| 代理核心（`core/`） | Go | `1.27.5`（CI）/ `go 1.27.0`（`core/go.mod`） | 基于官方 `mihomo` `v1.19.35`。桌面端使用 `CGO_ENABLED=0`（tag `with_gvisor`）；Android 通过 `gomobile` 额外加 `cmfa` tag 编译 AAR。 |
+| 代理核心（`core/`） | Go | `1.27.5`（CI）/ `go 1.27.0`（`core/go.mod`） | 基于官方 `mihomo` `v1.19.36`。桌面端使用 `CGO_ENABLED=0`（tag `with_gvisor`）；Android 通过 `gomobile` 额外加 `cmfa` tag 编译 AAR。 |
 | FFI 原生库（`plugins/rust_api/rust`） | Rust | `1.99.0`（Edition `2021`） | 在 `plugins/rust_api/rust/rust-toolchain.toml` 中固定，使用 `flutter_rust_bridge = "=2.13.0"`。承担编辑器（`ropey`）、覆写脚本（`rquickjs`）、桌面 IPC 与全局热键。 |
 | 提权服务（`services/helper`） | Rust | 未固定（Edition `2021`） | 仅 Windows / Linux 使用，直接采用 runner/本机预装工具链（Windows 启用 `--features windows-service`）。 |
 

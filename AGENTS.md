@@ -22,6 +22,8 @@ Read these only when the task touches their area:
 - [.agents/worktrees.md](.agents/worktrees.md): worktree hygiene across Claude Code, Codex, and Gemini.
 - [.agents/flutter-upgrade.md](.agents/flutter-upgrade.md): SDK-pinned workarounds to recheck before changing the
   Flutter version.
+- [.agents/mihomo-upgrade.md](.agents/mihomo-upgrade.md): official mihomo kernel upgrade steps for Windows zero-toolchain
+  and GitHub Actions workflows.
 - [.agents/skills.md](.agents/skills.md): index of repo-scoped skills in `.agents/skills/`.
 
 ## Highest Priority Rules
