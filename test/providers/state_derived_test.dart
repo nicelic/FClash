@@ -298,6 +298,87 @@ void main() {
     expect(container.read(navigationStateProvider).currentIndex, 0);
   });
 
+  test(
+    'showConnectionsInNavBar moves connections from More into mobile navigation',
+    () {
+      container
+          .read(viewSizeProvider.notifier)
+          .update((_) => Size(maxMobileWidth.toDouble(), 800));
+      expect(
+        container
+            .read(currentNavigationItemsStateProvider)
+            .value
+            .map((item) => item.label),
+        isNot(contains(PageLabel.connections)),
+      );
+      expect(
+        container
+            .read(moreToolsSelectorStateProvider)
+            .navigationItems
+            .map((item) => item.label),
+        contains(PageLabel.connections),
+      );
+
+      container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(showConnectionsInNavBar: true));
+      final mobileLabels = container
+          .read(currentNavigationItemsStateProvider)
+          .value
+          .map((item) => item.label)
+          .toList();
+      final connectionsIndex = mobileLabels.indexOf(PageLabel.connections);
+      expect(
+        connectionsIndex,
+        greaterThan(mobileLabels.indexOf(PageLabel.profiles)),
+      );
+      expect(connectionsIndex, mobileLabels.indexOf(PageLabel.tools) - 1);
+      expect(
+        container
+            .read(moreToolsSelectorStateProvider)
+            .navigationItems
+            .map((item) => item.label),
+        isNot(contains(PageLabel.connections)),
+      );
+
+      container
+          .read(currentPageLabelProvider.notifier)
+          .toPage(PageLabel.connections);
+      final mobileState = container.read(navigationStateProvider);
+      expect(mobileState.viewMode, ViewMode.mobile);
+      expect(
+        mobileState.navigationItems[mobileState.currentIndex].label,
+        PageLabel.connections,
+      );
+
+      container
+          .read(viewSizeProvider.notifier)
+          .update((_) => const Size(1200, 800));
+      expect(
+        container
+            .read(currentNavigationItemsStateProvider)
+            .value
+            .map((item) => item.label),
+        contains(PageLabel.connections),
+      );
+      expect(
+        container
+            .read(moreToolsSelectorStateProvider)
+            .navigationItems
+            .map((item) => item.label),
+        isNot(contains(PageLabel.connections)),
+      );
+
+      container
+          .read(viewSizeProvider.notifier)
+          .update((_) => Size(maxMobileWidth.toDouble(), 800));
+      container
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(showConnectionsInNavBar: false));
+      expect(container.read(shownPageLabelProvider), PageLabel.dashboard);
+    },
+  );
+
   test('layout and page state providers compose their dependencies', () {
     final profile = Profile.normal(label: 'Primary');
     _profiles(container).replace([profile]);

@@ -267,6 +267,12 @@ class GeneralView extends ConsumerWidget {
         select: (state) => state.minimizeOnExit,
         update: (state, value) => state.copyWith(minimizeOnExit: value),
       ),
+      _appSettingToggle(
+        title: (l) => l.showConnectionsInNavBar,
+        select: (state) => state.showConnectionsInNavBar,
+        update: (state, value) =>
+            state.copyWith(showConnectionsInNavBar: value),
+      ),
       if (system.isAndroid) ...[
         _appSettingToggle(
           title: (l) => l.exclude,

@@ -53,6 +53,7 @@
   "tun": "TUN",
   "tunDesc": "TUN works only in administrator mode.",
   "minimizeOnExit": "Minimize on exit",
+  "showConnectionsInNavBar": "Add live connections to navigation bar",
   "autoLaunch": "Auto launch",
   "silentLaunch": "Silent launch",
   "silentLaunchDesc": "Silent launch starts without showing the window.",

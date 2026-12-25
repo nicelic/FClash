@@ -53,6 +53,7 @@
   "tun": "TUN",
   "tunDesc": "TUN работает только в режиме администратора.",
   "minimizeOnExit": "Сворачивать при выходе",
+  "showConnectionsInNavBar": "Добавить активные соединения в меню",
   "autoLaunch": "Автозапуск",
   "silentLaunch": "Тихий запуск",
   "silentLaunchDesc": "Тихий запуск не показывает окно.",

@@ -12,6 +12,7 @@ class Navigation implements NavigationPort {
   List<NavigationItem> getItems({
     bool openLogs = false,
     bool hasProxies = false,
+    bool showConnectionsInNavBar = false,
   }) {
     return [
       NavigationItem(
@@ -48,7 +49,12 @@ class Navigation implements NavigationPort {
         label: PageLabel.connections,
         builder: (_) =>
             const ConnectionsView(key: GlobalObjectKey(PageLabel.connections)),
-        modes: [NavigationItemMode.desktop, NavigationItemMode.moreFull],
+        modes: [
+          NavigationItemMode.desktop,
+          showConnectionsInNavBar
+              ? NavigationItemMode.mobile
+              : NavigationItemMode.moreFull,
+        ],
       ),
       NavigationItem(
         glyph: AppGlyphs.dns,

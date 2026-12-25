@@ -3,6 +3,9 @@ part of '../state.dart';
 @riverpod
 NavigationItemsState navigationItemsState(Ref ref) {
   final openLogs = ref.watch(appSettingProvider).openLogs;
+  final showConnectionsInNavBar = ref.watch(
+    appSettingProvider.select((state) => state.showConnectionsInNavBar),
+  );
   final hasProfiles = ref.watch(
     profilesProvider.select((state) => state.isNotEmpty),
   );
@@ -15,6 +18,7 @@ NavigationItemsState navigationItemsState(Ref ref) {
         navigationPort?.getItems(
           openLogs: openLogs,
           hasProxies: !isInit ? hasProfiles : hasProxies,
+          showConnectionsInNavBar: showConnectionsInNavBar,
         ) ??
         const [],
   );
