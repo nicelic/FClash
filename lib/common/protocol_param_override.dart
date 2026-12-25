@@ -560,13 +560,22 @@ ProtocolParamPatchResult patchYamlProtocolParams(
     final toInsert = <String, String>{};
     var nodeChanged = false;
     for (final MapEntry(:key, :value) in desired.entries) {
-      final existing = _findDirectValueNode(item, key);
-      if (existing == null) {
+      final existingEntry = _findDirectEntry(item, key);
+      if (existingEntry == null) {
         toInsert[key] = value;
         continue;
       }
-      final start = existing.span.start.offset;
-      final end = existing.span.end.offset;
+      final existing = existingEntry.value;
+      var start = existing.span.start.offset;
+      var end = existing.span.end.offset;
+      if (existing is YamlScalar && existing.value == null && start == end) {
+        final keyEnd = existingEntry.key?.span.end.offset ?? start;
+        final colon = yamlContent.indexOf(':', keyEnd);
+        if (colon != -1) {
+          start = colon + 1;
+          end = colon + 1;
+        }
+      }
       final currentText = yamlContent.substring(start, end);
       if (existing is YamlScalar &&
           existing.style == ScalarStyle.PLAIN &&
@@ -627,15 +636,19 @@ ProtocolParamPatchResult patchYamlProtocolParams(
   );
 }
 
-YamlNode? _findDirectValueNode(YamlMap map, String key) {
+({YamlNode? key, YamlNode value})? _findDirectEntry(YamlMap map, String key) {
   for (final entry in map.nodes.entries) {
     final rawKey = entry.key;
     final keyValue = rawKey is YamlNode ? rawKey.value : rawKey;
     if (keyValue?.toString() == key) {
-      return entry.value;
+      return (key: rawKey is YamlNode ? rawKey : null, value: entry.value);
     }
   }
   return null;
+}
+
+YamlNode? _findDirectValueNode(YamlMap map, String key) {
+  return _findDirectEntry(map, key)?.value;
 }
 
 String? _resolveProxyType(YamlMap map, Set<YamlMap> visited) {
@@ -697,7 +710,17 @@ String _formatScalarReplacement(
     for (final entry in toInsert.entries) '$indent${entry.key}: ${entry.value}',
   ].join(eol);
 
-  var insertPos = map.span.end.offset.clamp(0, source.length);
+  var insertPos = map.span.start.offset;
+  for (final entry in map.nodes.entries) {
+    final rawKey = entry.key;
+    if (rawKey is YamlNode && rawKey.span.end.offset > insertPos) {
+      insertPos = rawKey.span.end.offset;
+    }
+    if (entry.value.span.end.offset > insertPos) {
+      insertPos = entry.value.span.end.offset;
+    }
+  }
+  insertPos = insertPos.clamp(0, source.length);
   final alreadyAtLineStart =
       insertPos > 0 &&
       (source.codeUnitAt(insertPos - 1) == 0x0A ||

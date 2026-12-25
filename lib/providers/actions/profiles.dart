@@ -186,18 +186,23 @@ class ProfilesAction extends _$ProfilesAction {
           return;
         }
         ref.read(profilesProvider.notifier).put(profile);
-        final paramOverrides = await database.protocolParamOverridesDao
-            .query(profile.id)
-            .get();
+        var hadParamOverrides = false;
         final newProfile = await profile.update(
           validate: (path, key) => _core.validateProfile(path, key),
-          transformBytes: paramOverrides.isEmpty
-              ? null
-              : (bytes) => _applyProtocolParamOverridesToBytes(
-                  profile,
-                  bytes,
-                  paramOverrides,
-                ),
+          transformBytes: (bytes) async {
+            final paramOverrides = await database.protocolParamOverridesDao
+                .query(profile.id)
+                .get();
+            hadParamOverrides = paramOverrides.isNotEmpty;
+            if (!hadParamOverrides) {
+              return bytes;
+            }
+            return _applyProtocolParamOverridesToBytes(
+              profile,
+              bytes,
+              paramOverrides,
+            );
+          },
         );
         if (!_profileExists(profile.id)) {
           await File(
@@ -210,10 +215,7 @@ class ProfilesAction extends _$ProfilesAction {
         if (profile.id == ref.read(currentProfileIdProvider)) {
           ref
               .read(setupActionProvider.notifier)
-              .applyProfileDebounce(
-                force: paramOverrides.isNotEmpty,
-                silence: true,
-              );
+              .applyProfileDebounce(force: hadParamOverrides, silence: true);
         } else {
           final label = ref
               .read(profilesProvider.notifier)
