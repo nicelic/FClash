@@ -23,7 +23,9 @@ mixin ActivePollingMixin<T extends StatefulWidget>
 
   bool get pollOnStart => true;
 
-  bool get pollWhileInactive => system.isWindows;
+  bool get pollWhileInactive => system.isDesktop;
+
+  bool get ignoreRouteCover => false;
 
   Future<void> poll(PollGuard isCurrent);
 
@@ -48,7 +50,13 @@ mixin ActivePollingMixin<T extends StatefulWidget>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isPageActive = PageActivityScope.isActiveOf(context);
+    syncPolling();
+  }
+
+  void syncPolling() {
+    final isPageActive = ignoreRouteCover
+        ? PageActivityScope.isActiveOf(context)
+        : PageActivityScope.isRouteVisibleOf(context);
     if (_isPageActive == isPageActive) {
       return;
     }

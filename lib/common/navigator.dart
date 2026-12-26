@@ -5,6 +5,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/widgets/deferred_push.dart';
 import 'package:fl_clash/widgets/drag_back.dart';
 import 'package:fl_clash/widgets/keyboard_inset_hold.dart';
+import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:fl_clash/widgets/page_transition.dart';
 import 'package:fl_clash/widgets/sheet_navigator.dart';
 import 'package:flutter/scheduler.dart';
@@ -107,7 +108,9 @@ class CommonDesktopRoute<T> extends PageRoute<T>
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: KeyboardInsetHold(child: builder(context)),
+      child: PageActivityRouteScope(
+        child: KeyboardInsetHold(child: builder(context)),
+      ),
     );
   }
 
@@ -170,7 +173,9 @@ class CommonRoute<T> extends PageRoute<T>
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: KeyboardInsetHold(child: builder(context)),
+      child: PageActivityRouteScope(
+        child: KeyboardInsetHold(child: builder(context)),
+      ),
     );
   }
 

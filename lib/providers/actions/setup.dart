@@ -27,6 +27,7 @@ class SetupAction extends _$SetupAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   Timer? _runtimeTimer;
+  final _dashboardClients = <Object, bool>{};
   final _setupScheduler = SerialTaskScheduler();
   final _listenerScheduler = SerialTaskScheduler();
   _RunRequest? _latestRunRequest;
@@ -40,11 +41,39 @@ class SetupAction extends _$SetupAction {
   void build() {
     ref.onDispose(_stopRuntimeTicker);
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
-    ref.listen(currentPageLabelProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(shownPageLabelProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
     );
+  }
+
+  void attachDashboard(Object client, {required bool active}) {
+    _dashboardClients[client] = active;
+    _scheduleSyncRuntimeTicker();
+  }
+
+  void setDashboardActive(Object client, bool active) {
+    if (!_dashboardClients.containsKey(client) ||
+        _dashboardClients[client] == active) {
+      return;
+    }
+    _dashboardClients[client] = active;
+    _scheduleSyncRuntimeTicker();
+  }
+
+  void detachDashboard(Object client) {
+    if (_dashboardClients.remove(client) != null) {
+      _scheduleSyncRuntimeTicker();
+    }
+  }
+
+  void _scheduleSyncRuntimeTicker() {
+    scheduleMicrotask(() {
+      if (ref.mounted) {
+        _syncRuntimeTicker();
+      }
+    });
   }
 
   bool get _macOsTrayTitleShown =>
@@ -52,10 +81,13 @@ class SetupAction extends _$SetupAction {
       !ref.read(safeModeProvider) &&
       ref.read(appSettingProvider).showTrayTitle;
 
+  bool get _isDashboardShown => _dashboardClients.isNotEmpty
+      ? _dashboardClients.values.any((active) => active)
+      : ref.read(shownPageLabelProvider) == PageLabel.dashboard;
+
   bool get _isTrafficShown =>
       _macOsTrayTitleShown ||
-      (ref.read(appVisibleProvider) &&
-          ref.read(currentPageLabelProvider) == PageLabel.dashboard);
+      (ref.read(appVisibleProvider) && _isDashboardShown);
 
   SetupParams get _setupParams {
     final selectedMap = ref.read(selectedMapProvider);

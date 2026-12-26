@@ -25,15 +25,31 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   final key = GlobalKey<SuperGridState>();
   final _isEditNotifier = ValueNotifier<bool>(false);
   final _addedWidgetsNotifier = ValueNotifier<List<GridItem>>([]);
+  final _activityClient = Object();
+  late final SetupAction _setupAction;
+  var _registered = false;
 
   @override
   void initState() {
     super.initState();
+    _setupAction = ref.read(setupActionProvider.notifier);
     ref.listenManual(
       dashboardStateProvider.select((state) => state.dashboardWidgets),
       (_, dashboardWidgets) => _syncAddedWidgets(dashboardWidgets),
       fireImmediately: true,
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (!_registered) {
+      _registered = true;
+      _setupAction.attachDashboard(_activityClient, active: isVisible);
+    } else {
+      _setupAction.setDashboardActive(_activityClient, isVisible);
+    }
   }
 
   void _syncAddedWidgets(List<DashboardWidget> dashboardWidgets) {
@@ -51,6 +67,9 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
 
   @override
   void dispose() {
+    if (_registered) {
+      _setupAction.detachDashboard(_activityClient);
+    }
     _isEditNotifier.dispose();
     _addedWidgetsNotifier.dispose();
     super.dispose();

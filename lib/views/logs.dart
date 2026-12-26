@@ -7,6 +7,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
@@ -40,6 +41,13 @@ class LogListController extends ValueNotifier<LogsState> {
   void resumeAutoScrollToEnd(List<Log> logs) {
     value = value.copyWith(autoScrollToEnd: true, logs: logs);
   }
+
+  void clearItems() {
+    if (value.logs.isEmpty) {
+      return;
+    }
+    value = value.copyWith(logs: const []);
+  }
 }
 
 class LogsView extends ConsumerStatefulWidget {
@@ -57,6 +65,7 @@ class _LogsViewState extends ConsumerState<LogsView>
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
   var _isPageActive = true;
+  var _isTabActive = true;
   var _isVisible = true;
   var _pendingRefresh = false;
 
@@ -70,9 +79,14 @@ class _LogsViewState extends ConsumerState<LogsView>
     );
     _listController.setLogs(ref.read(logsProvider).list);
     ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isVisible == next) {
+        return;
+      }
       _isVisible = next;
       if (next && _isPageActive && _pendingRefresh) {
         _flushPendingLogs();
+      } else if (!next) {
+        _pauseAndMaybeHibernate(hibernate: true);
       }
     });
     ref.listenManual(logsProvider.select((state) => state.revision), (_, _) {
@@ -83,14 +97,32 @@ class _LogsViewState extends ConsumerState<LogsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isPageActive = PageActivityScope.isActiveOf(context);
-    if (_isPageActive == isPageActive) {
+    final isTabActive = PageActivityScope.isActiveOf(context);
+    final isPageActive = PageActivityScope.isRouteVisibleOf(context);
+    if (_isPageActive == isPageActive && _isTabActive == isTabActive) {
       return;
     }
+    _isTabActive = isTabActive;
     _isPageActive = isPageActive;
     if (_isPageActive && _isVisible && _pendingRefresh) {
       _flushPendingLogs();
+    } else if (!_isPageActive) {
+      _pauseAndMaybeHibernate(hibernate: !_isTabActive || !_isVisible);
     }
+  }
+
+  void _pauseAndMaybeHibernate({required bool hibernate}) {
+    throttler.cancel(FunctionTag.logs);
+    _pendingRefresh = true;
+    scheduleMicrotask(() {
+      if (!mounted ||
+          !hibernate ||
+          (_isTabActive && _isVisible) ||
+          !_listController.value.autoScrollToEnd) {
+        return;
+      }
+      _listController.clearItems();
+    });
   }
 
   List<IconButtonData> _buildActions() {
@@ -127,9 +159,20 @@ class _LogsViewState extends ConsumerState<LogsView>
 
   void _flushPendingLogs() {
     _pendingRefresh = false;
-    updateWhenRouteSettled(
-      () => _listController.setLogs(ref.read(logsProvider).list),
-    );
+    final list = ref.read(logsProvider).list;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      updateWhenRouteSettled(() => _listController.setLogs(list));
+      return;
+    }
+    scheduleMicrotask(() {
+      if (mounted && _isPageActive && _isVisible) {
+        updateWhenRouteSettled(
+          () => _listController.setLogs(ref.read(logsProvider).list),
+        );
+      }
+    });
   }
 
   void updateLogsThrottler() {

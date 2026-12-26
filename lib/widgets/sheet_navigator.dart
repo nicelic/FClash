@@ -2,7 +2,11 @@ import 'package:material_ui/material_ui.dart';
 
 /// A sheet's own navigator, which holds only the pages of that sheet.
 class SheetPagesNavigator extends Navigator {
-  const SheetPagesNavigator({super.key, super.onGenerateInitialRoutes});
+  const SheetPagesNavigator({
+    super.key,
+    super.observers,
+    super.onGenerateInitialRoutes,
+  });
 }
 
 bool isSheetPage(BuildContext context) =>

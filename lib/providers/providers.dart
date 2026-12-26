@@ -7,5 +7,6 @@ export 'core.dart';
 export 'database.dart';
 export 'node_region.dart';
 export 'on_demand.dart';
+export 'page_activity.dart';
 export 'route_state.dart';
 export 'state.dart';

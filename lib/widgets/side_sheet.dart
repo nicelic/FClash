@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:fl_clash/common/color.dart';
 import 'package:fl_clash/common/shape.dart';
 import 'package:fl_clash/widgets/drag_back.dart';
+import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:fl_clash/widgets/sheet_navigator.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
@@ -456,7 +457,7 @@ class ModalSideSheetRoute<T> extends PopupRoute<T>
       ),
     );
 
-    final Widget sideSheet = content;
+    final Widget sideSheet = PageActivityRouteScope(child: content);
 
     return capturedThemes?.wrap(sideSheet) ?? sideSheet;
   }

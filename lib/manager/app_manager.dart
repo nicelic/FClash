@@ -9,6 +9,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/animated_visibility.dart';
 import 'package:fl_clash/widgets/icon.dart';
+import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/sidebar.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,10 +26,17 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
+  AppLifecycleState? _lifecycleState;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    ref.listenManual(desktopWindowVisibleProvider, (_, _) {
+      if (mounted) {
+        _syncVisible();
+      }
+    });
     // A desktop build started to the tray mounts while hidden, and a paused
     // render never runs a post-frame callback.
     scheduleMicrotask(() {
@@ -78,12 +86,16 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   }
 
   void _updateVisible(AppLifecycleState? state) {
-    ref.read(appVisibleProvider.notifier).value = switch (state) {
-      null || AppLifecycleState.resumed || AppLifecycleState.inactive => true,
-      AppLifecycleState.hidden ||
-      AppLifecycleState.paused ||
-      AppLifecycleState.detached => false,
-    };
+    _lifecycleState = state;
+    _syncVisible();
+  }
+
+  void _syncVisible() {
+    final desktopVisible =
+        !system.isDesktop || ref.read(desktopWindowVisibleProvider);
+    ref.read(appVisibleProvider.notifier).value =
+        desktopVisible &&
+        allowsLivePolling(_lifecycleState, isWindows: system.isDesktop);
   }
 
   @override
@@ -108,7 +120,12 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   @override
   Widget build(BuildContext context) {
-    return widget.child;
+    final appVisible = ref.watch(appVisibleProvider);
+    return PageActivityScope(
+      isActive: true,
+      isRouteVisible: appVisible,
+      child: widget.child,
+    );
   }
 }
 

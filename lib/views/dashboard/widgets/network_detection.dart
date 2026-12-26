@@ -30,16 +30,35 @@ class NetworkDetection extends ConsumerStatefulWidget {
 class _NetworkDetectionState extends ConsumerState<NetworkDetection>
     with ProbeStartHold<NetworkDetection> {
   late final OutboundIpProbe _probe;
+  var _watching = false;
 
   @override
   void initState() {
     super.initState();
-    _probe = ref.read(outboundIpProbeProvider.notifier)..watch(routedOutbound);
+    _probe = ref.read(outboundIpProbeProvider.notifier);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (_watching == isVisible) {
+      return;
+    }
+    _watching = isVisible;
+    if (isVisible) {
+      _probe.watch(routedOutbound);
+    } else {
+      _probe.unwatch(routedOutbound);
+    }
   }
 
   @override
   void dispose() {
-    _probe.unwatch(routedOutbound);
+    if (_watching) {
+      _watching = false;
+      _probe.unwatch(routedOutbound);
+    }
     super.dispose();
   }
 

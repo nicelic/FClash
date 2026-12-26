@@ -18,6 +18,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/focus.dart';
 import 'package:fl_clash/widgets/keyboard_inset_hold.dart';
+import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -77,6 +78,7 @@ Widget _closeButtonIcon(BuildContext context) =>
     const GlyphIcon(AppGlyphs.close);
 
 class ApplicationState extends ConsumerState<Application> {
+  final _routeObserver = PageActivityObserver();
   late final AutoUpdateScheduler _autoUpdateScheduler;
   bool _preHasVpn = false;
   // Windows can only watch SIGINT and SIGHUP.
@@ -239,6 +241,7 @@ class ApplicationState extends ConsumerState<Application> {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           navigatorKey: globalState.navigatorKey,
+          navigatorObservers: [_routeObserver],
           onNavigationNotification: (_) => true,
           localizationsDelegates: const [
             AppLocalizations.delegate,
@@ -273,7 +276,7 @@ class ApplicationState extends ConsumerState<Application> {
             fontFamily: themeProps.fontFamily,
             fontFamilyFallback: fontFamilyFallback,
           ).withAppShapes,
-          home: KeyboardInsetHold(child: child!),
+          home: PageActivityRouteScope(child: KeyboardInsetHold(child: child!)),
         );
       },
       child: const HomePage(),
@@ -282,6 +285,7 @@ class ApplicationState extends ConsumerState<Application> {
 
   @override
   void dispose() {
+    _routeObserver.dispose();
     linkManager.destroy();
     unbindAutoUpdateScheduler();
     _autoUpdateScheduler.dispose();

@@ -88,6 +88,22 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   Duration get inactivePollInterval => _inactivePollInterval;
 
   @override
+  bool get ignoreRouteCover => _detailOpen;
+
+  @override
+  bool get canPoll => super.canPoll && ref.read(appVisibleProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    ref.listenManual(appVisibleProvider, (_, _) {
+      if (mounted) {
+        syncPolling();
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _memoryStateNotifier.dispose();
     super.dispose();
@@ -163,6 +179,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
   void _showDetail() {
     _detailOpen = true;
     _lastCoreReadAt = null;
+    syncPolling();
     showSheet(
       context: context,
       builder: (_) {
@@ -173,6 +190,9 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
       },
     ).whenComplete(() {
       _detailOpen = false;
+      if (mounted) {
+        syncPolling();
+      }
     });
   }
 

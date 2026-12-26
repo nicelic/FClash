@@ -56,16 +56,21 @@ class _ConnectionsViewState extends ConsumerState<ConnectionsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isActive = PageActivityScope.isActiveOf(context);
+    final isTabActive = PageActivityScope.isActiveOf(context);
+    final isActive = PageActivityScope.isRouteVisibleOf(context);
     if (!_registered) {
       _registered = true;
       _store.attach(
         _client,
         active: isActive,
+        hibernate: !isTabActive,
         reader: widget.connectionsReader,
       );
     } else {
-      _store.setClientActive(_client, isActive);
+      _store.setClientActive(_client, isActive, hibernate: !isTabActive);
+      if (!isActive) {
+        _listController.clearSearchCache();
+      }
     }
   }
 

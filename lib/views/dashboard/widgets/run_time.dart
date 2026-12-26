@@ -5,7 +5,8 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'feed_card.dart';
 
 class RunTimeCard extends StatelessWidget {
   const RunTimeCard({super.key});
@@ -35,12 +36,13 @@ class RunTimeCard extends StatelessWidget {
                     globalState.measure.bodyMediumHeight *
                         DashboardWidgetMetrics.textScaleOf(context) +
                     2,
-                child: Consumer(
-                  builder: (_, ref, _) {
+                child: ActiveValueBuilder(
+                  provider: runTimeProvider,
+                  builder: (_, runTime) {
                     return Align(
                       alignment: Alignment.centerLeft,
                       child: Text(
-                        getTimeText(ref.watch(runTimeProvider)),
+                        getTimeText(runTime),
                         style: context.textTheme.bodyMedium?.toLight
                             .adjustSize(1)
                             .copyWith(

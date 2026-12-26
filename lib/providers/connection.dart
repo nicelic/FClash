@@ -55,7 +55,7 @@ String _nextDeltaSessionId() {
 class ConnectionStore extends Notifier<ConnectionStoreState>
     with WidgetsBindingObserver {
   final _ranker = TrackerSpeedRanker();
-  final _clients = <Object, bool>{};
+  final _clients = <Object, ({bool active, bool hibernate})>{};
   final _sessionId = _nextDeltaSessionId();
   Timer? _pollTimer;
   Future<List<TrackerInfo>> Function()? _reader;
@@ -113,19 +113,23 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   void attach(
     Object client, {
     required bool active,
+    bool hibernate = false,
     Future<List<TrackerInfo>> Function()? reader,
   }) {
     _reader ??= reader;
-    _clients[client] = active;
-    _syncPolling(immediate: active);
+    final wasActive = _clients[client]?.active ?? false;
+    _clients[client] = (active: active, hibernate: hibernate);
+    _syncPolling(immediate: active && !wasActive);
   }
 
-  void setClientActive(Object client, bool active) {
-    if (!_clients.containsKey(client)) {
+  void setClientActive(Object client, bool active, {bool hibernate = false}) {
+    final previous = _clients[client];
+    if (previous == null ||
+        (previous.active == active && previous.hibernate == hibernate)) {
       return;
     }
-    _clients[client] = active;
-    _syncPolling(immediate: active);
+    _clients[client] = (active: active, hibernate: hibernate);
+    _syncPolling(immediate: active && !previous.active);
   }
 
   void detach(Object client) {
@@ -152,7 +156,14 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
   bool get _shouldPoll {
     return _allowsPolling &&
         ref.read(appVisibleProvider) &&
-        _clients.values.any((active) => active);
+        _clients.values.any((entry) => entry.active);
+  }
+
+  bool get _shouldReclaim {
+    return !_allowsPolling ||
+        !ref.read(appVisibleProvider) ||
+        _clients.isEmpty ||
+        _clients.values.every((entry) => entry.hibernate);
   }
 
   void _syncPolling({bool immediate = false}) {
@@ -165,6 +176,17 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       if (hadTimer || _deltaEpoch != 0 || !_ranker.isEmpty) {
         _releaseDeltaSession();
         _ranker.clear();
+      }
+      if (_shouldReclaim && state.trackerInfos.isNotEmpty) {
+        scheduleMicrotask(() {
+          if (!ref.mounted ||
+              _shouldPoll ||
+              !_shouldReclaim ||
+              state.trackerInfos.isEmpty) {
+            return;
+          }
+          state = state.copyWith(trackerInfos: const []);
+        });
       }
       return;
     }

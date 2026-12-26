@@ -70,6 +70,18 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
   void resumeAutoScrollToEnd(List<TrackerInfo> trackerInfos) {
     value = value.copyWith(autoScrollToEnd: true, trackerInfos: trackerInfos);
   }
+
+  void clearItems() {
+    _searchTexts.clear();
+    if (value.trackerInfos.isEmpty) {
+      return;
+    }
+    value = value.copyWith(trackerInfos: const []);
+  }
+
+  void clearSearchCache() {
+    _searchTexts.clear();
+  }
 }
 
 class TrackerInfoList extends StatelessWidget {

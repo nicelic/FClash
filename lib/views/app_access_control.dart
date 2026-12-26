@@ -70,7 +70,12 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   var _loadingAndroidApps = false;
   var _androidPackagesLoaded = false;
   final _trafficClient = Object();
+  final _seenClient = Object();
   late final ProcessTrafficStore _trafficStore;
+  late final SeenProcessesStore _seenStore;
+  var _registered = false;
+  var _isRouteVisible = true;
+  var _isTabActive = true;
 
   String get _platformKey =>
       widget.platformKeyOverride ?? currentAccessControlPlatformKey();
@@ -81,19 +86,55 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   void initState() {
     super.initState();
     _trafficStore = ref.read(processTrafficProvider.notifier);
+    _seenStore = ref.read(seenProcessesProvider.notifier);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _isTabActive = PageActivityScope.isActiveOf(context);
+    _isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (routeSettled) {
+      _syncStores();
+    }
   }
 
   @override
   void dispose() {
-    _trafficStore.detach(_trafficClient);
+    if (_registered) {
+      _trafficStore.detach(_trafficClient);
+      _seenStore.detach(_seenClient);
+    }
     super.dispose();
   }
 
   @override
   void didSettleRoute() {
-    _trafficStore.attach(_trafficClient);
+    _isTabActive = PageActivityScope.isActiveOf(context);
+    _isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
+    _syncStores();
     if (_isAndroid && !_androidPackagesLoaded) {
       unawaited(_loadAndroidPackages());
+    }
+  }
+
+  void _syncStores() {
+    final hibernate = !_isTabActive;
+    if (!_registered) {
+      _registered = true;
+      _trafficStore.attach(
+        _trafficClient,
+        active: _isRouteVisible,
+        hibernate: hibernate,
+      );
+      _seenStore.attach(_seenClient, active: _isRouteVisible);
+    } else {
+      _trafficStore.setClientActive(
+        _trafficClient,
+        _isRouteVisible,
+        hibernate: hibernate,
+      );
+      _seenStore.setClientActive(_seenClient, _isRouteVisible);
     }
   }
 

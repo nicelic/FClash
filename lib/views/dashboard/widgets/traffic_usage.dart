@@ -7,7 +7,8 @@ import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import 'feed_card.dart';
 
 class TrafficUsage extends StatelessWidget {
   const TrafficUsage({super.key});
@@ -28,9 +29,9 @@ class TrafficUsage extends StatelessWidget {
             glyph: AppGlyphs.dataUsage,
           ),
           onPressed: () {},
-          child: Consumer(
-            builder: (_, ref, _) {
-              final totalTraffic = ref.watch(totalTrafficProvider);
+          child: ActiveValueBuilder(
+            provider: totalTrafficProvider,
+            builder: (_, totalTraffic) {
               return _TrafficUsageBody(
                 up: totalTraffic.up,
                 down: totalTraffic.down,

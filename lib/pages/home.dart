@@ -192,7 +192,7 @@ class _NavigationPadding extends StatelessWidget {
   }
 }
 
-class _NavigationPage extends StatelessWidget {
+class _NavigationPage extends StatefulWidget {
   const _NavigationPage({
     super.key,
     required this.item,
@@ -207,32 +207,54 @@ class _NavigationPage extends StatelessWidget {
   final Widget view;
 
   @override
+  State<_NavigationPage> createState() => _NavigationPageState();
+}
+
+class _NavigationPageState extends State<_NavigationPage> {
+  final _routeObserver = PageActivityObserver();
+
+  @override
+  void dispose() {
+    _routeObserver.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final scopedView = PageFocusScope(
-      child: DockedPageScope(docked: docked, child: view),
+    final item = widget.item;
+    final scopedView = PageActivityRouteScope(
+      child: PageFocusScope(
+        child: DockedPageScope(docked: widget.docked, child: widget.view),
+      ),
     );
     final keptView = KeepScope(
       key: ValueKey(item.label),
       keep: item.keep,
-      child: isMobile
+      child: widget.isMobile
           ? scopedView
           : Navigator(
               key: ValueKey('${item.label.name}_navigator'),
+              observers: [_routeObserver],
               pages: [MaterialPage(child: scopedView)],
               onDidRemovePage: (_) {},
             ),
     );
     return Consumer(
       builder: (_, ref, child) {
-        final isActive = ref.watch(
+        final parentActive = PageActivityScope.isActiveOf(context);
+        final parentVisible = PageActivityScope.isRouteVisibleOf(context);
+        final isTabShown = ref.watch(
           shownPageLabelProvider.select((label) => label == item.label),
         );
+        final isActive = parentActive && isTabShown;
+        final isRouteVisible = parentVisible && isTabShown;
         // A kept-alive page off screen still ticks its animations, and
         // each tick asks for a frame.
         return PageActivityScope(
           isActive: isActive,
+          isRouteVisible: isRouteVisible,
           child: TickerMode(
-            enabled: isActive,
+            enabled: isTabShown,
             child: ExcludeFocus(
               excluding: !isActive,
               child: KeyboardInsetHold(child: child!),

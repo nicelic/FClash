@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -41,6 +44,13 @@ class DnsQueryListController extends ValueNotifier<DnsQueriesState> {
   void resumeAutoScrollToEnd(List<DnsQuery> dnsQueries) {
     value = value.copyWith(autoScrollToEnd: true, dnsQueries: dnsQueries);
   }
+
+  void clearItems() {
+    if (value.dnsQueries.isEmpty) {
+      return;
+    }
+    value = value.copyWith(dnsQueries: const []);
+  }
 }
 
 class DnsQueriesView extends ConsumerStatefulWidget {
@@ -60,6 +70,7 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
   var _isPageActive = true;
+  var _isTabActive = true;
   var _isVisible = true;
   var _pendingRefresh = false;
 
@@ -72,9 +83,14 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
         sheetScrollController(context, initialScrollOffset: double.maxFinite);
     _listController.setDnsQueries(ref.read(dnsQueriesProvider).list);
     ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isVisible == next) {
+        return;
+      }
       _isVisible = next;
       if (next && _isPageActive && _pendingRefresh) {
         _flushPendingDnsQueries();
+      } else if (!next) {
+        _pauseAndMaybeHibernate(hibernate: true);
       }
     });
     ref.listenManual(dnsQueriesProvider.select((state) => state.revision), (
@@ -88,14 +104,32 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isPageActive = PageActivityScope.isActiveOf(context);
-    if (_isPageActive == isPageActive) {
+    final isTabActive = PageActivityScope.isActiveOf(context);
+    final isPageActive = PageActivityScope.isRouteVisibleOf(context);
+    if (_isPageActive == isPageActive && _isTabActive == isTabActive) {
       return;
     }
+    _isTabActive = isTabActive;
     _isPageActive = isPageActive;
     if (_isPageActive && _isVisible && _pendingRefresh) {
       _flushPendingDnsQueries();
+    } else if (!_isPageActive) {
+      _pauseAndMaybeHibernate(hibernate: !_isTabActive || !_isVisible);
     }
+  }
+
+  void _pauseAndMaybeHibernate({required bool hibernate}) {
+    throttler.cancel(FunctionTag.dnsQueries);
+    _pendingRefresh = true;
+    scheduleMicrotask(() {
+      if (!mounted ||
+          !hibernate ||
+          (_isTabActive && _isVisible) ||
+          !_listController.value.autoScrollToEnd) {
+        return;
+      }
+      _listController.clearItems();
+    });
   }
 
   @override
@@ -110,9 +144,20 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
 
   void _flushPendingDnsQueries() {
     _pendingRefresh = false;
-    updateWhenRouteSettled(
-      () => _listController.setDnsQueries(ref.read(dnsQueriesProvider).list),
-    );
+    final list = ref.read(dnsQueriesProvider).list;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      updateWhenRouteSettled(() => _listController.setDnsQueries(list));
+      return;
+    }
+    scheduleMicrotask(() {
+      if (mounted && _isPageActive && _isVisible) {
+        updateWhenRouteSettled(
+          () => _listController.setDnsQueries(ref.read(dnsQueriesProvider).list),
+        );
+      }
+    });
   }
 
   void _updateDnsQueriesThrottler() {

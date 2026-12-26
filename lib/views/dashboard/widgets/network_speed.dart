@@ -4,8 +4,9 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import 'feed_card.dart';
 
 const _minSpeedScale = 8 * 1024.0;
 const _axisGap = 8.0;
@@ -68,9 +69,9 @@ class NetworkSpeed extends StatelessWidget {
         child: CommonCard(
           radius: DashboardWidgetMetrics.radiusOf(context),
           onPressed: () {},
-          child: Consumer(
-            builder: (_, ref, _) {
-              final traffics = ref.watch(trafficsProvider);
+          child: ActiveValueBuilder(
+            provider: trafficsProvider,
+            builder: (_, traffics) {
               final upValues = <double>[];
               final downValues = <double>[];
               final totalValues = <double>[];

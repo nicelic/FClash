@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'inherited.dart';
+import 'page_activity.dart';
 import 'sheet.dart';
 import 'sheet_navigator.dart';
 
@@ -141,18 +142,20 @@ class SnapSheetRoute<T> extends PopupRoute<T> with SheetCoverRouteMixin<T> {
     Animation<double> secondaryAnimation,
   ) {
     return capturedThemes.wrap(
-      _SnapSheet(
-        detents: detents,
-        transition: transition,
-        fitsContent: fitsContent,
-        initialScrollOffset: initialScrollOffset,
-        animation: animation,
-        secondaryAnimation: secondaryAnimation,
-        pulledDown: _pulledDown,
-        coveringSheet: _coveringSheet,
-        dismiss: _dismiss,
-        dismissHandler: _dismissHandler,
-        builder: builder,
+      PageActivityRouteScope(
+        child: _SnapSheet(
+          detents: detents,
+          transition: transition,
+          fitsContent: fitsContent,
+          initialScrollOffset: initialScrollOffset,
+          animation: animation,
+          secondaryAnimation: secondaryAnimation,
+          pulledDown: _pulledDown,
+          coveringSheet: _coveringSheet,
+          dismiss: _dismiss,
+          dismissHandler: _dismissHandler,
+          builder: builder,
+        ),
       ),
     );
   }

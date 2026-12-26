@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -93,21 +94,63 @@ class _ThrottledFeedCountState extends ConsumerState<ThrottledFeedCount> {
   late var _latest = _count;
   Timer? _repaint;
   var _active = true;
+  var _isRouteVisible = true;
+  var _isAppVisible = true;
+
+  bool get _canRepaint => _active && _isRouteVisible && _isAppVisible;
 
   @override
   void initState() {
     super.initState();
+    _isAppVisible = ref.read(appVisibleProvider);
+    ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isAppVisible == next) {
+        return;
+      }
+      _isAppVisible = next;
+      _syncRepaint();
+    });
     ref.listenManual(widget.provider, (_, next) {
       _latest = next;
-      if (!_active) {
+      if (!_canRepaint) {
         return;
       }
       _repaint ??= Timer(renderThrottleDuration, _showLatest);
     });
   }
 
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (_isRouteVisible == isRouteVisible) {
+      return;
+    }
+    _isRouteVisible = isRouteVisible;
+    _syncRepaint(inBuildPhase: true);
+  }
+
+  void _syncRepaint({bool inBuildPhase = false}) {
+    if (!_canRepaint) {
+      _repaint?.cancel();
+      _repaint = null;
+      return;
+    }
+    if (_count == _latest) {
+      return;
+    }
+    if (inBuildPhase) {
+      _count = _latest;
+    } else if (mounted) {
+      _showLatest();
+    }
+  }
+
   void _showLatest() {
     _repaint = null;
+    if (!mounted || !_canRepaint) {
+      return;
+    }
     setState(() => _count = _latest);
   }
 
@@ -124,11 +167,79 @@ class _ThrottledFeedCountState extends ConsumerState<ThrottledFeedCount> {
   void activate() {
     super.activate();
     _active = true;
-    _count = _latest;
+    if (_canRepaint) {
+      _count = _latest;
+    }
   }
 
   @override
   Widget build(BuildContext context) {
     return FeedCount(count: _count);
   }
+}
+
+class ActiveValueBuilder<T> extends ConsumerStatefulWidget {
+  final ProviderListenable<T> provider;
+  final Widget Function(BuildContext context, T value) builder;
+
+  const ActiveValueBuilder({
+    super.key,
+    required this.provider,
+    required this.builder,
+  });
+
+  @override
+  ConsumerState<ActiveValueBuilder<T>> createState() =>
+      _ActiveValueBuilderState<T>();
+}
+
+class _ActiveValueBuilderState<T> extends ConsumerState<ActiveValueBuilder<T>> {
+  late T _value = ref.read(widget.provider);
+  var _isRouteVisible = true;
+  var _isAppVisible = true;
+
+  bool get _canUpdate => _isRouteVisible && _isAppVisible;
+
+  @override
+  void initState() {
+    super.initState();
+    _isAppVisible = ref.read(appVisibleProvider);
+    ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isAppVisible == next) {
+        return;
+      }
+      _isAppVisible = next;
+      if (_canUpdate) {
+        _syncValue();
+      }
+    });
+    ref.listenManual(widget.provider, (_, next) {
+      if (_canUpdate && _value != next) {
+        setState(() => _value = next);
+      }
+    });
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (_isRouteVisible == isVisible) {
+      return;
+    }
+    _isRouteVisible = isVisible;
+    if (_canUpdate) {
+      _value = ref.read(widget.provider);
+    }
+  }
+
+  void _syncValue() {
+    final latest = ref.read(widget.provider);
+    if (_value != latest && mounted) {
+      setState(() => _value = latest);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _value);
 }

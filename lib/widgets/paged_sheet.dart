@@ -6,6 +6,7 @@ import 'package:fl_clash/widgets/deferred_push.dart';
 import 'package:fl_clash/widgets/drag_back.dart';
 import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/navigator_resizable.dart';
+import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:fl_clash/widgets/page_transition.dart';
 import 'package:fl_clash/widgets/pop_scope.dart';
 import 'package:fl_clash/widgets/sheet.dart';
@@ -128,13 +129,15 @@ class PagedSheetRoute<T> extends PageRoute<T>
     return Semantics(
       scopesRoute: true,
       explicitChildNodes: true,
-      child: resizableContent(
-        inset == 0
-            ? content
-            : Padding(
-                padding: EdgeInsets.only(top: inset),
-                child: content,
-              ),
+      child: PageActivityRouteScope(
+        child: resizableContent(
+          inset == 0
+              ? content
+              : Padding(
+                  padding: EdgeInsets.only(top: inset),
+                  child: content,
+                ),
+        ),
       ),
     );
   }
@@ -408,6 +411,7 @@ class NestedPagedSheet extends StatefulWidget {
 
 class _NestedPagedSheetState extends State<NestedPagedSheet> {
   final GlobalKey<NavigatorState> _navigatorKey = GlobalKey();
+  final _routeObserver = PageActivityObserver();
   ValueNotifier<SheetDismissHandler?>? _dismissHandler;
   ValueNotifier<bool>? _surfaceClaimed;
 
@@ -429,6 +433,7 @@ class _NestedPagedSheetState extends State<NestedPagedSheet> {
 
   @override
   void dispose() {
+    _routeObserver.dispose();
     _surfaceClaimed?.value = false;
     _releaseDismiss();
     super.dispose();
@@ -469,6 +474,7 @@ class _NestedPagedSheetState extends State<NestedPagedSheet> {
     final sheet = PagedSheet(
       child: SheetPagesNavigator(
         key: _navigatorKey,
+        observers: [_routeObserver],
         onGenerateInitialRoutes: (_, _) => [
           PagedSheetRoute(builder: widget.builder),
         ],

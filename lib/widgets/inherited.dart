@@ -5,12 +5,14 @@ import 'package:material_ui/material_ui.dart';
 
 class PageActivityScope extends InheritedWidget {
   final bool isActive;
+  final bool isRouteVisible;
 
   const PageActivityScope({
     super.key,
     required this.isActive,
+    bool? isRouteVisible,
     required super.child,
-  });
+  }) : isRouteVisible = isRouteVisible ?? isActive;
 
   static bool isActiveOf(BuildContext context) {
     return context
@@ -19,9 +21,19 @@ class PageActivityScope extends InheritedWidget {
         true;
   }
 
+  static bool isRouteVisibleOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<PageActivityScope>();
+    if (scope == null) {
+      return true;
+    }
+    return scope.isActive && scope.isRouteVisible;
+  }
+
   @override
   bool updateShouldNotify(PageActivityScope oldWidget) {
-    return isActive != oldWidget.isActive;
+    return isActive != oldWidget.isActive ||
+        isRouteVisible != oldWidget.isRouteVisible;
   }
 }
 

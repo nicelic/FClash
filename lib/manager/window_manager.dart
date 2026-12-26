@@ -152,7 +152,26 @@ class _WindowContainerState extends ConsumerState<WindowManager>
   }
 
   @override
+  void onWindowFocus() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
+    super.onWindowFocus();
+  }
+
+  @override
+  void onWindowShow() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
+    super.onWindowShow();
+  }
+
+  @override
+  void onWindowHide() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(false);
+    super.onWindowHide();
+  }
+
+  @override
   void onWindowMaximize() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
     _invalidateWindowGeometryCapture();
     super.onWindowMaximize();
     if (system.isWindows) {
@@ -162,6 +181,7 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   void onWindowUnmaximize() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
     super.onWindowUnmaximize();
     if (system.isWindows) {
       unawaited(desktopWindow.setRoundedCorners(true));
@@ -171,6 +191,7 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   void onWindowEnterFullScreen() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
     _invalidateWindowGeometryCapture();
     super.onWindowEnterFullScreen();
   }
@@ -183,6 +204,7 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   void onWindowMinimize() async {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(false);
     _invalidateWindowGeometryCapture();
     ref.read(storeActionProvider.notifier).savePreferencesDebounce();
     super.onWindowMinimize();
@@ -190,6 +212,7 @@ class _WindowContainerState extends ConsumerState<WindowManager>
 
   @override
   void onWindowRestore() {
+    ref.read(desktopWindowVisibleProvider.notifier).setVisible(true);
     super.onWindowRestore();
     _scheduleWindowGeometryCapture();
   }

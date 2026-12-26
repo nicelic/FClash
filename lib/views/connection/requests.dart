@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/features.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -24,6 +27,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     isFollowing: () => _listController.value.autoScrollToEnd,
   );
   var _isPageActive = true;
+  var _isTabActive = true;
   var _isVisible = true;
   var _pendingRefresh = false;
 
@@ -36,9 +40,14 @@ class _RequestsViewState extends ConsumerState<RequestsView>
         sheetScrollController(context, initialScrollOffset: double.maxFinite);
     _listController.setTrackerInfos(ref.read(requestsProvider).list);
     ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isVisible == next) {
+        return;
+      }
       _isVisible = next;
       if (next && _isPageActive && _pendingRefresh) {
         _flushPendingRequests();
+      } else if (!next) {
+        _pauseAndMaybeHibernate(hibernate: true);
       }
     });
     ref.listenManual(requestsProvider.select((state) => state.revision), (
@@ -52,14 +61,36 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isPageActive = PageActivityScope.isActiveOf(context);
-    if (_isPageActive == isPageActive) {
+    final isTabActive = PageActivityScope.isActiveOf(context);
+    final isPageActive = PageActivityScope.isRouteVisibleOf(context);
+    if (_isPageActive == isPageActive && _isTabActive == isTabActive) {
       return;
     }
+    _isTabActive = isTabActive;
     _isPageActive = isPageActive;
     if (_isPageActive && _isVisible && _pendingRefresh) {
       _flushPendingRequests();
+    } else if (!_isPageActive) {
+      _pauseAndMaybeHibernate(hibernate: !_isTabActive || !_isVisible);
     }
+  }
+
+  void _pauseAndMaybeHibernate({required bool hibernate}) {
+    throttler.cancel(FunctionTag.requests);
+    _pendingRefresh = true;
+    scheduleMicrotask(() {
+      if (!mounted) {
+        return;
+      }
+      if (!_isPageActive || !_isVisible) {
+        _listController.clearSearchCache();
+      }
+      if (hibernate &&
+          (!_isTabActive || !_isVisible) &&
+          _listController.value.autoScrollToEnd) {
+        _listController.clearItems();
+      }
+    });
   }
 
   @override
@@ -74,9 +105,20 @@ class _RequestsViewState extends ConsumerState<RequestsView>
 
   void _flushPendingRequests() {
     _pendingRefresh = false;
-    updateWhenRouteSettled(
-      () => _listController.setTrackerInfos(ref.read(requestsProvider).list),
-    );
+    final list = ref.read(requestsProvider).list;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      updateWhenRouteSettled(() => _listController.setTrackerInfos(list));
+      return;
+    }
+    scheduleMicrotask(() {
+      if (mounted && _isPageActive && _isVisible) {
+        updateWhenRouteSettled(
+          () => _listController.setTrackerInfos(ref.read(requestsProvider).list),
+        );
+      }
+    });
   }
 
   void updateRequestsThrottler() {

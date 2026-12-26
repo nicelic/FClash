@@ -242,7 +242,7 @@ class ProcessTrafficState {
 
 class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     with WidgetsBindingObserver {
-  final _clients = <Object>{};
+  final _clients = <Object, ({bool active, bool hibernate})>{};
   Timer? _pollTimer;
   var _pollInFlight = false;
   var _refreshRequested = false;
@@ -276,9 +276,20 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     _syncPolling(immediate: _allowsPolling && !wasAllowed);
   }
 
-  void attach(Object client) {
-    final added = _clients.add(client);
-    _syncPolling(immediate: added);
+  void attach(Object client, {required bool active, bool hibernate = false}) {
+    final wasActive = _clients[client]?.active ?? false;
+    _clients[client] = (active: active, hibernate: hibernate);
+    _syncPolling(immediate: active && !wasActive);
+  }
+
+  void setClientActive(Object client, bool active, {bool hibernate = false}) {
+    final previous = _clients[client];
+    if (previous == null ||
+        (previous.active == active && previous.hibernate == hibernate)) {
+      return;
+    }
+    _clients[client] = (active: active, hibernate: hibernate);
+    _syncPolling(immediate: active && !previous.active);
   }
 
   void detach(Object client) {
@@ -323,7 +334,15 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
   }
 
   bool get _shouldPoll =>
-      _allowsPolling && ref.read(appVisibleProvider) && _clients.isNotEmpty;
+      _allowsPolling &&
+      ref.read(appVisibleProvider) &&
+      _clients.values.any((entry) => entry.active);
+
+  bool get _shouldReclaim =>
+      !_allowsPolling ||
+      !ref.read(appVisibleProvider) ||
+      _clients.isEmpty ||
+      _clients.values.every((entry) => entry.hibernate);
 
   void _syncPolling({bool immediate = false}) {
     if (!_shouldPoll) {
@@ -331,6 +350,9 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
       _pollTimer?.cancel();
       _pollTimer = null;
       _refreshRequested = false;
+      if (_shouldReclaim) {
+        _scheduleReclaimState();
+      }
       return;
     }
     if (immediate && !_pollInFlight && _pollTimer == null) {
@@ -340,6 +362,24 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     if (!_pollInFlight && _pollTimer == null) {
       _schedulePoll();
     }
+  }
+
+  void _scheduleReclaimState() {
+    if (state.rev == 0 && state.byKey.isEmpty && state.byBasename.isEmpty) {
+      return;
+    }
+    scheduleMicrotask(() {
+      if (!ref.mounted || _shouldPoll || !_shouldReclaim) {
+        return;
+      }
+      if (state.rev == 0 && state.byKey.isEmpty && state.byBasename.isEmpty) {
+        return;
+      }
+      state = ProcessTrafficState(
+        resetDays: state.resetDays,
+        cycleStartMillis: state.cycleStartMillis,
+      );
+    });
   }
 
   void _schedulePoll() {
@@ -411,6 +451,8 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   var _clearedBeforeLoad = false;
   var _dirtyDisk = false;
   var _migratingLegacy = false;
+  var _dirtyEmit = false;
+  final _clients = <Object, bool>{};
   Timer? _emitTimer;
   Timer? _persistTimer;
   final Map<String, SeenProcessEntry> _entries = {};
@@ -434,6 +476,48 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     });
     unawaited(_load());
     return const [];
+  }
+
+  bool get _hasActiveClient => _clients.values.any((active) => active);
+
+  void attach(Object client, {required bool active}) {
+    _clients[client] = active;
+    if (active) {
+      _scheduleWakeEmit();
+    }
+  }
+
+  void setClientActive(Object client, bool active) {
+    if (!_clients.containsKey(client) || _clients[client] == active) {
+      return;
+    }
+    _clients[client] = active;
+    if (active) {
+      _scheduleWakeEmit();
+    } else if (!_hasActiveClient) {
+      _emitTimer?.cancel();
+      _emitTimer = null;
+    }
+  }
+
+  void detach(Object client) {
+    _clients.remove(client);
+    if (!_hasActiveClient) {
+      _emitTimer?.cancel();
+      _emitTimer = null;
+    }
+  }
+
+  void _scheduleWakeEmit() {
+    if (!_dirtyEmit) {
+      return;
+    }
+    scheduleMicrotask(() {
+      if (!ref.mounted || !_hasActiveClient || !_dirtyEmit) {
+        return;
+      }
+      _emitNow();
+    });
   }
 
   @override
@@ -500,7 +584,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     _protectedOnClear.clear();
     _trimIfNeeded();
     if (changed) {
-      _emitNow();
+      _emitIfActive(immediate: true);
     }
     if (_migratingLegacy) {
       _schedulePersist(delay: _seenManualPersistDelay);
@@ -514,11 +598,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       DateTime.now().millisecondsSinceEpoch,
     );
     if (!result.changed) return;
-    if (result.isNew) {
-      _emitNow();
-    } else {
-      _scheduleEmit();
-    }
+    _emitIfActive(immediate: result.isNew);
     _schedulePersist();
   }
 
@@ -537,11 +617,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       }
     }
     if (!changed) return;
-    if (hasNew) {
-      _emitNow();
-    } else {
-      _scheduleEmit();
-    }
+    _emitIfActive(immediate: hasNew);
     _schedulePersist();
   }
 
@@ -689,11 +765,30 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
   }
 
+  void _emitIfActive({required bool immediate}) {
+    if (!_hasActiveClient) {
+      _dirtyEmit = true;
+      _emitTimer?.cancel();
+      _emitTimer = null;
+      return;
+    }
+    if (immediate) {
+      _emitNow();
+    } else {
+      _scheduleEmit();
+    }
+  }
+
   void _scheduleEmit() {
     if (_emitTimer != null) return;
     _emitTimer = Timer(_seenEmitInterval, () {
       _emitTimer = null;
-      if (!ref.mounted) return;
+      if (!ref.mounted || !_hasActiveClient) {
+        if (!_hasActiveClient) {
+          _dirtyEmit = true;
+        }
+        return;
+      }
       _emit();
     });
   }
@@ -705,6 +800,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   }
 
   void _emit() {
+    _dirtyEmit = false;
     final list = _entries.values.toList()
       ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
     state = list;

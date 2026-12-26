@@ -122,6 +122,7 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
   late final ServiceStatus _services;
   ServiceTarget? _shown;
   bool _scrolling = false;
+  bool _isRouteVisible = true;
 
   static ServiceTarget _savedIn(List<ServiceTarget> targets, String? id) {
     final saved = id == null ? null : ServiceTarget.byId(id);
@@ -145,6 +146,20 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
     _controller = PageController(
       initialPage: targets.indexOf(_targetIn(targets)),
     );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (_isRouteVisible == isVisible) {
+      return;
+    }
+    _isRouteVisible = isVisible;
+    if (!isVisible) {
+      _show(null);
+      _showNode(null);
+    }
   }
 
   @override
@@ -175,7 +190,9 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
     if (notification is ScrollStartNotification) {
       _scrolling = true;
     } else if (notification is ScrollEndNotification) {
-      _show(_targetIn(ref.read(enabledServiceTargetsProvider)));
+      if (_isRouteVisible) {
+        _show(_targetIn(ref.read(enabledServiceTargetsProvider)));
+      }
       if (mounted) setState(() => _scrolling = false);
     }
     return false;
@@ -267,13 +284,13 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
       targets,
       ref.watch(appSettingProvider.select((state) => state.currentService)),
     );
-    if (!_scrolling) _show(target);
+    if (!_scrolling && _isRouteVisible) _show(target);
     final entry = ref.watch(
       serviceStatusProvider.select((state) => state.entryOf(target)),
     );
     final check = entry.value;
     final loading = _isLoading(shownPhase(entry), settled: true);
-    _showNode(check?.node);
+    _showNode(_isRouteVisible ? check?.node : null);
 
     final inset = DashboardWidgetMetrics.insetOf(context);
     final height = DashboardWidgetMetrics.heightOf(context, 1);
