@@ -1,10 +1,11 @@
+import com.android.build.api.dsl.LibraryExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
     id("com.android.library")
 }
 
-android {
+extensions.configure<LibraryExtension> {
     namespace = "com.follow.clash.common"
     compileSdk = libs.versions.compileSdk.get().toInt()
 
@@ -19,7 +20,10 @@ android {
 
     sourceSets {
         // Unit tests live under android/tests/ instead of each module's src/test.
-        getByName("test").java.setSrcDirs(listOf("../tests/common"))
+        getByName("test").java.directories.apply {
+            clear()
+            add("../tests/common")
+        }
     }
 }
 

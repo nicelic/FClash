@@ -37,7 +37,9 @@ internal class ServiceModules(private val service: Service) {
         } catch (error: Throwable) {
             nextScope.cancel()
             startedModules.asReversed().forEach { module ->
-                runCatching { module.stop() }
+                try {
+                    module.stop()
+                } catch (_: Throwable) {}
             }
             throw error
         }
@@ -52,7 +54,9 @@ internal class ServiceModules(private val service: Service) {
 
         currentScope.cancel()
         currentModules.asReversed().forEach { module ->
-            runCatching { module.stop() }
+            try {
+                module.stop()
+            } catch (_: Throwable) {}
         }
     }
 }

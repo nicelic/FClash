@@ -43,8 +43,8 @@ class AutoUpdateEntry {
 
   Map<String, Object> toJson() {
     return {
-      if (lastCheckedAtSec != null) 'lastCheckedAtSec': lastCheckedAtSec!,
-      if (nextRetryAtSec != null) 'nextRetryAtSec': nextRetryAtSec!,
+      'lastCheckedAtSec': ?lastCheckedAtSec,
+      'nextRetryAtSec': ?nextRetryAtSec,
       if (failCount > 0) 'failCount': failCount,
     };
   }

@@ -512,10 +512,14 @@ void main() {
       'payload:\n  - old\n',
     );
 
-    editor.onSave!(
-      tester.element(find.byType(EditorPage)),
-      'editable',
-      'payload:\n  - new\n',
+    unawaited(
+      Future<void>.value(
+        editor.onSave!(
+          tester.element(find.byType(EditorPage)),
+          'editable',
+          'payload:\n  - new\n',
+        ),
+      ),
     );
     await pumpUntil(tester, find.byType(EditorPage), found: false);
 
@@ -579,10 +583,14 @@ void main() {
     await pump(tester, container);
 
     final editor = await openEditor(tester, 'rejected');
-    editor.onSave!(
-      tester.element(find.byType(EditorPage)),
-      'rejected',
-      'payload: broken\n',
+    unawaited(
+      Future<void>.value(
+        editor.onSave!(
+          tester.element(find.byType(EditorPage)),
+          'rejected',
+          'payload: broken\n',
+        ),
+      ),
     );
     await pumpUntil(tester, find.text('invalid payload'));
 

@@ -416,7 +416,9 @@ class WifiSsidPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
         wifiNetworkCallback = null
         if (callback != null) {
             connectivityManager?.let { manager ->
-                runCatching { manager.unregisterNetworkCallback(callback) }
+                try {
+                    manager.unregisterNetworkCallback(callback)
+                } catch (_: Throwable) {}
             }
         }
         wifiInfoByNetwork.clear()

@@ -328,7 +328,7 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     // A selected package that was uninstalled since must not veto the whole tunnel.
-    private fun addApplication(name: String, add: (String) -> Builder) {
+    private fun addApplication(name: String, add: (String) -> Unit) {
         try {
             add(name)
         } catch (_: PackageManager.NameNotFoundException) {
