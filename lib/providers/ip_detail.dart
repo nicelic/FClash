@@ -1,8 +1,11 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
+import 'package:fl_clash/common/service_probe.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/bounded_keep_alive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -43,25 +46,70 @@ Future<IpDetail> fetchIpDetail(
   }
   const timeout = Duration(seconds: 5);
   final client = dio ?? request.dio;
+  final encodedIp = Uri.encodeComponent(ip);
   final langQuery = isZh ? '?lang=zh-CN' : '';
   // ip-api.com serves HTTPS only on its paid plan.
-  final response = await client.get<Map<String, dynamic>>(
-    'http://ip-api.com/json/${Uri.encodeComponent(ip)}$langQuery',
-    cancelToken: cancelToken,
-    options: Options(
-      responseType: ResponseType.json,
-      connectTimeout: timeout,
-      receiveTimeout: timeout,
-      sendTimeout: timeout,
+  final sources = [
+    (
+      url: 'http://ip-api.com/json/$encodedIp$langQuery',
+      parserKey: 'http://ip-api.com/json',
     ),
-  );
-  final data = response.data;
-  if (response.statusCode != HttpStatus.ok || data == null) {
-    throw const HttpException('ip detail request failed');
+    (
+      url: 'https://api.ip.sb/geoip/$encodedIp',
+      parserKey: 'https://api.ip.sb/geoip',
+    ),
+    (
+      url: 'https://free.freeipapi.com/api/json/$encodedIp',
+      parserKey: 'https://free.freeipapi.com/api/json',
+    ),
+  ];
+  Object? lastError;
+  for (final source in sources) {
+    try {
+      final response = await client.get<Map<String, dynamic>>(
+        source.url,
+        cancelToken: cancelToken,
+        options: Options(
+          responseType: ResponseType.json,
+          connectTimeout: timeout,
+          receiveTimeout: timeout,
+          sendTimeout: timeout,
+        ),
+      );
+      final data = response.data;
+      if (response.statusCode != HttpStatus.ok || data == null) {
+        lastError = const HttpException('ip detail request failed');
+        continue;
+      }
+      final detail = _parseIpDetail(source.parserKey, data);
+      await store.writeDetail(detail, isZh: isZh);
+      return detail;
+    } on DioException catch (error) {
+      if (CancelToken.isCancel(error)) {
+        rethrow;
+      }
+      lastError = error;
+    } catch (error) {
+      lastError = error;
+    }
   }
-  final detail = IpDetail.fromIpApiJson(data);
-  await store.writeDetail(detail, isZh: isZh);
-  return detail;
+  if (lastError != null) {
+    throw lastError;
+  }
+  throw const HttpException('ip detail request failed');
+}
+
+IpDetail _parseIpDetail(String parserKey, Map<String, dynamic> data) {
+  if (parserKey == 'http://ip-api.com/json') {
+    return IpDetail.fromIpApiJson(data);
+  }
+  final snapshot = parseOutboundIpSnapshot(
+    OutboundIpResult(url: parserKey, body: jsonEncode(data)),
+  );
+  if (snapshot == null) {
+    throw const FormatException('ip detail response invalid');
+  }
+  return snapshot.toIpDetail();
 }
 
 final _ipDetailKeepAlive = BoundedKeepAliveCache<IpDetailQuery>(100);

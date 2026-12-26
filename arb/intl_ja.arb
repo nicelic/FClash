@@ -1086,5 +1086,7 @@
   "accessControlTrafficResetInvalidDays": "1〜3650 の整数を入力してください",
   "accessControlClearTrafficStats": "統計をクリア",
   "accessControlClearTrafficStatsConfirm": "すべてのプロセスとアプリの通信量統計をクリアしますか？アクセス制御ルールには影響しません。",
-  "accessControlTrafficStatsCleared": "通信量統計をクリアしました"
+  "accessControlTrafficStatsCleared": "通信量統計をクリアしました",
+  "autoPollInterval": "自動ポーリング間隔",
+  "autoPollIntervalInvalid": "30〜2592000 の正の整数を入力してください"
 }

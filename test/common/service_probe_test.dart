@@ -171,8 +171,18 @@ void main() {
     });
   });
 
-  group('lookupOutboundIp', () {
-    test('hands the Core every source and parses the one that won', () async {
+  group('lookupSingleOutboundIp', () {
+    test('exposes distinct proxy and direct source tables', () {
+      expect(outboundIpProxySources, hasLength(18));
+      expect(outboundIpProxySources.toSet(), hasLength(18));
+      expect(outboundIpDirectSources.first, 'https://myip.ipip.net');
+      expect(
+        outboundIpDirectSources.skip(1).toList(),
+        outboundIpProxySources,
+      );
+    });
+
+    test('requests a single URL with the 3s timeout', () async {
       late OutboundIpParams sent;
       when(() => core.outboundIp(any())).thenAnswer((invocation) async {
         sent = invocation.positionalArguments.single as OutboundIpParams;
@@ -183,35 +193,98 @@ void main() {
       });
 
       final ipInfo = parseOutboundIp(
-        await lookupOutboundIp(controller, 'HK-01'),
-      );
-
-      expect(sent.urls, ipInfoSources.keys.toList());
-      expect(sent.proxyName, 'HK-01');
-      expect(sent.timeout, outboundIpTimeoutDuration.inMilliseconds);
-      expect(ipInfo, const IpInfo(ip: '203.0.113.7', countryCode: 'US'));
-    });
-
-    test('parses whichever source answered, not just the first', () async {
-      when(() => core.outboundIp(any())).thenAnswer(
-        (_) async => OutboundIpResult(
-          url: 'https://api.country.is',
-          body: jsonEncode({'ip': '198.51.100.4', 'country': 'DE'}),
+        await lookupSingleOutboundIp(
+          controller,
+          'HK-01',
+          'https://www.cloudflare.com/cdn-cgi/trace',
         ),
       );
 
-      final ipInfo = parseOutboundIp(
-        await lookupOutboundIp(controller, 'DE-01'),
-      );
-
-      expect(ipInfo, const IpInfo(ip: '198.51.100.4', countryCode: 'DE'));
+      expect(sent.urls, ['https://www.cloudflare.com/cdn-cgi/trace']);
+      expect(sent.proxyName, 'HK-01');
+      expect(sent.timeout, outboundIpSingleTimeoutDuration.inMilliseconds);
+      expect(ipInfo, const IpInfo(ip: '203.0.113.7', countryCode: 'US'));
     });
 
-    test('gives up on an error, an empty body or an unparseable one', () async {
+    test('parses added JSON and direct sources with country code and ASN', () {
+      final freeIpApi = parseOutboundIpSnapshot(
+        OutboundIpResult(
+          url: 'https://free.freeipapi.com/api/json',
+          body: jsonEncode({
+            'ipAddress': '203.0.113.10',
+            'countryCode': 'SG',
+            'countryName': 'Singapore',
+            'regionName': 'Central',
+            'cityName': 'Singapore',
+            'asn': '13335',
+            'asnOrganization': 'Cloudflare',
+          }),
+        ),
+      );
+      expect(freeIpApi?.ip, '203.0.113.10');
+      expect(freeIpApi?.countryCode, 'SG');
+      expect(freeIpApi?.asn, 'AS13335');
+      expect(freeIpApi?.asName, 'Cloudflare');
+
+      final ifconfigCo = parseOutboundIpSnapshot(
+        OutboundIpResult(
+          url: 'https://ifconfig.co/json',
+          body: jsonEncode({
+            'ip': '198.51.100.8',
+            'country_iso': 'DE',
+            'country': 'Germany',
+            'region_name': 'Bavaria',
+            'city': 'Munich',
+            'asn': 'AS24940',
+            'asn_org': 'Hetzner',
+          }),
+        ),
+      );
+      expect(ifconfigCo?.countryCode, 'DE');
+      expect(ifconfigCo?.asn, 'AS24940');
+      expect(ifconfigCo?.asName, 'Hetzner');
+
+      final myIpIo = parseOutboundIpSnapshot(
+        OutboundIpResult(
+          url: 'https://api.my-ip.io/v2/ip.json',
+          body: jsonEncode({
+            'success': true,
+            'ip': '192.0.2.9',
+            'country': {'code': 'JP', 'name': 'Japan'},
+            'region': 'Tokyo',
+            'city': 'Tokyo',
+            'asn': {'number': 15169, 'name': 'Google'},
+          }),
+        ),
+      );
+      expect(myIpIo?.countryCode, 'JP');
+      expect(myIpIo?.asn, 'AS15169');
+
+      final ipip = parseOutboundIpSnapshot(
+        const OutboundIpResult(
+          url: 'https://myip.ipip.net',
+          body: '当前 IP：203.0.113.99  来自于：中国 江苏 南京  电信',
+        ),
+      );
+      expect(ipip?.ip, '203.0.113.99');
+      expect(ipip?.countryCode, 'CN');
+      expect(ipip?.city, '南京');
+      expect(ipip?.isp, '电信');
+    });
+
+    test('gives up on errors, missing country code, or bad payloads', () async {
       final answers = <OutboundIpResult?>[
         const OutboundIpResult(error: 'timeout'),
         const OutboundIpResult(url: 'https://api.country.is'),
         const OutboundIpResult(url: 'https://api.country.is', body: 'garbage'),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '203.0.113.7', 'country': ''}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': 'not-an-ip', 'country': 'US'}),
+        ),
         const OutboundIpResult(
           url: 'https://unknown.example',
           body: 'ip=1.2.3.4',
@@ -222,12 +295,51 @@ void main() {
         () => core.outboundIp(any()),
       ).thenAnswer((_) async => answers.removeAt(0));
 
-      for (var attempt = 0; attempt < 5; attempt++) {
+      for (var attempt = 0; attempt < 7; attempt++) {
         expect(
-          parseOutboundIp(await lookupOutboundIp(controller, 'HK-01')),
+          parseOutboundIpSnapshot(
+            await lookupSingleOutboundIp(
+              controller,
+              'HK-01',
+              'https://api.country.is',
+            ),
+          ),
           isNull,
         );
       }
+    });
+
+    test('rotates sequentially and cools down failed URLs', () {
+      final rotator = OutboundIpRotator(cooldown: const Duration(minutes: 5));
+      final pool = ['a', 'b', 'c'];
+      final start = DateTime(2026, 12, 26, 12);
+
+      expect(
+        rotator.orderedCandidates(pool, maxAttempts: 3, now: start),
+        ['a', 'b', 'c'],
+      );
+      rotator.markSuccess('a', pool);
+      expect(
+        rotator.orderedCandidates(pool, maxAttempts: 3, now: start),
+        ['b', 'c', 'a'],
+      );
+      rotator.markFailure('b', pool, start);
+      expect(
+        rotator.orderedCandidates(
+          pool,
+          maxAttempts: 3,
+          now: start.add(const Duration(minutes: 1)),
+        ),
+        ['c', 'a', 'b'],
+      );
+      expect(
+        rotator.orderedCandidates(
+          pool,
+          maxAttempts: 3,
+          now: start.add(const Duration(minutes: 6)),
+        ),
+        ['c', 'a', 'b'],
+      );
     });
   });
 }

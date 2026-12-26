@@ -76,7 +76,11 @@ class ProbeAnswer<V> {
 mixin RoutedProbe<K, V>
     on AnyNotifier<RoutedProbeState<K, V>, RoutedProbeState<K, V>> {
   final Map<K, int> _watchers = {};
-  final Map<K, ({bool keepValue, bool forced, bool supersede})> _due = {};
+  final Map<
+    K,
+    ({bool keepValue, bool keepValueOnFailure, bool forced, bool supersede})
+  >
+  _due = {};
   final Map<K, int> _inFlight = {};
   int _runs = 0;
   final Map<K, RouteState> _staleUnder = {};
@@ -87,6 +91,13 @@ mixin RoutedProbe<K, V>
   /// taken in place of its own lookup.
   @protected
   Future<Map<K, ProbeAnswer<V>>> probe(K target, RouteState route);
+
+  @protected
+  Future<Map<K, ProbeAnswer<V>>> probeWithGuard(
+    K target,
+    RouteState route,
+    bool Function() isCancelled,
+  ) => probe(target, route);
 
   @protected
   bool isFailure(V value) => false;
@@ -128,7 +139,7 @@ mixin RoutedProbe<K, V>
     }
     _watchers.remove(target);
     final due = _due[target];
-    if (due != null && !due.forced) {
+    if (due != null && (!due.forced || due.keepValueOnFailure)) {
       _due.remove(target);
       scheduleMicrotask(() => _forget(target));
     }
@@ -158,21 +169,33 @@ mixin RoutedProbe<K, V>
 
   /// A refresh is the user asking, so it runs for targets nobody watches
   /// too; the answer lands in the cache and stays until the route moves.
-  void refresh(Iterable<K> targets) {
+  void refresh(Iterable<K> targets, {bool keepValueOnFailure = false}) {
     for (final target in targets) {
-      _mark(target, keepValue: true, forced: true);
+      _mark(
+        target,
+        keepValue: true,
+        keepValueOnFailure: keepValueOnFailure,
+        forced: true,
+      );
     }
   }
 
   ProbeEntry<V> _entryOf(K target) => state.entryOf(target);
 
-  void _mark(K target, {bool keepValue = false, bool forced = false}) {
+  void _mark(
+    K target, {
+    bool keepValue = false,
+    bool keepValueOnFailure = false,
+    bool forced = false,
+  }) {
     if (_inFlight.containsKey(target)) {
       return;
     }
     final previous = _due[target];
     _due[target] = (
       keepValue: keepValue || (previous?.keepValue ?? false),
+      keepValueOnFailure:
+          keepValueOnFailure || (previous?.keepValueOnFailure ?? false),
       forced: forced || (previous?.forced ?? false),
       supersede: previous?.supersede ?? false,
     );
@@ -194,16 +217,24 @@ mixin RoutedProbe<K, V>
     }
     final route = _route;
     final targets = <K>[];
+    final previousEntries = <K, ProbeEntry<V>>{};
+    final keepOnFailure = <K, bool>{};
     final entries = Map<K, ProbeEntry<V>>.of(state.entries);
     for (final MapEntry(key: target, value: due) in _due.entries) {
       final wanted = due.forced || _watchers.containsKey(target);
       if (!wanted || (_inFlight.containsKey(target) && !due.supersede)) {
         continue;
       }
+      final existing = entries[target];
+      if (existing != null) {
+        previousEntries[target] = existing;
+      }
+      keepOnFailure[target] = due.keepValueOnFailure;
       targets.add(target);
       entries[target] = ProbeEntry(
         phase: ProbePhase.probing,
-        value: due.keepValue ? entries[target]?.value : null,
+        value: due.keepValue ? existing?.value : null,
+        stamp: due.keepValue ? existing?.stamp : null,
       );
     }
     _due.clear();
@@ -216,22 +247,37 @@ mixin RoutedProbe<K, V>
       _inFlight[target] = run;
     }
     for (final target in targets) {
-      unawaited(_run(target, route, run));
+      unawaited(
+        _run(
+          target,
+          route,
+          run,
+          previous: previousEntries[target],
+          keepValueOnFailure: keepOnFailure[target] ?? false,
+        ),
+      );
     }
   }
 
   /// A target a newer route asked again belongs to that run from then on.
-  Future<void> _run(K target, RouteState route, int run) async {
+  Future<void> _run(
+    K target,
+    RouteState route,
+    int run, {
+    ProbeEntry<V>? previous,
+    bool keepValueOnFailure = false,
+  }) async {
+    bool isCancelled() => !ref.mounted || _inFlight[target] != run;
     var answers = <K, ProbeAnswer<V>>{};
     try {
-      answers = await probe(target, route);
+      answers = await probeWithGuard(target, route, isCancelled);
     } catch (error) {
       commonPrint.log(
         'probe failed: $error',
         logLevel: coreFailureLogLevel(error),
       );
     }
-    if (!ref.mounted || _inFlight[target] != run) {
+    if (isCancelled()) {
       return;
     }
     _inFlight.remove(target);
@@ -255,11 +301,19 @@ mixin RoutedProbe<K, V>
       _staleUnder.remove(target);
       final value = answer.value;
       final failed = value == null || isFailure(value);
-      entries[target] = ProbeEntry(
-        phase: failed ? ProbePhase.failed : ProbePhase.fresh,
-        value: value,
-        stamp: stamp,
-      );
+      if (failed && keepValueOnFailure && previous?.value != null) {
+        entries[target] = ProbeEntry(
+          phase: ProbePhase.fresh,
+          value: previous!.value,
+          stamp: previous.stamp ?? stamp,
+        );
+      } else {
+        entries[target] = ProbeEntry(
+          phase: failed ? ProbePhase.failed : ProbePhase.fresh,
+          value: value,
+          stamp: stamp,
+        );
+      }
     }
     for (final MapEntry(key: other, value: answer) in answers.entries) {
       final value = answer.value;
@@ -323,7 +377,12 @@ mixin RoutedProbe<K, V>
       } else if (resumed &&
           entry.phase == ProbePhase.failed &&
           _watchers.containsKey(target)) {
-        _due[target] = (keepValue: false, forced: false, supersede: false);
+        _due[target] = (
+          keepValue: false,
+          keepValueOnFailure: false,
+          forced: false,
+          supersede: false,
+        );
       }
     }
     if (!mapEquals(entries, state.entries)) {
@@ -339,7 +398,12 @@ mixin RoutedProbe<K, V>
   void _invalidate(K target, Map<K, ProbeEntry<V>> entries) {
     if (_watchers.containsKey(target)) {
       entries[target] = ProbeEntry(phase: ProbePhase.probing);
-      _due[target] = (keepValue: false, forced: false, supersede: true);
+      _due[target] = (
+        keepValue: false,
+        keepValueOnFailure: false,
+        forced: false,
+        supersede: true,
+      );
     } else {
       _inFlight.remove(target);
       entries.remove(target);

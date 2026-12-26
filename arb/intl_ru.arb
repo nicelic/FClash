@@ -1086,5 +1086,7 @@
   "accessControlTrafficResetInvalidDays": "Введите целое число от 1 до 3650",
   "accessControlClearTrafficStats": "Очистить статистику",
   "accessControlClearTrafficStatsConfirm": "Очистить статистику трафика всех процессов и приложений? Правила контроля доступа не изменятся.",
-  "accessControlTrafficStatsCleared": "Статистика трафика очищена"
+  "accessControlTrafficStatsCleared": "Статистика трафика очищена",
+  "autoPollInterval": "Интервал автоопроса",
+  "autoPollIntervalInvalid": "Введите целое число от 30 до 2592000"
 }

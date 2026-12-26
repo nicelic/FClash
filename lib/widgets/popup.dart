@@ -964,11 +964,13 @@ class CommonPopupMenu extends StatefulWidget {
   const CommonPopupMenu({
     super.key,
     required this.items,
+    this.footer,
     this.minWidth = 160,
     this.maxWidth = 280,
   });
 
   final List<CommonPopupMenuItem> items;
+  final Widget? footer;
   final double minWidth;
   final double maxWidth;
 
@@ -1236,10 +1238,17 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
     ];
     final owner = level.owner;
     if (owner == null) {
+      final footer = widget.footer;
       return Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: items,
+        children: [
+          ...items,
+          if (footer != null) ...[
+            const Divider(height: _dividerHeight, thickness: 1),
+            footer,
+          ],
+        ],
       );
     }
     final unfold = active ? _unfold : kAlwaysCompleteAnimation;

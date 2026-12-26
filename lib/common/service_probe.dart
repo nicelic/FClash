@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
@@ -152,48 +154,534 @@ Future<Map<ServiceTarget, ServiceCheck>> checkServices(
   };
 }
 
-IpInfo Function(String) _json(IpInfo Function(Map<String, dynamic>) parse) {
-  return (body) => parse(jsonDecode(body) as Map<String, dynamic>);
+typedef _SnapshotParser = OutboundIpSnapshot? Function(String body, String url);
+
+final _countryCodeReg = RegExp(r'^[A-Z]{2}$');
+final _asnSplitReg = RegExp(r'^(AS\d+)\s*(.*)$', caseSensitive: false);
+final _digitsOnlyReg = RegExp(r'^\d+$');
+final _ipipTextReg = RegExp(
+  r'IP[：:]\s*([0-9a-fA-F.:]+).*?来自于[：:]\s*([^\r\n]+)',
+);
+
+String? _str(Object? value) {
+  if (value is! String) {
+    return null;
+  }
+  final trimmed = value.trim();
+  return trimmed.isEmpty ? null : trimmed;
 }
 
-final Map<String, IpInfo Function(String)> ipInfoSources = {
-  'https://www.cloudflare.com/cdn-cgi/trace': IpInfo.fromCloudflareTrace,
-  'https://api.ip.sb/geoip': _json(IpInfo.fromIpSbJson),
-  'https://ipinfo.io/json': _json(IpInfo.fromIpInfoIoJson),
-  'https://ipwho.is': _json(IpInfo.fromIpWhoIsJson),
-  'http://ip-api.com/json': _json(IpInfo.fromIpAPIJson),
-  'https://get.geojs.io/v1/ip/geo.json': _json(IpInfo.fromGeoJsJson),
-  'https://api.country.is': _json(IpInfo.fromCountryIsJson),
-  'https://api.ipquery.io/?format=json': _json(IpInfo.fromIpQueryJson),
-  'https://ident.me/json': _json(IpInfo.fromIdentMeJson),
+Map<String, dynamic> _map(Object? value) {
+  return value is Map<String, dynamic> ? value : const {};
+}
+
+String? _formatAsn(Object? value) {
+  if (value is int && value > 0) {
+    return 'AS$value';
+  }
+  final text = _str(value);
+  if (text == null) {
+    return null;
+  }
+  if (_digitsOnlyReg.hasMatch(text)) {
+    return 'AS$text';
+  }
+  final match = _asnSplitReg.firstMatch(text);
+  if (match != null) {
+    return match.group(1)!.toUpperCase();
+  }
+  return text;
+}
+
+(String?, String?) _splitAsnAndName(Object? value) {
+  final text = _str(value);
+  if (text == null) {
+    return (null, null);
+  }
+  final match = _asnSplitReg.firstMatch(text);
+  if (match == null) {
+    return (null, text);
+  }
+  final name = _str(match.group(2));
+  return (match.group(1)!.toUpperCase(), name);
+}
+
+_SnapshotParser _jsonSnapshot(
+  OutboundIpSnapshot? Function(Map<String, dynamic> json, String url) parse,
+) {
+  return (body, url) {
+    final decoded = jsonDecode(body);
+    if (decoded is! Map<String, dynamic>) {
+      return null;
+    }
+    return parse(decoded, url);
+  };
+}
+
+OutboundIpSnapshot? _parseCloudflareTrace(String body, String url) {
+  final info = IpInfo.fromCloudflareTrace(body);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpSb(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromIpSbJson(json);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(json['country']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['asn_organization']) ?? _str(json['organization']),
+    isp: _str(json['isp']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpInfoIo(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromIpInfoIoJson(json);
+  final (asn, asName) = _splitAsnAndName(json['org']);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: asn,
+    asName: asName,
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpWhoIs(Map<String, dynamic> json, String url) {
+  if (json['success'] == false) {
+    return null;
+  }
+  final info = IpInfo.fromIpWhoIsJson(json);
+  final connection = _map(json['connection']);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(json['country']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(connection['asn']),
+    asName: _str(connection['org']),
+    isp: _str(connection['isp']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpApi(Map<String, dynamic> json, String url) {
+  final status = _str(json['status']);
+  if (status != null && status != 'success') {
+    return null;
+  }
+  final info = IpInfo.fromIpAPIJson(json);
+  final (asn, asName) = _splitAsnAndName(json['as']);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(json['country']),
+    province: _str(json['regionName']),
+    city: _str(json['city']),
+    asn: asn,
+    asName: _str(json['org']) ?? asName,
+    isp: _str(json['isp']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseGeoJs(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromGeoJsJson(json);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(json['country']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['organization_name']) ?? _str(json['organization']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseCountryIs(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromCountryIsJson(json);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpQuery(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromIpQueryJson(json);
+  final location = _map(json['location']);
+  final isp = _map(json['isp']);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(location['country']),
+    province: _str(location['state']),
+    city: _str(location['city']),
+    asn: _formatAsn(isp['asn']),
+    asName: _str(isp['org']),
+    isp: _str(isp['isp']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIdentMe(Map<String, dynamic> json, String url) {
+  final info = IpInfo.fromIdentMeJson(json);
+  return OutboundIpSnapshot(
+    ip: info.ip,
+    countryCode: info.countryCode,
+    country: _str(json['country']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['aso']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseFreeIpApi(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ipAddress']);
+  final countryCode = _str(json['countryCode']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['countryName']),
+    province: _str(json['regionName']),
+    city: _str(json['cityName']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['asnOrganization']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIp2Location(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country_name']),
+    province: _str(json['region_name']),
+    city: _str(json['city_name']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['as']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpApiCo(Map<String, dynamic> json, String url) {
+  if (json['error'] == true) {
+    return null;
+  }
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country_name']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['org']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseSeeIp(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['organization']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIfconfigCo(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_iso']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country']),
+    province: _str(json['region_name']),
+    city: _str(json['city']),
+    asn: _formatAsn(json['asn']),
+    asName: _str(json['asn_org']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseMyIpIo(Map<String, dynamic> json, String url) {
+  if (json['success'] == false) {
+    return null;
+  }
+  final ip = _str(json['ip']);
+  final country = _map(json['country']);
+  final countryCode = _str(country['code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  final asn = _map(json['asn']);
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(country['name']),
+    province: _str(json['region']),
+    city: _str(json['city']),
+    asn: _formatAsn(asn['number']),
+    asName: _str(asn['name']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseMyIpLa(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ip']);
+  final location = _map(json['location']);
+  final countryCode = _str(location['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(location['country_name']),
+    province: _str(location['province']),
+    city: _str(location['city']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseIpGs(Map<String, dynamic> json, String url) {
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country']),
+    city: _str(json['city']),
+    asName: _str(json['asn_org']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseReallyFreeGeoIp(
+  Map<String, dynamic> json,
+  String url,
+) {
+  final ip = _str(json['ip']);
+  final countryCode = _str(json['country_code']);
+  if (ip == null || countryCode == null) {
+    return null;
+  }
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: _str(json['country_name']),
+    province: _str(json['region_name']),
+    city: _str(json['city']),
+    sourceUrl: url,
+  );
+}
+
+OutboundIpSnapshot? _parseMyIpIpipNet(String body, String url) {
+  final match = _ipipTextReg.firstMatch(body);
+  if (match == null) {
+    return null;
+  }
+  final ip = match.group(1)!.trim();
+  final parts = match
+      .group(2)!
+      .trim()
+      .split(RegExp(r'\s+'))
+      .where((item) => item.isNotEmpty)
+      .toList();
+  if (parts.isEmpty) {
+    return null;
+  }
+  final country = parts.first;
+  final countryCode = switch (country) {
+    '中国' => 'CN',
+    '香港' => 'HK',
+    '台湾' || '台灣' || '臺灣' => 'TW',
+    '澳门' || '澳門' => 'MO',
+    _ => '',
+  };
+  if (countryCode.isEmpty) {
+    return null;
+  }
+  final province = parts.length >= 2 ? parts[1] : null;
+  final city = parts.length >= 3 ? parts[2] : null;
+  final isp = parts.length >= 4 ? parts.sublist(3).join(' ') : null;
+  return OutboundIpSnapshot(
+    ip: ip,
+    countryCode: countryCode,
+    country: country,
+    province: province,
+    city: city,
+    isp: isp,
+    sourceUrl: url,
+  );
+}
+
+final Map<String, _SnapshotParser> _proxySourceParsers = {
+  'https://www.cloudflare.com/cdn-cgi/trace': _parseCloudflareTrace,
+  'https://api.ip.sb/geoip': _jsonSnapshot(_parseIpSb),
+  'https://ipinfo.io/json': _jsonSnapshot(_parseIpInfoIo),
+  'https://ipwho.is': _jsonSnapshot(_parseIpWhoIs),
+  'http://ip-api.com/json': _jsonSnapshot(_parseIpApi),
+  'https://get.geojs.io/v1/ip/geo.json': _jsonSnapshot(_parseGeoJs),
+  'https://api.country.is': _jsonSnapshot(_parseCountryIs),
+  'https://api.ipquery.io/?format=json': _jsonSnapshot(_parseIpQuery),
+  'https://ident.me/json': _jsonSnapshot(_parseIdentMe),
+  'https://free.freeipapi.com/api/json': _jsonSnapshot(_parseFreeIpApi),
+  'https://api.ip2location.io/': _jsonSnapshot(_parseIp2Location),
+  'https://ipapi.co/json/': _jsonSnapshot(_parseIpApiCo),
+  'https://api.seeip.org/geoip': _jsonSnapshot(_parseSeeIp),
+  'https://ifconfig.co/json': _jsonSnapshot(_parseIfconfigCo),
+  'https://api.my-ip.io/v2/ip.json': _jsonSnapshot(_parseMyIpIo),
+  'https://api.myip.la/en?json': _jsonSnapshot(_parseMyIpLa),
+  'https://ip.gs/json': _jsonSnapshot(_parseIpGs),
+  'https://reallyfreegeoip.org/json/': _jsonSnapshot(_parseReallyFreeGeoIp),
 };
 
-/// Raw so the route stamp survives; [parseOutboundIp] reads the address.
-Future<OutboundIpResult?> lookupOutboundIp(
+final Map<String, _SnapshotParser> _directSourceParsers = {
+  'https://myip.ipip.net': _parseMyIpIpipNet,
+  ..._proxySourceParsers,
+};
+
+final List<String> outboundIpProxySources = List.unmodifiable(
+  _proxySourceParsers.keys,
+);
+
+final List<String> outboundIpDirectSources = List.unmodifiable(
+  _directSourceParsers.keys,
+);
+
+class OutboundIpRotator {
+  OutboundIpRotator({this.cooldown = const Duration(minutes: 5)});
+
+  final Duration cooldown;
+  final Map<String, DateTime> _cooldownUntil = {};
+  int _cursor = 0;
+
+  List<String> orderedCandidates(
+    List<String> pool, {
+    required int maxAttempts,
+    required DateTime now,
+  }) {
+    if (pool.isEmpty || maxAttempts <= 0) {
+      return const [];
+    }
+    final start = _cursor % pool.length;
+    final rotated = [
+      for (var i = 0; i < pool.length; i++) pool[(start + i) % pool.length],
+    ];
+    final healthy = <String>[];
+    final cooling = <String>[];
+    for (final url in rotated) {
+      final until = _cooldownUntil[url];
+      if (until != null && now.isBefore(until)) {
+        cooling.add(url);
+      } else {
+        _cooldownUntil.remove(url);
+        healthy.add(url);
+      }
+    }
+    final candidates = healthy.isNotEmpty ? [...healthy, ...cooling] : rotated;
+    return candidates.take(maxAttempts).toList();
+  }
+
+  void markSuccess(String url, List<String> pool) {
+    _cooldownUntil.remove(url);
+    final index = pool.indexOf(url);
+    if (index >= 0) {
+      _cursor = (index + 1) % pool.length;
+    }
+  }
+
+  void markFailure(String url, List<String> pool, DateTime now) {
+    _cooldownUntil[url] = now.add(cooldown);
+    final index = pool.indexOf(url);
+    if (index >= 0) {
+      _cursor = (index + 1) % pool.length;
+    }
+  }
+}
+
+Future<OutboundIpResult?> lookupSingleOutboundIp(
   CoreController core,
-  String proxyName, {
-  Duration timeout = outboundIpTimeoutDuration,
+  String proxyName,
+  String url, {
+  Duration timeout = outboundIpSingleTimeoutDuration,
 }) {
   return core.outboundIp(
     OutboundIpParams(
       proxyName: proxyName,
-      urls: ipInfoSources.keys.toList(),
+      urls: [url],
       timeout: timeout.inMilliseconds,
     ),
   );
 }
 
-IpInfo? parseOutboundIp(OutboundIpResult? result) {
+OutboundIpSnapshot? parseOutboundIpSnapshot(OutboundIpResult? result) {
   if (result == null || result.error != null || result.body.isEmpty) {
     return null;
   }
-  final parse = ipInfoSources[result.url];
-  if (parse == null) return null;
+  final parse = _directSourceParsers[result.url];
+  if (parse == null) {
+    return null;
+  }
   try {
-    return parse(result.body);
+    final snapshot = parse(result.body, result.url);
+    if (snapshot == null) {
+      return null;
+    }
+    if (InternetAddress.tryParse(snapshot.ip) == null) {
+      return null;
+    }
+    if (!_countryCodeReg.hasMatch(snapshot.countryCode)) {
+      return null;
+    }
+    return snapshot;
   } on FormatException {
     return null;
   } on TypeError {
     return null;
   }
 }
+
+IpInfo? parseOutboundIp(OutboundIpResult? result) =>
+    parseOutboundIpSnapshot(result)?.toIpInfo();

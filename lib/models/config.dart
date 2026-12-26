@@ -211,6 +211,7 @@ abstract class AppSettingProps with _$AppSettingProps {
     @Default(false) bool hideIp,
     @Default(true) bool ipRiskAlert,
     @Default(false) bool ipRiskDetail,
+    @Default(ipAutoPollDefaultIntervalSeconds) int ipAutoPollIntervalSeconds,
     @Default({}) Map<String, String> desktopDashboardSizes,
     @Default({}) Map<String, String> mobileDashboardSizes,
     @Default(false) bool editorLineWrap,

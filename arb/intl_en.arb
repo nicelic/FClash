@@ -1086,5 +1086,7 @@
   "accessControlTrafficResetInvalidDays": "Enter an integer between 1 and 3650",
   "accessControlClearTrafficStats": "Clear traffic stats",
   "accessControlClearTrafficStatsConfirm": "Clear recorded traffic stats for all processes and apps? Access control rules will not be affected.",
-  "accessControlTrafficStatsCleared": "Traffic stats cleared"
+  "accessControlTrafficStatsCleared": "Traffic stats cleared",
+  "autoPollInterval": "Auto-poll interval",
+  "autoPollIntervalInvalid": "Enter a positive integer between 30 and 2592000"
 }

@@ -2,19 +2,24 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
+import 'package:fl_clash/common/live_polling.dart';
+import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/ip_quality/ip_detail_dialog.dart';
 import 'package:fl_clash/features/ip_quality/ip_risk.dart';
 import 'package:fl_clash/icons/icons.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/ip_detail.dart';
+import 'package:fl_clash/providers/ip_quality.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/probe_start_hold.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -28,33 +33,82 @@ class NetworkDetection extends ConsumerStatefulWidget {
 }
 
 class _NetworkDetectionState extends ConsumerState<NetworkDetection>
-    with ProbeStartHold<NetworkDetection> {
+    with WidgetsBindingObserver, ProbeStartHold<NetworkDetection> {
   late final OutboundIpProbe _probe;
+  Timer? _pollTimer;
   var _watching = false;
+  var _isForeground = true;
+  var _isRouteVisible = false;
+  var _isAppVisible = true;
+  var _pollInterval = const Duration(seconds: ipAutoPollDefaultIntervalSeconds);
+  (int, int)? _pendingQualityDigest;
+
+  bool get _canAutoPoll =>
+      mounted && _isForeground && _isRouteVisible && _isAppVisible;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _probe = ref.read(outboundIpProbeProvider.notifier);
+    _isForeground = allowsLivePolling(
+      WidgetsBinding.instance.lifecycleState,
+      isWindows: false,
+    );
+    _isAppVisible = ref.read(appVisibleProvider);
+    _pollInterval = _clampPollInterval(
+      ref.read(appSettingProvider).ipAutoPollIntervalSeconds,
+    );
+    ref.listenManual(appVisibleProvider, (_, next) {
+      if (_isAppVisible == next) {
+        return;
+      }
+      _isAppVisible = next;
+      _syncAutoPoll();
+    });
+    ref.listenManual(
+      appSettingProvider.select((state) => state.ipAutoPollIntervalSeconds),
+      (_, next) {
+        final duration = _clampPollInterval(next);
+        if (_pollInterval == duration) {
+          return;
+        }
+        _pollInterval = duration;
+        _syncAutoPoll();
+      },
+    );
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final isVisible = PageActivityScope.isRouteVisibleOf(context);
-    if (_watching == isVisible) {
+    _isRouteVisible = isVisible;
+    if (_watching != isVisible) {
+      _watching = isVisible;
+      if (isVisible) {
+        _probe.watch(routedOutbound);
+      } else {
+        _probe.unwatch(routedOutbound);
+      }
+    }
+    _syncAutoPoll();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final isForeground = allowsLivePolling(state, isWindows: false);
+    if (_isForeground == isForeground) {
       return;
     }
-    _watching = isVisible;
-    if (isVisible) {
-      _probe.watch(routedOutbound);
-    } else {
-      _probe.unwatch(routedOutbound);
-    }
+    _isForeground = isForeground;
+    _syncAutoPoll();
   }
 
   @override
   void dispose() {
+    _cancelPollTimer();
+    WidgetsBinding.instance.removeObserver(this);
     if (_watching) {
       _watching = false;
       _probe.unwatch(routedOutbound);
@@ -62,21 +116,107 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
     super.dispose();
   }
 
-  Future<void> _refresh() async {
-    final ip = ref.read(outboundIpProbeProvider).valueOf(routedOutbound)?.ip;
-    final isZh = isZhLocale(Localizations.maybeLocaleOf(context));
-    if (ip != null) {
-      await Future.wait([
-        ipCacheStore.deleteDetail(ip),
-        ipCacheStore.deleteRisk(ip),
-      ]);
+  Duration _clampPollInterval(int seconds) {
+    final clamped = seconds.clamp(
+      ipAutoPollMinIntervalSeconds,
+      ipAutoPollMaxIntervalSeconds,
+    );
+    return Duration(seconds: clamped);
+  }
+
+  void _cancelPollTimer() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+  }
+
+  void _syncAutoPoll() {
+    _cancelPollTimer();
+    if (!_canAutoPoll) {
+      return;
+    }
+    final lastAttempt = _probe.lastAttemptOf(routedOutbound);
+    if (lastAttempt == null) {
+      _pollTimer = Timer(_pollInterval, _onPollTick);
+      return;
+    }
+    final elapsed = DateTime.now().difference(lastAttempt);
+    final remaining = _pollInterval - elapsed;
+    if (remaining <= Duration.zero) {
+      _probe.refresh([routedOutbound], keepValueOnFailure: true);
+      _pollTimer = Timer(_pollInterval, _onPollTick);
+      return;
+    }
+    _pollTimer = Timer(remaining, _onPollTick);
+  }
+
+  void _onPollTick() {
+    _pollTimer = null;
+    if (!_canAutoPoll) {
+      return;
+    }
+    if (_probe.shouldPoll(routedOutbound, _pollInterval)) {
+      _probe.refresh([routedOutbound], keepValueOnFailure: true);
+    }
+    _pollTimer = Timer(_pollInterval, _onPollTick);
+  }
+
+  void _refresh() {
+    _probe.refresh([routedOutbound], keepValueOnFailure: true);
+    _syncAutoPoll();
+  }
+
+  void _scheduleQualityCheck(SealedOutboundIp sealed, String ip) {
+    final digest = sealed.ipDigest;
+    if (_pendingQualityDigest == digest) {
+      return;
+    }
+    _pendingQualityDigest = digest;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_pendingQualityDigest == digest) {
+        _pendingQualityDigest = null;
+      }
       if (!mounted) {
         return;
       }
-      ref.invalidate(ipDetailProvider((ip: ip, isZh: isZh)));
-      ref.invalidate(ipRiskProvider(ip));
+      if (!_probe.markQualityTriggeredIfChanged(sealed)) {
+        return;
+      }
+      unawaited(
+        ref.read(ipQualityProvider(ip).future).then<void>(
+          (_) {},
+          onError: (Object _) {},
+        ),
+      );
+    });
+  }
+
+  IpDetail? _mergeDetail(
+    OutboundIpSnapshot snapshot,
+    IpDetail? detail,
+    bool detailMatchesCountry,
+  ) {
+    if (!detailMatchesCountry) {
+      return snapshot.toIpDetail();
     }
-    _probe.refresh([routedOutbound]);
+    if (detail == null) {
+      return snapshot.hasLocation || snapshot.hasOperator
+          ? snapshot.toIpDetail()
+          : null;
+    }
+    final sameAsn = snapshot.asn == null || snapshot.asn == detail.asn;
+    return IpDetail(
+      ip: snapshot.ip,
+      countryCode: snapshot.countryCode.length == 2
+          ? snapshot.countryCode
+          : detail.countryCode,
+      country: snapshot.country ?? detail.country,
+      province: snapshot.province ?? detail.province,
+      city: snapshot.city ?? detail.city,
+      isp: snapshot.isp ?? (sameAsn ? detail.isp : null),
+      asn: snapshot.asn ?? detail.asn,
+      asName: snapshot.asName ?? (sameAsn ? detail.asName : null),
+      asDomain: sameAsn ? detail.asDomain : null,
+    );
   }
 
   Widget _settingsButton(BuildContext context) {
@@ -103,7 +243,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
           CommonPopupMenuItem(
             glyph: AppGlyphs.refresh,
             label: localizations.manualRefreshIp,
-            onPressed: () => unawaited(_refresh()),
+            onPressed: _refresh,
           ),
           CommonPopupMenuItem(
             glyph: hideIp ? AppGlyphs.eyeOff : AppGlyphs.eye,
@@ -126,6 +266,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
             },
           ),
         ],
+        footer: const _AutoPollIntervalField(),
       ),
     );
   }
@@ -299,57 +440,94 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
     final entry = ref.watch(
       outboundIpProbeProvider.select((state) => state.entryOf(routedOutbound)),
     );
-    final rawIpInfo = entry.value;
+    final sealedIp = entry.value;
+    final snapshot = sealedIp?.open();
     final hideIp = ref.watch(
       appSettingProvider.select((state) => state.hideIp),
     );
     final riskAlert = ref.watch(
       appSettingProvider.select((state) => state.ipRiskAlert),
     );
-    final isPublic =
-        rawIpInfo != null &&
-        !hideIp &&
-        classifyIp(rawIpInfo.ip) == IpCategory.public;
-    final detail = hideIp && rawIpInfo != null
-        ? protectedIpDetail(locale)
-        : isPublic
-        ? ref.watch(ipDetailProvider((ip: rawIpInfo.ip, isZh: isZh))).value
+    final publicIp =
+        snapshot != null &&
+            !hideIp &&
+            classifyIp(snapshot.ip) == IpCategory.public
+        ? snapshot.ip
         : null;
-    final risk = isPublic && riskAlert
-        ? ref.watch(ipRiskProvider(rawIpInfo.ip)).value
+    if (publicIp != null && sealedIp != null) {
+      _scheduleQualityCheck(sealedIp, publicIp);
+    }
+    final fetchedDetail = hideIp && snapshot != null
+        ? protectedIpDetail(locale)
+        : publicIp != null
+        ? ref.watch(ipDetailProvider((ip: publicIp, isZh: isZh))).value
+        : null;
+    final risk = publicIp != null && riskAlert
+        ? ref.watch(ipRiskProvider(publicIp)).value
+        : null;
+    final detailMatchesCountry =
+        fetchedDetail != null &&
+        (snapshot == null ||
+            snapshot.countryCode.length != 2 ||
+            fetchedDetail.countryCode.isEmpty ||
+            fetchedDetail.countryCode == snapshot.countryCode);
+    final matchedDetail = detailMatchesCountry ? fetchedDetail : null;
+    final detail = hideIp && snapshot != null
+        ? fetchedDetail
+        : snapshot != null
+        ? _mergeDetail(snapshot, fetchedDetail, detailMatchesCountry)
         : null;
     final failed = shownPhase(entry) == ProbePhase.failed;
-    final displayIp = hideIp && rawIpInfo != null
+    final displayIp = hideIp && snapshot != null
         ? detail!.ip
-        : rawIpInfo?.ip ?? '';
-    final countryCode = hideIp && rawIpInfo != null
+        : snapshot?.ip ?? '';
+    final countryCode = hideIp && snapshot != null
         ? detail!.countryCode
-        : (detail?.countryCode.isNotEmpty == true
-              ? detail!.countryCode
-              : (risk?.countryCode.isNotEmpty == true
-                    ? risk!.countryCode
-                    : rawIpInfo?.countryCode ?? ''));
+        : (snapshot != null && snapshot.countryCode.length == 2
+              ? snapshot.countryCode
+              : (fetchedDetail?.countryCode.isNotEmpty == true
+                    ? fetchedDetail!.countryCode
+                    : (risk?.countryCode.isNotEmpty == true
+                          ? risk!.countryCode
+                          : '')));
     final isRisky = !hideIp && (risk?.isRisky ?? false);
-    final location = detail != null
-        ? detail.locationLabel
-        : risk != null
+    final matchedRisk =
+        risk != null &&
+            (countryCode.isEmpty ||
+                risk.countryCode.isEmpty ||
+                risk.countryCode == countryCode)
+        ? risk
+        : null;
+    final location = hideIp && snapshot != null
+        ? detail!.locationLabel
+        : snapshot != null && snapshot.hasLocation
+        ? snapshot.locationLabel
+        : matchedDetail != null && matchedDetail.locationLabel.isNotEmpty
+        ? matchedDetail.locationLabel
+        : matchedRisk != null
         ? [
-            risk.country,
-            if (risk.city != risk.country) risk.city,
+            matchedRisk.country,
+            if (matchedRisk.city != matchedRisk.country) matchedRisk.city,
           ].where((item) => item.isNotEmpty).join(' · ')
         : '';
-    final operator = detail != null
-        ? detail.operatorLabel
-        : risk != null
+    final operator = hideIp && snapshot != null
+        ? detail!.operatorLabel
+        : snapshot != null && snapshot.hasOperator
+        ? snapshot.operatorLabel
+        : matchedDetail != null && matchedDetail.operatorLabel.isNotEmpty
+        ? matchedDetail.operatorLabel
+        : matchedRisk != null
         ? [
-            risk.asn,
-            risk.organization.isNotEmpty ? risk.organization : risk.isp,
+            matchedRisk.asn,
+            matchedRisk.organization.isNotEmpty
+                ? matchedRisk.organization
+                : matchedRisk.isp,
           ].where((item) => item.isNotEmpty).join(' ')
         : '';
     final radius = DashboardWidgetMetrics.radiusOf(context);
     final textScale = DashboardWidgetMetrics.textScaleOf(context);
     final padding = DashboardWidgetMetrics.paddingOf(context);
-    final onPressed = switch ((rawIpInfo, failed)) {
+    final onPressed = switch ((snapshot, failed)) {
       (final info?, _) => () => showIpDetailDialog(
         context,
         hideIp ? detail!.ip : info.ip,
@@ -376,7 +554,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                 child: SizedBox(
                   height: globalState.measure.bodyMediumHeight * textScale + 2,
                   child: FadeThroughBox(
-                    child: rawIpInfo != null
+                    child: snapshot != null
                         ? _ipLabel(
                             context,
                             displayIp,
@@ -438,7 +616,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                                     2,
                                 child: Align(
                                   alignment: AlignmentDirectional.centerStart,
-                                  child: rawIpInfo != null
+                                  child: snapshot != null
                                       ? _ipLabel(
                                           context,
                                           displayIp,
@@ -476,7 +654,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                             crossAxisAlignment: CrossAxisAlignment.baseline,
                             textBaseline: TextBaseline.alphabetic,
                             children: [
-                              if (rawIpInfo != null) ...[
+                              if (snapshot != null) ...[
                                 Flexible(
                                   child: _ipLabel(
                                     context,
@@ -515,6 +693,114 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _AutoPollIntervalField extends ConsumerStatefulWidget {
+  const _AutoPollIntervalField();
+
+  @override
+  ConsumerState<_AutoPollIntervalField> createState() =>
+      _AutoPollIntervalFieldState();
+}
+
+class _AutoPollIntervalFieldState
+    extends ConsumerState<_AutoPollIntervalField> {
+  late final TextEditingController _controller;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    final current = ref.read(appSettingProvider).ipAutoPollIntervalSeconds;
+    _controller = TextEditingController(text: '$current');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _onChanged(String raw) {
+    final value = int.tryParse(raw);
+    if (raw.isEmpty ||
+        value == null ||
+        value < ipAutoPollMinIntervalSeconds ||
+        value > ipAutoPollMaxIntervalSeconds) {
+      setState(() {
+        _errorText = context.appLocalizations.autoPollIntervalInvalid;
+      });
+      return;
+    }
+    if (_errorText != null) {
+      setState(() {
+        _errorText = null;
+      });
+    }
+    final current = ref.read(appSettingProvider).ipAutoPollIntervalSeconds;
+    if (current != value) {
+      ref
+          .read(appSettingProvider.notifier)
+          .update((state) => state.copyWith(ipAutoPollIntervalSeconds: value));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final localizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SizedBox(
+                width: 148,
+                child: TextField(
+                  controller: _controller,
+                  keyboardType: TextInputType.number,
+                  inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                  style: context.textTheme.bodyMedium,
+                  onChanged: _onChanged,
+                  decoration: InputDecoration(
+                    hintText: localizations.autoPollInterval,
+                    isDense: true,
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Text(
+                's',
+                style: context.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ],
+          ),
+          if (_errorText case final errorText?) ...[
+            const SizedBox(height: 4),
+            SizedBox(
+              width: 164,
+              child: Text(
+                errorText,
+                style: context.textTheme.labelSmall?.copyWith(
+                  color: colorScheme.error,
+                ),
+              ),
+            ),
+          ],
+        ],
       ),
     );
   }

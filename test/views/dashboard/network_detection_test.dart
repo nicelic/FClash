@@ -1,5 +1,6 @@
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
+import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/common/service_probe.dart'
     show directOutbound, routedOutbound;
 import 'package:fl_clash/core/controller.dart';
@@ -10,6 +11,7 @@ import 'package:fl_clash/features/ip_quality/ip_risk.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/ip_detail.dart';
 import 'package:fl_clash/providers/ip_quality.dart';
@@ -109,21 +111,26 @@ Widget _app({
   DashboardTileSize size = DashboardTileSize.small,
   IpRiskReport risk = _cleanRisk,
   IpDetail? detail,
+  OutboundIpSnapshot? snapshot,
 }) {
+  final sealed = SealedOutboundIp.seal(
+    snapshot ?? OutboundIpSnapshot(ip: _ip, countryCode: 'SG'),
+  );
   return TestApp(
     locale: const Locale('en'),
     overrides: [
       suspendProvider.overrideWithValue(false),
       outboundIpProbeProvider.overrideWithBuild(
-        (_, _) => const RoutedProbeState({
+        (_, _) => RoutedProbeState({
           routedOutbound: ProbeEntry(
             phase: ProbePhase.fresh,
-            value: IpInfo(ip: _ip, countryCode: 'SG'),
+            value: sealed,
           ),
         }),
       ),
       ipDetailProvider.overrideWith((_, _) async => detail ?? _detail),
       ipRiskProvider.overrideWith((_, _) async => risk),
+      ipQualityProvider.overrideWith((_, _) async => _residential),
     ],
     child: _card(size: size),
   );
@@ -146,6 +153,7 @@ Widget _probingApp(CoreHandlerInterface core) {
       coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
       ipDetailProvider.overrideWith((_, _) async => _detail),
       ipRiskProvider.overrideWith((_, _) async => _cleanRisk),
+      ipQualityProvider.overrideWith((_, _) async => _residential),
     ],
     child: _card(),
   );
@@ -331,16 +339,83 @@ void main() {
     await tester.pump();
     expect(phaseOf(tester), ProbePhase.failed);
     expect(find.text('Timeout'), findsNothing);
-    expect(asked, [directOutbound, routedOutbound]);
+    expect(asked.first, directOutbound);
+    expect(asked.skip(1), everyElement(routedOutbound));
+    expect(asked.length, 7);
 
     await tester.pump(const Duration(seconds: 5));
     expect(find.text('Timeout'), findsOneWidget);
     await tester.tap(find.text('Network detection'));
     await tester.pump();
-    expect(asked, [directOutbound, routedOutbound, routedOutbound]);
+    expect(asked.length, 13);
     await tester.pumpAndSettle();
     await tester.pump(const Duration(milliseconds: 700));
     expect(find.text('Timeout'), findsOneWidget);
     expect(find.byType(CommonCircleLoading), findsNothing);
+  });
+
+  testWidgets('prefers latest probe country and ASN over stale detail cache', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _app(
+        size: DashboardTileSize.tall,
+        snapshot: OutboundIpSnapshot(
+          ip: _ip,
+          countryCode: 'TW',
+          country: 'Taiwan',
+          city: 'Taipei',
+          asn: 'AS13335',
+          asName: 'Cloudflare',
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Taiwan (China) · Taipei'), findsOneWidget);
+    expect(find.text('Singapore'), findsNothing);
+    expect(find.text('AS13335 Cloudflare'), findsOneWidget);
+  });
+
+  testWidgets('validates and persists auto-poll interval in settings menu', (
+    tester,
+  ) async {
+    _useTallView(tester);
+    await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byTooltip('Settings'));
+    await tester.pumpAndSettle();
+
+    final field = find.byType(TextField);
+    expect(field, findsOneWidget);
+    expect(find.text('s'), findsOneWidget);
+
+    await tester.enterText(field, '10s');
+    await tester.pump();
+    expect(
+      find.text('Enter a positive integer between 30 and 2592000'),
+      findsOneWidget,
+    );
+    expect(containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds, 60);
+
+    await tester.enterText(field, '2592001');
+    await tester.pump();
+    expect(
+      find.text('Enter a positive integer between 30 and 2592000'),
+      findsOneWidget,
+    );
+    expect(containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds, 60);
+
+    await tester.enterText(field, '120');
+    await tester.pump();
+    expect(
+      find.text('Enter a positive integer between 30 and 2592000'),
+      findsNothing,
+    );
+    expect(
+      containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds,
+      120,
+    );
   });
 }

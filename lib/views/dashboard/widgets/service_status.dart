@@ -253,7 +253,7 @@ class _ServiceStatusCardState extends ConsumerState<ServiceStatusCard>
                 outboundIpProbeProvider.select((state) => state.entryOf(node)),
               )
             : null;
-        final outboundIp = ipEntry?.value;
+        final outboundIp = ipEntry?.value?.open().toIpInfo();
         final ipPending =
             ipEntry != null &&
             (settled ? shownPhase(ipEntry) : ipEntry.phase) !=
@@ -1096,7 +1096,7 @@ class _ServiceRowState extends ConsumerState<_ServiceRow>
             outboundIpProbeProvider.select((state) => state.entryOf(node)),
           )
         : null;
-    final outboundIp = ipEntry?.value;
+    final outboundIp = ipEntry?.value?.open().toIpInfo();
     final (label, color) = _statusOf(context, check, entry.phase);
     return DecorationListItem(
       isSelected: widget.selected,

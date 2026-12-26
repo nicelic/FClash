@@ -1086,5 +1086,7 @@
   "accessControlTrafficResetInvalidDays": "请输入 1 到 3650 之间的整数天数",
   "accessControlClearTrafficStats": "清除统计",
   "accessControlClearTrafficStatsConfirm": "确定清除所有进程和应用的流量统计吗？不会影响已配置的访问控制规则。",
-  "accessControlTrafficStatsCleared": "已清除流量统计"
+  "accessControlTrafficStatsCleared": "已清除流量统计",
+  "autoPollInterval": "自动轮询时间",
+  "autoPollIntervalInvalid": "请输入 30–2592000 之间的正整数"
 }
