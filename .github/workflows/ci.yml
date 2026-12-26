@@ -38,11 +38,11 @@ env:
   NDK_VERSION: r28c
 
 jobs:
-  dart:
-    name: Dart check & test
+  dart-check:
+    name: Dart check
     if: github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call' || !github.event.repository.private
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 20
     steps:
       - name: Checkout
         uses: actions/checkout@v6
@@ -56,13 +56,6 @@ jobs:
       - name: Test git hooks
         run: bash tool/hooks/test.sh
 
-      - name: Setup Rust cache
-        uses: Swatinem/rust-cache@v2
-        with:
-          key: ci-dart-rust-api
-          workspaces: plugins/rust_api/rust
-          cache-directories: .dart_tool/hooks_runner
-
       - name: Setup Flutter
         uses: subosito/flutter-action@v2
         with:
@@ -70,17 +63,24 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
 
-      - name: Install dependencies
-        run: flutter pub get
-
       - name: Skip Go core build hook
         run: yq -i '.hooks.user_defines.setup.build_assets = false' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
 
       - name: Check format
         run: dart format --output=none --set-exit-if-changed lib test tool plugins setup.dart
 
       - name: Analyze
-        run: flutter analyze --no-fatal-infos
+        run: flutter analyze --no-fatal-infos --no-pub
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-dart-rust-api
+          workspaces: plugins/rust_api/rust
+          cache-directories: .dart_tool/hooks_runner
 
       - name: Verify changelog
         if: github.ref == 'refs/heads/main'
@@ -91,11 +91,128 @@ jobs:
             echo 'Skipping changelog verify: baseline tag v0.8.96 is not present.'
           fi
 
-      - name: Run tests with coverage
-        run: flutter test --reporter expanded --coverage
+      - name: Build rust_api library
+        run: |
+          set -euo pipefail
+          flutter test --no-pub test/core/desktop/ipc_native_test.dart
+          test -f build/native_assets/linux/librust_api.so
 
-      - name: Check coverage
-        run: dart run tool/check_coverage.dart coverage/lcov.info 75
+      - name: Upload rust_api library
+        uses: actions/upload-artifact@v6
+        with:
+          name: rust-api-linux
+          path: build/native_assets/linux/librust_api.so
+          retention-days: 1
+          if-no-files-found: error
+
+  dart-test:
+    name: Dart test (shard ${{ matrix.shard }} of 4)
+    needs: dart-check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: ${{ github.event_name == 'push' }}
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          submodules: recursive
+
+      - name: Ensure mihomo submodule
+        uses: ./.github/actions/checkout-mihomo
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Download rust_api library
+        uses: actions/download-artifact@v7
+        with:
+          name: rust-api-linux
+          path: ${{ runner.temp }}/rust_api_lib
+
+      - name: Skip native build hooks
+        run: yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run tests shard with coverage
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          SHARD: ${{ matrix.shard }}
+          FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR: ${{ runner.temp }}/rust_api_lib
+        run: |
+          set -euo pipefail
+          test -f "${FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR}/librust_api.so"
+          args=(
+            --no-pub
+            --concurrency=4
+            --total-shards=4
+            "--shard-index=${SHARD}"
+            --reporter
+            expanded
+            --coverage
+          )
+          if [[ "${EVENT_NAME}" == 'push' ]]; then
+            args+=(--fail-fast)
+          fi
+          flutter test "${args[@]}"
+
+      - name: Upload shard coverage
+        uses: actions/upload-artifact@v6
+        with:
+          name: lcov-shard-${{ matrix.shard }}
+          path: coverage/lcov.info
+          retention-days: 1
+          if-no-files-found: error
+
+  dart-coverage:
+    name: Dart coverage
+    needs: dart-test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+
+      - name: Skip native build hooks
+        run: yq -i '.hooks.user_defines.setup.build_assets = false | .hooks.user_defines.rust_api.build_assets = false' pubspec.yaml
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Download shard coverage
+        uses: actions/download-artifact@v7
+        with:
+          pattern: lcov-shard-*
+          path: coverage/shards
+          merge-multiple: false
+
+      - name: Merge coverage and check floors
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          shards=(coverage/shards/lcov-shard-*/lcov.info)
+          shopt -u nullglob
+          if [[ "${#shards[@]}" -ne 4 ]]; then
+            echo "Expected 4 coverage shards, found ${#shards[@]}." >&2
+            exit 1
+          fi
+          dart run tool/merge_lcov.dart coverage/lcov.info "${shards[@]}"
+          dart run tool/check_coverage.dart coverage/lcov.info 75
 
   plugins:
     name: Plugins
