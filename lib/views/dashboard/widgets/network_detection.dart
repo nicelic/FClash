@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
-import 'package:fl_clash/common/live_polling.dart';
 import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/enum/enum.dart';

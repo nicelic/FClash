@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:math';
-import 'dart:typed_data';
 
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/models/models.dart';

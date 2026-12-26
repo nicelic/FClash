@@ -63,7 +63,7 @@ Future<IpDetail> fetchIpDetail(
       parserKey: 'https://free.freeipapi.com/api/json',
     ),
   ];
-  Object? lastError;
+  Exception? lastError;
   for (final source in sources) {
     try {
       final response = await client.get<Map<String, dynamic>>(
@@ -89,14 +89,13 @@ Future<IpDetail> fetchIpDetail(
         rethrow;
       }
       lastError = error;
-    } catch (error) {
+    } on Exception catch (error) {
       lastError = error;
+    } on TypeError catch (error) {
+      lastError = FormatException('$error');
     }
   }
-  if (lastError != null) {
-    throw lastError;
-  }
-  throw const HttpException('ip detail request failed');
+  throw lastError ?? const HttpException('ip detail request failed');
 }
 
 IpDetail _parseIpDetail(String parserKey, Map<String, dynamic> data) {
