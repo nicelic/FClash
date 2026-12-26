@@ -14,14 +14,17 @@ import 'package:riverpod/riverpod.dart';
 
 class _MockCore extends Mock implements CoreHandlerInterface {}
 
-OutboundIpResult _answer(String url, {String ip = '2.2.2.2', String cc = 'US'}) =>
-    OutboundIpResult(
-      url: url,
-      body: 'ip=$ip\nloc=$cc\n',
-      chains: const ['HK-01'],
-      coreEpoch: 1,
-      picksVersion: 1,
-    );
+OutboundIpResult _answer(
+  String url, {
+  String ip = '2.2.2.2',
+  String cc = 'US',
+}) => OutboundIpResult(
+  url: url,
+  body: 'ip=$ip\nloc=$cc\n',
+  chains: const ['HK-01'],
+  coreEpoch: 1,
+  picksVersion: 1,
+);
 
 void main() {
   setUpAll(() => registerFallbackValue(const OutboundIpParams(timeout: 0)));
@@ -57,83 +60,96 @@ void main() {
         as OutboundIpParams;
   }
 
-  test('requests a single proxy source with 3s timeout and seals result', () async {
-    when(() => core.outboundIp(any())).thenAnswer(
-      (invocation) async {
-        final params = invocation.positionalArguments.single as OutboundIpParams;
+  test(
+    'requests a single proxy source with 3s timeout and seals result',
+    () async {
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+        final params =
+            invocation.positionalArguments.single as OutboundIpParams;
         return _answer(params.urls.single);
-      },
-    );
-    final container = build();
+      });
+      final container = build();
 
-    container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
+      container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
 
-    final params = await asked();
-    expect(params.proxyName, isEmpty);
-    expect(params.urls, [outboundIpProxySources.first]);
-    expect(params.timeout, outboundIpSingleTimeoutDuration.inMilliseconds);
-    final entry = container.read(outboundIpProbeProvider).entryOf(routedOutbound);
-    expect(entry.phase, ProbePhase.fresh);
-    expect(entry.value?.open().ip, '2.2.2.2');
-    expect(entry.value?.toString(), isNot(contains('2.2.2.2')));
-  });
+      final params = await asked();
+      expect(params.proxyName, isEmpty);
+      expect(params.urls, [outboundIpProxySources.first]);
+      expect(params.timeout, outboundIpSingleTimeoutDuration.inMilliseconds);
+      final entry = container
+          .read(outboundIpProbeProvider)
+          .entryOf(routedOutbound);
+      expect(entry.phase, ProbePhase.fresh);
+      expect(entry.value?.open().ip, '2.2.2.2');
+      expect(entry.value?.toString(), isNot(contains('2.2.2.2')));
+    },
+  );
 
-  test('pins direct outbound and uses direct pool while proxy is off', () async {
-    when(() => core.outboundIp(any())).thenAnswer(
-      (_) async => const OutboundIpResult(
-        url: 'https://myip.ipip.net',
-        body: '当前 IP：203.0.113.10  来自于：中国 江苏 南京  电信',
-        chains: ['DIRECT'],
-        coreEpoch: 1,
-        picksVersion: 1,
-      ),
-    );
-    final container = build(proxied: false);
+  test(
+    'pins direct outbound and uses direct pool while proxy is off',
+    () async {
+      when(() => core.outboundIp(any())).thenAnswer(
+        (_) async => const OutboundIpResult(
+          url: 'https://myip.ipip.net',
+          body: '当前 IP：203.0.113.10  来自于：中国 江苏 南京  电信',
+          chains: ['DIRECT'],
+          coreEpoch: 1,
+          picksVersion: 1,
+        ),
+      );
+      final container = build(proxied: false);
 
-    container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
+      container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
 
-    final params = await asked();
-    expect(params.proxyName, directOutbound);
-    expect(params.urls, [outboundIpDirectSources.first]);
-  });
+      final params = await asked();
+      expect(params.proxyName, directOutbound);
+      expect(params.urls, [outboundIpDirectSources.first]);
+    },
+  );
 
-  test('advances sequentially across sources and keeps value on silent failure', () async {
-    final sentUrls = <String>[];
-    when(() => core.outboundIp(any())).thenAnswer((invocation) async {
-      final params = invocation.positionalArguments.single as OutboundIpParams;
-      final url = params.urls.single;
-      sentUrls.add(url);
-      if (url == outboundIpProxySources[0]) {
+  test(
+    'advances sequentially across sources and keeps value on silent failure',
+    () async {
+      final sentUrls = <String>[];
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+        final params =
+            invocation.positionalArguments.single as OutboundIpParams;
+        final url = params.urls.single;
+        sentUrls.add(url);
+        if (url == outboundIpProxySources[0]) {
+          return const OutboundIpResult(
+            url: 'https://www.cloudflare.com/cdn-cgi/trace',
+            body: 'ip=203.0.113.1\nloc=SG\n',
+            chains: ['HK-01'],
+            coreEpoch: 1,
+            picksVersion: 1,
+          );
+        }
         return const OutboundIpResult(
-          url: 'https://www.cloudflare.com/cdn-cgi/trace',
-          body: 'ip=203.0.113.1\nloc=SG\n',
-          chains: ['HK-01'],
+          error: 'timeout',
           coreEpoch: 1,
           picksVersion: 1,
         );
-      }
-      return const OutboundIpResult(
-        error: 'timeout',
-        coreEpoch: 1,
-        picksVersion: 1,
-      );
-    });
-    final container = build();
-    final probe = container.read(outboundIpProbeProvider.notifier);
+      });
+      final container = build();
+      final probe = container.read(outboundIpProbeProvider.notifier);
 
-    probe.watch(routedOutbound);
-    await pumpEventQueue();
-    expect(sentUrls, [outboundIpProxySources[0]]);
+      probe.watch(routedOutbound);
+      await pumpEventQueue();
+      expect(sentUrls, [outboundIpProxySources[0]]);
 
-    probe.refresh([routedOutbound], keepValueOnFailure: true);
-    await pumpEventQueue();
+      probe.refresh([routedOutbound], keepValueOnFailure: true);
+      await pumpEventQueue();
 
-    final entry = container.read(outboundIpProbeProvider).entryOf(routedOutbound);
-    expect(entry.phase, ProbePhase.fresh);
-    expect(entry.value?.open().ip, '203.0.113.1');
-    expect(sentUrls.length, 7);
-    expect(sentUrls[1], outboundIpProxySources[1]);
-  });
+      final entry = container
+          .read(outboundIpProbeProvider)
+          .entryOf(routedOutbound);
+      expect(entry.phase, ProbePhase.fresh);
+      expect(entry.value?.open().ip, '203.0.113.1');
+      expect(sentUrls.length, 7);
+      expect(sentUrls[1], outboundIpProxySources[1]);
+    },
+  );
 
   test('triggers quality digest flag only when IP actually changes', () {
     final container = build();

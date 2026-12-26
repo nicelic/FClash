@@ -9306,6 +9306,26 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Auto-poll interval`
+  String get autoPollInterval {
+    return Intl.message(
+      'Auto-poll interval',
+      name: 'autoPollInterval',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Enter a positive integer between 30 and 2592000`
+  String get autoPollIntervalInvalid {
+    return Intl.message(
+      'Enter a positive integer between 30 and 2592000',
+      name: 'autoPollIntervalInvalid',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

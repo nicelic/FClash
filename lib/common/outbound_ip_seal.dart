@@ -282,7 +282,9 @@ class SealedOutboundIp {
   SealedOutboundIp._(this._sealed, this._snapshotDigest, this._ipDigest);
 
   factory SealedOutboundIp.seal(OutboundIpSnapshot snapshot) {
-    final plain = Uint8List.fromList(utf8.encode(jsonEncode(snapshot._toWire())));
+    final plain = Uint8List.fromList(
+      utf8.encode(jsonEncode(snapshot._toWire())),
+    );
     final snapshotDigest = _digestPair(plain);
     final ipDigest = ipDigestOf(snapshot.ip);
     final sealed = _memoryCipher.seal(plain);
@@ -318,8 +320,12 @@ class SealedOutboundIp {
       listEquals(other._sealed, _sealed);
 
   @override
-  int get hashCode =>
-      Object.hash(_snapshotDigest.$1, _snapshotDigest.$2, _ipDigest.$1, _ipDigest.$2);
+  int get hashCode => Object.hash(
+    _snapshotDigest.$1,
+    _snapshotDigest.$2,
+    _ipDigest.$1,
+    _ipDigest.$2,
+  );
 
   @override
   String toString() => 'SealedOutboundIp(bytes: ${_sealed.length})';

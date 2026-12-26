@@ -182,10 +182,9 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
         return;
       }
       unawaited(
-        ref.read(ipQualityProvider(ip).future).then<void>(
-          (_) {},
-          onError: (Object _) {},
-        ),
+        ref
+            .read(ipQualityProvider(ip).future)
+            .then<void>((_) {}, onError: (Object _) {}),
       );
     });
   }

@@ -395,6 +395,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "自动关闭连接会在切换代理后断开已有连接。",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("自启动"),
+    "autoPollInterval": MessageLookupByLibrary.simpleMessage("自动轮询时间"),
+    "autoPollIntervalInvalid": MessageLookupByLibrary.simpleMessage(
+      "请输入 30–2592000 之间的正整数",
+    ),
     "autoRoute": MessageLookupByLibrary.simpleMessage("自动路由"),
     "autoRun": MessageLookupByLibrary.simpleMessage("自动运行"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage("自动运行会在打开应用时启动代理。"),

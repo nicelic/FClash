@@ -143,10 +143,7 @@ class OutboundIpProbe extends _$OutboundIpProbe
     }
 
     return {
-      target: ProbeAnswer(
-        coreEpoch: lastEpoch,
-        picksVersion: lastPicksVersion,
-      ),
+      target: ProbeAnswer(coreEpoch: lastEpoch, picksVersion: lastPicksVersion),
     };
   }
 }

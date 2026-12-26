@@ -404,6 +404,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "プロキシを切り替えると、既存の接続を自動的に閉じます。",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("自動起動"),
+    "autoPollInterval": MessageLookupByLibrary.simpleMessage("自動ポーリング間隔"),
+    "autoPollIntervalInvalid": MessageLookupByLibrary.simpleMessage(
+      "30〜2592000 の正の整数を入力してください",
+    ),
     "autoRoute": MessageLookupByLibrary.simpleMessage("自動ルーティング"),
     "autoRun": MessageLookupByLibrary.simpleMessage("自動実行"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage(

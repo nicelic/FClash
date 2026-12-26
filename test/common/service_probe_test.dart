@@ -176,10 +176,7 @@ void main() {
       expect(outboundIpProxySources, hasLength(18));
       expect(outboundIpProxySources.toSet(), hasLength(18));
       expect(outboundIpDirectSources.first, 'https://myip.ipip.net');
-      expect(
-        outboundIpDirectSources.skip(1).toList(),
-        outboundIpProxySources,
-      );
+      expect(outboundIpDirectSources.skip(1).toList(), outboundIpProxySources);
     });
 
     test('requests a single URL with the 3s timeout', () async {
@@ -314,15 +311,17 @@ void main() {
       final pool = ['a', 'b', 'c'];
       final start = DateTime(2026, 12, 26, 12);
 
-      expect(
-        rotator.orderedCandidates(pool, maxAttempts: 3, now: start),
-        ['a', 'b', 'c'],
-      );
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3, now: start), [
+        'a',
+        'b',
+        'c',
+      ]);
       rotator.markSuccess('a', pool);
-      expect(
-        rotator.orderedCandidates(pool, maxAttempts: 3, now: start),
-        ['b', 'c', 'a'],
-      );
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3, now: start), [
+        'b',
+        'c',
+        'a',
+      ]);
       rotator.markFailure('b', pool, start);
       expect(
         rotator.orderedCandidates(

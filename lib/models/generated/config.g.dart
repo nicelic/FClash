@@ -78,6 +78,9 @@ _AppSettingProps _$AppSettingPropsFromJson(
   hideIp: json['hideIp'] as bool? ?? false,
   ipRiskAlert: json['ipRiskAlert'] as bool? ?? true,
   ipRiskDetail: json['ipRiskDetail'] as bool? ?? false,
+  ipAutoPollIntervalSeconds:
+      (json['ipAutoPollIntervalSeconds'] as num?)?.toInt() ??
+      ipAutoPollDefaultIntervalSeconds,
   desktopDashboardSizes:
       (json['desktopDashboardSizes'] as Map<String, dynamic>?)?.map(
         (k, e) => MapEntry(k, e as String),
@@ -141,6 +144,7 @@ Map<String, dynamic> _$AppSettingPropsToJson(_AppSettingProps instance) =>
       'hideIp': instance.hideIp,
       'ipRiskAlert': instance.ipRiskAlert,
       'ipRiskDetail': instance.ipRiskDetail,
+      'ipAutoPollIntervalSeconds': instance.ipAutoPollIntervalSeconds,
       'desktopDashboardSizes': instance.desktopDashboardSizes,
       'mobileDashboardSizes': instance.mobileDashboardSizes,
       'editorLineWrap': instance.editorLineWrap,

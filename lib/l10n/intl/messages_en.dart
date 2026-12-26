@@ -465,6 +465,12 @@ class MessageLookup extends MessageLookupByLibrary {
       "Auto close connections drops open connections when you switch proxies.",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("Auto launch"),
+    "autoPollInterval": MessageLookupByLibrary.simpleMessage(
+      "Auto-poll interval",
+    ),
+    "autoPollIntervalInvalid": MessageLookupByLibrary.simpleMessage(
+      "Enter a positive integer between 30 and 2592000",
+    ),
     "autoRoute": MessageLookupByLibrary.simpleMessage("Automatic routing"),
     "autoRun": MessageLookupByLibrary.simpleMessage("Auto run"),
     "autoRunDesc": MessageLookupByLibrary.simpleMessage(

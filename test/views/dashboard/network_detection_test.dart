@@ -122,10 +122,7 @@ Widget _app({
       suspendProvider.overrideWithValue(false),
       outboundIpProbeProvider.overrideWithBuild(
         (_, _) => RoutedProbeState({
-          routedOutbound: ProbeEntry(
-            phase: ProbePhase.fresh,
-            value: sealed,
-          ),
+          routedOutbound: ProbeEntry(phase: ProbePhase.fresh, value: sealed),
         }),
       ),
       ipDetailProvider.overrideWith((_, _) async => detail ?? _detail),
@@ -397,7 +394,10 @@ void main() {
       find.text('Enter a positive integer between 30 and 2592000'),
       findsOneWidget,
     );
-    expect(containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds, 60);
+    expect(
+      containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds,
+      60,
+    );
 
     await tester.enterText(field, '2592001');
     await tester.pump();
@@ -405,7 +405,10 @@ void main() {
       find.text('Enter a positive integer between 30 and 2592000'),
       findsOneWidget,
     );
-    expect(containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds, 60);
+    expect(
+      containerOf(tester).read(appSettingProvider).ipAutoPollIntervalSeconds,
+      60,
+    );
 
     await tester.enterText(field, '120');
     await tester.pump();

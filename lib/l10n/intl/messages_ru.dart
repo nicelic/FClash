@@ -479,6 +479,12 @@ class MessageLookup extends MessageLookupByLibrary {
       "Автозакрытие соединений обрывает открытые соединения при смене прокси.",
     ),
     "autoLaunch": MessageLookupByLibrary.simpleMessage("Автозапуск"),
+    "autoPollInterval": MessageLookupByLibrary.simpleMessage(
+      "Интервал автоопроса",
+    ),
+    "autoPollIntervalInvalid": MessageLookupByLibrary.simpleMessage(
+      "Введите целое число от 30 до 2592000",
+    ),
     "autoRoute": MessageLookupByLibrary.simpleMessage(
       "Автоматическая маршрутизация",
     ),
