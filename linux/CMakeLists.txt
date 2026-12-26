@@ -1,5 +1,5 @@
 # Project-level configuration.
-cmake_minimum_required(VERSION 3.13)
+cmake_minimum_required(VERSION 3.20)
 project(runner LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
@@ -40,7 +40,7 @@ endif()
 # default. In most cases, you should add new options to specific targets instead
 # of modifying this function.
 function(APPLY_STANDARD_SETTINGS TARGET)
-  target_compile_features(${TARGET} PUBLIC cxx_std_14)
+  target_compile_features(${TARGET} PUBLIC cxx_std_23)
   # Ubuntu's current appindicator headers mark the plugin's stable API as deprecated.
   # Keep warnings enabled while allowing that upstream deprecation to compile.
   target_compile_options(${TARGET} PRIVATE -Wall -Werror -Wno-error=deprecated-declarations)

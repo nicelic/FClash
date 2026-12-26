@@ -1,7 +1,7 @@
-cmake_minimum_required(VERSION 3.14)
+cmake_minimum_required(VERSION 3.20)
 set(PROJECT_NAME "window")
 project(${PROJECT_NAME} LANGUAGES CXX)
-cmake_policy(VERSION 3.14...3.25)
+cmake_policy(VERSION 3.20...3.31)
 
 set(PLUGIN_NAME "window_plugin")
 

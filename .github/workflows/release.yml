@@ -32,9 +32,9 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  FLUTTER_VERSION: '3.47.6'
+  FLUTTER_VERSION: '3.50.4'
   GO_VERSION: '1.27.5'
-  NDK_VERSION: r28c
+  NDK_VERSION: r30
   INNO_SETUP_VERSION: '6.6.1'
   INNO_SETUP_SHA256: 'd243ce440c02705530699554fb9612b9b2bd7a2a90629cdb7f41e66f5faeb91f'
 
@@ -279,7 +279,7 @@ jobs:
         uses: actions/setup-java@v5
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '27'
 
       - name: Setup Gradle (Android)
         if: matrix.platform == 'android'

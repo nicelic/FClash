@@ -4,10 +4,13 @@ FlClash is a multi-platform proxy client based on the official mihomo core, buil
 
 ## Version Notes
 
-- Flutter stays on the 3.47.x line. Release CI pins 3.47.6 and is the source
-  of truth for release builds; `.fvmrc` and local SDKs may sit on another 3.47
-  patch. The editor in `plugins/code_forge` came from `code_forge` 10.14.0, which
-  needs Dart 3.13.2, so the CI pin cannot go below Flutter 3.47.2.
+- Release CI pins Flutter 3.50.4 (Dart 3.14.4) and is the source of truth for
+  release builds; Android runs on Temurin JDK 27 with Gradle 9.9.4, AGP 9.5.3,
+  KGP 2.5.0, and NDK r30 (`30.0.16248370`), keeping bytecode compatibility at
+  Java/JVM 17 for Android ART/D8 and third-party plugins. Desktop C++ targets
+  C++23 (CMake >= 3.20 on Windows/Linux, `gnu++23` on macOS). The editor in
+  `plugins/code_forge` came from `code_forge` 10.14.0, which needs Dart 3.13.2,
+  so the CI pin cannot go below Flutter 3.47.2.
 - Before moving the pin, walk `flutter-upgrade.md`: it lists the workarounds tied to
   the current SDK, such as Impeller disabled on the Intel macOS release build.
 - The Dart SDK lower bound in `pubspec.yaml` sets the package language

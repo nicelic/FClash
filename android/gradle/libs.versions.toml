@@ -2,7 +2,7 @@
 minSdk = "24"
 targetSdk = "37"
 compileSdk = "37"
-ndkVersion = "28.2.13676358"
+ndkVersion = "30.0.16248370"
 coreKtx = "1.19.1"
 coreSplashscreen = "1.2.0"
 gson = "2.14.0"

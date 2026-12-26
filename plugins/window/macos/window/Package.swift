@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "window",
     platforms: [
-        .macOS(.v11)
+        .macOS(.v12)
     ],
     products: [
         .library(name: "window", targets: ["window"])

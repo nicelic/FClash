@@ -5,7 +5,7 @@ import PackageDescription
 let package = Package(
     name: "wifi_ssid",
     platforms: [
-        .macOS(.v11)
+        .macOS(.v12)
     ],
     products: [
         .library(name: "wifi-ssid", targets: ["wifi_ssid"])
