@@ -30,6 +30,7 @@ abstract interface class TrayPort {
   Future<void> update({
     required TrayState trayState,
     required Traffic traffic,
+    Traffic totalTraffic = const Traffic(),
     required ProviderReader read,
   });
 }

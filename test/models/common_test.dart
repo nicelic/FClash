@@ -148,6 +148,12 @@ void main() {
 
       const extreme = Traffic(up: 3, down: 1024 * 1024 * 1024);
       expect(extreme.trayTitle, '<0.01KB/s\n1024.000MB/s');
+
+      const total = Traffic(up: 5, down: 1024 * 1024 * 1024 * 1024);
+      expect(
+        extreme.trayTitleWithTotal(total),
+        '↑<0.01KB/s <0.01KB\n↓1024.000MB/s 1024.000GB',
+      );
     });
   });
 

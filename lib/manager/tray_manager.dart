@@ -25,6 +25,7 @@ class _TrayManagerState extends ConsumerState<TrayManager> {
   StreamSubscription<TrayEvent>? _subscription;
   bool _isUpdating = false;
   bool _hasPendingUpdate = false;
+  bool _isTitleUpdateQueued = false;
 
   @override
   void initState() {
@@ -48,15 +49,37 @@ class _TrayManagerState extends ConsumerState<TrayManager> {
       });
       ref.listenManual(trayTitleStateProvider, (prev, next) {
         if (prev != next) {
-          _reportFailure(
-            appTray?.updateTitle(
-              showTrayTitle: next.showTrayTitle,
-              traffic: next.traffic,
-            ),
-          );
+          _scheduleTitleUpdate();
+        }
+      });
+      ref.listenManual(totalTrafficProvider, (prev, next) {
+        if (prev != next && ref.read(trayTitleStateProvider).showTrayTitle) {
+          _scheduleTitleUpdate();
         }
       });
     }
+  }
+
+  void _scheduleTitleUpdate() {
+    if (_isTitleUpdateQueued) {
+      return;
+    }
+    _isTitleUpdateQueued = true;
+    scheduleMicrotask(() {
+      _isTitleUpdateQueued = false;
+      if (!mounted) {
+        return;
+      }
+      final titleState = ref.read(trayTitleStateProvider);
+      final totalTraffic = ref.read(totalTrafficProvider);
+      _reportFailure(
+        appTray?.updateTitle(
+          showTrayTitle: titleState.showTrayTitle,
+          traffic: titleState.traffic,
+          totalTraffic: totalTraffic,
+        ),
+      );
+    });
   }
 
   /// A delay test changes the menu per proxy, so updates in flight coalesce.

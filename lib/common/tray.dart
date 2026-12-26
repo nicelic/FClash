@@ -74,6 +74,7 @@ class AppTray implements TrayPort {
   Future<void> update({
     required TrayState trayState,
     required Traffic traffic,
+    Traffic totalTraffic = const Traffic(),
     required ProviderReader read,
   }) async {
     if (_isShutDown) {
@@ -96,17 +97,24 @@ class AppTray implements TrayPort {
         menu: _buildMenu(trayState: trayState, read: read),
       ),
     );
-    await updateTitle(showTrayTitle: trayState.showTrayTitle, traffic: traffic);
+    await updateTitle(
+      showTrayTitle: trayState.showTrayTitle,
+      traffic: traffic,
+      totalTraffic: totalTraffic,
+    );
   }
 
   Future<void> updateTitle({
     required bool showTrayTitle,
     required Traffic traffic,
+    Traffic totalTraffic = const Traffic(),
   }) async {
     if (_isShutDown || !isMacOS) {
       return;
     }
-    await Tray.instance.setTitle(showTrayTitle ? traffic.trayTitle : '');
+    await Tray.instance.setTitle(
+      showTrayTitle ? traffic.trayTitleWithTotal(totalTraffic) : '',
+    );
   }
 
   List<TrayMenuItem> _buildMenu({

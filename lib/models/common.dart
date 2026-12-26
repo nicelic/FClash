@@ -483,6 +483,11 @@ extension TrafficExt on Traffic {
     return '${up.networkSpeed.show}\n${down.networkSpeed.show}';
   }
 
+  String trayTitleWithTotal(Traffic total) {
+    return '↑${up.networkSpeed.show} ${total.up.trafficUsage.show}\n'
+        '↓${down.networkSpeed.show} ${total.down.trafficUsage.show}';
+  }
+
   num get speed => up + down;
 }
 

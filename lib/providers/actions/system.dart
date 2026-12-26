@@ -155,6 +155,7 @@ class SystemAction extends _$SystemAction {
           (state) => state.list.safeLast(const Traffic()),
         ),
       ),
+      totalTraffic: ref.read(totalTrafficProvider),
       read: globalState.container.read,
     );
   }

@@ -210,6 +210,7 @@ internal class NotificationModule(
             }
             val actionSignature = params.showStopAction to params.stopText
             setContentTitle(params.title)
+            setSubText(params.totalText.ifEmpty { null })
             setContentText(params.speedText)
             setStyle(bigTextStyle.bigText(expandedText))
             if (lastActionSignature != actionSignature) {
