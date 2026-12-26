@@ -2,7 +2,6 @@ import 'package:fl_clash/widgets/line_chart.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _totalColor = Color(0xFFC084FC);
 const _downColor = Color(0xFF4ADE80);
 const _upColor = Color(0xFF38BDF8);
 
@@ -15,7 +14,6 @@ Widget _chart(
   List<LineChartSeries> series, {
   required int revision,
   int capacity = 30,
-  double minScale = 1,
   double axisWidth = 0,
   TextStyle? axisLabelStyle,
   Color? gridColor,
@@ -28,7 +26,6 @@ Widget _chart(
         series: series,
         revision: revision,
         capacity: capacity,
-        minScale: minScale,
         axisWidth: axisWidth,
         axisLabelStyle: axisLabelStyle,
         gridColor: gridColor,
@@ -54,29 +51,37 @@ Rect _strokeBounds(WidgetTester tester) {
 }
 
 void main() {
-  testWidgets('three series redraw without animations', (tester) async {
+  testWidgets('two series redraw without animations', (tester) async {
     await tester.pumpWidget(
       _chart(const [
         LineChartSeries(
           values: [1, 2, 3],
-          color: _totalColor,
-          strokeWidth: 2.8,
+          color: _downColor,
+          strokeWidth: 1.7,
           fill: true,
         ),
-        LineChartSeries(values: [1, 1, 2], color: _downColor),
-        LineChartSeries(values: [0, 1, 1], color: _upColor),
+        LineChartSeries(
+          values: [0, 1, 1],
+          color: _upColor,
+          strokeWidth: 1.7,
+          fill: true,
+        ),
       ], revision: 3),
     );
     await tester.pumpWidget(
       _chart(const [
         LineChartSeries(
-          values: [1, 2, 3, 40],
-          color: _totalColor,
-          strokeWidth: 2.8,
+          values: [1, 2, 3, 30],
+          color: _downColor,
+          strokeWidth: 1.7,
           fill: true,
         ),
-        LineChartSeries(values: [1, 1, 2, 30], color: _downColor),
-        LineChartSeries(values: [0, 1, 1, 10], color: _upColor),
+        LineChartSeries(
+          values: [0, 1, 1, 10],
+          color: _upColor,
+          strokeWidth: 1.7,
+          fill: true,
+        ),
       ], revision: 4),
     );
 
@@ -89,7 +94,7 @@ void main() {
       tester.renderObject(_canvas),
       paints
         ..path(style: PaintingStyle.fill)
-        ..path(color: _totalColor, style: PaintingStyle.stroke)
+        ..path(style: PaintingStyle.fill)
         ..path(color: _downColor, style: PaintingStyle.stroke)
         ..path(color: _upColor, style: PaintingStyle.stroke),
     );
@@ -101,7 +106,7 @@ void main() {
     await tester.pumpWidget(
       _chart(
         const [
-          LineChartSeries(values: [0, 16, 0], color: _totalColor),
+          LineChartSeries(values: [0, 16, 0], color: _downColor),
         ],
         revision: 3,
         capacity: 3,
@@ -114,7 +119,7 @@ void main() {
     await tester.pumpWidget(
       _chart(
         const [
-          LineChartSeries(values: [16, 0, 0], color: _totalColor),
+          LineChartSeries(values: [16, 0, 0], color: _downColor),
         ],
         revision: 4,
         capacity: 3,
@@ -125,7 +130,7 @@ void main() {
     await tester.pumpWidget(
       _chart(
         const [
-          LineChartSeries(values: [0, 0, 0], color: _totalColor),
+          LineChartSeries(values: [0, 0, 0], color: _downColor),
         ],
         revision: 5,
         capacity: 3,
@@ -134,35 +139,47 @@ void main() {
     expect(_strokeBounds(tester).height, 0);
   });
 
-  testWidgets('a clear starts the chart over', (tester) async {
+  testWidgets('partial windows scale from real min and right-align', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _chart(const [
-        LineChartSeries(values: [1, 2, 3], color: _totalColor),
-      ], revision: 3),
+        LineChartSeries(values: [100, 400], color: _downColor, fill: true),
+        LineChartSeries(values: [200, 300], color: _upColor),
+      ], revision: 2),
     );
-    expect(_strokeBounds(tester).height, greaterThan(0));
+    final bounds = _strokeBounds(tester);
+    expect(bounds.top, closeTo(3, 0.01));
+    expect(bounds.bottom, closeTo(99, 0.01));
+    expect(bounds.left, greaterThan(250));
 
     await tester.pumpWidget(
       _chart(const [
-        LineChartSeries(values: [], color: _totalColor),
+        LineChartSeries(values: [], color: _downColor, fill: true),
+        LineChartSeries(values: [], color: _upColor),
       ], revision: 0),
     );
-    expect(_strokeBounds(tester).height, 0);
+    expect(tester.renderObject(_canvas), isNot(paints..path()));
   });
 
-  testWidgets('axis labels and grid lines paint without error', (tester) async {
+  testWidgets('axis labels and 4 grid lines paint without error', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _chart(
         const [
           LineChartSeries(
             values: [512 * 1024.0, 2 * 1024 * 1024.0],
-            color: _totalColor,
+            color: _downColor,
             fill: true,
+          ),
+          LineChartSeries(
+            values: [256 * 1024.0, 768 * 1024.0],
+            color: _upColor,
           ),
         ],
         revision: 2,
-        minScale: 8 * 1024.0,
-        axisWidth: 48,
+        axisWidth: 64,
         axisLabelStyle: const TextStyle(fontSize: 10),
         gridColor: const Color(0x44888888),
       ),
@@ -174,26 +191,30 @@ void main() {
         ..line()
         ..line()
         ..line()
+        ..line()
         ..path(style: PaintingStyle.fill)
-        ..path(color: _totalColor, style: PaintingStyle.stroke),
+        ..path(color: _downColor, style: PaintingStyle.stroke)
+        ..path(color: _upColor, style: PaintingStyle.stroke),
     );
   });
 
-  test('binary speed ceiling and labels use uppercase byte units', () {
-    expect(LineChart.binarySpeedCeiling(0, 8 * 1024.0), 8 * 1024.0);
-    expect(LineChart.binarySpeedCeiling(8 * 1024.0, 8 * 1024.0), 8 * 1024.0);
+  test('dynamic speed range, trisected ticks, and labels', () {
+    expect(LineChart.speedRange(const [[], []]), (min: 0.0, max: 0.0));
+    expect(LineChart.speedRange(const [[0, 0], [0, 0]]), (min: 0.0, max: 0.0));
     expect(
-      LineChart.binarySpeedCeiling(8 * 1024.0 + 1, 8 * 1024.0),
-      16 * 1024.0,
+      LineChart.speedRange(const [[0, 12], [6, 30]]),
+      (min: 0.0, max: 30.0),
     );
     expect(
-      LineChart.binarySpeedCeiling(100 * 1024 * 1024.0, 8 * 1024.0),
-      128 * 1024 * 1024.0,
+      LineChart.speedRange(const [[300, 900], [600, 400]]),
+      (min: 300.0, max: 900.0),
     );
-    expect(
-      LineChart.binarySpeedCeiling(150 * 1024 * 1024.0, 8 * 1024.0),
-      256 * 1024 * 1024.0,
-    );
+    expect(LineChart.speedRange(const [[512, 512]]), (min: 512.0, max: 512.0));
+
+    expect(LineChart.speedTicks(0, 0), [0.0, 0.0, 0.0, 0.0]);
+    expect(LineChart.speedTicks(0, 30), [30.0, 20.0, 10.0, 0.0]);
+    expect(LineChart.speedTicks(300, 900), [900.0, 700.0, 500.0, 300.0]);
+    expect(LineChart.speedTicks(512, 512), [512.0, 512.0, 512.0, 512.0]);
 
     expect(LineChart.formatSpeedTick(0), '0');
     expect(LineChart.formatSpeedTick(3), '<0.01KB/s');

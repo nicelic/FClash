@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
@@ -8,34 +10,26 @@ import 'package:material_ui/material_ui.dart';
 
 import 'feed_card.dart';
 
-const _minSpeedScale = 8 * 1024.0;
 const _axisGap = 8.0;
 const _wideHeaderBreakpoint = 480.0;
 
 class _SpeedColors {
-  const _SpeedColors({
-    required this.upload,
-    required this.download,
-    required this.total,
-  });
+  const _SpeedColors({required this.upload, required this.download});
 
   factory _SpeedColors.of(Brightness brightness) {
     return brightness == Brightness.dark
         ? const _SpeedColors(
             upload: Color(0xFF38BDF8),
             download: Color(0xFF4ADE80),
-            total: Color(0xFFC084FC),
           )
         : const _SpeedColors(
             upload: Color(0xFF0284C7),
             download: Color(0xFF16A34A),
-            total: Color(0xFF9333EA),
           );
   }
 
   final Color upload;
   final Color download;
-  final Color total;
 }
 
 class NetworkSpeed extends StatelessWidget {
@@ -56,11 +50,19 @@ class NetworkSpeed extends StatelessWidget {
     );
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
-    final axisWidth = _measureAxisWidth(
-      '1024MB/s',
-      axisLabelStyle,
-      textDirection,
-      textScaler,
+    final axisWidth = math.max(
+      _measureAxisWidth(
+        '1023.99KB/s',
+        axisLabelStyle,
+        textDirection,
+        textScaler,
+      ),
+      _measureAxisWidth(
+        '999.999MB/s',
+        axisLabelStyle,
+        textDirection,
+        textScaler,
+      ),
     );
     final headerLeftInset = axisLeftInset + axisWidth + _axisGap;
     return SizedBox(
@@ -74,11 +76,9 @@ class NetworkSpeed extends StatelessWidget {
             builder: (_, traffics) {
               final upValues = <double>[];
               final downValues = <double>[];
-              final totalValues = <double>[];
               for (final traffic in traffics.list) {
                 upValues.add(traffic.up.toDouble());
                 downValues.add(traffic.down.toDouble());
-                totalValues.add(traffic.speed.toDouble());
               }
               final latest = traffics.list.safeLast(const Traffic());
               return Column(
@@ -144,25 +144,20 @@ class NetworkSpeed extends StatelessWidget {
                       child: LineChart(
                         series: [
                           LineChartSeries(
-                            values: totalValues,
-                            color: colors.total.withValues(alpha: 0.85),
-                            strokeWidth: 2.8,
-                            fill: true,
-                          ),
-                          LineChartSeries(
                             values: downValues,
                             color: colors.download,
                             strokeWidth: 1.7,
+                            fill: true,
                           ),
                           LineChartSeries(
                             values: upValues,
                             color: colors.upload,
                             strokeWidth: 1.7,
+                            fill: true,
                           ),
                         ],
                         revision: traffics.revision,
                         capacity: traffics.maxLength,
-                        minScale: _minSpeedScale,
                         axisWidth: axisWidth,
                         axisGap: _axisGap,
                         bottomPadding: verticalInset,
@@ -232,10 +227,7 @@ class _SpeedLegend extends StatelessWidget {
             color: colors.download,
             text: '↓ ${traffic.down.networkSpeed.show}',
           ),
-          _LegendItem(
-            color: colors.total,
-            text: '$totalLabel ${traffic.speed.networkSpeed.show}',
-          ),
+          _LegendItem(text: '$totalLabel ${traffic.speed.networkSpeed.show}'),
         ],
       ),
     );
@@ -243,9 +235,9 @@ class _SpeedLegend extends StatelessWidget {
 }
 
 class _LegendItem extends StatelessWidget {
-  const _LegendItem({required this.color, required this.text});
+  const _LegendItem({this.color, required this.text});
 
-  final Color color;
+  final Color? color;
   final String text;
 
   @override
@@ -257,12 +249,14 @@ class _LegendItem extends StatelessWidget {
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Container(
-          width: 6,
-          height: 6,
-          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-        ),
-        const SizedBox(width: 4),
+        if (color != null) ...[
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 4),
+        ],
         Text(text, style: style),
       ],
     );

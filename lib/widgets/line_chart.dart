@@ -23,7 +23,6 @@ class LineChart extends StatefulWidget {
     required this.series,
     required this.revision,
     required this.capacity,
-    required this.minScale,
     this.axisWidth = 0,
     this.axisGap = 8,
     this.bottomPadding = 0,
@@ -32,7 +31,6 @@ class LineChart extends StatefulWidget {
     this.textScaler = TextScaler.noScaling,
     this.textDirection = TextDirection.ltr,
   }) : assert(capacity > 1),
-       assert(minScale > 0),
        assert(axisWidth >= 0),
        assert(axisGap >= 0),
        assert(bottomPadding >= 0);
@@ -45,9 +43,6 @@ class LineChart extends StatefulWidget {
 
   final int capacity;
 
-  /// Least ceiling value used when the visible window stays idle.
-  final double minScale;
-
   final double axisWidth;
   final double axisGap;
   final double bottomPadding;
@@ -56,14 +51,35 @@ class LineChart extends StatefulWidget {
   final TextScaler textScaler;
   final TextDirection textDirection;
 
-  static double binarySpeedCeiling(double value, double minScale) {
-    final finite = value.isFinite && value > 0 ? value : 0.0;
-    final target = math.max(minScale, finite);
-    var ceiling = 1.0;
-    while (ceiling < target) {
-      ceiling *= 2;
+  static ({double min, double max}) speedRange(List<List<double>> windows) {
+    var hasSamples = false;
+    var minSample = 0.0;
+    var maxSample = 0.0;
+    for (final values in windows) {
+      for (final value in values) {
+        final safe = value.isFinite && value > 0 ? value : 0.0;
+        if (!hasSamples) {
+          hasSamples = true;
+          minSample = safe;
+          maxSample = safe;
+        } else {
+          if (safe < minSample) {
+            minSample = safe;
+          }
+          if (safe > maxSample) {
+            maxSample = safe;
+          }
+        }
+      }
     }
-    return ceiling;
+    return (min: minSample, max: maxSample);
+  }
+
+  static List<double> speedTicks(double min, double max) {
+    final safeMin = min.isFinite && min > 0 ? min : 0.0;
+    final safeMax = max.isFinite && max > safeMin ? max : safeMin;
+    final step = (safeMax - safeMin) / 3;
+    return [safeMax, safeMin + step * 2, safeMin + step, safeMin];
   }
 
   static String formatSpeedTick(double value) {
@@ -151,7 +167,6 @@ class _LineChartState extends State<LineChart> {
             series: widget.series,
             windows: _windows,
             capacity: widget.capacity,
-            minScale: widget.minScale,
             axisWidth: widget.axisWidth,
             axisGap: widget.axisGap,
             bottomPadding: widget.bottomPadding,
@@ -167,13 +182,15 @@ class _LineChartState extends State<LineChart> {
 }
 
 List<List<double>> _buildWindows(List<LineChartSeries> series, int capacity) {
-  return [for (final item in series) _padWindow(item.values, capacity)];
+  return [for (final item in series) _trimWindow(item.values, capacity)];
 }
 
-List<double> _padWindow(List<double> values, int capacity) {
+List<double> _trimWindow(List<double> values, int capacity) {
   final count = math.min(values.length, capacity);
-  return List.filled(capacity, 0.0)
-    ..setAll(capacity - count, values.sublist(values.length - count));
+  if (count == 0) {
+    return const [];
+  }
+  return values.sublist(values.length - count);
 }
 
 List<double> _appendWindow(
@@ -182,6 +199,9 @@ List<double> _appendWindow(
   int capacity,
 ) {
   final next = [...current, ...appended];
+  if (next.length <= capacity) {
+    return next;
+  }
   return next.sublist(next.length - capacity);
 }
 
@@ -215,7 +235,6 @@ class _LineChartPainter extends CustomPainter {
     required this.series,
     required this.windows,
     required this.capacity,
-    required this.minScale,
     required this.axisWidth,
     required this.axisGap,
     required this.bottomPadding,
@@ -228,7 +247,6 @@ class _LineChartPainter extends CustomPainter {
   final List<LineChartSeries> series;
   final List<List<double>> windows;
   final int capacity;
-  final double minScale;
   final double axisWidth;
   final double axisGap;
   final double bottomPadding;
@@ -251,21 +269,16 @@ class _LineChartPainter extends CustomPainter {
       return;
     }
 
-    var maxSample = 0.0;
-    for (final values in windows) {
-      for (final value in values) {
-        if (value.isFinite && value > maxSample) {
-          maxSample = value;
-        }
-      }
-    }
-    final ceiling = LineChart.binarySpeedCeiling(maxSample, minScale);
+    final bounds = LineChart.speedRange(windows);
+    final minValue = bounds.min;
+    final maxValue = bounds.max;
+    final range = maxValue - minValue;
+    final ticks = LineChart.speedTicks(minValue, maxValue);
     final showsAxis = axisWidth > 0 && axisLabelStyle != null;
     final painters = showsAxis
         ? [
-            _layoutTick(LineChart.formatSpeedTick(ceiling)),
-            _layoutTick(LineChart.formatSpeedTick(ceiling / 2)),
-            _layoutTick('0'),
+            for (final tick in ticks)
+              _layoutTick(LineChart.formatSpeedTick(tick)),
           ]
         : const <TextPainter>[];
 
@@ -281,32 +294,27 @@ class _LineChartPainter extends CustomPainter {
       if (plotHeight <= 0) {
         return;
       }
-      final midY = topY + plotHeight / 2;
+      final tickYs = [
+        topY,
+        topY + plotHeight / 3,
+        topY + plotHeight * 2 / 3,
+        baseline,
+      ];
 
       if (gridColor != null) {
         final gridPaint = Paint()
           ..color = gridColor!
           ..strokeWidth = 1.0;
-        canvas
-          ..drawLine(
-            Offset(plotLeft, topY),
-            Offset(size.width, topY),
-            gridPaint,
-          )
-          ..drawLine(
-            Offset(plotLeft, midY),
-            Offset(size.width, midY),
-            gridPaint,
-          )
-          ..drawLine(
-            Offset(plotLeft, baseline),
-            Offset(size.width, baseline),
+        for (final y in tickYs) {
+          canvas.drawLine(
+            Offset(plotLeft, y),
+            Offset(size.width, y),
             gridPaint,
           );
+        }
       }
 
       if (painters.isNotEmpty) {
-        final tickYs = [topY, midY, baseline];
         for (var i = 0; i < painters.length; i++) {
           final painter = painters[i];
           painter.paint(
@@ -326,7 +334,8 @@ class _LineChartPainter extends CustomPainter {
             windows[s],
             plotStart,
             step,
-            ceiling,
+            minValue,
+            range,
             baseline,
             plotHeight,
           ),
@@ -335,12 +344,15 @@ class _LineChartPainter extends CustomPainter {
 
       for (var s = 0; s < series.length; s++) {
         final spec = series[s];
-        if (!spec.fill) {
+        final path = paths[s];
+        final values = windows[s];
+        if (!spec.fill || path == null || values.length < 2) {
           continue;
         }
-        final area = Path.from(paths[s])
+        final firstX = plotStart + (capacity - values.length) * step;
+        final area = Path.from(path)
           ..lineTo(plotEnd, baseline)
-          ..lineTo(plotStart, baseline)
+          ..lineTo(firstX, baseline)
           ..close();
         final fillPaint = Paint()
           ..shader = LinearGradient(
@@ -355,6 +367,10 @@ class _LineChartPainter extends CustomPainter {
       }
 
       for (var s = 0; s < series.length; s++) {
+        final path = paths[s];
+        if (path == null) {
+          continue;
+        }
         final spec = series[s];
         final strokePaint = Paint()
           ..color = spec.color
@@ -362,7 +378,7 @@ class _LineChartPainter extends CustomPainter {
           ..strokeCap = StrokeCap.round
           ..strokeJoin = StrokeJoin.round
           ..style = PaintingStyle.stroke;
-        canvas.drawPath(paths[s], strokePaint);
+        canvas.drawPath(path, strokePaint);
       }
     } finally {
       for (final painter in painters) {
@@ -381,20 +397,30 @@ class _LineChartPainter extends CustomPainter {
     )..layout(maxWidth: axisWidth);
   }
 
-  Path _buildPath(
+  Path? _buildPath(
     List<double> values,
     double plotStart,
     double step,
-    double ceiling,
+    double minValue,
+    double range,
     double baseline,
     double plotHeight,
   ) {
-    final path = Path()
-      ..moveTo(plotStart, _yFor(values[0], ceiling, baseline, plotHeight));
+    if (values.isEmpty) {
+      return null;
+    }
+    final startIndex = capacity - values.length;
+    final firstX = plotStart + startIndex * step;
+    final firstY = _yFor(values[0], minValue, range, baseline, plotHeight);
+    final path = Path()..moveTo(firstX, firstY);
+    if (values.length == 1) {
+      path.lineTo(firstX, firstY);
+      return path;
+    }
     for (var i = 1; i < values.length; i++) {
       path.lineTo(
-        plotStart + i * step,
-        _yFor(values[i], ceiling, baseline, plotHeight),
+        plotStart + (startIndex + i) * step,
+        _yFor(values[i], minValue, range, baseline, plotHeight),
       );
     }
     return path;
@@ -402,19 +428,23 @@ class _LineChartPainter extends CustomPainter {
 
   double _yFor(
     double value,
-    double ceiling,
+    double minValue,
+    double range,
     double baseline,
     double plotHeight,
   ) {
+    if (range <= 0) {
+      return baseline;
+    }
     final safe = value.isFinite && value > 0 ? value : 0.0;
-    return baseline - (safe / ceiling) * plotHeight;
+    final normalized = ((safe - minValue) / range).clamp(0.0, 1.0);
+    return baseline - normalized * plotHeight;
   }
 
   @override
   bool shouldRepaint(_LineChartPainter oldDelegate) {
     return !identical(oldDelegate.windows, windows) ||
         oldDelegate.capacity != capacity ||
-        oldDelegate.minScale != minScale ||
         oldDelegate.axisWidth != axisWidth ||
         oldDelegate.axisGap != axisGap ||
         oldDelegate.bottomPadding != bottomPadding ||
