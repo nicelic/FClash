@@ -74,9 +74,7 @@ void main() {
         nodeServerProvider.overrideWith(
           () => _FakeNodeServerStore(servers ?? const {}),
         ),
-        delayDataSourceProvider.overrideWithBuild(
-          (_, _) => delays ?? const {},
-        ),
+        delayDataSourceProvider.overrideWithBuild((_, _) => delays ?? const {}),
       ],
     );
     addTearDown(container.dispose);
@@ -238,79 +236,78 @@ void main() {
     },
   );
 
-  testWidgets(
-    'long-press >2s suppresses switch and replaces active bubble',
-    (tester) async {
-      tester.view.physicalSize = const Size(900, 600);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
+  testWidgets('long-press >2s suppresses switch and replaces active bubble', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(900, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
 
-      const profile = Profile(id: 7, autoUpdateDuration: Duration.zero);
-      final container = buildContainer(
-        profile: profile,
-        regions: LinkedHashMap<String, NodeRegionEntry>.of({
-          nodeRegionKey(profile.id, 'node-a'): NodeRegionEntry(
-            countryCode: 'HK',
-            ips: const ['8.8.8.8'],
-          ),
-        }),
-        servers: const {'node-a': 'hk.example.com:443'},
-        delays: {
-          _testUrl: {'node-a': 40},
-        },
-      );
+    const profile = Profile(id: 7, autoUpdateDuration: Duration.zero);
+    final container = buildContainer(
+      profile: profile,
+      regions: LinkedHashMap<String, NodeRegionEntry>.of({
+        nodeRegionKey(profile.id, 'node-a'): NodeRegionEntry(
+          countryCode: 'HK',
+          ips: const ['8.8.8.8'],
+        ),
+      }),
+      servers: const {'node-a': 'hk.example.com:443'},
+      delays: {
+        _testUrl: {'node-a': 40},
+      },
+    );
 
-      await tester.pumpWidget(
-        UncontrolledProviderScope(
-          container: container,
-          child: TestApp(
-            homeBuilder: (child) => Scaffold(body: child),
-            child: Align(
-              alignment: Alignment.bottomLeft,
-              child: SizedBox(
-                width: 180,
-                height: getItemHeight(ProxyCardType.expand),
-                child: const ProxyCard(
-                  groupName: 'group',
-                  testUrl: _testUrl,
-                  proxy: Proxy(name: 'node-a', type: 'ShadowQuic'),
-                  groupType: GroupType.Selector,
-                  type: ProxyCardType.expand,
-                ),
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          homeBuilder: (child) => Scaffold(body: child),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: SizedBox(
+              width: 180,
+              height: getItemHeight(ProxyCardType.expand),
+              child: const ProxyCard(
+                groupName: 'group',
+                testUrl: _testUrl,
+                proxy: Proxy(name: 'node-a', type: 'ShadowQuic'),
+                groupType: GroupType.Selector,
+                type: ProxyCardType.expand,
               ),
             ),
           ),
         ),
-      );
-      await tester.pumpAndSettle();
+      ),
+    );
+    await tester.pumpAndSettle();
 
-      final flagCenter = tester.getCenter(find.text('HK'.countryFlagEmoji));
-      await tester.tapAt(flagCenter);
-      await tester.pump();
-      expect(_RecordingProxiesAction.selected, ['node-a']);
-      _RecordingProxiesAction.selected.clear();
+    final flagCenter = tester.getCenter(find.text('HK'.countryFlagEmoji));
+    await tester.tapAt(flagCenter);
+    await tester.pump();
+    expect(_RecordingProxiesAction.selected, ['node-a']);
+    _RecordingProxiesAction.selected.clear();
 
-      final holdFlag = await tester.startGesture(flagCenter);
-      await tester.pump(const Duration(milliseconds: 2010));
-      expect(find.text('8.8.8.8'), findsOneWidget);
+    final holdFlag = await tester.startGesture(flagCenter);
+    await tester.pump(const Duration(milliseconds: 2010));
+    expect(find.text('8.8.8.8'), findsOneWidget);
 
-      final nameCenter = tester.getCenter(
-        find.text('node-a', findRichText: true),
-      );
-      final holdName = await tester.startGesture(nameCenter);
-      await tester.pump(const Duration(milliseconds: 2010));
-      expect(find.text('hk.example.com:443'), findsOneWidget);
-      expect(find.text('8.8.8.8'), findsNothing);
-      await holdFlag.up();
-      await holdName.up();
-      await tester.pump();
-      expect(_RecordingProxiesAction.selected, isEmpty);
+    final nameCenter = tester.getCenter(
+      find.text('node-a', findRichText: true),
+    );
+    final holdName = await tester.startGesture(nameCenter);
+    await tester.pump(const Duration(milliseconds: 2010));
+    expect(find.text('hk.example.com:443'), findsOneWidget);
+    expect(find.text('8.8.8.8'), findsNothing);
+    await holdFlag.up();
+    await holdName.up();
+    await tester.pump();
+    expect(_RecordingProxiesAction.selected, isEmpty);
 
-      await tester.pump(const Duration(milliseconds: 2100));
-      expect(find.text('hk.example.com:443'), findsNothing);
-    },
-  );
+    await tester.pump(const Duration(milliseconds: 2100));
+    expect(find.text('hk.example.com:443'), findsNothing);
+  });
 
   testWidgets('rows 1-2 open below card and row 3 opens above card', (
     tester,

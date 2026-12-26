@@ -94,10 +94,8 @@ List<String> mergeNodeIps(
 }
 
 class NodeRegionEntry {
-  NodeRegionEntry({
-    required this.countryCode,
-    Iterable<String> ips = const [],
-  }) : ips = List<String>.unmodifiable(ips);
+  NodeRegionEntry({required this.countryCode, Iterable<String> ips = const []})
+    : ips = List<String>.unmodifiable(ips);
 
   final String countryCode;
   final List<String> ips;

@@ -364,9 +364,7 @@ class _ProxyFlag extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final key = nodeRegionKey(profileId, proxyName);
-    final entry = ref.watch(
-      nodeRegionProvider.select((state) => state[key]),
-    );
+    final entry = ref.watch(nodeRegionProvider.select((state) => state[key]));
     if (entry == null) {
       return const SizedBox.shrink();
     }

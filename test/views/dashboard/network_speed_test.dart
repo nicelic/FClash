@@ -60,8 +60,7 @@ void main() {
         return false;
       }
       final decoration = widget.decoration;
-      return decoration is BoxDecoration &&
-          decoration.shape == BoxShape.circle;
+      return decoration is BoxDecoration && decoration.shape == BoxShape.circle;
     });
     expect(dots, findsNWidgets(2));
 

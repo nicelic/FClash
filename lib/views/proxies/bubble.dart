@@ -314,10 +314,7 @@ class _ProxyInfoBubbleTriggerState
             child: MouseRegion(
               onEnter: _handleBubbleHoverEnter,
               onExit: _handleBubbleHoverExit,
-              child: _ProxyBubbleStack(
-                items: _pinnedItems,
-                onCopy: _copyValue,
-              ),
+              child: _ProxyBubbleStack(items: _pinnedItems, onCopy: _copyValue),
             ),
           ),
         );

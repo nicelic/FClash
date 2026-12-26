@@ -546,10 +546,7 @@ String patchShellExecutorSource(String source) {
       'The flutter_distributor shell executor format is unsupported.',
     );
   }
-  return source.replaceFirst(
-    _upstreamShellDrainBlock,
-    _awaitedShellDrainBlock,
-  );
+  return source.replaceFirst(_upstreamShellDrainBlock, _awaitedShellDrainBlock);
 }
 
 String _detectArch() {

@@ -200,16 +200,33 @@ void main() {
 
   test('dynamic speed range, trisected ticks, and labels', () {
     expect(LineChart.speedRange(const [[], []]), (min: 0.0, max: 0.0));
-    expect(LineChart.speedRange(const [[0, 0], [0, 0]]), (min: 0.0, max: 0.0));
     expect(
-      LineChart.speedRange(const [[0, 12], [6, 30]]),
+      LineChart.speedRange(const [
+        [0, 0],
+        [0, 0],
+      ]),
+      (min: 0.0, max: 0.0),
+    );
+    expect(
+      LineChart.speedRange(const [
+        [0, 12],
+        [6, 30],
+      ]),
       (min: 0.0, max: 30.0),
     );
     expect(
-      LineChart.speedRange(const [[300, 900], [600, 400]]),
+      LineChart.speedRange(const [
+        [300, 900],
+        [600, 400],
+      ]),
       (min: 300.0, max: 900.0),
     );
-    expect(LineChart.speedRange(const [[512, 512]]), (min: 512.0, max: 512.0));
+    expect(
+      LineChart.speedRange(const [
+        [512, 512],
+      ]),
+      (min: 512.0, max: 512.0),
+    );
 
     expect(LineChart.speedTicks(0, 0), [0.0, 0.0, 0.0, 0.0]);
     expect(LineChart.speedTicks(0, 30), [30.0, 20.0, 10.0, 0.0]);
