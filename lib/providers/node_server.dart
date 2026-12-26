@@ -221,9 +221,7 @@ class NodeServerStore extends Notifier<Map<String, String>> {
         try {
           final stat = await file.stat();
           final mtime = stat.modified.microsecondsSinceEpoch;
-          signatureBuffer.write(
-            '|$path:${stat.type.index}:$mtime:${stat.size}',
-          );
+          signatureBuffer.write('|$path:${stat.type}:$mtime:${stat.size}');
         } catch (_) {
           signatureBuffer.write('|$path:missing');
         }
