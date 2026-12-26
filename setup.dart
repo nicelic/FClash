@@ -331,8 +331,128 @@ Future<String> _patchRpmPackager() async {
   if (changed) {
     await localFile.writeAsString(source);
   }
-  stdout.writeln('Using the RPM path compatibility patch from a temp copy.');
+  final appImageFile = File(
+    p.join(
+      localRepository,
+      'packages',
+      'flutter_app_packager',
+      'lib',
+      'src',
+      'makers',
+      'appimage',
+      'app_package_maker_appimage.dart',
+    ),
+  );
+  try {
+    if (!appImageFile.existsSync()) {
+      throw StateError('The flutter_distributor AppImage maker is missing.');
+    }
+    final appImageSource = await appImageFile.readAsString();
+    final patchedAppImageSource = patchAppImagePackagerSource(appImageSource);
+    if (patchedAppImageSource != appImageSource) {
+      await appImageFile.writeAsString(patchedAppImageSource);
+    }
+  } catch (_) {
+    await tempRoot.delete(recursive: true);
+    rethrow;
+  }
+  stdout.writeln(
+    'Using the RPM and AppImage compatibility patches from a temp copy.',
+  );
   return p.join(localRepository, 'packages', 'flutter_distributor');
+}
+
+const _upstreamAppImageCopyBlock = r'''
+      await Future.wait(
+        appSOLibs.map((so) async {
+          final referencedSharedLibs =
+              await _getSharedDependencies(so.path).then(
+            (d) => d.difference(libFlutterGtkDeps)
+              ..removeWhere(
+                (lib) => lib.contains('libflutter_linux_gtk.so'),
+              ),
+          );
+
+          if (referencedSharedLibs.isEmpty) return;
+
+          await $(
+            'cp',
+            [
+              ...referencedSharedLibs,
+              path.join(
+                makeConfig.packagingDirectory.path,
+                '${makeConfig.appName}.AppDir/usr/lib',
+              ),
+            ],
+          ).then((value) {
+            if (value.exitCode != 0) {
+              throw MakeError(value.stderr as String);
+            }
+          });
+        }),
+      );''';
+
+const _sequentialAppImageCopyBlock = r'''
+      final sharedLibsToCopy = <String>{};
+      for (final so in appSOLibs) {
+        final referencedSharedLibs =
+            await _getSharedDependencies(so.path).then(
+          (d) => d.difference(libFlutterGtkDeps)
+            ..removeWhere(
+              (lib) => lib.contains('libflutter_linux_gtk.so'),
+            ),
+        );
+        sharedLibsToCopy.addAll(referencedSharedLibs);
+      }
+      if (sharedLibsToCopy.isNotEmpty) {
+        await $(
+          'cp',
+          [
+            ...sharedLibsToCopy,
+            path.join(
+              makeConfig.packagingDirectory.path,
+              '${makeConfig.appName}.AppDir/usr/lib',
+            ),
+          ],
+        ).then((value) {
+          if (value.exitCode != 0) {
+            throw MakeError(
+              (value.stderr?.toString().trim().isNotEmpty ?? false)
+                  ? value.stderr.toString()
+                  : 'cp exited with ${value.exitCode}',
+            );
+          }
+        });
+      }''';
+
+/// Copies AppImage shared libraries sequentially and guards null stderr casts.
+String patchAppImagePackagerSource(String source) {
+  const stderrGuard = 'throw MakeError(value.stderr as String);';
+  const safeStderrGuard =
+      'throw MakeError(\n'
+      '  (value.stderr?.toString().trim().isNotEmpty ?? false)\n'
+      '      ? value.stderr.toString()\n'
+      "      : 'command exited with \${value.exitCode}',\n"
+      ');';
+  final alreadyPatched = source.contains(
+    'final sharedLibsToCopy = <String>{};',
+  );
+  if (!alreadyPatched && !source.contains(_upstreamAppImageCopyBlock)) {
+    throw StateError(
+      'The flutter_distributor AppImage copy block format is unsupported.',
+    );
+  }
+  var patched = source;
+  if (!alreadyPatched) {
+    patched = patched.replaceFirst(
+      _upstreamAppImageCopyBlock,
+      _sequentialAppImageCopyBlock,
+    );
+  }
+  if (patched.contains(stderrGuard)) {
+    patched = patched.replaceAll(stderrGuard, safeStderrGuard);
+  }
+  return patched;
 }
 
 String _detectArch() {
