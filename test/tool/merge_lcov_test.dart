@@ -30,9 +30,7 @@ end_of_record
 
     final merged = mergeLcovReports([first, second]);
 
-    expect(
-      merged,
-      '''
+    expect(merged, '''
 TN:
 SF:lib/a.dart
 DA:1,1
@@ -47,8 +45,7 @@ DA:10,2
 LF:1
 LH:1
 end_of_record
-''',
-    );
+''');
   });
 
   test('sorts files and lines regardless of input order', () {
@@ -62,9 +59,7 @@ DA:5,4
 end_of_record
 ''';
 
-    expect(
-      mergeLcovReports([report]),
-      '''
+    expect(mergeLcovReports([report]), '''
 TN:
 SF:lib/a.dart
 DA:5,4
@@ -78,8 +73,7 @@ DA:9,1
 LF:2
 LH:1
 end_of_record
-''',
-    );
+''');
   });
 
   test('handles CRLF input and optional DA checksum fields', () {

@@ -239,7 +239,7 @@ void main() {
     await pumpPastArrivalHold(tester);
 
     expect(find.textContaining('alpha.test'), findsWidgets);
-    expect(find.textContaining('2KB'), findsOneWidget);
+    expect(find.textContaining('2.00KB'), findsOneWidget);
 
     await teardownView(tester);
 

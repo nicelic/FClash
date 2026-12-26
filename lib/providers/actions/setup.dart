@@ -41,7 +41,7 @@ class SetupAction extends _$SetupAction {
   void build() {
     ref.onDispose(() => _stopRuntimeTicker(resetSampler: false));
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
-    ref.listen(shownPageLabelProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(currentPageLabelProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
       (_, _) => _syncRuntimeTicker(),
@@ -83,7 +83,7 @@ class SetupAction extends _$SetupAction {
 
   bool get _isDashboardShown => _dashboardClients.isNotEmpty
       ? _dashboardClients.values.any((active) => active)
-      : ref.read(shownPageLabelProvider) == PageLabel.dashboard;
+      : ref.read(currentPageLabelProvider) == PageLabel.dashboard;
 
   bool get _isTrafficShown =>
       _macOsTrayTitleShown ||

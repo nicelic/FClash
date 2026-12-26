@@ -9,7 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 void main() {
   testWidgets('hides expiry when both values do not fit', (tester) async {
-    const trafficLabel = '1KB / 1GB';
+    const trafficLabel = '1.00KB / 1.000GB';
 
     await tester.pumpWidget(
       MaterialApp(
@@ -61,7 +61,7 @@ void main() {
         supportedLocales: AppLocalizations.delegate.supportedLocales,
         home: const Scaffold(
           body: SizedBox(
-            width: 300,
+            width: 480,
             child: SubscriptionInfoView(
               subscriptionInfo: SubscriptionInfo(
                 upload: 1024,
@@ -117,8 +117,8 @@ void main() {
     expect(find.text(appLocalizations.usedTraffic), findsOneWidget);
     expect(find.text(appLocalizations.totalTraffic), findsOneWidget);
     expect(find.text(appLocalizations.expireTime), findsOneWidget);
-    expect(find.text('3KB'), findsOneWidget);
-    expect(find.text('1GB'), findsOneWidget);
+    expect(find.text('3.00KB'), findsOneWidget);
+    expect(find.text('1.000GB'), findsOneWidget);
     expect(find.byType(DecorationListItem), findsNWidgets(3));
   });
 }
