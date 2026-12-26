@@ -16,6 +16,15 @@ import 'package:riverpod/riverpod.dart';
 
 class MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
+class _ClockCommonAction extends CommonAction {
+  _ClockCommonAction(this._nowMicros);
+
+  final int Function() _nowMicros;
+
+  @override
+  int readTrafficClockMicros() => _nowMicros();
+}
+
 const runningVersion = '0.8.96';
 
 void main() {
@@ -35,10 +44,14 @@ void main() {
 
   setUp(() => reset(core));
 
-  ProviderContainer buildContainer() {
+  ProviderContainer buildContainer({int Function()? nowMicros}) {
     final container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+        if (nowMicros != null)
+          commonActionProvider.overrideWith(
+            () => _ClockCommonAction(nowMicros),
+          ),
       ],
     );
     addTearDown(container.dispose);
@@ -78,55 +91,175 @@ void main() {
     });
   });
 
+  group('TrafficSpeedSampler', () {
+    test('baselines, derives delta speed, and guards edge intervals', () {
+      var nowMicros = 1000000;
+      final sampler = TrafficSpeedSampler(nowMicros: () => nowMicros);
+
+      expect(
+        sampler.sample(
+          const Traffic(up: 1000, down: 2000),
+          onlyStatisticsProxy: false,
+        ),
+        isNull,
+      );
+
+      nowMicros += 100000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 2000, down: 3000),
+          onlyStatisticsProxy: false,
+        ),
+        isNull,
+      );
+
+      nowMicros += 900000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 2000, down: 4000),
+          onlyStatisticsProxy: false,
+        ),
+        const Traffic(up: 1000, down: 2000),
+      );
+
+      nowMicros += 2000000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 3000, down: 6000),
+          onlyStatisticsProxy: false,
+        ),
+        const Traffic(up: 500, down: 1000),
+      );
+
+      nowMicros += 1000000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 100, down: 200),
+          onlyStatisticsProxy: false,
+        ),
+        const Traffic(),
+      );
+
+      nowMicros += 11000000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 5000, down: 9000),
+          onlyStatisticsProxy: false,
+        ),
+        const Traffic(),
+      );
+
+      nowMicros += 1000000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 7000, down: 11000),
+          onlyStatisticsProxy: true,
+        ),
+        isNull,
+      );
+
+      sampler.reset();
+      nowMicros += 1000000;
+      expect(
+        sampler.sample(
+          const Traffic(up: 9000, down: 13000),
+          onlyStatisticsProxy: true,
+        ),
+        isNull,
+      );
+    });
+  });
+
   group('CommonAction.updateTraffic', () {
-    test('records the sampled traffic and the running total', () async {
-      final container = buildContainer();
+    test('records running total and derives speed from total deltas', () async {
+      var nowMicros = 1000000;
+      final container = buildContainer(nowMicros: () => nowMicros);
       container
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(onlyStatisticsProxy: true));
-      when(
-        () => core.getTraffic(true),
-      ).thenAnswer((_) async => const Traffic(up: 10, down: 20));
       when(
         () => core.getTotalTraffic(true),
       ).thenAnswer((_) async => const Traffic(up: 100, down: 200));
 
       await container.read(commonActionProvider.notifier).updateTraffic();
 
-      expect(container.read(trafficsProvider).list.last.up, 10);
-      expect(container.read(trafficsProvider).list.last.down, 20);
+      expect(container.read(trafficsProvider).list, isEmpty);
       expect(
         container.read(totalTrafficProvider),
         const Traffic(up: 100, down: 200),
       );
-      verify(() => core.getTraffic(true)).called(1);
-      verify(() => core.getTotalTraffic(true)).called(1);
+
+      nowMicros += 1000000;
+      when(
+        () => core.getTotalTraffic(true),
+      ).thenAnswer((_) async => const Traffic(up: 1124, down: 2248));
+
+      await container.read(commonActionProvider.notifier).updateTraffic();
+
+      expect(container.read(trafficsProvider).list.last.up, 1024);
+      expect(container.read(trafficsProvider).list.last.down, 2048);
+      expect(
+        container.read(totalTrafficProvider),
+        const Traffic(up: 1124, down: 2248),
+      );
+      verify(() => core.getTotalTraffic(true)).called(2);
+      verifyNever(() => core.getTraffic(any()));
     });
 
-    test('swallows a core failure and leaves the total untouched', () async {
+    test('swallows a core failure and keeps state unchanged', () async {
       final container = buildContainer();
       final before = container.read(totalTrafficProvider);
-      when(() => core.getTraffic(any())).thenThrow(StateError('core down'));
+      when(
+        () => core.getTotalTraffic(any()),
+      ).thenThrow(StateError('core down'));
 
       await expectLater(
         container.read(commonActionProvider.notifier).updateTraffic(),
         completes,
       );
       expect(container.read(totalTrafficProvider), before);
+      expect(container.read(trafficsProvider).list, isEmpty);
     });
 
-    test('does not record a total when only the total call fails', () async {
-      final container = buildContainer();
-      final before = container.read(totalTrafficProvider);
+    test('resetTrafficSampler re-baselines the next sample', () async {
+      var nowMicros = 1000000;
+      final container = buildContainer(nowMicros: () => nowMicros);
+      final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTraffic(any()),
-      ).thenAnswer((_) async => const Traffic(up: 1, down: 2));
-      when(() => core.getTotalTraffic(any())).thenThrow(StateError('boom'));
+        () => core.getTotalTraffic(any()),
+      ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
 
-      await container.read(commonActionProvider.notifier).updateTraffic();
+      await action.updateTraffic();
+      action.resetTrafficSampler();
 
-      expect(container.read(trafficsProvider).list.last.up, 1);
-      expect(container.read(totalTrafficProvider), before);
+      nowMicros += 1000000;
+      when(
+        () => core.getTotalTraffic(any()),
+      ).thenAnswer((_) async => const Traffic(up: 5000, down: 9000));
+
+      await action.updateTraffic();
+      expect(container.read(trafficsProvider).list, isEmpty);
+      expect(
+        container.read(totalTrafficProvider),
+        const Traffic(up: 5000, down: 9000),
+      );
+    });
+
+    test('ignores an in-flight response invalidated by reset', () async {
+      final container = buildContainer();
+      final completer = Completer<Traffic>();
+      final action = container.read(commonActionProvider.notifier);
+      when(
+        () => core.getTotalTraffic(any()),
+      ).thenAnswer((_) => completer.future);
+
+      final pending = action.updateTraffic();
+      action.resetTrafficSampler();
+      completer.complete(const Traffic(up: 9000, down: 12000));
+      await pending;
+
+      expect(container.read(totalTrafficProvider), const Traffic());
+      expect(container.read(trafficsProvider).list, isEmpty);
     });
 
     test(
@@ -134,7 +267,6 @@ void main() {
       () async {
         final container = buildContainer();
         final completer = Completer<Traffic>();
-        when(() => core.getTraffic(any())).thenAnswer((_) => completer.future);
         when(
           () => core.getTotalTraffic(any()),
         ).thenAnswer((_) => completer.future);
@@ -150,7 +282,6 @@ void main() {
         completer.complete(const Traffic(up: 5, down: 10));
         await first;
 
-        verify(() => core.getTraffic(any())).called(1);
         verify(() => core.getTotalTraffic(any())).called(1);
       },
     );

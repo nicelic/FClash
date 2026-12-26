@@ -40,17 +40,37 @@ class _LiveTrackerStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      alignment: WrapAlignment.end,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      spacing: 8,
+      runSpacing: 2,
       children: [
-        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
-        Text(' ${uploadSpeed.traffic.show}/s   '),
-        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
-        Text(' ${downloadSpeed.traffic.show}/s  （'),
-        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
-        Text(' ${upload.traffic.show} '),
-        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
-        Text(' ${download.traffic.show}）'),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
+              Text(' ${uploadSpeed.networkSpeed.show}   '),
+              GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
+              Text(' ${downloadSpeed.networkSpeed.show}'),
+            ],
+          ),
+        ),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('（'),
+              GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
+              Text(' ${upload.trafficUsage.show} '),
+              GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
+              Text(' ${download.trafficUsage.show}）'),
+            ],
+          ),
+        ),
       ],
     );
   }
@@ -157,12 +177,14 @@ class TrackerInfoItem extends ConsumerWidget {
         mainAxisSize: MainAxisSize.min,
         spacing: 4,
         children: [
-          _LiveTrackerStats(
-            uploadSpeed: trackerInfo.uploadSpeed ?? 0,
-            downloadSpeed: trackerInfo.downloadSpeed ?? 0,
-            upload: trackerInfo.upload,
-            download: trackerInfo.download,
-            color: color,
+          Flexible(
+            child: _LiveTrackerStats(
+              uploadSpeed: trackerInfo.uploadSpeed ?? 0,
+              downloadSpeed: trackerInfo.downloadSpeed ?? 0,
+              upload: trackerInfo.upload,
+              download: trackerInfo.download,
+              color: color,
+            ),
           ),
           ?action,
         ],
@@ -312,8 +334,8 @@ class TrackerInfoDetailView extends StatelessWidget {
             (appLocalizations.networkType, metadata.network),
             (appLocalizations.process, trackerInfo.progressText),
             (appLocalizations.rule, _ruleText(trackerInfo)),
-            (appLocalizations.upload, trackerInfo.upload.traffic.show),
-            (appLocalizations.download, trackerInfo.download.traffic.show),
+            (appLocalizations.upload, trackerInfo.upload.trafficUsage.show),
+            (appLocalizations.download, trackerInfo.download.trafficUsage.show),
           ]),
         ),
         generateSectionV3(

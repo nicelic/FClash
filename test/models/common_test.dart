@@ -142,9 +142,12 @@ void main() {
     test('formats speed, tray title, and total speed', () {
       const traffic = Traffic(up: 1024, down: 2048);
 
-      expect(traffic.speedText, '↑ 1KB/s   ↓ 2KB/s');
-      expect(traffic.trayTitle, '1 KB/s\n2 KB/s');
+      expect(traffic.speedText, '↑ 1.00KB/s   ↓ 2.00KB/s');
+      expect(traffic.trayTitle, '1.00KB/s\n2.00KB/s');
       expect(traffic.speed, 3072);
+
+      const extreme = Traffic(up: 3, down: 1024 * 1024 * 1024);
+      expect(extreme.trayTitle, '<0.01KB/s\n1024.000MB/s');
     });
   });
 

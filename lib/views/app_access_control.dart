@@ -1228,19 +1228,23 @@ class _TrafficDirectionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(label, style: textStyle),
-        const SizedBox(width: 6),
-        GlyphIcon(AppGlyphs.arrowUp, size: 12, color: iconColor),
-        const SizedBox(width: 2),
-        Text(formatProcessTrafficBytes(upload), style: textStyle),
-        const SizedBox(width: 8),
-        GlyphIcon(AppGlyphs.arrowDown, size: 12, color: iconColor),
-        const SizedBox(width: 2),
-        Text(formatProcessTrafficBytes(download), style: textStyle),
-      ],
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerRight,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(label, style: textStyle),
+          const SizedBox(width: 6),
+          GlyphIcon(AppGlyphs.arrowUp, size: 12, color: iconColor),
+          const SizedBox(width: 2),
+          Text(formatProcessTrafficBytes(upload), style: textStyle),
+          const SizedBox(width: 8),
+          GlyphIcon(AppGlyphs.arrowDown, size: 12, color: iconColor),
+          const SizedBox(width: 2),
+          Text(formatProcessTrafficBytes(download), style: textStyle),
+        ],
+      ),
     );
   }
 }

@@ -1,3 +1,5 @@
+import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/views/dashboard/widgets/traffic_usage.dart';
 import 'package:fl_clash/widgets/donut_chart.dart';
@@ -11,10 +13,14 @@ void main() {
     WidgetTester tester, {
     required double width,
     required double unitHeight,
+    Traffic totalTraffic = const Traffic(),
   }) async {
     await tester.pumpWidget(
       TestApp(
         wrapInProviderScope: true,
+        overrides: [
+          totalTrafficProvider.overrideWithBuild((_, _) => totalTraffic),
+        ],
         child: Scaffold(
           body: Align(
             alignment: Alignment.topLeft,
@@ -51,4 +57,22 @@ void main() {
     expect(tester.getSize(find.byType(DonutChart)).width, greaterThan(0));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('renders high-precision GB values on narrow card', (
+    tester,
+  ) async {
+      const gib = 1024 * 1024 * 1024;
+      await pumpCard(
+        tester,
+        width: 173,
+        unitHeight: 80,
+        totalTraffic: const Traffic(up: 3, down: 1024 * gib - 524),
+      );
+
+      expect(find.text('<0.01'), findsOneWidget);
+      expect(find.text('1024.000'), findsOneWidget);
+      expect(find.text('GB'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }

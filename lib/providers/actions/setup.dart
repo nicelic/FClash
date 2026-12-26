@@ -39,7 +39,7 @@ class SetupAction extends _$SetupAction {
 
   @override
   void build() {
-    ref.onDispose(_stopRuntimeTicker);
+    ref.onDispose(() => _stopRuntimeTicker(resetSampler: false));
     ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(shownPageLabelProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(
@@ -149,9 +149,12 @@ class SetupAction extends _$SetupAction {
     );
   }
 
-  void _stopRuntimeTicker() {
+  void _stopRuntimeTicker({bool resetSampler = true}) {
     _runtimeTimer?.cancel();
     _runtimeTimer = null;
+    if (resetSampler && ref.mounted) {
+      ref.read(commonActionProvider.notifier).resetTrafficSampler();
+    }
   }
 
   void _refreshRunningState() {
@@ -244,6 +247,7 @@ class SetupAction extends _$SetupAction {
       return true;
     }
     resetCoreTraffic();
+    ref.read(commonActionProvider.notifier).resetTrafficSampler();
     ref.read(trafficsProvider.notifier).clear();
     ref.read(totalTrafficProvider.notifier).value = const Traffic();
     return true;

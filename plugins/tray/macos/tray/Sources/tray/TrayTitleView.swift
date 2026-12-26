@@ -3,7 +3,7 @@ import AppKit
 final class TrayTitleView: NSView {
     static let width: CGFloat = 42
 
-    private static let font = NSFont.systemFont(ofSize: 8.75)
+    private static let font = NSFont.monospacedDigitSystemFont(ofSize: 8.75, weight: .regular)
     private static let lineHeight: CGFloat = 9
 
     private var lines: [NSAttributedString] = [] {

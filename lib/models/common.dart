@@ -476,11 +476,11 @@ abstract class Traffic with _$Traffic {
 
 extension TrafficExt on Traffic {
   String get speedText {
-    return '↑ ${up.traffic.show}/s   ↓ ${down.traffic.show}/s';
+    return '↑ ${up.networkSpeed.show}   ↓ ${down.networkSpeed.show}';
   }
 
   String get trayTitle {
-    return '${up.shortTraffic.show}/s\n${down.shortTraffic.show}/s';
+    return '${up.networkSpeed.show}\n${down.networkSpeed.show}';
   }
 
   num get speed => up + down;

@@ -104,22 +104,5 @@ final class ProcessTrafficSnapshot {
 }
 
 String formatProcessTrafficBytes(int bytes) {
-  if (bytes <= 0) {
-    return '0 KB';
-  }
-  if (bytes < 1024) {
-    return '<1 KB';
-  }
-  const kb = 1024.0;
-  const mb = kb * 1024.0;
-  const gb = mb * 1024.0;
-  if (bytes < mb) {
-    final value = bytes / kb;
-    return value >= 1023.95 ? '1 MB' : '${value.fixed(decimals: 1)} KB';
-  }
-  if (bytes < gb) {
-    final value = bytes / mb;
-    return value >= 1023.95 ? '1 GB' : '${value.fixed(decimals: 1)} MB';
-  }
-  return '${(bytes / gb).fixed(decimals: 1)} GB';
+  return bytes.trafficUsage.show;
 }

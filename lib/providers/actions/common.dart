@@ -1,12 +1,82 @@
 part of '../action.dart';
 
+/// Derives speed from cumulative total counters over monotonic elapsed time
+/// so unsynchronized 1s tickers never skip or duplicate a Core blip.
+class TrafficSpeedSampler {
+  static const minSampleGapMicros = 250 * 1000;
+  static const maxSampleGapMicros = 10 * 1000 * 1000;
+
+  final int Function() _nowMicros;
+  Traffic? _lastTotal;
+  int? _lastTimestampMicros;
+  bool? _lastOnlyStatisticsProxy;
+
+  TrafficSpeedSampler({required int Function() nowMicros})
+    : _nowMicros = nowMicros;
+
+  void reset() {
+    _lastTotal = null;
+    _lastTimestampMicros = null;
+    _lastOnlyStatisticsProxy = null;
+  }
+
+  Traffic? sample(Traffic total, {bool? onlyStatisticsProxy}) {
+    final now = _nowMicros();
+    final prev = _lastTotal;
+    final prevAt = _lastTimestampMicros;
+    final scopeChanged =
+        onlyStatisticsProxy != null &&
+        _lastOnlyStatisticsProxy != null &&
+        _lastOnlyStatisticsProxy != onlyStatisticsProxy;
+    if (prev == null || prevAt == null || scopeChanged) {
+      _storeBaseline(total, now, onlyStatisticsProxy);
+      return null;
+    }
+    final elapsedMicros = now - prevAt;
+    if (total.up < prev.up ||
+        total.down < prev.down ||
+        elapsedMicros < 0 ||
+        elapsedMicros > maxSampleGapMicros) {
+      _storeBaseline(total, now, onlyStatisticsProxy);
+      return const Traffic();
+    }
+    if (elapsedMicros < minSampleGapMicros) {
+      return null;
+    }
+    final seconds = elapsedMicros / Duration.microsecondsPerSecond;
+    final upSpeed = ((total.up - prev.up) / seconds).round();
+    final downSpeed = ((total.down - prev.down) / seconds).round();
+    _storeBaseline(total, now, onlyStatisticsProxy);
+    return Traffic(up: upSpeed, down: downSpeed);
+  }
+
+  void _storeBaseline(Traffic total, int nowMicros, bool? onlyStatisticsProxy) {
+    _lastTotal = total;
+    _lastTimestampMicros = nowMicros;
+    _lastOnlyStatisticsProxy = onlyStatisticsProxy;
+  }
+}
+
 @Riverpod(keepAlive: true)
 class CommonAction extends _$CommonAction {
   CoreController get _core => ref.read(coreHandlerProvider);
+  final Stopwatch _trafficStopwatch = Stopwatch()..start();
+  late final TrafficSpeedSampler _speedSampler = TrafficSpeedSampler(
+    nowMicros: readTrafficClockMicros,
+  );
   bool _isUpdatingTraffic = false;
+  int _trafficGeneration = 0;
 
   @override
   void build() {}
+
+  @protected
+  int readTrafficClockMicros() => _trafficStopwatch.elapsedMicroseconds;
+
+  void resetTrafficSampler() {
+    _trafficGeneration++;
+    _speedSampler.reset();
+  }
 
   void toggleRunning() {
     final running = !ref.read(isStartProvider);
@@ -43,18 +113,25 @@ class CommonAction extends _$CommonAction {
     }
     _isUpdatingTraffic = true;
     try {
+      final generation = _trafficGeneration;
       final onlyStatisticsProxy = ref.read(
         appSettingProvider.select((state) => state.onlyStatisticsProxy),
       );
-      final [traffic, totalTraffic] = await Future.wait([
-        _readTraffic(() => _core.getTraffic(onlyStatisticsProxy)),
-        _readTraffic(() => _core.getTotalTraffic(onlyStatisticsProxy)),
-      ]);
-      if (traffic != null) {
-        ref.read(trafficsProvider.notifier).addTraffic(traffic);
+      final totalTraffic = await _readTraffic(
+        () => _core.getTotalTraffic(onlyStatisticsProxy),
+      );
+      if (totalTraffic == null ||
+          !ref.mounted ||
+          generation != _trafficGeneration) {
+        return;
       }
-      if (totalTraffic != null) {
-        ref.read(totalTrafficProvider.notifier).value = totalTraffic;
+      final speed = _speedSampler.sample(
+        totalTraffic,
+        onlyStatisticsProxy: onlyStatisticsProxy,
+      );
+      ref.read(totalTrafficProvider.notifier).value = totalTraffic;
+      if (speed != null) {
+        ref.read(trafficsProvider.notifier).addTraffic(speed);
       }
     } finally {
       _isUpdatingTraffic = false;

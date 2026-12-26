@@ -411,7 +411,7 @@ class ProfileItem extends ConsumerWidget {
     }
     final used = info!.upload + info.download;
     return Text(
-      '${used.traffic.show} / ${info.total.traffic.show}',
+      '${used.trafficUsage.show} / ${info.total.trafficUsage.show}',
       style: context.textTheme.bodySmall?.toLighter,
     );
   }

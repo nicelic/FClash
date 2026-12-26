@@ -59,6 +59,78 @@ extension NumExt on num {
       unit: ' ${units[unitIndex].name}',
     );
   }
+
+  TrafficShow get trafficUsage =>
+      _formatBinaryScaled(this, perSecond: false, allowGb: true);
+
+  TrafficShow get networkSpeed =>
+      _formatBinaryScaled(this, perSecond: true, allowGb: false);
+}
+
+const _bytesPerKb = 1024;
+const _bytesPerMb = _bytesPerKb * 1024;
+const _bytesPerGb = _bytesPerMb * 1024;
+const _kbScale = 100;
+const _largeUnitScale = 1000;
+
+TrafficShow _formatBinaryScaled(
+  num raw, {
+  required bool perSecond,
+  required bool allowGb,
+}) {
+  final suffix = perSecond ? '/s' : '';
+  final kbUnit = 'KB$suffix';
+  final mbUnit = 'MB$suffix';
+  final gbUnit = 'GB$suffix';
+  if (!raw.isFinite || raw <= 0) {
+    return TrafficShow(value: '0.00', unit: kbUnit);
+  }
+  final bytes = raw.round();
+  if (bytes <= 0) {
+    return TrafficShow(value: '<0.01', unit: kbUnit);
+  }
+  if (bytes < _bytesPerMb) {
+    var whole = bytes ~/ _bytesPerKb;
+    final rem = bytes % _bytesPerKb;
+    var frac = (rem * _kbScale + _bytesPerKb ~/ 2) ~/ _bytesPerKb;
+    if (frac == _kbScale) {
+      whole++;
+      frac = 0;
+    }
+    if (whole == 0 && frac == 0) {
+      return TrafficShow(value: '<0.01', unit: kbUnit);
+    }
+    if (whole < 1024) {
+      return TrafficShow(
+        value: '$whole.${frac.toString().padLeft(2, '0')}',
+        unit: kbUnit,
+      );
+    }
+  }
+  var mbWhole = bytes ~/ _bytesPerMb;
+  final mbRem = bytes % _bytesPerMb;
+  var mbFrac = (mbRem * _largeUnitScale + _bytesPerMb ~/ 2) ~/ _bytesPerMb;
+  if (mbFrac == _largeUnitScale) {
+    mbWhole++;
+    mbFrac = 0;
+  }
+  if (!allowGb || mbWhole < 1024) {
+    return TrafficShow(
+      value: '$mbWhole.${mbFrac.toString().padLeft(3, '0')}',
+      unit: mbUnit,
+    );
+  }
+  var gbWhole = bytes ~/ _bytesPerGb;
+  final gbRem = bytes % _bytesPerGb;
+  var gbFrac = (gbRem * _largeUnitScale + _bytesPerGb ~/ 2) ~/ _bytesPerGb;
+  if (gbFrac == _largeUnitScale) {
+    gbWhole++;
+    gbFrac = 0;
+  }
+  return TrafficShow(
+    value: '$gbWhole.${gbFrac.toString().padLeft(3, '0')}',
+    unit: gbUnit,
+  );
 }
 
 extension DoubleExt on double {

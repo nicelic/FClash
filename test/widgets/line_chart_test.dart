@@ -196,11 +196,13 @@ void main() {
     );
 
     expect(LineChart.formatSpeedTick(0), '0');
-    expect(LineChart.formatSpeedTick(512), '512B/s');
+    expect(LineChart.formatSpeedTick(3), '<0.01KB/s');
+    expect(LineChart.formatSpeedTick(512), '0.50KB/s');
     expect(LineChart.formatSpeedTick(8 * 1024.0), '8KB/s');
     expect(LineChart.formatSpeedTick(512 * 1024.0), '512KB/s');
+    expect(LineChart.formatSpeedTick(1024 * 1024.0 - 5), '1MB/s');
     expect(LineChart.formatSpeedTick(1024 * 1024.0), '1MB/s');
     expect(LineChart.formatSpeedTick(128 * 1024 * 1024.0), '128MB/s');
-    expect(LineChart.formatSpeedTick(1024 * 1024 * 1024.0), '1GB/s');
+    expect(LineChart.formatSpeedTick(1024 * 1024 * 1024.0), '1024MB/s');
   });
 }

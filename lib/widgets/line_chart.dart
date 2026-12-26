@@ -1,6 +1,5 @@
 import 'dart:math' as math;
 
-import 'package:fl_clash/enum/enum.dart';
 import 'package:material_ui/material_ui.dart';
 
 @immutable
@@ -71,17 +70,39 @@ class LineChart extends StatefulWidget {
     if (!value.isFinite || value <= 0) {
       return '0';
     }
-    const units = TrafficUnit.values;
-    var scaled = value;
-    var unitIndex = 0;
-    while (scaled >= 1024 && unitIndex < units.length - 1) {
-      scaled /= 1024;
-      unitIndex++;
+    const kb = 1024;
+    const mb = kb * 1024;
+    final bytes = value.round();
+    if (bytes <= 0) {
+      return '<0.01KB/s';
     }
-    final number = scaled >= 10 || scaled == scaled.roundToDouble()
-        ? scaled.round().toString()
-        : scaled.toStringAsFixed(1);
-    return '$number${units[unitIndex].name}/s';
+    if (bytes < mb) {
+      var whole = bytes ~/ kb;
+      final rem = bytes % kb;
+      var frac = (rem * 100 + kb ~/ 2) ~/ kb;
+      if (frac == 100) {
+        whole++;
+        frac = 0;
+      }
+      if (whole == 0 && frac == 0) {
+        return '<0.01KB/s';
+      }
+      if (whole < 1024) {
+        return frac == 0
+            ? '${whole}KB/s'
+            : '$whole.${frac.toString().padLeft(2, '0')}KB/s';
+      }
+    }
+    var mbWhole = bytes ~/ mb;
+    final mbRem = bytes % mb;
+    var mbFrac = (mbRem * 1000 + mb ~/ 2) ~/ mb;
+    if (mbFrac == 1000) {
+      mbWhole++;
+      mbFrac = 0;
+    }
+    return mbFrac == 0
+        ? '${mbWhole}MB/s'
+        : '$mbWhole.${mbFrac.toString().padLeft(3, '0')}MB/s';
   }
 
   @override

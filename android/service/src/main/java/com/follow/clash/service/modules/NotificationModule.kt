@@ -21,7 +21,10 @@ import com.follow.clash.core.Core
 import com.follow.clash.service.R
 import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.models.NotificationParams
+import com.follow.clash.service.models.Traffic
+import com.follow.clash.service.models.TrafficSpeedTracker
 import com.follow.clash.service.models.TrafficTextCache
+import com.follow.clash.service.models.parseTraffic
 import com.follow.clash.service.models.speedText
 import com.follow.clash.service.models.totalText
 import java.util.concurrent.atomic.AtomicBoolean
@@ -38,6 +41,7 @@ import kotlinx.coroutines.launch
 
 private const val REFRESH_INTERVAL_MS = 1_000L
 private const val SCREEN_RECOVERY_CHECK_MS = 5_000L
+private val ZERO_SPEED_TEXT = Traffic(0L, 0L).speedText
 
 private enum class ScreenSignal {
     OFF,
@@ -58,8 +62,10 @@ internal class NotificationModule(
     private val scope: CoroutineScope,
 ) : ServiceModule {
     private val notificationLock = Any()
-    private val speedCache = TrafficTextCache { it.speedText }
+    private val speedTracker = TrafficSpeedTracker()
     private val totalCache = TrafficTextCache { it.totalText }
+    private var lastSpeedText = ""
+    private var lastOnlyStatisticsProxy: Boolean? = null
     private val notificationManager: NotificationManager? by lazy {
         service.getSystemService<NotificationManager>()
     }
@@ -130,6 +136,10 @@ internal class NotificationModule(
         while (currentCoroutineContext().isActive) {
             delay(SCREEN_RECOVERY_CHECK_MS)
             if (isScreenOn()) {
+                synchronized(notificationLock) {
+                    speedTracker.reset()
+                    lastSpeedText = ""
+                }
                 return
             }
         }
@@ -163,23 +173,33 @@ internal class NotificationModule(
     private var lastPosted: ExtendedNotificationParams? = null
     private var stopped = false
 
-    private fun readTraffic(
-        cache: TrafficTextCache,
-        reader: () -> String,
-    ): String = runCatching {
-        cache.format(reader())
-    }.onFailure { error ->
-        GlobalState.log("Unable to read traffic: $error")
-    }.getOrDefault(cache.currentText)
-
-    private fun NotificationParams.toExtended(): ExtendedNotificationParams =
-        ExtendedNotificationParams(
+    private fun NotificationParams.toExtended(): ExtendedNotificationParams {
+        if (lastOnlyStatisticsProxy != null && lastOnlyStatisticsProxy != onlyStatisticsProxy) {
+            speedTracker.reset()
+            lastSpeedText = ""
+        }
+        lastOnlyStatisticsProxy = onlyStatisticsProxy
+        val rawTotal = runCatching {
+            Core.getTotalTraffic(onlyStatisticsProxy)
+        }.onFailure { error ->
+            GlobalState.log("Unable to read traffic: $error")
+        }.getOrNull()
+        val totalTraffic = rawTotal?.let(::parseTraffic)
+        val totalText = rawTotal?.let(totalCache::format) ?: totalCache.currentText
+        val speedText = if (totalTraffic != null) {
+            speedTracker.sample(totalTraffic)?.speedText?.also { lastSpeedText = it }
+                ?: lastSpeedText.ifEmpty { ZERO_SPEED_TEXT }
+        } else {
+            lastSpeedText
+        }
+        return ExtendedNotificationParams(
             title = title,
             stopText = stopText,
             showStopAction = showStopAction,
-            speedText = readTraffic(speedCache) { Core.getTraffic(onlyStatisticsProxy) },
-            totalText = readTraffic(totalCache) { Core.getTotalTraffic(onlyStatisticsProxy) },
+            speedText = speedText,
+            totalText = totalText,
         )
+    }
 
     private fun buildNotification(params: ExtendedNotificationParams) =
         with(notificationBuilder) {
@@ -240,6 +260,9 @@ internal class NotificationModule(
     override fun stop() {
         synchronized(notificationLock) {
             stopped = true
+            speedTracker.reset()
+            lastSpeedText = ""
+            lastOnlyStatisticsProxy = null
             lastPosted = null
             lastActionSignature = null
         }

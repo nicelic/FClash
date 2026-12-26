@@ -10,7 +10,7 @@ import 'feed_card.dart';
 
 const _minSpeedScale = 8 * 1024.0;
 const _axisGap = 8.0;
-const _wideHeaderBreakpoint = 400.0;
+const _wideHeaderBreakpoint = 480.0;
 
 class _SpeedColors {
   const _SpeedColors({
@@ -57,7 +57,7 @@ class NetworkSpeed extends StatelessWidget {
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
     final axisWidth = _measureAxisWidth(
-      '512MB/s',
+      '1024MB/s',
       axisLabelStyle,
       textDirection,
       textScaler,
@@ -226,15 +226,15 @@ class _SpeedLegend extends StatelessWidget {
         children: [
           _LegendItem(
             color: colors.upload,
-            text: '↑ ${traffic.up.traffic.show}/s',
+            text: '↑ ${traffic.up.networkSpeed.show}',
           ),
           _LegendItem(
             color: colors.download,
-            text: '↓ ${traffic.down.traffic.show}/s',
+            text: '↓ ${traffic.down.networkSpeed.show}',
           ),
           _LegendItem(
             color: colors.total,
-            text: '$totalLabel ${traffic.speed.traffic.show}/s',
+            text: '$totalLabel ${traffic.speed.networkSpeed.show}',
           ),
         ],
       ),

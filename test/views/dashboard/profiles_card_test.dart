@@ -172,7 +172,7 @@ void main() {
             find.ancestor(of: find.text('42%'), matching: find.byType(Tooltip)),
           )
           .message,
-      '${(42 * _gib).traffic.show} / ${(100 * _gib).traffic.show}',
+      '${(42 * _gib).trafficUsage.show} / ${(100 * _gib).trafficUsage.show}',
     );
   });
 

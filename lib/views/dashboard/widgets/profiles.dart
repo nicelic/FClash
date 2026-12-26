@@ -139,7 +139,7 @@ class _UsageText extends StatelessWidget {
     final used = info.upload + info.download;
     final percent = (used * 100 / info.total).clamp(0, 100).round();
     return Tooltip(
-      message: '${used.traffic.show} / ${info.total.traffic.show}',
+      message: '${used.trafficUsage.show} / ${info.total.trafficUsage.show}',
       child: Text(
         '$percent%',
         maxLines: 1,

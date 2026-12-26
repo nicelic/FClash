@@ -5,16 +5,23 @@ import 'package:flutter_test/flutter_test.dart';
 
 void main() {
   group('formatProcessTrafficBytes', () {
-    test('formats KB, MB, and GB with minimum unit KB', () {
-      expect(formatProcessTrafficBytes(0), '0 KB');
-      expect(formatProcessTrafficBytes(512), '<1 KB');
-      expect(formatProcessTrafficBytes(1024), '1 KB');
-      expect(formatProcessTrafficBytes(1536), '1.5 KB');
-      expect(formatProcessTrafficBytes(1024 * 1024 - 1), '1 MB');
-      expect(formatProcessTrafficBytes(1024 * 1024), '1 MB');
-      expect(formatProcessTrafficBytes((2.5 * 1024 * 1024).round()), '2.5 MB');
-      expect(formatProcessTrafficBytes(1024 * 1024 * 1024 - 1), '1 GB');
-      expect(formatProcessTrafficBytes(3 * 1024 * 1024 * 1024), '3 GB');
+    test('formats KB (2 dec), MB/GB (3 dec) without spaces', () {
+      expect(formatProcessTrafficBytes(0), '0.00KB');
+      expect(formatProcessTrafficBytes(5), '<0.01KB');
+      expect(formatProcessTrafficBytes(512), '0.50KB');
+      expect(formatProcessTrafficBytes(1024), '1.00KB');
+      expect(formatProcessTrafficBytes(1536), '1.50KB');
+      expect(formatProcessTrafficBytes(1024 * 1024 - 6), '1023.99KB');
+      expect(formatProcessTrafficBytes(1024 * 1024 - 5), '1.000MB');
+      expect(formatProcessTrafficBytes(1024 * 1024), '1.000MB');
+      expect(formatProcessTrafficBytes((2.5 * 1024 * 1024).round()), '2.500MB');
+      expect(formatProcessTrafficBytes(1024 * 1024 * 1024 - 525), '1023.999MB');
+      expect(formatProcessTrafficBytes(1024 * 1024 * 1024 - 524), '1.000GB');
+      expect(formatProcessTrafficBytes(3 * 1024 * 1024 * 1024), '3.000GB');
+      expect(
+        formatProcessTrafficBytes(1024 * 1024 * 1024 * 1024),
+        '1024.000GB',
+      );
     });
   });
 

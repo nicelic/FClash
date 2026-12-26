@@ -224,6 +224,10 @@ class _TrafficDataItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final formatted = value.trafficUsage;
+    final valueStyle = context.textTheme.bodySmall?.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       mainAxisSize: MainAxisSize.max,
@@ -238,16 +242,17 @@ class _TrafficDataItem extends StatelessWidget {
               const SizedBox(width: 8),
               Flexible(
                 flex: 1,
-                child: Text(
-                  value.traffic.value,
-                  style: context.textTheme.bodySmall,
-                  maxLines: 1,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(formatted.value, style: valueStyle, maxLines: 1),
                 ),
               ),
             ],
           ),
         ),
-        Text(value.traffic.unit, style: context.textTheme.bodySmall?.toLighter),
+        const SizedBox(width: 4),
+        Text(formatted.unit, style: valueStyle?.toLighter),
       ],
     );
   }
