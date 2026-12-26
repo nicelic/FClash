@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/num.dart';
+import 'package:fl_clash/models/common.dart';
 import 'package:test/test.dart';
 
 void main() {

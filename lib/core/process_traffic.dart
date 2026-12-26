@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/models/common.dart';
 
 final class ProcessTrafficRequest {
   final int sinceRev;
