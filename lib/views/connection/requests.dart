@@ -115,9 +115,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     scheduleMicrotask(() {
       if (mounted && _isPageActive && _isVisible) {
         updateWhenRouteSettled(
-          () => _listController.setTrackerInfos(
-            ref.read(requestsProvider).list,
-          ),
+          () =>
+              _listController.setTrackerInfos(ref.read(requestsProvider).list),
         );
       }
     });

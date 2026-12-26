@@ -92,10 +92,7 @@ void main() {
         isCoveringRoute(_TestPopupRoute(barrierColor: Colors.transparent)),
         isFalse,
       );
-      expect(
-        isCoveringRoute(_TestPopupRoute(barrierColor: null)),
-        isFalse,
-      );
+      expect(isCoveringRoute(_TestPopupRoute(barrierColor: null)), isFalse);
     });
   });
 
