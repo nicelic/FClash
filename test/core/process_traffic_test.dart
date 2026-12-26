@@ -57,6 +57,18 @@ void main() {
       );
       expect(byPath?.directUp, 100);
       expect(byPath?.proxyDown, 400);
+      expect(byPath?.total, 1000);
+      expect(
+        state.lookupTotal(
+          id: r'C:\Edge\msedge.exe',
+          processName: 'msedge.exe',
+          processPath: r'C:\Edge\msedge.exe',
+          matchType: AppAccessMatchType.processPath,
+          isAndroid: false,
+          isWindows: true,
+        ),
+        1000,
+      );
 
       final byName = state.lookup(
         id: 'msedge.exe',
@@ -70,9 +82,21 @@ void main() {
       expect(byName?.directDown, 220);
       expect(byName?.proxyUp, 330);
       expect(byName?.proxyDown, 440);
+      expect(byName?.total, 1100);
+      expect(
+        state.lookupTotal(
+          id: 'msedge.exe',
+          processName: 'msedge.exe',
+          processPath: r'C:\Edge\msedge.exe',
+          matchType: AppAccessMatchType.processName,
+          isAndroid: false,
+          isWindows: true,
+        ),
+        1100,
+      );
     });
 
-    test('looks up Android package names directly', () {
+    test('looks up Android packages and clears total on reset', () {
       final snapshot = ProcessTrafficSnapshot.fromJson({
         'rev': 1,
         'items': [
@@ -91,6 +115,44 @@ void main() {
       expect(item?.hasDirect, isFalse);
       expect(item?.hasProxy, isTrue);
       expect(item?.proxyDown, 8192);
+      expect(item?.total, 10240);
+      expect(
+        state.lookupTotal(
+          id: 'com.example.app',
+          processName: 'com.example.app',
+          processPath: '',
+          matchType: AppAccessMatchType.processName,
+          isAndroid: true,
+          isWindows: false,
+        ),
+        10240,
+      );
+      expect(
+        state.lookupTotal(
+          id: 'app.missing.pkg',
+          processName: 'app.missing.pkg',
+          processPath: '',
+          matchType: AppAccessMatchType.processName,
+          isAndroid: true,
+          isWindows: false,
+        ),
+        0,
+      );
+
+      final cleared = ProcessTrafficState.fromSnapshot(
+        const ProcessTrafficSnapshot(rev: 2),
+      );
+      expect(
+        cleared.lookupTotal(
+          id: 'com.example.app',
+          processName: 'com.example.app',
+          processPath: '',
+          matchType: AppAccessMatchType.processName,
+          isAndroid: true,
+          isWindows: false,
+        ),
+        0,
+      );
     });
   });
 }

@@ -20,8 +20,12 @@ import com.follow.clash.service.models.toCIDR
 import com.follow.clash.service.models.tunMtu
 import com.follow.clash.service.models.tunOptions
 import com.follow.clash.service.modules.ServiceModules
+import java.net.Inet4Address
+import java.net.Inet6Address
+import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import android.net.VpnService as SystemVpnService
 
 class VpnService : SystemVpnService(), ManagedService {
@@ -42,6 +46,70 @@ class VpnService : SystemVpnService(), ManagedService {
         getSystemService<ConnectivityManager>()
     }
     private val uidPackageNameMap = ConcurrentHashMap<Int, String>()
+    private val lastResolveWarnAt = AtomicLong(0L)
+
+    private fun logResolveFailure(message: String) {
+        val now = System.currentTimeMillis()
+        val last = lastResolveWarnAt.get()
+        if (last != 0L && now - last < RESOLVE_WARN_INTERVAL_MS) return
+        if (lastResolveWarnAt.compareAndSet(last, now)) {
+            GlobalState.log(message)
+        }
+    }
+
+    private fun queryConnectionOwnerUid(
+        manager: ConnectivityManager,
+        protocol: Int,
+        source: InetSocketAddress,
+        target: InetSocketAddress,
+    ): Int = runCatching {
+        manager.getConnectionOwnerUid(protocol, source, target)
+    }.getOrElse { error ->
+        logResolveFailure("getConnectionOwnerUid failed: $error")
+        -1
+    }
+
+    private fun toMappedIpv6(address: InetSocketAddress): InetSocketAddress? {
+        val raw = (address.address as? Inet4Address)?.address ?: return null
+        val mapped = ByteArray(16)
+        mapped[10] = 0xff.toByte()
+        mapped[11] = 0xff.toByte()
+        System.arraycopy(raw, 0, mapped, 12, 4)
+        return runCatching {
+            InetSocketAddress(Inet6Address.getByAddress(null, mapped, -1), address.port)
+        }.getOrNull()
+    }
+
+    private fun toIpv4(address: InetSocketAddress): InetSocketAddress? {
+        val raw = (address.address as? Inet6Address)?.address ?: return null
+        if (raw.size != 16) return null
+        for (i in 0..9) {
+            if (raw[i] != 0.toByte()) return null
+        }
+        if (raw[10] != 0xff.toByte() || raw[11] != 0xff.toByte()) return null
+        return runCatching {
+            InetSocketAddress(InetAddress.getByAddress(raw.copyOfRange(12, 16)), address.port)
+        }.getOrNull()
+    }
+
+    private fun alternateSocketPair(
+        source: InetSocketAddress,
+        target: InetSocketAddress,
+    ): Pair<InetSocketAddress, InetSocketAddress>? {
+        val src = source.address
+        val dst = target.address
+        if (src is Inet4Address && dst is Inet4Address) {
+            val mappedSource = toMappedIpv6(source) ?: return null
+            val mappedTarget = toMappedIpv6(target) ?: return null
+            return mappedSource to mappedTarget
+        }
+        if (src is Inet6Address || dst is Inet6Address) {
+            val ipv4Source = if (src is Inet4Address) source else toIpv4(source) ?: return null
+            val ipv4Target = if (dst is Inet4Address) target else toIpv4(target) ?: return null
+            return ipv4Source to ipv4Target
+        }
+        return null
+    }
 
     private fun resolveUid(
         protocol: Int,
@@ -51,17 +119,30 @@ class VpnService : SystemVpnService(), ManagedService {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
             return -1
         }
-        return connectivity?.getConnectionOwnerUid(protocol, source, target) ?: -1
+        val manager = connectivity ?: return -1
+        val uid = queryConnectionOwnerUid(manager, protocol, source, target)
+        if (uid >= 0) {
+            return uid
+        }
+        val alternate = alternateSocketPair(source, target) ?: return -1
+        return queryConnectionOwnerUid(manager, protocol, alternate.first, alternate.second)
     }
 
     private fun resolvePackage(uid: Int): String {
+        if (uid < 0) return ""
         val cached = uidPackageNameMap[uid]
-        if (cached != null) return cached
-        val packageName = packageManager
-            .getPackagesForUid(uid)
-            ?.firstOrNull()
-            ?.takeIf { it.isNotEmpty() }
-            .orEmpty()
+        if (!cached.isNullOrEmpty()) return cached
+        val packageName = runCatching {
+            packageManager
+                .getPackagesForUid(uid)
+                ?.firstOrNull()
+                ?.takeIf { it.isNotEmpty() }
+                .orEmpty()
+        }.getOrElse { error ->
+            logResolveFailure("getPackagesForUid($uid) failed: $error")
+            ""
+        }
+        if (packageName.isEmpty()) return ""
         return uidPackageNameMap.putIfAbsent(uid, packageName) ?: packageName
     }
 
@@ -302,5 +383,6 @@ class VpnService : SystemVpnService(), ManagedService {
         private const val NET_ANY = "0.0.0.0"
         private const val NET_ANY6 = "::"
         private const val LOCAL_HOST = "127.0.0.1"
+        private const val RESOLVE_WARN_INTERVAL_MS = 30_000L
     }
 }

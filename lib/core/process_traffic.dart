@@ -33,6 +33,8 @@ final class ProcessTrafficItem {
 
   bool get hasAny => hasDirect || hasProxy;
 
+  int get total => directUp + directDown + proxyUp + proxyDown;
+
   ProcessTrafficItem add(ProcessTrafficItem other) {
     return ProcessTrafficItem(
       key: key.isNotEmpty ? key : other.key,

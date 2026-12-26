@@ -556,7 +556,25 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                 entry,
           ];
 
+    final trafficState = ref.watch(processTrafficProvider);
+    final isWindows = _platformKey == 'windows';
+    final totalsById = <String, int>{
+      for (final entry in filtered)
+        entry.id: trafficState.lookupTotal(
+          id: entry.id,
+          processName: entry.processName,
+          processPath: entry.processPath,
+          matchType: entry.effectiveMatchType,
+          isAndroid: _isAndroid,
+          isWindows: isWindows,
+        ),
+    };
     filtered.sort((a, b) {
+      final aTotal = totalsById[a.id] ?? 0;
+      final bTotal = totalsById[b.id] ?? 0;
+      if (aTotal != bTotal) {
+        return bTotal.compareTo(aTotal);
+      }
       final aHasRule = a.action != null;
       final bHasRule = b.action != null;
       if (aHasRule != bHasRule) {
@@ -928,6 +946,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                         itemBuilder: (context, index) {
                           final entry = entries[index];
                           return _AppAccessListItem(
+                            key: ValueKey(entry.id),
                             entry: entry,
                             isAndroid: _isAndroid,
                             isWindows: _platformKey == 'windows',
@@ -970,6 +989,7 @@ class _AppAccessListItem extends StatelessWidget {
   final VoidCallback? onRemove;
 
   const _AppAccessListItem({
+    super.key,
     required this.entry,
     required this.isAndroid,
     required this.isWindows,

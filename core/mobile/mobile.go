@@ -29,6 +29,7 @@ func (c tunCallbacks) Protect(fd int) bool {
 func (c tunCallbacks) ResolveUid(protocol int, source, target string) int {
 	uid, err := c.handler.ResolveUid(int32(protocol), source, target)
 	if err != nil {
+		core.WarnProcessResolve("resolveUid", err)
 		return -1
 	}
 	return int(uid)
@@ -37,6 +38,7 @@ func (c tunCallbacks) ResolveUid(protocol int, source, target string) int {
 func (c tunCallbacks) ResolvePackage(uid int) string {
 	packageName, err := c.handler.ResolvePackage(int32(uid))
 	if err != nil {
+		core.WarnProcessResolve("resolvePackage", err)
 		return ""
 	}
 	return packageName

@@ -5,7 +5,6 @@ import com.follow.clash.core.mobile.ResultHandler
 import com.follow.clash.core.mobile.TunHandler
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.net.URI
 
 object Core {
     fun forceGC() = Mobile.forceGC()
@@ -17,10 +16,31 @@ object Core {
     fun resetNetwork() = Mobile.resetNetwork()
 
     private fun parseInetSocketAddress(address: String): InetSocketAddress {
-        val uri = URI("tcp://$address")
-        val host = requireNotNull(uri.host) { "Missing host in address: $address" }
-        require(uri.port >= 0) { "Missing port in address: $address" }
-        return InetSocketAddress(InetAddress.getByName(host), uri.port)
+        val trimmed = address.trim()
+        val host: String
+        val portText: String
+        if (trimmed.startsWith('[')) {
+            val closeBracket = trimmed.indexOf(']')
+            require(
+                closeBracket > 1 &&
+                    closeBracket + 1 < trimmed.length &&
+                    trimmed[closeBracket + 1] == ':',
+            ) { "Invalid address: $address" }
+            host = trimmed.substring(1, closeBracket)
+            portText = trimmed.substring(closeBracket + 2)
+        } else {
+            val colon = trimmed.lastIndexOf(':')
+            require(colon > 0 && colon + 1 < trimmed.length) {
+                "Invalid address: $address"
+            }
+            host = trimmed.substring(0, colon)
+            portText = trimmed.substring(colon + 1)
+        }
+        val port = requireNotNull(portText.toIntOrNull()) { "Invalid port in address: $address" }
+        require(port in 0..65535) { "Port out of range in address: $address" }
+        val cleanHost = host.substringBefore('%')
+        require(cleanHost.isNotEmpty()) { "Missing host in address: $address" }
+        return InetSocketAddress(InetAddress.getByName(cleanHost), port)
     }
 
     fun startTun(

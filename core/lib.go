@@ -13,6 +13,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"syscall"
+	"time"
 
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/process"
@@ -116,15 +117,35 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 		uid = th.callbacks.ResolveUid(protocol, source.String(), target.String())
 	}
 	if uid < 0 {
+		WarnProcessResolve("resolveUid", fmt.Errorf("invalid uid for %s -> %s", source.String(), target.String()))
 		return -1, ""
 	}
-	return uid, th.callbacks.ResolvePackage(uid)
+	packageName := th.callbacks.ResolvePackage(uid)
+	if packageName == "" {
+		WarnProcessResolve("resolvePackage", fmt.Errorf("empty package for uid %d", uid))
+	}
+	return uid, packageName
 }
 
 var (
-	installHooksOnce sync.Once
-	activeTunHandler atomic.Pointer[TunHandler]
+	installHooksOnce       sync.Once
+	activeTunHandler       atomic.Pointer[TunHandler]
+	lastProcessResolveWarn atomic.Int64
 )
+
+const processResolveWarnInterval = int64(30 * time.Second)
+
+// WarnProcessResolve rate-limits Android attribution failures so they surface in logs without packet spam.
+func WarnProcessResolve(stage string, err error) {
+	now := time.Now().UnixNano()
+	last := lastProcessResolveWarn.Load()
+	if last != 0 && now-last < processResolveWarnInterval {
+		return
+	}
+	if lastProcessResolveWarn.CompareAndSwap(last, now) {
+		log.Warnln("[Process] %s failed: %v", stage, err)
+	}
+}
 
 func installHooks() {
 	installHooksOnce.Do(func() {
@@ -153,6 +174,9 @@ func installHooks() {
 			uid, packageName := th.handleResolveProcess(src, dst)
 			if uid >= 0 {
 				metadata.Uid = uint32(uid)
+			}
+			if packageName == "" {
+				return "", process.ErrNotFound
 			}
 			return packageName, nil
 		}

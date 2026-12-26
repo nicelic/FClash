@@ -219,6 +219,25 @@ class ProcessTrafficState {
     );
     return byKey[normalizedPath] ?? byKey[id];
   }
+
+  int lookupTotal({
+    required String id,
+    required String processName,
+    required String processPath,
+    required AppAccessMatchType matchType,
+    required bool isAndroid,
+    required bool isWindows,
+  }) {
+    return lookup(
+          id: id,
+          processName: processName,
+          processPath: processPath,
+          matchType: matchType,
+          isAndroid: isAndroid,
+          isWindows: isWindows,
+        )?.total ??
+        0;
+  }
 }
 
 class ProcessTrafficStore extends Notifier<ProcessTrafficState>
