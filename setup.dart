@@ -343,14 +343,33 @@ Future<String> _patchRpmPackager() async {
       'app_package_maker_appimage.dart',
     ),
   );
+  final shellExecutorFile = File(
+    p.join(
+      localRepository,
+      'packages',
+      'unified_distributor',
+      'lib',
+      'src',
+      'utils',
+      'default_shell_executor.dart',
+    ),
+  );
   try {
     if (!appImageFile.existsSync()) {
       throw StateError('The flutter_distributor AppImage maker is missing.');
+    }
+    if (!shellExecutorFile.existsSync()) {
+      throw StateError('The flutter_distributor shell executor is missing.');
     }
     final appImageSource = await appImageFile.readAsString();
     final patchedAppImageSource = patchAppImagePackagerSource(appImageSource);
     if (patchedAppImageSource != appImageSource) {
       await appImageFile.writeAsString(patchedAppImageSource);
+    }
+    final shellSource = await shellExecutorFile.readAsString();
+    final patchedShellSource = patchShellExecutorSource(shellSource);
+    if (patchedShellSource != shellSource) {
+      await shellExecutorFile.writeAsString(patchedShellSource);
     }
   } catch (_) {
     await tempRoot.delete(recursive: true);
@@ -449,10 +468,88 @@ String patchAppImagePackagerSource(String source) {
       _sequentialAppImageCopyBlock,
     );
   }
+  if (patched.contains(_upstreamIncludeCopyHead) &&
+      patched.contains(_upstreamIncludeCopyTail)) {
+    patched = patched
+        .replaceFirst(
+          _upstreamIncludeCopyHead,
+          '      for (final so in makeConfig.include) {',
+        )
+        .replaceFirst(
+          _upstreamIncludeCopyTail,
+          '      }\n\n      var outputMakeConfig',
+        );
+  } else if (!patched.contains('for (final so in makeConfig.include) {')) {
+    throw StateError(
+      'The flutter_distributor AppImage include loop format is unsupported.',
+    );
+  }
   if (patched.contains(stderrGuard)) {
     patched = patched.replaceAll(stderrGuard, safeStderrGuard);
   }
   return patched;
+}
+
+const _upstreamIncludeCopyHead = r'''
+      await Future.wait(
+        makeConfig.include.map((so) async {''';
+
+const _upstreamIncludeCopyTail = r'''
+        }),
+      );
+
+      var outputMakeConfig''';
+
+const _upstreamShellDrainBlock = r'''
+    String? stdoutStr;
+    String? stderrStr;
+
+    process.stdout.listen((data) {
+      String msg = convertToString(data);
+      stdoutStr = '${stdoutStr ?? ''}$msg';
+      stdout.write(msg.brightBlack());
+    });
+    process.stderr.listen((data) {
+      String msg = convertToString(data);
+      stderrStr = '${stderrStr ?? ''}$msg';
+      stderr.write(msg.brightRed());
+    });
+    int exitCode = await process.exitCode;
+    return ProcessResult(process.pid, exitCode, stdoutStr, stderrStr);''';
+
+const _awaitedShellDrainBlock = r'''
+    var stdoutStr = '';
+    var stderrStr = '';
+
+    final stdoutDone = process.stdout.listen((data) {
+      String msg = convertToString(data);
+      stdoutStr = '$stdoutStr$msg';
+      stdout.write(msg.brightBlack());
+    }).asFuture<void>();
+    final stderrDone = process.stderr.listen((data) {
+      String msg = convertToString(data);
+      stderrStr = '$stderrStr$msg';
+      stderr.write(msg.brightRed());
+    }).asFuture<void>();
+    final exitCode = await process.exitCode;
+    await Future.wait([stdoutDone, stderrDone]);
+    return ProcessResult(process.pid, exitCode, stdoutStr, stderrStr);''';
+
+/// Awaits stdout/stderr draining before returning process results.
+String patchShellExecutorSource(String source) {
+  final alreadyPatched = source.contains(
+    'await Future.wait([stdoutDone, stderrDone]);',
+  );
+  if (alreadyPatched) return source;
+  if (!source.contains(_upstreamShellDrainBlock)) {
+    throw StateError(
+      'The flutter_distributor shell executor format is unsupported.',
+    );
+  }
+  return source.replaceFirst(
+    _upstreamShellDrainBlock,
+    _awaitedShellDrainBlock,
+  );
 }
 
 String _detectArch() {
