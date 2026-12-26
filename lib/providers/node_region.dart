@@ -13,16 +13,35 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
-import 'package:flutter/foundation.dart' show mapEquals;
+import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 // Keep well below `probeConcurrency` (8) in core/probe.go so dashboard probes
 // stay responsive.
 const maxConcurrentNodeRegionProbes = 3;
 const nodeRegionCacheMaxEntries = 1000;
+const nodeRegionMaxIps = 20;
+const nodeRegionSuccessCooldown = Duration(seconds: 60);
+const nodeRegionFailureCooldown = Duration(seconds: 15);
+const nodeRegionSecondaryTimeout = Duration(seconds: 3);
+
 const nodeRegionSources = [
   'https://www.cloudflare.com/cdn-cgi/trace',
   'https://api.country.is',
+];
+
+const nodeRegionIpv4Sources = [
+  'https://1.1.1.1/cdn-cgi/trace',
+  'https://api4.ipify.org',
+  'https://v4.ident.me',
+  'https://ipv4.icanhazip.com',
+];
+
+const nodeRegionIpv6Sources = [
+  'https://[2606:4700:4700::1111]/cdn-cgi/trace',
+  'https://api6.ipify.org',
+  'https://v6.ident.me',
+  'https://ipv6.icanhazip.com',
 ];
 
 const _persistDebounce = Duration(seconds: 2);
@@ -43,6 +62,147 @@ String? normalizeRegionCode(String? raw) {
   return code;
 }
 
+List<String> mergeNodeIps(
+  Iterable<String> existing,
+  Iterable<String> incoming, {
+  int maxIps = nodeRegionMaxIps,
+}) {
+  final seen = <String>{};
+  final result = <String>[];
+  void add(String raw) {
+    if (result.length >= maxIps) {
+      return;
+    }
+    final ip = normalizePublicIp(raw);
+    if (ip == null) {
+      return;
+    }
+    final key = canonicalPublicIpKey(ip);
+    if (key == null || !seen.add(key)) {
+      return;
+    }
+    result.add(ip);
+  }
+
+  for (final ip in incoming) {
+    add(ip);
+  }
+  for (final ip in existing) {
+    add(ip);
+  }
+  return List<String>.unmodifiable(result);
+}
+
+class NodeRegionEntry {
+  NodeRegionEntry({
+    required this.countryCode,
+    Iterable<String> ips = const [],
+  }) : ips = List<String>.unmodifiable(ips);
+
+  final String countryCode;
+  final List<String> ips;
+
+  @override
+  bool operator ==(Object other) =>
+      other is NodeRegionEntry &&
+      other.countryCode == countryCode &&
+      listEquals(other.ips, ips);
+
+  @override
+  int get hashCode => Object.hash(countryCode, Object.hashAll(ips));
+}
+
+typedef _ParsedProbe = ({String? ip, String? countryCode});
+
+enum _IpFamily { any, v4, v6 }
+
+bool _matchesFamily(String ip, _IpFamily family) {
+  if (family == _IpFamily.any) {
+    return true;
+  }
+  final address = InternetAddress.tryParse(ip);
+  if (address == null) {
+    return false;
+  }
+  final raw = address.rawAddress;
+  final isV4Mapped =
+      raw.length == 16 &&
+      raw.take(10).every((byte) => byte == 0) &&
+      raw[10] == 0xff &&
+      raw[11] == 0xff;
+  final isV4 = address.type == InternetAddressType.IPv4 || isV4Mapped;
+  return family == _IpFamily.v4 ? isV4 : !isV4;
+}
+
+_ParsedProbe? _parseNodeProbeResult(
+  OutboundIpResult? result,
+  _IpFamily family,
+) {
+  if (result == null || result.error != null || result.body.isEmpty) {
+    return null;
+  }
+  final body = result.body.trim();
+  if (body.isEmpty) {
+    return null;
+  }
+  final url = result.url;
+  String? ip;
+  String? code;
+  if (url.endsWith('/cdn-cgi/trace')) {
+    try {
+      final info = IpInfo.fromCloudflareTrace(body);
+      ip = normalizePublicIp(info.ip);
+      code = normalizeRegionCode(info.countryCode);
+    } on FormatException {
+      return null;
+    }
+  } else if (url == 'https://api.country.is') {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map<String, dynamic>) {
+        final rawIp = decoded['ip'];
+        final rawCountry = decoded['country'];
+        ip = rawIp is String ? normalizePublicIp(rawIp) : null;
+        code = rawCountry is String ? normalizeRegionCode(rawCountry) : null;
+      }
+    } on FormatException {
+      return null;
+    }
+  } else {
+    ip = normalizePublicIp(body);
+  }
+  if (ip != null && !_matchesFamily(ip, family)) {
+    ip = null;
+  }
+  if (ip == null && code == null) {
+    return null;
+  }
+  return (ip: ip, countryCode: code);
+}
+
+NodeRegionEntry? _decodeCacheEntry(Object? raw) {
+  if (raw is String) {
+    final code = normalizeRegionCode(raw);
+    return code == null ? null : NodeRegionEntry(countryCode: code);
+  }
+  if (raw is Map<String, dynamic>) {
+    final rawCode = raw['code'];
+    if (rawCode is! String) {
+      return null;
+    }
+    final code = normalizeRegionCode(rawCode);
+    if (code == null) {
+      return null;
+    }
+    final rawIps = raw['ips'];
+    final ips = rawIps is List
+        ? mergeNodeIps(const [], rawIps.whereType<String>())
+        : const <String>[];
+    return NodeRegionEntry(countryCode: code, ips: ips);
+  }
+  return null;
+}
+
 class NodeRegionCacheStore {
   NodeRegionCacheStore({
     Future<Directory> Function()? directoryLoader,
@@ -60,8 +220,8 @@ class NodeRegionCacheStore {
     return File('${dir.path}${Platform.pathSeparator}$_fileName');
   }
 
-  Future<Map<String, String>> load() async {
-    final result = <String, String>{};
+  Future<Map<String, NodeRegionEntry>> load() async {
+    final result = <String, NodeRegionEntry>{};
     try {
       final file = await _cacheFile();
       if (!await file.exists()) {
@@ -72,16 +232,15 @@ class NodeRegionCacheStore {
         return result;
       }
       for (final entry in decoded.entries) {
-        final value = entry.value;
-        if (!entry.key.contains('\u0000') || value is! String) {
+        if (!entry.key.contains('\u0000')) {
           continue;
         }
-        final code = normalizeRegionCode(value);
-        if (code == null) {
+        final parsed = _decodeCacheEntry(entry.value);
+        if (parsed == null) {
           continue;
         }
         result.remove(entry.key);
-        result[entry.key] = code;
+        result[entry.key] = parsed;
       }
       while (result.length > maxEntries) {
         result.remove(result.keys.first);
@@ -90,13 +249,20 @@ class NodeRegionCacheStore {
     return result;
   }
 
-  Future<void> save(Map<String, String> snapshot) {
+  Future<void> save(Map<String, NodeRegionEntry> snapshot) {
+    final payload = <String, Object>{
+      for (final entry in snapshot.entries)
+        entry.key: {
+          'code': entry.value.countryCode,
+          if (entry.value.ips.isNotEmpty) 'ips': entry.value.ips,
+        },
+    };
     _writeChain = _writeChain.then((_) async {
       try {
         final file = await _cacheFile();
         await file.parent.create(recursive: true);
         final temp = File('${file.path}.tmp');
-        await temp.writeAsString(jsonEncode(snapshot));
+        await temp.writeAsString(jsonEncode(payload));
         await temp.rename(file.path);
       } catch (_) {}
     });
@@ -104,20 +270,29 @@ class NodeRegionCacheStore {
   }
 }
 
+final nodeRegionClockProvider = Provider<DateTime Function()>(
+  (_) => DateTime.now,
+);
+
 final nodeRegionCacheStoreProvider = Provider<NodeRegionCacheStore>(
   (_) => NodeRegionCacheStore(),
 );
 
 final nodeRegionProvider =
-    NotifierProvider<NodeRegionStore, Map<String, String>>(NodeRegionStore.new);
+    NotifierProvider<NodeRegionStore, Map<String, NodeRegionEntry>>(
+      NodeRegionStore.new,
+    );
 
-class NodeRegionStore extends Notifier<Map<String, String>> {
+class NodeRegionStore extends Notifier<Map<String, NodeRegionEntry>> {
   final TaskPool _pool = TaskPool(maxConcurrentNodeRegionProbes);
-  final LinkedHashMap<String, String> _cache = LinkedHashMap<String, String>();
+  final LinkedHashMap<String, NodeRegionEntry> _cache =
+      LinkedHashMap<String, NodeRegionEntry>();
   final Map<String, int> _inFlight = {};
+  final Map<String, DateTime> _cooldownUntil = {};
   final Set<int> _removedDuringLoad = {};
 
   late NodeRegionCacheStore _store;
+  late DateTime Function() _now;
   Future<void>? _loadFuture;
   bool _loaded = false;
   bool _dirtyState = false;
@@ -128,8 +303,9 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
   int _nextToken = 0;
 
   @override
-  Map<String, String> build() {
+  Map<String, NodeRegionEntry> build() {
     _store = ref.read(nodeRegionCacheStoreProvider);
+    _now = ref.read(nodeRegionClockProvider);
     ref.onDispose(_disposeTimers);
     ref.listen(coreStatusProvider, (_, next) {
       if (next != CoreStatus.connected) {
@@ -155,6 +331,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
   void _disposeTimers() {
     _generation++;
     _inFlight.clear();
+    _cooldownUntil.clear();
     _flushTimer?.cancel();
     _flushTimer = null;
     _persistTimer?.cancel();
@@ -175,7 +352,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
     if (!ref.mounted) {
       return;
     }
-    final merged = <String, String>{};
+    final merged = <String, NodeRegionEntry>{};
     final removedPrefixes = [
       for (final id in _removedDuringLoad) _profileKeyPrefix(id),
     ];
@@ -186,8 +363,13 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       merged[entry.key] = entry.value;
     }
     for (final entry in _cache.entries) {
-      merged.remove(entry.key);
-      merged[entry.key] = entry.value;
+      final previous = merged.remove(entry.key);
+      merged[entry.key] = NodeRegionEntry(
+        countryCode: entry.value.countryCode,
+        ips: previous == null
+            ? entry.value.ips
+            : mergeNodeIps(previous.ips, entry.value.ips),
+      );
     }
     while (merged.length > _store.maxEntries) {
       merged.remove(merged.keys.first);
@@ -199,7 +381,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
     _loaded = true;
     _removedDuringLoad.clear();
     if (!mapEquals(_cache, state)) {
-      state = Map<String, String>.unmodifiable(_cache);
+      state = Map<String, NodeRegionEntry>.unmodifiable(_cache);
     }
     if (shouldPersist) {
       _schedulePersist();
@@ -217,12 +399,17 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       unawaited(_ensureLoaded());
     }
     final gen = _generation;
+    final now = _now();
     for (final target in targets) {
       if (target.name.isEmpty || unprobeableProxyTypes.contains(target.type)) {
         continue;
       }
       final key = nodeRegionKey(profileId, target.name);
       if (_inFlight.containsKey(key)) {
+        continue;
+      }
+      final cooldownUntil = _cooldownUntil[key];
+      if (cooldownUntil != null && now.isBefore(cooldownUntil)) {
         continue;
       }
       final token = ++_nextToken;
@@ -248,19 +435,83 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
     required int generation,
     required int token,
   }) async {
+    var succeeded = false;
+    var aborted = false;
     try {
       if (!_isCurrentRun(profileId, key, generation, token)) {
+        aborted = true;
         return;
       }
-      final code = await _lookupRegion(
-        ref.read(coreHandlerProvider),
-        proxyName,
+      final core = ref.read(coreHandlerProvider);
+      String? code;
+      final discoveredIps = <String>[];
+
+      void recordPartial(String? nextCode, String? nextIp) {
+        if (!_isCurrentRun(profileId, key, generation, token)) {
+          return;
+        }
+        if (nextCode != null) {
+          code ??= nextCode;
+        }
+        if (nextIp != null) {
+          discoveredIps.add(nextIp);
+        }
+        final effectiveCode = code ?? _cache[key]?.countryCode;
+        if (effectiveCode == null) {
+          return;
+        }
+        succeeded = true;
+        _record(key, code: effectiveCode, incomingIps: discoveredIps);
+      }
+
+      final v4 = await _probeFamily(
+        core: core,
+        proxyName: proxyName,
+        urls: nodeRegionIpv4Sources,
+        family: _IpFamily.v4,
+        timeout: outboundIpTimeoutDuration,
       );
-      if (code == null || !_isCurrentRun(profileId, key, generation, token)) {
+      if (!_isCurrentRun(profileId, key, generation, token)) {
+        aborted = true;
         return;
       }
-      _record(key, code);
+      if (v4 != null) {
+        recordPartial(v4.countryCode, v4.ip);
+      }
+
+      final v6 = await _probeFamily(
+        core: core,
+        proxyName: proxyName,
+        urls: nodeRegionIpv6Sources,
+        family: _IpFamily.v6,
+        timeout: nodeRegionSecondaryTimeout,
+      );
+      if (!_isCurrentRun(profileId, key, generation, token)) {
+        aborted = true;
+        return;
+      }
+      if (v6 != null) {
+        recordPartial(v6.countryCode, v6.ip);
+      }
+
+      if (code == null) {
+        final geo = await _probeFamily(
+          core: core,
+          proxyName: proxyName,
+          urls: nodeRegionSources,
+          family: _IpFamily.any,
+          timeout: outboundIpTimeoutDuration,
+        );
+        if (!_isCurrentRun(profileId, key, generation, token)) {
+          aborted = true;
+          return;
+        }
+        if (geo != null) {
+          recordPartial(geo.countryCode, geo.ip);
+        }
+      }
     } catch (error) {
+      aborted = true;
       if (error is CoreMethodException && error.isCoreUnavailable) {
         cancelPending();
       }
@@ -271,6 +522,12 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
     } finally {
       if (_inFlight[key] == token) {
         _inFlight.remove(key);
+        if (!aborted && ref.mounted && generation == _generation) {
+          final cooldown = succeeded
+              ? nodeRegionSuccessCooldown
+              : nodeRegionFailureCooldown;
+          _cooldownUntil[key] = _now().add(cooldown);
+        }
       }
     }
   }
@@ -282,15 +539,21 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
         profileId == ref.read(currentProfileIdProvider);
   }
 
-  // Request one URL at a time so core/outbound_ip.go never fans out 3 slots
-  // per node.
-  Future<String?> _lookupRegion(CoreController core, String proxyName) async {
-    for (final url in nodeRegionSources) {
+  // Request one URL at a time so core/outbound_ip.go never races multiple
+  // slots per node.
+  Future<_ParsedProbe?> _probeFamily({
+    required CoreController core,
+    required String proxyName,
+    required List<String> urls,
+    required _IpFamily family,
+    required Duration timeout,
+  }) async {
+    for (final url in urls) {
       final result = await core.outboundIp(
         OutboundIpParams(
           proxyName: proxyName,
           urls: [url],
-          timeout: outboundIpTimeoutDuration.inMilliseconds,
+          timeout: timeout.inMilliseconds,
         ),
       );
       if (result == null || result.error == 'timeout') {
@@ -299,18 +562,25 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       if (result.error != null) {
         continue;
       }
-      final code = normalizeRegionCode(parseOutboundIp(result)?.countryCode);
-      if (code != null) {
-        return code;
+      final parsed = _parseNodeProbeResult(result, family);
+      if (parsed != null) {
+        return parsed;
       }
     }
     return null;
   }
 
-  void _record(String key, String code) {
-    final unchanged = _cache[key] == code;
+  void _record(
+    String key, {
+    required String code,
+    required List<String> incomingIps,
+  }) {
+    final previous = _cache[key];
+    final nextIps = mergeNodeIps(previous?.ips ?? const [], incomingIps);
+    final next = NodeRegionEntry(countryCode: code, ips: nextIps);
+    final unchanged = previous == next;
     _cache.remove(key);
-    _cache[key] = code;
+    _cache[key] = next;
     if (unchanged) {
       return;
     }
@@ -334,7 +604,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       return;
     }
     _dirtyState = false;
-    state = Map<String, String>.unmodifiable(_cache);
+    state = Map<String, NodeRegionEntry>.unmodifiable(_cache);
   }
 
   void _schedulePersist() {
@@ -362,7 +632,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       return;
     }
     _dirtyDisk = false;
-    unawaited(_store.save(Map<String, String>.of(_cache)));
+    unawaited(_store.save(Map<String, NodeRegionEntry>.of(_cache)));
   }
 
   void removeProfile(int profileId) {
@@ -373,6 +643,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       _removedDuringLoad.add(profileId);
     }
     final prefix = _profileKeyPrefix(profileId);
+    _cooldownUntil.removeWhere((key, _) => key.startsWith(prefix));
     final before = _cache.length;
     _cache.removeWhere((key, _) => key.startsWith(prefix));
     final removed = _cache.length != before;
@@ -380,7 +651,7 @@ class NodeRegionStore extends Notifier<Map<String, String>> {
       _dirtyState = false;
       _flushTimer?.cancel();
       _flushTimer = null;
-      state = Map<String, String>.unmodifiable(_cache);
+      state = Map<String, NodeRegionEntry>.unmodifiable(_cache);
     }
     if (removed || !_loaded) {
       _dirtyDisk = true;

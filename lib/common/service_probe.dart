@@ -640,6 +640,40 @@ bool _isUsablePublicIp(InternetAddress address) {
   return true;
 }
 
+String? normalizePublicIp(String? raw) {
+  if (raw == null) {
+    return null;
+  }
+  final trimmed = raw.trim().toLowerCase();
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  final address = InternetAddress.tryParse(trimmed);
+  if (address == null || !_isUsablePublicIp(address)) {
+    return null;
+  }
+  return trimmed;
+}
+
+String? canonicalPublicIpKey(String raw) {
+  final address = InternetAddress.tryParse(raw.trim());
+  if (address == null || !_isUsablePublicIp(address)) {
+    return null;
+  }
+  final bytes = address.rawAddress;
+  final isV4Mapped =
+      bytes.length == 16 &&
+      bytes.take(10).every((byte) => byte == 0) &&
+      bytes[10] == 0xff &&
+      bytes[11] == 0xff;
+  final normalized = isV4Mapped ? bytes.sublist(12) : bytes;
+  final buffer = StringBuffer();
+  for (final byte in normalized) {
+    buffer.write(byte.toRadixString(16).padLeft(2, '0'));
+  }
+  return buffer.toString();
+}
+
 class OutboundIpRotator {
   int _cursor = 0;
 

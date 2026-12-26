@@ -8,6 +8,7 @@ import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'bubble.dart';
 import 'common.dart';
 
 void selectGroupProxy(
@@ -34,7 +35,7 @@ void selectGroupProxy(
   );
 }
 
-class ProxyCard extends ConsumerWidget {
+class ProxyCard extends ConsumerStatefulWidget {
   final String groupName;
   final Proxy proxy;
   final GroupType groupType;
@@ -50,39 +51,31 @@ class ProxyCard extends ConsumerWidget {
     required this.type,
   });
 
-  Measure get measure => globalState.measure;
+  @override
+  ConsumerState<ProxyCard> createState() => _ProxyCardState();
+}
 
-  Widget _buildProxyNameText(BuildContext context) {
-    if (type == ProxyCardType.min) {
-      return SizedBox(
-        height: measure.bodyMediumHeight * 1,
-        child: EmojiText(
-          proxy.name,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.bodyMedium,
-        ),
-      );
-    } else {
-      return SizedBox(
-        height: measure.bodyMediumHeight * 2,
-        child: EmojiText(
-          proxy.name,
-          maxLines: 2,
-          overflow: TextOverflow.ellipsis,
-          style: context.textTheme.bodyMedium,
-        ),
-      );
-    }
-  }
+class _ProxyCardState extends ConsumerState<ProxyCard> {
+  final GlobalKey _cardKey = GlobalKey();
+  final ProxyCardTapGuard _tapGuard = ProxyCardTapGuard();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final measure = globalState.measure;
     final statusRowHeight = getProxyStatusRowHeight();
-    final delayText = _DelayText(proxy: proxy, testUrl: testUrl);
-    final proxyNameText = _buildProxyNameText(context);
+    final proxy = widget.proxy;
+    final groupName = widget.groupName;
+    final groupType = widget.groupType;
+    final type = widget.type;
+    final delayText = _DelayText(proxy: proxy, testUrl: widget.testUrl);
+    final proxyNameText = _ProxyNameText(
+      proxyName: proxy.name,
+      type: type,
+      anchorKey: _cardKey,
+      tapGuard: _tapGuard,
+    );
     return Stack(
+      key: _cardKey,
       children: [
         Consumer(
           builder: (_, ref, child) {
@@ -92,8 +85,11 @@ class ProxyCard extends ConsumerWidget {
             return CommonCard(
               radius: AppCorner.lg,
               enterActionsOnRight: true,
-              key: key,
+              key: widget.key,
               onPressed: () {
+                if (_tapGuard.consumeIfSuppressed()) {
+                  return;
+                }
                 selectGroupProxy(
                   ref,
                   groupName: groupName,
@@ -123,6 +119,8 @@ class ProxyCard extends ConsumerWidget {
                       _ProxyFlag(
                         proxyName: proxy.name,
                         height: statusRowHeight,
+                        anchorKey: _cardKey,
+                        tapGuard: _tapGuard,
                       ),
                       delayText,
                     ],
@@ -306,11 +304,58 @@ class _DelayTextState extends ConsumerState<_DelayText> {
   }
 }
 
+class _ProxyNameText extends ConsumerWidget {
+  const _ProxyNameText({
+    required this.proxyName,
+    required this.type,
+    required this.anchorKey,
+    required this.tapGuard,
+  });
+
+  final String proxyName;
+  final ProxyCardType type;
+  final GlobalKey anchorKey;
+  final ProxyCardTapGuard tapGuard;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final measure = globalState.measure;
+    final isMin = type == ProxyCardType.min;
+    final server = ref.watch(
+      nodeServerProvider.select((state) => state[proxyName]),
+    );
+    final items = server == null || server.isEmpty
+        ? const <String>[]
+        : [server];
+    return SizedBox(
+      height: measure.bodyMediumHeight * (isMin ? 1 : 2),
+      child: ProxyInfoBubbleTrigger(
+        anchorKey: anchorKey,
+        tapGuard: tapGuard,
+        items: items,
+        child: EmojiText(
+          proxyName,
+          maxLines: isMin ? 1 : 2,
+          overflow: TextOverflow.ellipsis,
+          style: context.textTheme.bodyMedium,
+        ),
+      ),
+    );
+  }
+}
+
 class _ProxyFlag extends ConsumerWidget {
-  const _ProxyFlag({required this.proxyName, required this.height});
+  const _ProxyFlag({
+    required this.proxyName,
+    required this.height,
+    required this.anchorKey,
+    required this.tapGuard,
+  });
 
   final String proxyName;
   final double height;
+  final GlobalKey anchorKey;
+  final ProxyCardTapGuard tapGuard;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -319,21 +364,26 @@ class _ProxyFlag extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     final key = nodeRegionKey(profileId, proxyName);
-    final countryCode = ref.watch(
+    final entry = ref.watch(
       nodeRegionProvider.select((state) => state[key]),
     );
-    if (countryCode == null) {
+    if (entry == null) {
       return const SizedBox.shrink();
     }
-    return SizedBox(
-      height: height,
-      child: Center(
-        child: Text(
-          countryCode.countryFlagEmoji,
-          style: TextStyle(
-            fontFamily: FontFamily.twEmoji.value,
-            fontSize: height * 0.9,
-            height: 1,
+    return ProxyInfoBubbleTrigger(
+      anchorKey: anchorKey,
+      tapGuard: tapGuard,
+      items: entry.ips,
+      child: SizedBox(
+        height: height,
+        child: Center(
+          child: Text(
+            entry.countryCode.countryFlagEmoji,
+            style: TextStyle(
+              fontFamily: FontFamily.twEmoji.value,
+              fontSize: height * 0.9,
+              height: 1,
+            ),
           ),
         ),
       ),

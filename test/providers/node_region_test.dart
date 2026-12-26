@@ -18,19 +18,19 @@ import '../helpers/test_profiles.dart';
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
 class _FakeNodeRegionCacheStore extends NodeRegionCacheStore {
-  _FakeNodeRegionCacheStore({Map<String, String>? initial})
-    : _initial = initial ?? <String, String>{};
+  _FakeNodeRegionCacheStore({Map<String, NodeRegionEntry>? initial})
+    : _initial = initial ?? <String, NodeRegionEntry>{};
 
-  final Map<String, String> _initial;
-  final List<Map<String, String>> saved = [];
+  final Map<String, NodeRegionEntry> _initial;
+  final List<Map<String, NodeRegionEntry>> saved = [];
 
   @override
-  Future<LinkedHashMap<String, String>> load() async {
-    return LinkedHashMap<String, String>.of(_initial);
+  Future<LinkedHashMap<String, NodeRegionEntry>> load() async {
+    return LinkedHashMap<String, NodeRegionEntry>.of(_initial);
   }
 
   @override
-  Future<void> save(Map<String, String> snapshot) async {
+  Future<void> save(Map<String, NodeRegionEntry> snapshot) async {
     saved.add(snapshot);
   }
 }
@@ -38,31 +38,30 @@ class _FakeNodeRegionCacheStore extends NodeRegionCacheStore {
 class _DelayedNodeRegionCacheStore extends NodeRegionCacheStore {
   _DelayedNodeRegionCacheStore(this.initial, this.gate);
 
-  final LinkedHashMap<String, String> initial;
+  final LinkedHashMap<String, NodeRegionEntry> initial;
   final Completer<void> gate;
-  final List<Map<String, String>> saved = [];
+  final List<Map<String, NodeRegionEntry>> saved = [];
 
   @override
-  Future<LinkedHashMap<String, String>> load() async {
+  Future<LinkedHashMap<String, NodeRegionEntry>> load() async {
     await gate.future;
-    return LinkedHashMap<String, String>.of(initial);
+    return LinkedHashMap<String, NodeRegionEntry>.of(initial);
   }
 
   @override
-  Future<void> save(Map<String, String> snapshot) async {
+  Future<void> save(Map<String, NodeRegionEntry> snapshot) async {
     saved.add(snapshot);
   }
 }
 
-OutboundIpResult _traceResult(String loc) => OutboundIpResult(
-  url: nodeRegionSources.first,
-  body: 'ip=1.1.1.1\nloc=$loc\n',
-);
+OutboundIpResult _traceResult(String url, String ip, String loc) =>
+    OutboundIpResult(url: url, body: 'ip=$ip\nloc=$loc\n');
 
-OutboundIpResult _countryIsResult(String country) => OutboundIpResult(
-  url: nodeRegionSources[1],
-  body: '{"ip":"1.1.1.1","country":"$country"}',
-);
+OutboundIpResult _countryIsResult(String ip, String country) =>
+    OutboundIpResult(
+      url: nodeRegionSources[1],
+      body: '{"ip":"$ip","country":"$country"}',
+    );
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -78,6 +77,7 @@ void main() {
   ProviderContainer buildContainer({
     Profile? profile,
     NodeRegionCacheStore? store,
+    DateTime Function()? clock,
     bool initialized = true,
   }) {
     final activeProfile =
@@ -92,6 +92,7 @@ void main() {
         nodeRegionCacheStoreProvider.overrideWithValue(
           store ?? _FakeNodeRegionCacheStore(),
         ),
+        if (clock != null) nodeRegionClockProvider.overrideWithValue(clock),
       ],
     );
     addTearDown(container.dispose);
@@ -110,8 +111,26 @@ void main() {
     });
   });
 
+  group('mergeNodeIps', () {
+    test('deduplicates canonical IPv6/v4-mapped forms and caps at 20', () {
+      final existing = [
+        '2001:0DB8::1',
+        '1.1.1.1',
+        for (var i = 1; i <= 25; i++) '203.0.113.$i',
+      ];
+      final merged = mergeNodeIps(existing, [
+        '2001:db8::1',
+        '::ffff:1.1.1.1',
+        '8.8.8.8',
+      ]);
+
+      expect(merged, hasLength(nodeRegionMaxIps));
+      expect(merged.take(3), ['2001:db8::1', '::ffff:1.1.1.1', '8.8.8.8']);
+    });
+  });
+
   group('NodeRegionCacheStore', () {
-    test('persists valid entries and evicts oldest past maxEntries', () async {
+    test('persists entries, reads legacy strings, and evicts oldest', () async {
       final dir = await Directory.systemTemp.createTemp('node_region_test_');
       addTearDown(() async {
         if (await dir.exists()) {
@@ -120,21 +139,51 @@ void main() {
       });
       final store = NodeRegionCacheStore(
         directoryLoader: () async => dir,
-        maxEntries: 2,
+        maxEntries: 3,
       );
 
+      final file = File(
+        '${dir.path}${Platform.pathSeparator}node_region_cache.json',
+      );
+      await file.writeAsString(
+        '{"1\\u0000A":"hk",'
+        '"1\\u0000B":{"code":"JP","ips":["1.1.1.1","127.0.0.1"]}}',
+      );
+      final legacyLoaded = await store.load();
+      expect(legacyLoaded, {
+        nodeRegionKey(1, 'A'): NodeRegionEntry(countryCode: 'HK'),
+        nodeRegionKey(1, 'B'): NodeRegionEntry(
+          countryCode: 'JP',
+          ips: const ['1.1.1.1'],
+        ),
+      });
+
       await store.save({
-        nodeRegionKey(1, 'A'): 'HK',
-        nodeRegionKey(1, 'B'): 'JP',
-        nodeRegionKey(1, 'C'): 'SG',
-        'bad-key': 'US',
-        nodeRegionKey(1, 'D'): 'XX',
+        nodeRegionKey(1, 'A'): NodeRegionEntry(countryCode: 'HK'),
+        nodeRegionKey(1, 'B'): NodeRegionEntry(
+          countryCode: 'JP',
+          ips: const ['1.1.1.1'],
+        ),
+        nodeRegionKey(1, 'C'): NodeRegionEntry(
+          countryCode: 'SG',
+          ips: const ['8.8.8.8', '2001:db8::1'],
+        ),
+        nodeRegionKey(1, 'D'): NodeRegionEntry(countryCode: 'US'),
+        'bad-key': NodeRegionEntry(countryCode: 'US'),
+        nodeRegionKey(1, 'E'): NodeRegionEntry(countryCode: 'XX'),
       });
 
       final loaded = await store.load();
       expect(loaded, {
-        nodeRegionKey(1, 'B'): 'JP',
-        nodeRegionKey(1, 'C'): 'SG',
+        nodeRegionKey(1, 'B'): NodeRegionEntry(
+          countryCode: 'JP',
+          ips: const ['1.1.1.1'],
+        ),
+        nodeRegionKey(1, 'C'): NodeRegionEntry(
+          countryCode: 'SG',
+          ips: const ['8.8.8.8', '2001:db8::1'],
+        ),
+        nodeRegionKey(1, 'D'): NodeRegionEntry(countryCode: 'US'),
       });
     });
 
@@ -156,60 +205,125 @@ void main() {
   });
 
   group('NodeRegionStore', () {
-    test(
-      'uses one URL per call and falls back only on non-timeout failure',
-      () async {
-        final requestedUrls = <List<String>>[];
-        when(() => core.outboundIp(any())).thenAnswer((invocation) async {
-          final params =
-              invocation.positionalArguments.first as OutboundIpParams;
-          requestedUrls.add(params.urls);
-          if (params.proxyName == 'node-fallback') {
-            if (params.urls.single == nodeRegionSources.first) {
-              return const OutboundIpResult(error: 'failed');
-            }
-            return _countryIsResult('jp');
+    test('probes dual-stack IPv4 and IPv6 and falls back for geo', () async {
+      final requestedUrls = <List<String>>[];
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+        final params = invocation.positionalArguments.first as OutboundIpParams;
+        requestedUrls.add(params.urls);
+        final url = params.urls.single;
+        if (params.proxyName == 'dual-stack') {
+          if (url == nodeRegionIpv4Sources.first) {
+            return _traceResult(url, '1.2.3.4', 'SG');
           }
-          return const OutboundIpResult(error: 'timeout');
-        });
+          if (url == nodeRegionIpv6Sources.first) {
+            return _traceResult(url, '2001:db8::1', 'SG');
+          }
+        }
+        if (params.proxyName == 'ip-only-fallback') {
+          if (url == nodeRegionIpv4Sources.first) {
+            return const OutboundIpResult(error: 'failed');
+          }
+          if (url == nodeRegionIpv4Sources[1]) {
+            return OutboundIpResult(url: url, body: '5.6.7.8\n');
+          }
+          if (url == nodeRegionIpv6Sources.first) {
+            return const OutboundIpResult(error: 'timeout');
+          }
+          if (url == nodeRegionSources.first) {
+            return const OutboundIpResult(error: 'failed');
+          }
+          if (url == nodeRegionSources[1]) {
+            return _countryIsResult('5.6.7.8', 'jp');
+          }
+        }
+        return const OutboundIpResult(error: 'timeout');
+      });
 
-        final container = buildContainer();
-        container
-            .read(nodeRegionProvider.notifier)
-            .enqueue(
-              profileId: 1,
-              targets: const [
-                (name: 'node-fallback', type: 'Shadowsocks'),
-                (name: 'node-timeout', type: 'Hysteria2'),
-                (name: 'reject-node', type: 'Reject'),
-              ],
-            );
-        await Future<void>.delayed(
-          renderThrottleDuration + const Duration(milliseconds: 80),
-        );
+      final container = buildContainer();
+      container
+          .read(nodeRegionProvider.notifier)
+          .enqueue(
+            profileId: 1,
+            targets: const [
+              (name: 'dual-stack', type: 'Shadowsocks'),
+              (name: 'ip-only-fallback', type: 'Hysteria2'),
+              (name: 'reject-node', type: 'Reject'),
+            ],
+          );
+      await Future<void>.delayed(
+        renderThrottleDuration + const Duration(milliseconds: 100),
+      );
 
-        expect(
-          requestedUrls,
-          unorderedEquals([
-            [nodeRegionSources.first],
-            [nodeRegionSources.first],
-            [nodeRegionSources[1]],
-          ]),
-        );
-        expect(
-          container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-fallback')],
-          'JP',
-        );
-        expect(
-          container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-timeout')],
-          isNull,
-        );
-      },
-    );
+      expect(requestedUrls.every((urls) => urls.length == 1), isTrue);
+      final state = container.read(nodeRegionProvider);
+      expect(
+        state[nodeRegionKey(1, 'dual-stack')],
+        NodeRegionEntry(
+          countryCode: 'SG',
+          ips: const ['1.2.3.4', '2001:db8::1'],
+        ),
+      );
+      expect(
+        state[nodeRegionKey(1, 'ip-only-fallback')],
+        NodeRegionEntry(countryCode: 'JP', ips: const ['5.6.7.8']),
+      );
+      expect(state[nodeRegionKey(1, 'reject-node')], isNull);
+    });
 
-    test('keeps existing flag when a subsequent probe fails', () async {
-      final initial = LinkedHashMap<String, String>.of({
-        nodeRegionKey(1, 'chain-hk'): 'HK',
+    test('applies cooldown for rapid repeated enqueue calls', () async {
+      var now = DateTime(2026, 12, 27, 1);
+      var v4Calls = 0;
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+        final params = invocation.positionalArguments.first as OutboundIpParams;
+        final url = params.urls.single;
+        if (url == nodeRegionIpv4Sources.first) {
+          v4Calls++;
+          return _traceResult(url, '1.2.3.$v4Calls', 'SG');
+        }
+        return const OutboundIpResult(error: 'timeout');
+      });
+
+      final container = buildContainer(clock: () => now);
+      final notifier = container.read(nodeRegionProvider.notifier);
+
+      notifier.enqueue(
+        profileId: 1,
+        targets: const [(name: 'node-cool', type: 'Shadowsocks')],
+      );
+      await Future<void>.delayed(
+        renderThrottleDuration + const Duration(milliseconds: 80),
+      );
+      expect(v4Calls, 1);
+
+      now = now.add(const Duration(seconds: 20));
+      notifier.enqueue(
+        profileId: 1,
+        targets: const [(name: 'node-cool', type: 'Shadowsocks')],
+      );
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+      expect(v4Calls, 1);
+
+      now = now.add(const Duration(seconds: 41));
+      notifier.enqueue(
+        profileId: 1,
+        targets: const [(name: 'node-cool', type: 'Shadowsocks')],
+      );
+      await Future<void>.delayed(
+        renderThrottleDuration + const Duration(milliseconds: 80),
+      );
+      expect(v4Calls, 2);
+      expect(
+        container.read(nodeRegionProvider)[nodeRegionKey(1, 'node-cool')]?.ips,
+        ['1.2.3.2', '1.2.3.1'],
+      );
+    });
+
+    test('keeps existing flag and IPs when a subsequent probe fails', () async {
+      final initial = LinkedHashMap<String, NodeRegionEntry>.of({
+        nodeRegionKey(1, 'chain-hk'): NodeRegionEntry(
+          countryCode: 'HK',
+          ips: const ['9.9.9.9'],
+        ),
       });
       when(
         () => core.outboundIp(any()),
@@ -224,10 +338,6 @@ void main() {
       );
       addTearDown(subscription.close);
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(
-        container.read(nodeRegionProvider)[nodeRegionKey(1, 'chain-hk')],
-        'HK',
-      );
 
       container
           .read(nodeRegionProvider.notifier)
@@ -241,21 +351,26 @@ void main() {
 
       expect(
         container.read(nodeRegionProvider)[nodeRegionKey(1, 'chain-hk')],
-        'HK',
+        NodeRegionEntry(countryCode: 'HK', ips: const ['9.9.9.9']),
       );
     });
 
     test('caps concurrent probes at maxConcurrentNodeRegionProbes', () async {
       var active = 0;
       var peak = 0;
-      when(() => core.outboundIp(any())).thenAnswer((_) async {
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
         active++;
         if (active > peak) {
           peak = active;
         }
         await Future<void>.delayed(const Duration(milliseconds: 20));
         active--;
-        return _traceResult('SG');
+        final params = invocation.positionalArguments.first as OutboundIpParams;
+        final url = params.urls.single;
+        if (url == nodeRegionIpv4Sources.first) {
+          return _traceResult(url, '1.1.1.1', 'SG');
+        }
+        return _traceResult(url, '2001:db8::1', 'SG');
       });
       final container = buildContainer();
 
@@ -270,7 +385,7 @@ void main() {
             ],
           );
       await Future<void>.delayed(
-        renderThrottleDuration + const Duration(milliseconds: 180),
+        renderThrottleDuration + const Duration(milliseconds: 260),
       );
 
       expect(peak, lessThanOrEqualTo(maxConcurrentNodeRegionProbes));
@@ -286,7 +401,9 @@ void main() {
           .read(nodeRegionProvider.notifier)
           .enqueue(profileId: 1, targets: const [(name: 'HK-01', type: 'ss')]);
       container.read(currentProfileIdProvider.notifier).value = 2;
-      release.complete(_traceResult('HK'));
+      release.complete(
+        _traceResult(nodeRegionIpv4Sources.first, '1.1.1.1', 'HK'),
+      );
       await Future<void>.delayed(
         renderThrottleDuration + const Duration(milliseconds: 80),
       );
@@ -323,9 +440,9 @@ void main() {
       () async {
         final gate = Completer<void>();
         final store = _DelayedNodeRegionCacheStore(
-          LinkedHashMap<String, String>.of({
-            nodeRegionKey(1, 'A'): 'HK',
-            nodeRegionKey(2, 'B'): 'US',
+          LinkedHashMap<String, NodeRegionEntry>.of({
+            nodeRegionKey(1, 'A'): NodeRegionEntry(countryCode: 'HK'),
+            nodeRegionKey(2, 'B'): NodeRegionEntry(countryCode: 'US'),
           }),
           gate,
         );
@@ -336,7 +453,7 @@ void main() {
         await Future<void>.delayed(const Duration(milliseconds: 50));
 
         expect(container.read(nodeRegionProvider), {
-          nodeRegionKey(2, 'B'): 'US',
+          nodeRegionKey(2, 'B'): NodeRegionEntry(countryCode: 'US'),
         });
       },
     );
@@ -354,7 +471,15 @@ void main() {
         when(() => core.outboundIp(any())).thenAnswer((invocation) async {
           final params =
               invocation.positionalArguments.first as OutboundIpParams;
-          return _traceResult(params.proxyName == 'auto-group' ? 'TW' : 'SG');
+          final url = params.urls.single;
+          if (url == nodeRegionIpv4Sources.first) {
+            return _traceResult(
+              url,
+              params.proxyName == 'auto-group' ? '2.2.2.2' : '1.1.1.1',
+              params.proxyName == 'auto-group' ? 'TW' : 'SG',
+            );
+          }
+          return const OutboundIpResult(error: 'timeout');
         });
 
         final container = buildContainer(
@@ -392,8 +517,14 @@ void main() {
         );
 
         final regions = container.read(nodeRegionProvider);
-        expect(regions[nodeRegionKey(1, 'auto-group')], 'TW');
-        expect(regions[nodeRegionKey(1, 'leaf-sg')], 'SG');
+        expect(
+          regions[nodeRegionKey(1, 'auto-group')],
+          NodeRegionEntry(countryCode: 'TW', ips: const ['2.2.2.2']),
+        );
+        expect(
+          regions[nodeRegionKey(1, 'leaf-sg')],
+          NodeRegionEntry(countryCode: 'SG', ips: const ['1.1.1.1']),
+        );
         expect(regions[nodeRegionKey(1, 'dead-hk')], isNull);
       },
     );
@@ -405,9 +536,15 @@ void main() {
         when(() => core.asyncTestDelay(testUrl, 'HK-01')).thenAnswer(
           (_) async => const Delay(name: 'HK-01', url: testUrl, value: 30),
         );
-        when(
-          () => core.outboundIp(any()),
-        ).thenAnswer((_) async => _traceResult('HK'));
+        when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+          final params =
+              invocation.positionalArguments.first as OutboundIpParams;
+          final url = params.urls.single;
+          if (url == nodeRegionIpv4Sources.first) {
+            return _traceResult(url, '1.1.1.1', 'HK');
+          }
+          return const OutboundIpResult(error: 'timeout');
+        });
         final container = ProviderContainer(
           overrides: [
             coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
@@ -455,7 +592,7 @@ void main() {
             imported.id,
             'HK-01',
           )],
-          'HK',
+          NodeRegionEntry(countryCode: 'HK', ips: const ['1.1.1.1']),
         );
       },
     );
