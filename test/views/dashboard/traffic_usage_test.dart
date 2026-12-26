@@ -61,18 +61,17 @@ void main() {
   testWidgets('renders high-precision GB values on narrow card', (
     tester,
   ) async {
-      const gib = 1024 * 1024 * 1024;
-      await pumpCard(
-        tester,
-        width: 173,
-        unitHeight: 80,
-        totalTraffic: const Traffic(up: 3, down: 1024 * gib - 524),
-      );
+    const gib = 1024 * 1024 * 1024;
+    await pumpCard(
+      tester,
+      width: 173,
+      unitHeight: 80,
+      totalTraffic: const Traffic(up: 3, down: 1024 * gib - 524),
+    );
 
-      expect(find.text('<0.01'), findsOneWidget);
-      expect(find.text('1024.000'), findsOneWidget);
-      expect(find.text('GB'), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    },
-  );
+    expect(find.text('<0.01'), findsOneWidget);
+    expect(find.text('1024.000'), findsOneWidget);
+    expect(find.text('GB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 }

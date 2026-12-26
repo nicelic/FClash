@@ -102,10 +102,7 @@ void main() {
       expect((1024 * 1024 - 6).networkSpeed.show, '1023.99KB/s');
       expect((1024 * 1024 - 5).networkSpeed.show, '1.000MB/s');
       expect((1024 * 1024 * 1024).networkSpeed.show, '1024.000MB/s');
-      expect(
-        (1024 * 1024 * 1024 * 1024).networkSpeed.show,
-        '1048576.000MB/s',
-      );
+      expect((1024 * 1024 * 1024 * 1024).networkSpeed.show, '1048576.000MB/s');
     });
   });
 }
