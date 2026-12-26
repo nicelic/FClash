@@ -193,6 +193,8 @@ jobs:
   build:
     name: Build ${{ matrix.id }}
     needs: [preflight, codegen, verify]
+    permissions:
+      contents: write
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
     strategy:
@@ -555,6 +557,70 @@ jobs:
             exit 1
           fi
 
+      - name: Publish platform assets to GitHub Release
+        if: needs.preflight.outputs.should_publish == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          IS_STABLE: ${{ needs.preflight.outputs.is_stable }}
+        run: |
+          set -euo pipefail
+          assets_tmp='.release-assets.tmp.json'
+          notes_tmp='.release-notes.tmp.md'
+          trap 'rm -f "$assets_tmp" "$notes_tmp"' EXIT
+
+          files=()
+          for path in dist/*; do
+            [[ -f "$path" ]] && files+=("$path")
+          done
+          if (( ${#files[@]} == 0 )); then
+            echo '::error::No files in dist/ to publish.'
+            exit 1
+          fi
+
+          py_bin=''
+          for candidate in python3 python; do
+            if command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys' >/dev/null 2>&1; then
+              py_bin="$candidate"
+              break
+            fi
+          done
+          if [[ -z "$py_bin" ]]; then
+            echo '::error::Python is unavailable on this runner.'
+            exit 1
+          fi
+
+          if ! gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1; then
+            "$py_bin" - "$assets_tmp" "${files[@]}" <<'PY'
+          import json
+          import os
+          import sys
+
+          out_path = sys.argv[1]
+          names = [os.path.basename(p) for p in sys.argv[2:]]
+          with open(out_path, 'w', encoding='utf-8') as f:
+              json.dump(names, f)
+          PY
+            "$py_bin" .github/scripts/generate_release_notes.py "$TAG" "$IS_STABLE" "$notes_tmp" --assets-json "$assets_tmp"
+            create_args=(release create "$TAG" --repo "$REPO" --title "$TAG" --notes-file "$notes_tmp" --latest=false)
+            if [[ "$IS_STABLE" != 'true' ]]; then
+              create_args+=(--prerelease)
+            fi
+            gh "${create_args[@]}" || gh release view "$TAG" --repo "$REPO" >/dev/null 2>&1
+          fi
+
+          for attempt in 1 2 3; do
+            if gh release upload "$TAG" "${files[@]}" --repo "$REPO" --clobber; then
+              break
+            fi
+            if (( attempt == 3 )); then
+              exit 1
+            fi
+            sleep $((attempt * 5))
+          done
+
       - name: Upload failure diagnostics
         if: failure()
         uses: actions/upload-artifact@v6
@@ -569,16 +635,17 @@ jobs:
           retention-days: 3
 
       - name: Upload build artifacts
+        if: needs.preflight.outputs.should_publish != 'true'
         uses: actions/upload-artifact@v6
         with:
           name: artifact-${{ matrix.id }}
           path: ./dist
           retention-days: 3
 
-  publish:
-    name: Publish GitHub Release
-    needs: [preflight, codegen, build]
-    if: needs.preflight.outputs.should_publish == 'true'
+  finalize:
+    name: Finalize GitHub Release
+    needs: [preflight, codegen, verify, build]
+    if: always() && needs.preflight.result == 'success' && needs.codegen.result == 'success' && needs.verify.result == 'success' && needs.preflight.outputs.should_publish == 'true'
     permissions:
       contents: write
     runs-on: ubuntu-latest
@@ -589,64 +656,142 @@ jobs:
         with:
           fetch-depth: 0
 
-      - name: Download build artifacts
-        uses: actions/download-artifact@v7
-        with:
-          path: ./dist
-          pattern: artifact-*
-          merge-multiple: true
-
-      - name: Validate release manifest
+      - name: Finalize SHA256SUMS, notes, and latest flag
         shell: bash
         env:
-          VERSION: ${{ needs.preflight.outputs.base_version }}
-        run: |
-          set -euo pipefail
-          expected=(
-            "FlClash-${VERSION}-android-arm64-v8a.apk"
-            "FlClash-${VERSION}-android-armeabi-v7a.apk"
-            "FlClash-${VERSION}-android-x86_64.apk"
-            "FlClash-${VERSION}-windows-amd64-setup.exe"
-            "FlClash-${VERSION}-windows-amd64.zip"
-            "FlClash-${VERSION}-macos-arm64.dmg"
-            "FlClash-${VERSION}-macos-amd64.dmg"
-            "FlClash-${VERSION}-linux-amd64.AppImage"
-            "FlClash-${VERSION}-linux-amd64.deb"
-            "FlClash-${VERSION}-linux-amd64.rpm"
-          )
-          missing=()
-          for file in "${expected[@]}"; do
-            [[ -f "dist/$file" ]] || missing+=("$file")
-          done
-          if (( ${#missing[@]} > 0 )); then
-            printf '::error::Missing release artifact: %s\n' "${missing[@]}"
-            ls -la dist
-            exit 1
-          fi
-          printf 'Validated %d release artifacts for %s.\n' "${#expected[@]}" "$VERSION"
-
-      - name: Generate release notes
-        shell: bash
-        env:
+          GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+          VERSION: ${{ needs.preflight.outputs.base_version }}
           IS_STABLE: ${{ needs.preflight.outputs.is_stable }}
         run: |
           set -euo pipefail
-          python3 .github/scripts/generate_release_notes.py "$TAG" "$IS_STABLE" release.md
+          release_tmp='.release-info.tmp.json'
+          assets_tmp='.release-assets.tmp.json'
+          notes_tmp='.release-notes.tmp.md'
+          sums_tmp='SHA256SUMS'
+          dl_tmp='.sum-downloads.tmp'
+          trap 'rm -rf "$release_tmp" "$assets_tmp" "$notes_tmp" "$sums_tmp" "$dl_tmp"' EXIT
 
-      - name: Generate SHA256SUMS
-        shell: bash
-        run: |
-          set -euo pipefail
-          cd dist
-          sha256sum ./* > SHA256SUMS
+          if ! gh api "repos/${REPO}/releases/tags/${TAG}" > "$release_tmp" 2>/dev/null; then
+            echo "Release ${TAG} does not exist yet; nothing to finalize."
+            exit 0
+          fi
 
-      - name: Publish Release
-        uses: softprops/action-gh-release@v3
-        with:
-          tag_name: ${{ github.ref_name }}
-          name: ${{ github.ref_name }}
-          prerelease: ${{ needs.preflight.outputs.is_stable != 'true' }}
-          make_latest: ${{ needs.preflight.outputs.is_stable == 'true' && 'true' || 'false' }}
-          files: ./dist/*
-          body_path: ./release.md
+          python3 - "$release_tmp" "$assets_tmp" "$sums_tmp" "$dl_tmp" <<'PY'
+          import hashlib
+          import json
+          import os
+          import subprocess
+          import sys
+
+          release_path, assets_path, sums_path, dl_dir = sys.argv[1:5]
+          version = os.environ['VERSION']
+          tag = os.environ['TAG']
+          repo = os.environ['REPO']
+
+          expected = [
+              f'FlClash-{version}-android-arm64-v8a.apk',
+              f'FlClash-{version}-android-armeabi-v7a.apk',
+              f'FlClash-{version}-android-x86_64.apk',
+              f'FlClash-{version}-windows-amd64-setup.exe',
+              f'FlClash-{version}-windows-amd64.zip',
+              f'FlClash-{version}-macos-arm64.dmg',
+              f'FlClash-{version}-macos-amd64.dmg',
+              f'FlClash-{version}-linux-amd64.AppImage',
+              f'FlClash-{version}-linux-amd64.deb',
+              f'FlClash-{version}-linux-amd64.rpm',
+          ]
+
+          with open(release_path, 'r', encoding='utf-8') as f:
+              release = json.load(f)
+          assets_by_name = {
+              a['name']: a for a in (release.get('assets') or []) if a.get('name')
+          }
+
+          present = [name for name in expected if name in assets_by_name]
+          missing = [name for name in expected if name not in assets_by_name]
+          with open(assets_path, 'w', encoding='utf-8') as f:
+              json.dump(present, f)
+
+          lines = []
+          for name in sorted(present):
+              digest = assets_by_name[name].get('digest') or ''
+              if digest.startswith('sha256:'):
+                  hex_digest = digest.split(':', 1)[1].lower()
+              else:
+                  os.makedirs(dl_dir, exist_ok=True)
+                  subprocess.run(
+                      ['gh', 'release', 'download', tag, '--repo', repo, '--pattern', name, '--dir', dl_dir, '--clobber'],
+                      check=True,
+                  )
+                  h = hashlib.sha256()
+                  with open(os.path.join(dl_dir, name), 'rb') as fp:
+                      for chunk in iter(lambda: fp.read(1024 * 1024), b''):
+                          h.update(chunk)
+                  hex_digest = h.hexdigest()
+              lines.append(f'{hex_digest}  {name}\n')
+
+          with open(sums_path, 'w', encoding='utf-8', newline='\n') as f:
+              f.writelines(lines)
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f'present_count={len(present)}\n')
+              out.write(f'missing_count={len(missing)}\n')
+          print(f'Present: {len(present)}/{len(expected)}')
+          if missing:
+              print('Missing:', ', '.join(missing))
+          PY
+
+          if [[ -s "$sums_tmp" ]]; then
+            for attempt in 1 2 3; do
+              if gh release upload "$TAG" "$sums_tmp" --repo "$REPO" --clobber; then
+                break
+              fi
+              if (( attempt == 3 )); then
+                exit 1
+              fi
+              sleep $((attempt * 5))
+            done
+          fi
+
+          python3 .github/scripts/generate_release_notes.py "$TAG" "$IS_STABLE" "$notes_tmp" --assets-json "$assets_tmp"
+
+          missing_count="$(python3 - "$assets_tmp" <<'PY'
+          import json
+          import os
+          import sys
+
+          version = os.environ['VERSION']
+          expected = {
+              f'FlClash-{version}-android-arm64-v8a.apk',
+              f'FlClash-{version}-android-armeabi-v7a.apk',
+              f'FlClash-{version}-android-x86_64.apk',
+              f'FlClash-{version}-windows-amd64-setup.exe',
+              f'FlClash-{version}-windows-amd64.zip',
+              f'FlClash-{version}-macos-arm64.dmg',
+              f'FlClash-{version}-macos-amd64.dmg',
+              f'FlClash-{version}-linux-amd64.AppImage',
+              f'FlClash-{version}-linux-amd64.deb',
+              f'FlClash-{version}-linux-amd64.rpm',
+          }
+          with open(sys.argv[1], 'r', encoding='utf-8') as f:
+              present = set(json.load(f))
+          print(len(expected - present))
+          PY
+          )"
+
+          make_latest='false'
+          prerelease='true'
+          if [[ "$IS_STABLE" == 'true' ]]; then
+            prerelease='false'
+            if [[ "$missing_count" -eq 0 ]]; then
+              make_latest='true'
+            fi
+          fi
+
+          gh release edit "$TAG" --repo "$REPO" \
+            --notes-file "$notes_tmp" \
+            --latest="$make_latest" \
+            --prerelease="$prerelease"
+          echo "Finalized ${TAG}: missing=${missing_count}, latest=${make_latest}, prerelease=${prerelease}"

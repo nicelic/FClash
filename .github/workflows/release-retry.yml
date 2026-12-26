@@ -1,0 +1,106 @@
+name: Release Auto Retry
+
+on:
+  workflow_run:
+    workflows: ['Release']
+    types:
+      - completed
+
+permissions:
+  actions: write
+  contents: read
+
+concurrency:
+  group: release-retry-${{ github.event.workflow_run.id }}
+  cancel-in-progress: false
+
+jobs:
+  retry:
+    name: Retry failed Release platform builds
+    if: >-
+      github.event.workflow_run.event == 'push' &&
+      startsWith(github.event.workflow_run.head_branch, 'v') &&
+      (github.event.workflow_run.conclusion == 'failure' || github.event.workflow_run.conclusion == 'cancelled') &&
+      github.event.workflow_run.run_attempt < 5
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Inspect failed Release jobs
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_ATTEMPT: ${{ github.event.workflow_run.run_attempt }}
+          HEAD_BRANCH: ${{ github.event.workflow_run.head_branch }}
+        run: |
+          set -euo pipefail
+          jobs_json="$(mktemp)"
+          trap 'rm -f "$jobs_json"' EXIT
+          gh api "repos/${REPO}/actions/runs/${RUN_ID}/attempts/${RUN_ATTEMPT}/jobs?per_page=100" > "$jobs_json"
+          python3 - "$jobs_json" <<'PY'
+          import datetime
+          import json
+          import os
+          import re
+          import sys
+
+          tag = os.environ['HEAD_BRANCH']
+          if not re.match(r'^v\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$', tag):
+              print(f'Skip retry: ref {tag} is not a release tag.')
+              with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+                  out.write('should_retry=false\n')
+              sys.exit(0)
+
+          with open(sys.argv[1], 'r', encoding='utf-8') as f:
+              jobs = json.load(f).get('jobs') or []
+
+          non_build_failed = []
+          retryable = []
+          for job in jobs:
+              name = job.get('name') or ''
+              conclusion = job.get('conclusion') or ''
+              if name.startswith('Build '):
+                  if conclusion == 'failure':
+                      retryable.append(f'{name} (failure)')
+                  elif conclusion == 'cancelled':
+                      steps = job.get('steps') or []
+                      created = job.get('created_at')
+                      completed = job.get('completed_at')
+                      elapsed = 0.0
+                      if created and completed:
+                          t0 = datetime.datetime.fromisoformat(created.replace('Z', '+00:00'))
+                          t1 = datetime.datetime.fromisoformat(completed.replace('Z', '+00:00'))
+                          elapsed = (t1 - t0).total_seconds()
+                      if len(steps) == 0 and elapsed >= 780:
+                          retryable.append(f'{name} (runner timeout {int(elapsed)}s)')
+                      else:
+                          print(f'Skip cancelled job (likely manual): {name}, steps={len(steps)}, elapsed={int(elapsed)}s')
+              elif name != 'Finalize GitHub Release':
+                  if conclusion not in ('success', 'skipped'):
+                      non_build_failed.append(f'{name} ({conclusion})')
+
+          should_retry = len(non_build_failed) == 0 and len(retryable) > 0
+          if non_build_failed:
+              print('Skip retry: non-build prerequisite failed:', ', '.join(non_build_failed))
+          elif retryable:
+              print(f"Will retry failed platform job(s) (attempt {os.environ['RUN_ATTEMPT']} -> {int(os.environ['RUN_ATTEMPT']) + 1}/5):", ', '.join(retryable))
+          else:
+              print('Skip retry: no retryable platform build jobs found.')
+
+          with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as out:
+              out.write(f"should_retry={'true' if should_retry else 'false'}\n")
+          PY
+
+      - name: Rerun failed platform jobs
+        if: steps.check.outputs.should_retry == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          sleep 90
+          gh api --method POST "repos/${REPO}/actions/runs/${RUN_ID}/rerun-failed-jobs"

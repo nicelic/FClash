@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+import argparse
 import datetime
 import json
 import os
@@ -132,6 +133,39 @@ def render_from_version_obj(version_obj):
     return '\n'.join(lines) + '\n'
 
 
+ASSET_LINK_RE = re.compile(
+    r'<a\s+href="https://github\.com/[^"]+/releases/download/[^"/]+/(FlClash-[^"]+)">.*?</a>'
+)
+
+
+def load_available_assets(assets_json_path):
+    with open(assets_json_path, 'r', encoding='utf-8') as f:
+        raw = json.load(f)
+    names = set()
+    for item in raw:
+        if isinstance(item, str):
+            names.add(item)
+        elif isinstance(item, dict) and item.get('name'):
+            names.add(item['name'])
+    return names
+
+
+def apply_asset_availability(template, available_assets):
+    expected = []
+    missing = []
+
+    def replace_link(match):
+        name = match.group(1)
+        expected.append(name)
+        if name in available_assets:
+            return match.group(0)
+        missing.append(name)
+        return f'<code>{name}</code> (pending)'
+
+    updated = ASSET_LINK_RE.sub(replace_link, template)
+    return updated, expected, missing
+
+
 def existing_changelog_entry(tag):
     path = 'changelog.json'
     if not os.path.isfile(path):
@@ -145,11 +179,16 @@ def existing_changelog_entry(tag):
 
 
 def main():
-    if len(sys.argv) < 4:
-        print('Usage: generate_release_notes.py <tag> <is_stable> <out_path>', file=sys.stderr)
-        sys.exit(64)
-    tag, is_stable_raw, out_path = sys.argv[1], sys.argv[2], sys.argv[3]
-    is_stable = is_stable_raw.lower() == 'true'
+    parser = argparse.ArgumentParser()
+    parser.add_argument('tag')
+    parser.add_argument('is_stable')
+    parser.add_argument('out_path')
+    parser.add_argument('--assets-json', dest='assets_json')
+    args = parser.parse_args()
+
+    tag = args.tag
+    is_stable = args.is_stable.lower() == 'true'
+    out_path = args.out_path
     version = tag[1:] if tag.startswith('v') else tag
 
     entry = existing_changelog_entry(tag)
@@ -172,6 +211,20 @@ def main():
             template = f.read()
         repo = os.environ.get('GITHUB_REPOSITORY', 'nicelic/FClash')
         template = template.replace('REPOSITORY', repo).replace('VERSION', version)
+        if args.assets_json:
+            available = load_available_assets(args.assets_json)
+            template, expected, missing = apply_asset_availability(template, available)
+            if missing:
+                present_count = len(expected) - len(missing)
+                missing_list = ', '.join(f'`{name}`' for name in missing)
+                notice = (
+                    '> [!NOTE]\n'
+                    f'> Partial release: {present_count}/{len(expected)} package(s) uploaded. '
+                    'Missing platforms will be uploaded automatically once built; '
+                    '`SHA256SUMS` and `latest` update automatically when complete.\n'
+                    f'> Pending: {missing_list}\n\n'
+                )
+                content = notice + content
         content = content + '\n' + template
 
     with open(out_path, 'w', encoding='utf-8', newline='\n') as f:
