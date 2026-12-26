@@ -301,9 +301,9 @@ void main() {
   group('ConnectionStore hibernation', () {
     test('keeps list when covered and reclaims on hibernate', () async {
       final core = _MockCoreHandlerInterface();
-      when(() => core.getConnectionsDelta(any())).thenAnswer((invocation) async {
+      when(() => core.getConnectionsDelta(any())).thenAnswer((call) async {
         final request =
-            invocation.positionalArguments.single as ConnectionsDeltaRequest;
+            call.positionalArguments.single as ConnectionsDeltaRequest;
         if (request.release) {
           return const ConnectionsDelta(epoch: 0);
         }
@@ -327,11 +327,17 @@ void main() {
 
       store.attach(client, active: true);
       await pumpEventQueue();
-      expect(container.read(connectionStoreProvider).trackerInfos, hasLength(1));
+      expect(
+        container.read(connectionStoreProvider).trackerInfos,
+        hasLength(1),
+      );
 
       store.setClientActive(client, false, hibernate: false);
       await pumpEventQueue();
-      expect(container.read(connectionStoreProvider).trackerInfos, hasLength(1));
+      expect(
+        container.read(connectionStoreProvider).trackerInfos,
+        hasLength(1),
+      );
 
       store.setClientActive(client, false, hibernate: true);
       await pumpEventQueue();

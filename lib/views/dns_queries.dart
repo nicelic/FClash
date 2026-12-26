@@ -154,7 +154,9 @@ class _DnsQueriesViewState extends ConsumerState<DnsQueriesView>
     scheduleMicrotask(() {
       if (mounted && _isPageActive && _isVisible) {
         updateWhenRouteSettled(
-          () => _listController.setDnsQueries(ref.read(dnsQueriesProvider).list),
+          () => _listController.setDnsQueries(
+            ref.read(dnsQueriesProvider).list,
+          ),
         );
       }
     });
