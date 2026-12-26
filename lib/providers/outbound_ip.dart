@@ -68,7 +68,6 @@ class OutboundIpProbe extends _$OutboundIpProbe
     final candidates = _rotator.orderedCandidates(
       pool,
       maxAttempts: _maxAttemptsPerCycle,
-      now: startedAt,
     );
     final core = ref.read(coreHandlerProvider);
     final previousExit = state.entryOf(target).stamp?.chains.firstOrNull;
@@ -94,11 +93,10 @@ class OutboundIpProbe extends _$OutboundIpProbe
         lastPicksVersion = result.picksVersion;
       }
       final snapshot = parseOutboundIpSnapshot(result);
+      _rotator.advanceAfter(url, pool);
       if (snapshot == null) {
-        _rotator.markFailure(url, pool, DateTime.now());
         continue;
       }
-      _rotator.markSuccess(url, pool);
       final chains = result?.chains ?? const <String>[];
       final exit = chains.firstOrNull;
       if (target == routedOutbound &&

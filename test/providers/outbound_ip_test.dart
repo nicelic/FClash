@@ -151,6 +151,61 @@ void main() {
     },
   );
 
+  test(
+    'moves to the next source when IP or country code is hidden or missing',
+    () async {
+      final sentUrls = <String>[];
+      when(() => core.outboundIp(any())).thenAnswer((invocation) async {
+        final params =
+            invocation.positionalArguments.single as OutboundIpParams;
+        final url = params.urls.single;
+        sentUrls.add(url);
+        if (url == outboundIpProxySources[0]) {
+          return OutboundIpResult(
+            url: url,
+            body: 'ip=0.0.0.0\nloc=SG\n',
+            chains: const ['HK-01'],
+            coreEpoch: 1,
+            picksVersion: 1,
+          );
+        }
+        if (url == outboundIpProxySources[1]) {
+          return OutboundIpResult(
+            url: url,
+            body: '{"ip":"203.0.113.5","country_code":"XX"}',
+            chains: const ['HK-01'],
+            coreEpoch: 1,
+            picksVersion: 1,
+          );
+        }
+        return OutboundIpResult(
+          url: url,
+          body: '{"ip":"203.0.113.6","country":"TW"}',
+          chains: const ['HK-01'],
+          coreEpoch: 1,
+          picksVersion: 1,
+        );
+      });
+      final container = build();
+      final probe = container.read(outboundIpProbeProvider.notifier);
+
+      probe.watch(routedOutbound);
+      await pumpEventQueue();
+
+      expect(sentUrls, [
+        outboundIpProxySources[0],
+        outboundIpProxySources[1],
+        outboundIpProxySources[2],
+      ]);
+      final entry = container
+          .read(outboundIpProbeProvider)
+          .entryOf(routedOutbound);
+      expect(entry.phase, ProbePhase.fresh);
+      expect(entry.value?.open().ip, '203.0.113.6');
+      expect(entry.value?.open().countryCode, 'TW');
+    },
+  );
+
   test('triggers quality digest flag only when IP actually changes', () {
     final container = build();
     final probe = container.read(outboundIpProbeProvider.notifier);

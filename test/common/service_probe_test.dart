@@ -306,39 +306,57 @@ void main() {
       }
     });
 
-    test('rotates sequentially and cools down failed URLs', () {
-      final rotator = OutboundIpRotator(cooldown: const Duration(minutes: 5));
-      final pool = ['a', 'b', 'c'];
-      final start = DateTime(2026, 12, 26, 12);
+    test('rejects hidden or placeholder IP and country code values', () {
+      final cases = <OutboundIpResult>[
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '0.0.0.0', 'country': 'SG'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '127.0.0.1', 'country': 'SG'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '10.0.0.1', 'country': 'SG'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '***.***.***.***', 'country': 'SG'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '203.0.113.7', 'country': 'XX'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '203.0.113.7', 'country': 'ZZ'}),
+        ),
+        OutboundIpResult(
+          url: 'https://api.country.is',
+          body: jsonEncode({'ip': '203.0.113.7', 'country': 'EU'}),
+        ),
+        const OutboundIpResult(
+          url: 'https://www.cloudflare.com/cdn-cgi/trace',
+          body: 'ip=203.0.113.7\nloc=XX\n',
+        ),
+      ];
+      for (final result in cases) {
+        expect(parseOutboundIpSnapshot(result), isNull);
+      }
+    });
 
-      expect(rotator.orderedCandidates(pool, maxAttempts: 3, now: start), [
-        'a',
-        'b',
-        'c',
-      ]);
-      rotator.markSuccess('a', pool);
-      expect(rotator.orderedCandidates(pool, maxAttempts: 3, now: start), [
-        'b',
-        'c',
-        'a',
-      ]);
-      rotator.markFailure('b', pool, start);
-      expect(
-        rotator.orderedCandidates(
-          pool,
-          maxAttempts: 3,
-          now: start.add(const Duration(minutes: 1)),
-        ),
-        ['c', 'a', 'b'],
-      );
-      expect(
-        rotator.orderedCandidates(
-          pool,
-          maxAttempts: 3,
-          now: start.add(const Duration(minutes: 6)),
-        ),
-        ['c', 'a', 'b'],
-      );
+    test('rotates sequentially without blacklisting or cooldown', () {
+      final rotator = OutboundIpRotator();
+      final pool = ['a', 'b', 'c'];
+
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3), ['a', 'b', 'c']);
+      rotator.advanceAfter('a', pool);
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3), ['b', 'c', 'a']);
+      rotator.advanceAfter('b', pool);
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3), ['c', 'a', 'b']);
+      rotator.advanceAfter('c', pool);
+      expect(rotator.orderedCandidates(pool, maxAttempts: 3), ['a', 'b', 'c']);
     });
   });
 }

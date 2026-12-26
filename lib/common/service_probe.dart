@@ -156,6 +156,8 @@ Future<Map<ServiceTarget, ServiceCheck>> checkServices(
 
 typedef _SnapshotParser = OutboundIpSnapshot? Function(String body, String url);
 
+const _unknownCountryCodes = {'XX', 'ZZ', 'AA', 'XA', 'XB', 'UN', 'EU', 'AP'};
+
 final _countryCodeReg = RegExp(r'^[A-Z]{2}$');
 final _asnSplitReg = RegExp(r'^(AS\d+)\s*(.*)$', caseSensitive: false);
 final _digitsOnlyReg = RegExp(r'^\d+$');
@@ -590,50 +592,70 @@ final List<String> outboundIpDirectSources = List.unmodifiable(
   _directSourceParsers.keys,
 );
 
-class OutboundIpRotator {
-  OutboundIpRotator({this.cooldown = const Duration(minutes: 5)});
+bool _isPublicIpv4Bytes(int p0, int p1) {
+  if (p0 == 0 || p0 == 10 || p0 == 127 || p0 >= 224) {
+    return false;
+  }
+  if (p0 == 100 && p1 >= 64 && p1 <= 127) {
+    return false;
+  }
+  if (p0 == 169 && p1 == 254) {
+    return false;
+  }
+  if (p0 == 172 && p1 >= 16 && p1 <= 31) {
+    return false;
+  }
+  if (p0 == 192 && p1 == 168) {
+    return false;
+  }
+  return true;
+}
 
-  final Duration cooldown;
-  final Map<String, DateTime> _cooldownUntil = {};
+bool _isUsablePublicIp(InternetAddress address) {
+  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
+    return false;
+  }
+  final raw = address.rawAddress;
+  if (address.type == InternetAddressType.IPv4) {
+    return _isPublicIpv4Bytes(raw[0], raw[1]);
+  }
+  if (address.type == InternetAddressType.IPv6) {
+    final allZero = raw.every((byte) => byte == 0);
+    if (allZero) {
+      return false;
+    }
+    final isV4Mapped =
+        raw.take(10).every((byte) => byte == 0) &&
+        raw[10] == 0xff &&
+        raw[11] == 0xff;
+    if (isV4Mapped) {
+      return _isPublicIpv4Bytes(raw[12], raw[13]);
+    }
+    if ((raw[0] & 0xfe) == 0xfc ||
+        (raw[0] == 0xfe && (raw[1] & 0xc0) == 0x80) ||
+        raw[0] == 0xff) {
+      return false;
+    }
+  }
+  return true;
+}
+
+class OutboundIpRotator {
   int _cursor = 0;
 
   List<String> orderedCandidates(
     List<String> pool, {
     required int maxAttempts,
-    required DateTime now,
   }) {
     if (pool.isEmpty || maxAttempts <= 0) {
       return const [];
     }
     final start = _cursor % pool.length;
-    final rotated = [
-      for (var i = 0; i < pool.length; i++) pool[(start + i) % pool.length],
-    ];
-    final healthy = <String>[];
-    final cooling = <String>[];
-    for (final url in rotated) {
-      final until = _cooldownUntil[url];
-      if (until != null && now.isBefore(until)) {
-        cooling.add(url);
-      } else {
-        _cooldownUntil.remove(url);
-        healthy.add(url);
-      }
-    }
-    final candidates = healthy.isNotEmpty ? [...healthy, ...cooling] : rotated;
-    return candidates.take(maxAttempts).toList();
+    final count = maxAttempts < pool.length ? maxAttempts : pool.length;
+    return [for (var i = 0; i < count; i++) pool[(start + i) % pool.length]];
   }
 
-  void markSuccess(String url, List<String> pool) {
-    _cooldownUntil.remove(url);
-    final index = pool.indexOf(url);
-    if (index >= 0) {
-      _cursor = (index + 1) % pool.length;
-    }
-  }
-
-  void markFailure(String url, List<String> pool, DateTime now) {
-    _cooldownUntil[url] = now.add(cooldown);
+  void advanceAfter(String url, List<String> pool) {
     final index = pool.indexOf(url);
     if (index >= 0) {
       _cursor = (index + 1) % pool.length;
@@ -669,10 +691,12 @@ OutboundIpSnapshot? parseOutboundIpSnapshot(OutboundIpResult? result) {
     if (snapshot == null) {
       return null;
     }
-    if (InternetAddress.tryParse(snapshot.ip) == null) {
+    final address = InternetAddress.tryParse(snapshot.ip);
+    if (address == null || !_isUsablePublicIp(address)) {
       return null;
     }
-    if (!_countryCodeReg.hasMatch(snapshot.countryCode)) {
+    if (!_countryCodeReg.hasMatch(snapshot.countryCode) ||
+        _unknownCountryCodes.contains(snapshot.countryCode)) {
       return null;
     }
     return snapshot;
