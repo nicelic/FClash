@@ -194,8 +194,8 @@ class CoreController {
     bool overrideTestUrl = false,
   }) async {
     final iface = _interface;
-    if (iface is ProxiesGroupsFetcher) {
-      final fast = await iface.tryGetProxiesGroups(
+    if (iface case final ProxiesGroupsFetcher fetcher) {
+      final fast = await fetcher.tryGetProxiesGroups(
         sortType: sortType,
         delayMap: delayMap,
         selectedMap: selectedMap,
