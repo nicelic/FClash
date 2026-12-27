@@ -297,9 +297,7 @@ class Service {
           isSizedFree: false,
           kind: FrameDecodeKind.eventBatch,
         );
-        _dispatchDecodedEvents(
-          decoded is List<CoreEvent> ? decoded : const [],
-        );
+        _dispatchDecodedEvents(decoded is List<CoreEvent> ? decoded : const []);
       } finally {
         _eventDecodeInFlight--;
       }

@@ -117,8 +117,7 @@ class TrackerSpeedRanker {
     _lastDeltaAt = sampleAt;
 
     var changed = false;
-    final trackTouched =
-        _activeSpeedIds.isNotEmpty && delta.updates.isNotEmpty;
+    final trackTouched = _activeSpeedIds.isNotEmpty && delta.updates.isNotEmpty;
     if (trackTouched) {
       _touchedIds.clear();
     }

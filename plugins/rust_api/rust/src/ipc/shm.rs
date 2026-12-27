@@ -69,8 +69,7 @@ impl ShmConsumer {
             header[4..8].copy_from_slice(&SHM_VERSION.to_le_bytes());
             header[8..12].copy_from_slice(&(capacity as u32).to_le_bytes());
             // Start armed so the first record rings a doorbell even before receive drains.
-            header[SHM_WAITING_OFFSET..SHM_WAITING_OFFSET + 4]
-                .copy_from_slice(&1u32.to_le_bytes());
+            header[SHM_WAITING_OFFSET..SHM_WAITING_OFFSET + 4].copy_from_slice(&1u32.to_le_bytes());
         }
         Ok(Self {
             mapping,

@@ -640,58 +640,61 @@ void main() {
   test(
     'fails pending request on truncated binary traffic or delta frame',
     () async {
-    final transport = FakeDesktopCoreTransport.connected();
-    final client = CoreRpcClient(transport);
+      final transport = FakeDesktopCoreTransport.connected();
+      final client = CoreRpcClient(transport);
 
-    final trafficCall = client.invoke<Traffic>(method: CoreMethod.getTraffic);
-    await pumpEventQueue();
-    final trafficReq = jsonDecode(transport.sentMessages.last) as Map;
-    final trafficReqId = int.parse(trafficReq['id'] as String);
-    final badTraffic = Uint8List(binFrameHeaderSize + 4);
-    badTraffic[0] = binFrameMagic;
-    badTraffic[1] = binFrameVersion;
-    badTraffic[2] = binKindTrafficPair;
-    ByteData.sublistView(badTraffic).setUint32(4, trafficReqId, Endian.little);
-    transport.addFrame(badTraffic);
+      final trafficCall = client.invoke<Traffic>(method: CoreMethod.getTraffic);
+      await pumpEventQueue();
+      final trafficReq = jsonDecode(transport.sentMessages.last) as Map;
+      final trafficReqId = int.parse(trafficReq['id'] as String);
+      final badTraffic = Uint8List(binFrameHeaderSize + 4);
+      badTraffic[0] = binFrameMagic;
+      badTraffic[1] = binFrameVersion;
+      badTraffic[2] = binKindTrafficPair;
+      ByteData.sublistView(
+        badTraffic,
+      ).setUint32(4, trafficReqId, Endian.little);
+      transport.addFrame(badTraffic);
 
-    await expectLater(
-      trafficCall,
-      throwsA(
-        isA<CoreMethodException>().having(
-          (error) => error.code,
-          'code',
-          'protocol_error',
+      await expectLater(
+        trafficCall,
+        throwsA(
+          isA<CoreMethodException>().having(
+            (error) => error.code,
+            'code',
+            'protocol_error',
+          ),
         ),
-      ),
-    );
+      );
 
-    final deltaCall = client.invoke<Object?>(
-      method: CoreMethod.getConnectionsDelta,
-    );
-    await pumpEventQueue();
-    final deltaReq = jsonDecode(transport.sentMessages.last) as Map;
-    final deltaReqId = int.parse(deltaReq['id'] as String);
-    final badDelta = Uint8List(binFrameHeaderSize + 4);
-    badDelta[0] = binFrameMagic;
-    badDelta[1] = binFrameVersion;
-    badDelta[2] = binKindConnDelta;
-    ByteData.sublistView(badDelta).setUint32(4, deltaReqId, Endian.little);
-    transport.addFrame(badDelta);
+      final deltaCall = client.invoke<Object?>(
+        method: CoreMethod.getConnectionsDelta,
+      );
+      await pumpEventQueue();
+      final deltaReq = jsonDecode(transport.sentMessages.last) as Map;
+      final deltaReqId = int.parse(deltaReq['id'] as String);
+      final badDelta = Uint8List(binFrameHeaderSize + 4);
+      badDelta[0] = binFrameMagic;
+      badDelta[1] = binFrameVersion;
+      badDelta[2] = binKindConnDelta;
+      ByteData.sublistView(badDelta).setUint32(4, deltaReqId, Endian.little);
+      transport.addFrame(badDelta);
 
-    await expectLater(
-      deltaCall,
-      throwsA(
-        isA<CoreMethodException>().having(
-          (error) => error.code,
-          'code',
-          'protocol_error',
+      await expectLater(
+        deltaCall,
+        throwsA(
+          isA<CoreMethodException>().having(
+            (error) => error.code,
+            'code',
+            'protocol_error',
+          ),
         ),
-      ),
-    );
-    expect(client.pendingCount, 0);
-    await client.close();
-    await transport.close();
-  });
+      );
+      expect(client.pendingCount, 0);
+      await client.close();
+      await transport.close();
+    },
+  );
 }
 
 final class _LoadedListener with CoreEventListener {
