@@ -101,12 +101,32 @@ class BackupAction extends _$BackupAction {
         ref.read(appSettingProvider).restoreStrategy ==
         RestoreStrategy.override;
     final previousProviders = await database.clashProvidersDao.query().get();
-    final restoredChains = isOverride || data.proxyChains.isEmpty
-        ? data.proxyChains
-        : _deduplicateRestoredProxyChains(
-            existing: await database.proxyChainsDao.queryAll().get(),
-            incoming: data.proxyChains,
-          );
+    final existingChains = isOverride || data.proxyChains.isEmpty
+        ? const <ProxyChain>[]
+        : await database.proxyChainsDao.queryAll().get();
+    final chainRestore = _normalizeRestoredProxyChains(
+      existing: existingChains,
+      incoming: data.proxyChains,
+    );
+    final restoredChains = chainRestore.chains;
+    final restoredProfiles = chainRestore.renamedByProfile.isEmpty
+        ? data.profiles
+        : [
+            for (final profile in data.profiles)
+              _applyRenamedChainsToProfile(
+                profile,
+                chainRestore.renamedByProfile[profile.id],
+              ),
+          ];
+    final restoredRules = chainRestore.renamedByProfile.isEmpty
+        ? data.rules
+        : [
+            for (final rule in data.rules)
+              _applyRenamedChainsToRule(
+                rule,
+                chainRestore.renamedByProfile[rule.profileId],
+              ),
+          ];
     final restoredProtocolOverrides =
         isOverride || data.protocolParamOverrides.isEmpty
         ? data.protocolParamOverrides
@@ -119,9 +139,9 @@ class BackupAction extends _$BackupAction {
         : await _copyStagedFiles(data, stagingDirPath);
     try {
       await database.restore(
-        data.profiles,
+        restoredProfiles,
         data.scripts,
-        data.rules,
+        restoredRules,
         data.disabledRules,
         data.proxyGroups,
         clashProviders: data.clashProviders,
@@ -232,10 +252,47 @@ class BackupAction extends _$BackupAction {
     }
   }
 
-  List<ProxyChain> _deduplicateRestoredProxyChains({
+  Profile _applyRenamedChainsToProfile(
+    Profile profile,
+    Map<String, String>? renamed,
+  ) {
+    if (renamed == null || renamed.isEmpty) {
+      return profile;
+    }
+    var next = profile;
+    for (final entry in renamed.entries) {
+      next = renameProxyChainInProfile(
+        next,
+        oldName: entry.key,
+        newName: entry.value,
+      );
+    }
+    return next;
+  }
+
+  Rule _applyRenamedChainsToRule(Rule rule, Map<String, String>? renamed) {
+    if (renamed == null || renamed.isEmpty) {
+      return rule;
+    }
+    final target = rule.ruleTarget?.trim();
+    final nextTarget = target == null ? null : renamed[target];
+    if (nextTarget == null || nextTarget == rule.ruleTarget) {
+      return rule;
+    }
+    return rule.copyWith(ruleTarget: nextTarget);
+  }
+
+  ({
+    List<ProxyChain> chains,
+    Map<int, Map<String, String>> renamedByProfile,
+  })
+  _normalizeRestoredProxyChains({
     required List<ProxyChain> existing,
     required List<ProxyChain> incoming,
   }) {
+    if (incoming.isEmpty) {
+      return (chains: incoming, renamedByProfile: const {});
+    }
     final takenByProfile = <int, Set<String>>{};
     final existingIdByProfile = <int, Map<int, String>>{};
     final existingIds = <int>{};
@@ -248,8 +305,14 @@ class BackupAction extends _$BackupAction {
     }
     final assignedIds = <int>{};
     final result = <ProxyChain>[];
+    final renamedByProfile = <int, Map<String, String>>{};
+    final incomingClaimedByProfile = <int, Set<String>>{};
     for (final chain in incoming) {
-      final base = chain.name.trim().isEmpty ? 'chain' : chain.name.trim();
+      final rawTrimmed = chain.name.trim();
+      final base =
+          rawTrimmed.isEmpty || isReservedOrDerivedProxyChainName(rawTrimmed)
+          ? 'chain'
+          : rawTrimmed;
       final taken = takenByProfile.putIfAbsent(chain.profileId, () => {});
       final previousName = existingIdByProfile[chain.profileId]?[chain.id];
       if (previousName != null) {
@@ -257,9 +320,25 @@ class BackupAction extends _$BackupAction {
       }
       var candidate = base;
       var suffix = 2;
-      while (!taken.add(candidate)) {
+      while (isReservedOrDerivedProxyChainName(candidate) ||
+          !taken.add(candidate)) {
         candidate = '$base ($suffix)';
         suffix++;
+      }
+      if (candidate != rawTrimmed &&
+          rawTrimmed.isNotEmpty &&
+          !incomingClaimedByProfile
+              .putIfAbsent(chain.profileId, () => {})
+              .contains(rawTrimmed)) {
+        renamedByProfile.putIfAbsent(
+          chain.profileId,
+          () => {},
+        )[rawTrimmed] = candidate;
+      }
+      if (rawTrimmed.isNotEmpty) {
+        incomingClaimedByProfile
+            .putIfAbsent(chain.profileId, () => {})
+            .add(rawTrimmed);
       }
       // Reassign ID if another profile already owns it to avoid PK overwrite.
       var resolvedId = chain.id;
@@ -277,7 +356,7 @@ class BackupAction extends _$BackupAction {
             : chain.copyWith(id: resolvedId, name: candidate),
       );
     }
-    return result;
+    return (chains: result, renamedByProfile: renamedByProfile);
   }
 
   List<ProtocolParamOverride> _deduplicateRestoredProtocolParamOverrides({

@@ -42,6 +42,11 @@ class ProxyChains extends Table {
 
   @override
   Set<Column> get primaryKey => {id};
+
+  @override
+  List<Set<Column>> get uniqueKeys => [
+    {profileId, name},
+  ];
 }
 
 @DriftAccessor(tables: [ProxyChains])

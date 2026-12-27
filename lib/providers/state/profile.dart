@@ -70,6 +70,27 @@ final profileContentVersionProvider =
       ProfileContentVersionStore.new,
     );
 
+class ScriptContentVersionStore extends Notifier<Map<int, int>> {
+  @override
+  Map<int, int> build() => const {};
+
+  void bump(int scriptId) {
+    state = {...state, scriptId: (state[scriptId] ?? 0) + 1};
+  }
+
+  void remove(int scriptId) {
+    if (!state.containsKey(scriptId)) {
+      return;
+    }
+    state = Map<int, int>.from(state)..remove(scriptId);
+  }
+}
+
+final scriptContentVersionProvider =
+    NotifierProvider<ScriptContentVersionStore, Map<int, int>>(
+      ScriptContentVersionStore.new,
+    );
+
 @riverpod
 Future<Map<String, dynamic>> rawProfileConfig(Ref ref, int profileId) async {
   ref.watch(
@@ -92,6 +113,45 @@ Future<Map<String, dynamic>> rawProfileConfig(Ref ref, int profileId) async {
     return const {};
   }
   return ref.read(coreHandlerProvider).getConfig(profileId);
+}
+
+/// Evaluates the active JS script and trims proxy/group names so chain UI
+/// matches the config built during profile setup.
+@riverpod
+Future<Map<String, dynamic>> effectiveProfileConfig(
+  Ref ref,
+  int profileId,
+) async {
+  final rawConfig = await ref.watch(rawProfileConfigProvider(profileId).future);
+  if (rawConfig.isEmpty) {
+    return const {};
+  }
+  final scriptSelection = ref.watch(
+    profileProvider(profileId).select(
+      (state) => (
+        type: state?.type,
+        extendType: state?.extendType ?? ExtendType.standard,
+        scriptId: state?.scriptId,
+      ),
+    ),
+  );
+  var normalized = normalizeConfigNames(rawConfig);
+  final scriptId = scriptSelection.scriptId;
+  if (scriptSelection.type != ProfileType.custom &&
+      scriptSelection.extendType == ExtendType.script &&
+      scriptId != null) {
+    ref.watch(
+      scriptContentVersionProvider.select((state) => state[scriptId] ?? 0),
+    );
+    final script = await database.scriptsDao.get(scriptId).getSingleOrNull();
+    final content = await script?.content;
+    if (content != null && content.isNotEmpty) {
+      normalized = normalizeConfigNames(
+        await handleEvaluate(content, normalized),
+      );
+    }
+  }
+  return normalized;
 }
 
 @riverpod

@@ -7,7 +7,14 @@ class ScriptsAction extends _$ScriptsAction {
 
   void putScript(Script script) {
     ref.read(scriptsProvider.notifier).put(script);
-    _applyIfInUse(script.id);
+    ref.read(scriptContentVersionProvider.notifier).bump(script.id);
+    unawaited(_syncScriptProfiles(script.id));
+  }
+
+  void deleteScript(int scriptId) {
+    ref.read(scriptsProvider.notifier).del(scriptId);
+    ref.read(scriptContentVersionProvider.notifier).remove(scriptId);
+    unawaited(_syncScriptProfiles(scriptId));
   }
 
   Future<void> updateScript(Script script) async {
@@ -18,6 +25,13 @@ class ScriptsAction extends _$ScriptsAction {
     } finally {
       updatingKeys.stop(script.updatingKey, operation);
     }
+  }
+
+  Future<void> _syncScriptProfiles(int scriptId) async {
+    await ref
+        .read(profilesActionProvider.notifier)
+        .reconcileProxyChainsForScript(scriptId);
+    _applyIfInUse(scriptId);
   }
 
   void _applyIfInUse(int scriptId) {

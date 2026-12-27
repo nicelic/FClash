@@ -514,7 +514,7 @@ class _SelectedProxyName extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return EmojiText(
-      proxyName,
+      formatProxyChainDisplayName(proxyName),
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
       style: context.textTheme.labelSmall?.toLight,

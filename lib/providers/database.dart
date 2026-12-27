@@ -1089,6 +1089,11 @@ class ProxyChains extends _$ProxyChains
     AsyncValue<List<ProxyChain>> previous,
     AsyncValue<List<ProxyChain>> next,
   ) {
+    if (previous.hasError != next.hasError ||
+        previous.error != next.error ||
+        previous.hasValue != next.hasValue) {
+      return true;
+    }
     return !const ListEquality<ProxyChain>().equals(previous.value, next.value);
   }
 
@@ -1155,6 +1160,11 @@ class ProtocolParamOverrides extends _$ProtocolParamOverrides
     AsyncValue<List<ProtocolParamOverride>> previous,
     AsyncValue<List<ProtocolParamOverride>> next,
   ) {
+    if (previous.hasError != next.hasError ||
+        previous.error != next.error ||
+        previous.hasValue != next.hasValue) {
+      return true;
+    }
     return !const ListEquality<ProtocolParamOverride>().equals(
       previous.value,
       next.value,

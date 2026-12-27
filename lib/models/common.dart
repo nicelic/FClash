@@ -160,6 +160,9 @@ extension TrackerInfoExt on TrackerInfo {
     rule,
     rulePayload,
     ...chains,
+    for (final chain in chains)
+      if (formatProxyChainDisplayName(chain) != chain)
+        formatProxyChainDisplayName(chain),
   ];
 }
 

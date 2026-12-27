@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -20,11 +22,25 @@ class ExtendView extends ConsumerStatefulWidget {
 
 class _ExtendViewState extends ConsumerState<ExtendView> {
   late SetupAction _setupAction;
+  late ProfilesAction _profilesAction;
+  (ExtendType, int?)? _initialScriptState;
+  (ExtendType, int?)? _latestScriptState;
 
   @override
   void initState() {
     super.initState();
     _setupAction = ref.read(setupActionProvider.notifier);
+    _profilesAction = ref.read(profilesActionProvider.notifier);
+    final profile = ref.read(profileProvider(widget.profileId));
+    _initialScriptState = profile == null
+        ? null
+        : (profile.extendType, profile.scriptId);
+    _latestScriptState = _initialScriptState;
+    ref.listenManual(profileProvider(widget.profileId), (_, next) {
+      _latestScriptState = next == null
+          ? null
+          : (next.extendType, next.scriptId);
+    });
     ref.listenManual(clashConfigProvider(widget.profileId), (_, _) {});
   }
 
@@ -51,6 +67,11 @@ class _ExtendViewState extends ConsumerState<ExtendView> {
 
   @override
   void dispose() {
+    if (_latestScriptState != _initialScriptState) {
+      unawaited(
+        _profilesAction.reconcileProxyChainsForProfile(widget.profileId),
+      );
+    }
     _setupAction.autoApplyProfile();
     super.dispose();
   }

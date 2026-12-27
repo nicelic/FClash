@@ -267,7 +267,7 @@ class _TrackerInfoBody extends StatelessWidget {
                   if (index > 0 || rule.isNotEmpty) const RecordArrow(),
                   Flexible(
                     child: TonalChip(
-                      label: chain,
+                      label: formatProxyChainDisplayName(chain),
                       color: colorScheme.secondaryContainer,
                       foregroundColor: colorScheme.onSecondaryContainer,
                       onPressed: () => onClickKeyword?.call(chain),
@@ -303,7 +303,9 @@ class TrackerInfoDetailView extends StatelessWidget {
               spacing: 6,
               children: [
                 if (index > 0) const RecordArrow(),
-                Flexible(child: MetaChip(label: chain)),
+                Flexible(
+                  child: MetaChip(label: formatProxyChainDisplayName(chain)),
+                ),
               ],
             ),
         ],

@@ -334,7 +334,7 @@ class _ProxyNameText extends ConsumerWidget {
         tapGuard: tapGuard,
         items: items,
         child: EmojiText(
-          proxyName,
+          formatProxyChainDisplayName(proxyName),
           maxLines: isMin ? 1 : 2,
           overflow: TextOverflow.ellipsis,
           style: context.textTheme.bodyMedium,

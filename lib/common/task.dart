@@ -126,6 +126,7 @@ Future<
     bool hasProxyAccessEntries,
     List<String> accessCandidates,
     String? accessAutoGroup,
+    List<ProxyChainConflict> chainConflicts,
   })
 >
 makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -140,6 +141,7 @@ Future<
     bool hasProxyAccessEntries,
     List<String> accessCandidates,
     String? accessAutoGroup,
+    List<ProxyChainConflict> chainConflicts,
   })
 >
 _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -400,15 +402,14 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
         .toList();
   }
   rawConfig['rules'] = rules;
+  final normalizedRaw = normalizeConfigNames(Map<String, dynamic>.from(rawConfig));
   final chainResult = data.proxyChains.isEmpty
       ? (
-          config: Map<String, dynamic>.from(rawConfig),
+          config: normalizedRaw,
           generatedGroupNames: const <String>{},
+          conflicts: const <ProxyChainConflict>[],
         )
-      : applyProxyChainsWithMetadata(
-          Map<String, dynamic>.from(rawConfig),
-          data.proxyChains,
-        );
+      : applyProxyChainsWithMetadata(normalizedRaw, data.proxyChains);
   final nextConfig = chainResult.config;
   _applyTestUrlOverride(
     nextConfig,
@@ -445,6 +446,7 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
     hasProxyAccessEntries: accessBuild.hasProxyEntries,
     accessCandidates: accessBuild.candidates,
     accessAutoGroup: accessBuild.autoFallbackGroup,
+    chainConflicts: chainResult.conflicts,
   );
 }
 

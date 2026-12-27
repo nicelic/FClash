@@ -56,7 +56,7 @@ class Database extends _$Database {
   Database([QueryExecutor? executor]) : super(executor ?? _openConnection());
 
   @override
-  int get schemaVersion => 24;
+  int get schemaVersion => 25;
 
   static LazyDatabase _openConnection() {
     return LazyDatabase(() async {
@@ -129,6 +129,10 @@ class Database extends _$Database {
         if (from < 24) {
           await _addColumnIfMissing(m, profiles, profiles.proxyFallbackGroup);
         }
+        if (from < 25) {
+          await _deduplicateProxyChains();
+          await m.alterTable(TableMigration(proxyChains));
+        }
       }),
       beforeOpen: (_) async {
         await customStatement('PRAGMA foreign_keys = ON');
@@ -142,6 +146,34 @@ class Database extends _$Database {
   Future<Set<String>> _columnsOf(String table) async {
     final tableInfo = await customSelect('PRAGMA table_info($table)').get();
     return {for (final row in tableInfo) row.read<String>('name')};
+  }
+
+  Future<void> _deduplicateProxyChains() async {
+    final rows = await customSelect(
+      'SELECT id, profile_id, name FROM proxy_chains '
+      'ORDER BY profile_id ASC, ("order" IS NULL) ASC, "order" ASC, id ASC',
+    ).get();
+    final takenByProfile = <int, Set<String>>{};
+    for (final row in rows) {
+      final id = row.read<int>('id');
+      final profileId = row.read<int>('profile_id');
+      final rawName = row.read<String>('name');
+      final trimmed = rawName.trim();
+      final base = trimmed.isEmpty ? 'chain' : trimmed;
+      final taken = takenByProfile.putIfAbsent(profileId, () => {});
+      var candidate = base;
+      var suffix = 2;
+      while (!taken.add(candidate)) {
+        candidate = '$base ($suffix)';
+        suffix++;
+      }
+      if (candidate != rawName) {
+        await customStatement(
+          'UPDATE proxy_chains SET name = ? WHERE id = ?',
+          [candidate, id],
+        );
+      }
+    }
   }
 
   /// Drift rewinds user_version on downgrade but keeps the tables it added.

@@ -1,7 +1,11 @@
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/l10n/l10n.dart';
+import 'package:fl_clash/models/proxy_chain.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localizations.dart';
+import 'constant.dart';
+import 'proxy_chain.dart';
 
 extension PageLabelL10n on PageLabel {
   String get label {
@@ -30,6 +34,72 @@ extension ProxyChainStrategyL10n on ProxyChainStrategy {
       ProxyChainStrategy.urlTest => appLocalizations.proxyChainStrategyUrlTest,
     };
   }
+}
+
+String formatProxyChainConflicts(
+  List<ProxyChainConflict> conflicts, {
+  AppLocalizations? localizations,
+}) {
+  final l10n = localizations ?? currentAppLocalizations;
+  return conflicts
+      .map((conflict) {
+        final name = conflict.chainName.trim().isEmpty
+            ? '?'
+            : conflict.chainName.trim();
+        return switch (conflict.reason) {
+          ProxyChainConflictReason.emptyName => l10n.proxyChainNameRequired,
+          ProxyChainConflictReason.reservedOrDerivedName =>
+            l10n.proxyChainConflictReserved(name),
+          ProxyChainConflictReason.duplicateChainName =>
+            l10n.proxyChainConflictDuplicateChain(name),
+          ProxyChainConflictReason.conflictsWithProxy =>
+            l10n.proxyChainConflictWithNode(name),
+          ProxyChainConflictReason.conflictsWithGroup =>
+            l10n.proxyChainConflictWithGroup(name),
+          ProxyChainConflictReason.derivedNameCollision =>
+            l10n.proxyChainConflictDerivedCollision(
+              name,
+              conflict.detail ?? '',
+            ),
+          ProxyChainConflictReason.duplicateNormalizedProxy =>
+            l10n.proxyChainConflictDuplicateProxy(name, conflict.detail ?? ''),
+          ProxyChainConflictReason.sideCountLimit =>
+            '$name (${l10n.proxyChainDualLimitTip})',
+        };
+      })
+      .join('; ');
+}
+
+String proxyChainValidationErrorMessage(
+  ProxyChainValidationError error, {
+  AppLocalizations? localizations,
+}) {
+  final l10n = localizations ?? currentAppLocalizations;
+  return switch (error) {
+    ProxyChainValidationError.emptyName => l10n.proxyChainNameRequired,
+    ProxyChainValidationError.reservedOrDerivedName ||
+    ProxyChainValidationError.duplicateName ||
+    ProxyChainValidationError.conflictsWithConfig =>
+      l10n.proxyChainNameDuplicate,
+    ProxyChainValidationError.emptyNodes => l10n.proxyChainNodesRequired,
+    ProxyChainValidationError.overlappingNodes =>
+      l10n.proxyChainNodesOverlapError,
+    ProxyChainValidationError.sideCountLimit => l10n.proxyChainDualLimitTip,
+    ProxyChainValidationError.invalidTestUrl => l10n.invalidLinkTip,
+    ProxyChainValidationError.invalidExpectedStatus =>
+      l10n.invalidRangeContent,
+    ProxyChainValidationError.invalidInterval =>
+      '${l10n.proxyChainIntervalSeconds}: '
+          '$proxyChainMinIntervalSeconds-$proxyChainMaxIntervalSeconds',
+    ProxyChainValidationError.invalidTimeout =>
+      '${l10n.proxyChainTimeoutMillis}: '
+          '$proxyChainMinTimeoutMillis-$proxyChainMaxTimeoutMillis',
+    ProxyChainValidationError.invalidMaxFailedTimes =>
+      '${l10n.maxFailedTimes}: '
+          '$proxyChainMinMaxFailedTimes-$proxyChainMaxMaxFailedTimes',
+    ProxyChainValidationError.invalidTolerance =>
+      '${l10n.proxyChainToleranceMillis}: 0-$proxyChainMaxToleranceMillis',
+  };
 }
 
 extension DnsQueryInitiatorL10n on DnsQueryInitiator {

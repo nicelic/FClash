@@ -147,7 +147,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
         ? ref.watch(proxyChainsProvider(profile.id))
         : null;
     final rawConfigAsync = isSupported
-        ? ref.watch(rawProfileConfigProvider(profile.id))
+        ? ref.watch(effectiveProfileConfigProvider(profile.id))
         : null;
     final chains = chainsAsync?.value ?? const <ProxyChain>[];
     final rawConfig = rawConfigAsync?.value ?? const <String, dynamic>{};
@@ -167,6 +167,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     }
 
     final proxyMap = extractRawProxyMap(rawConfig);
+    final allRawProxyNames = extractAllRawProxyNames(rawConfig);
     final rawGroupNames = extractRawGroupNames(rawConfig);
     final items = <({ProxyChain chain, bool isNew})>[
       for (final chain in chains) (chain: chain, isNew: false),
@@ -261,6 +262,9 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                                     proxyChainsProvider(profile.id),
                                   );
                                   ref.invalidate(
+                                    effectiveProfileConfigProvider(profile.id),
+                                  );
+                                  ref.invalidate(
                                     rawProfileConfigProvider(profile.id),
                                   );
                                 },
@@ -299,7 +303,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                                 proxyMap: proxyMap,
                                 takenNames: {
                                   ...proxyChainReservedNames,
-                                  ...proxyMap.keys,
+                                  ...allRawProxyNames,
                                   ...rawGroupNames,
                                   for (final other in chains)
                                     if (other.id != chain.id) other.name.trim(),
@@ -371,6 +375,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   late bool _disableUdp;
   var _dirty = false;
   var _saving = false;
+  var _externalUpdateConflict = false;
   String? _errorText;
 
   @override
@@ -389,8 +394,12 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   @override
   void didUpdateWidget(covariant _ProxyChainCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.chain != widget.chain && (!widget.expanded || !_dirty)) {
-      _resetFromWidget();
+    if (oldWidget.chain != widget.chain) {
+      if (!widget.expanded || !_dirty) {
+        _resetFromWidget();
+      } else {
+        _externalUpdateConflict = true;
+      }
     }
   }
 
@@ -409,6 +418,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _lazy = chain.lazy;
     _disableUdp = chain.disableUdp;
     _dirty = false;
+    _externalUpdateConflict = false;
     _errorText = null;
   }
 
@@ -498,25 +508,27 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     }
     final appLocalizations = context.appLocalizations;
     final name = _nameController.text.trim();
-    if (name.isEmpty) {
-      setState(() => _errorText = appLocalizations.proxyChainNameRequired);
-      return;
-    }
-    if (isReservedOrDerivedProxyChainName(name) ||
-        widget.takenNames.contains(name)) {
-      setState(() => _errorText = appLocalizations.proxyChainNameDuplicate);
-      return;
-    }
-    if (_relayNodes.isEmpty || _landingNodes.isEmpty) {
-      setState(() => _errorText = appLocalizations.proxyChainNodesRequired);
-      return;
-    }
-    if (!canSetProxyChainSideCounts(
-      relayCount: _relayNodes.length,
-      landingCount: _landingNodes.length,
-    )) {
-      setState(() => _errorText = appLocalizations.proxyChainDualLimitTip);
-      return;
+    if (_externalUpdateConflict) {
+      final overwrite = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: Text(appLocalizations.tip),
+          content: Text(appLocalizations.proxyChainOverwriteConfirm),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(dialogContext).pop(false),
+              child: Text(appLocalizations.cancel),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(dialogContext).pop(true),
+              child: Text(appLocalizations.confirm),
+            ),
+          ],
+        ),
+      );
+      if (overwrite != true || !mounted) {
+        return;
+      }
     }
     final usesAutoCheck = _relayNodes.length > 1 || _landingNodes.length > 1;
     var interval = widget.chain.interval;
@@ -540,13 +552,13 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       final parsedInterval = parseBoundedInt(
         _intervalController.text,
         min: proxyChainMinIntervalSeconds,
-        max: 86400,
+        max: proxyChainMaxIntervalSeconds,
       );
       if (parsedInterval == null) {
         setState(
           () => _errorText =
               '${appLocalizations.proxyChainIntervalSeconds}: '
-              '$proxyChainMinIntervalSeconds-86400',
+              '$proxyChainMinIntervalSeconds-$proxyChainMaxIntervalSeconds',
         );
         return;
       }
@@ -566,13 +578,13 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       final parsedMaxFailed = parseBoundedInt(
         _maxFailedController.text,
         min: proxyChainMinMaxFailedTimes,
-        max: 100,
+        max: proxyChainMaxMaxFailedTimes,
       );
       if (parsedMaxFailed == null) {
         setState(
           () => _errorText =
               '${appLocalizations.maxFailedTimes}: '
-              '$proxyChainMinMaxFailedTimes-100',
+              '$proxyChainMinMaxFailedTimes-$proxyChainMaxMaxFailedTimes',
         );
         return;
       }
@@ -580,12 +592,13 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
         final parsedTolerance = parseBoundedInt(
           _toleranceController.text,
           min: 0,
-          max: 10000,
+          max: proxyChainMaxToleranceMillis,
         );
         if (parsedTolerance == null) {
           setState(
             () => _errorText =
-                '${appLocalizations.proxyChainToleranceMillis}: 0-10000',
+                '${appLocalizations.proxyChainToleranceMillis}: '
+                '0-$proxyChainMaxToleranceMillis',
           );
           return;
         }
@@ -595,27 +608,41 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       timeout = parsedTimeout;
       maxFailedTimes = parsedMaxFailed;
     }
+    final candidate = widget.chain.copyWith(
+      name: name,
+      relayNodes: _relayNodes,
+      landingNodes: _landingNodes,
+      strategy: _strategy,
+      testUrl: testUrl,
+      interval: interval,
+      timeout: timeout,
+      maxFailedTimes: maxFailedTimes,
+      lazy: _lazy,
+      tolerance: tolerance,
+      expectedStatus: expectedStatus,
+      disableUdp: _disableUdp,
+    );
+    final validationError = validateProxyChainFields(
+      candidate,
+      existingChainNames: widget.takenNames,
+      rawProxyAllNames: const {},
+      rawGroupNames: const {},
+    );
+    if (validationError != null) {
+      setState(
+        () => _errorText = proxyChainValidationErrorMessage(
+          validationError,
+          localizations: appLocalizations,
+        ),
+      );
+      return;
+    }
 
     setState(() {
       _saving = true;
       _errorText = null;
     });
-    final error = await widget.onSave(
-      widget.chain.copyWith(
-        name: name,
-        relayNodes: _relayNodes,
-        landingNodes: _landingNodes,
-        strategy: _strategy,
-        testUrl: testUrl,
-        interval: interval,
-        timeout: timeout,
-        maxFailedTimes: maxFailedTimes,
-        lazy: _lazy,
-        tolerance: tolerance,
-        expectedStatus: expectedStatus,
-        disableUdp: _disableUdp,
-      ),
-    );
+    final error = await widget.onSave(candidate);
     if (!mounted) {
       return;
     }
@@ -625,6 +652,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
         _errorText = error;
       } else {
         _dirty = false;
+        _externalUpdateConflict = false;
       }
     });
   }
@@ -724,6 +752,25 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
+                                  if (_externalUpdateConflict) ...[
+                                    _HintBanner(
+                                      text: appLocalizations
+                                          .proxyChainExternalChangedWarning,
+                                      isWarning: true,
+                                    ),
+                                    Align(
+                                      alignment: AlignmentDirectional.centerEnd,
+                                      child: TextButton(
+                                        onPressed: () =>
+                                            setState(_resetFromWidget),
+                                        child: Text(
+                                          appLocalizations
+                                              .proxyChainReloadLatest,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 8),
+                                  ],
                                   TextField(
                                     controller: _nameController,
                                     decoration: InputDecoration(
@@ -738,6 +785,11 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     label:
                                         appLocalizations.proxyChainRelayNodes,
                                     nodes: _relayNodes,
+                                    missingNodes: {
+                                      for (final node in _relayNodes)
+                                        if (!widget.proxyMap.containsKey(node))
+                                          node,
+                                    },
                                     onAdd: () => _pickNodes(isRelay: true),
                                     onRemove: (name) =>
                                         _removeNode(name, isRelay: true),
@@ -749,6 +801,11 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     label:
                                         appLocalizations.proxyChainLandingNodes,
                                     nodes: _landingNodes,
+                                    missingNodes: {
+                                      for (final node in _landingNodes)
+                                        if (!widget.proxyMap.containsKey(node))
+                                          node,
+                                    },
                                     onAdd: () => _pickNodes(isRelay: false),
                                     onRemove: (name) =>
                                         _removeNode(name, isRelay: false),
@@ -1005,6 +1062,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
 class _NodeSelectionSection extends StatelessWidget {
   final String label;
   final List<String> nodes;
+  final Set<String> missingNodes;
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
   final void Function(int index, int delta) onMove;
@@ -1012,6 +1070,7 @@ class _NodeSelectionSection extends StatelessWidget {
   const _NodeSelectionSection({
     required this.label,
     required this.nodes,
+    required this.missingNodes,
     required this.onAdd,
     required this.onRemove,
     required this.onMove,
@@ -1045,7 +1104,22 @@ class _NodeSelectionSection extends StatelessWidget {
             runSpacing: 6,
             children: [
               InputChip(
-                label: Text(nodes.first, overflow: TextOverflow.ellipsis),
+                avatar: missingNodes.contains(nodes.first)
+                    ? GlyphIcon(
+                        AppGlyphs.warning,
+                        size: 16,
+                        color: colorScheme.error,
+                      )
+                    : null,
+                label: Text(
+                  missingNodes.contains(nodes.first)
+                      ? '${nodes.first} (${appLocalizations.proxyChainMissingNodeTag})'
+                      : nodes.first,
+                  overflow: TextOverflow.ellipsis,
+                  style: missingNodes.contains(nodes.first)
+                      ? TextStyle(color: colorScheme.error)
+                      : null,
+                ),
                 onDeleted: () => onRemove(nodes.first),
               ),
             ],
@@ -1058,9 +1132,11 @@ class _NodeSelectionSection extends StatelessWidget {
                   padding: EdgeInsets.only(top: i == 0 ? 0 : 6),
                   child: DecoratedBox(
                     decoration: ShapeDecoration(
-                      color: colorScheme.surfaceContainerHighest.withValues(
-                        alpha: 0.45,
-                      ),
+                      color: missingNodes.contains(nodes[i])
+                          ? colorScheme.errorContainer.withValues(alpha: 0.45)
+                          : colorScheme.surfaceContainerHighest.withValues(
+                              alpha: 0.45,
+                            ),
                       shape: AppShape.md,
                     ),
                     child: Padding(
@@ -1070,16 +1146,24 @@ class _NodeSelectionSection extends StatelessWidget {
                           Text(
                             '${i + 1}',
                             style: context.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                              color: missingNodes.contains(nodes[i])
+                                  ? colorScheme.error
+                                  : colorScheme.onSurfaceVariant,
                             ),
                           ),
                           const SizedBox(width: 8),
                           Expanded(
                             child: Text(
-                              nodes[i],
+                              missingNodes.contains(nodes[i])
+                                  ? '${nodes[i]} (${appLocalizations.proxyChainMissingNodeTag})'
+                                  : nodes[i],
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: context.textTheme.bodyMedium,
+                              style: context.textTheme.bodyMedium?.copyWith(
+                                color: missingNodes.contains(nodes[i])
+                                    ? colorScheme.error
+                                    : null,
+                              ),
                             ),
                           ),
                           IconButton(

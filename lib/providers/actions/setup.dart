@@ -639,7 +639,11 @@ class SetupAction extends _$SetupAction {
         ? await setupState.script?.content
         : null;
     if (scriptContent?.isNotEmpty == true) {
-      rawConfig = await handleEvaluate(scriptContent!, rawConfig);
+      rawConfig = normalizeConfigNames(
+        await handleEvaluate(scriptContent!, normalizeConfigNames(rawConfig)),
+      );
+    } else {
+      rawConfig = normalizeConfigNames(rawConfig);
     }
     final realPatchConfig = patchConfig.copyWith(
       tun: patchConfig.tun.getRealTun(
@@ -678,6 +682,13 @@ class SetupAction extends _$SetupAction {
         testUrlOverride: testUrlOverride ?? _testUrlOverride,
       ),
     );
+    if (res.chainConflicts.isNotEmpty) {
+      throw MessageException(
+        currentAppLocalizations.proxyChainNameConflictTip(
+          formatProxyChainConflicts(res.chainConflicts),
+        ),
+      );
+    }
     return (
       yaml: res.yaml,
       md5: res.md5,

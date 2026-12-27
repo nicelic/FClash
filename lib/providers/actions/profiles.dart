@@ -633,7 +633,79 @@ class ProfilesAction extends _$ProfilesAction {
     ref.read(profilesProvider.notifier).reorder(profiles);
   }
 
-  Future<void> _reconcileProxyChainsLocked(Profile profile) async {
+  Future<Map<String, dynamic>> _loadEffectiveBaseConfig(Profile profile) async {
+    final rawConfig = await _core.getConfig(profile.id);
+    var normalized = normalizeConfigNames(rawConfig);
+    final scriptId = profile.scriptId;
+    if (profile.type != ProfileType.custom &&
+        profile.extendType == ExtendType.script &&
+        scriptId != null) {
+      final script = await database.scriptsDao.get(scriptId).getSingleOrNull();
+      final scriptContent = await script?.content;
+      if (scriptContent != null && scriptContent.isNotEmpty) {
+        normalized = normalizeConfigNames(
+          await handleEvaluate(scriptContent, normalized),
+        );
+      }
+    }
+    return normalized;
+  }
+
+  Future<void> _warnRulesReferencingRemovedChains(
+    int profileId,
+    Set<String> removedNames,
+  ) async {
+    if (removedNames.isEmpty) {
+      return;
+    }
+    final rules = await database.rulesDao.queryAddedRules(profileId).get();
+    final affectedNames = <String>{};
+    var affectedCount = 0;
+    for (final rule in rules) {
+      final target = rule.ruleTarget?.trim();
+      if (target != null && removedNames.contains(target)) {
+        affectedCount++;
+        affectedNames.add(target);
+      }
+    }
+    if (affectedCount > 0) {
+      dialogs.showNotifier(
+        currentAppLocalizations.proxyChainRulesAffectedTip(
+          affectedCount,
+          affectedNames.join(', '),
+        ),
+        level: MessageLevel.warning,
+      );
+    }
+  }
+
+  Future<void> reconcileProxyChainsForProfile(int profileId) async {
+    await _runProfileExclusive(profileId, () async {
+      final profile = ref.read(profilesProvider).getProfile(profileId);
+      if (profile == null) {
+        return;
+      }
+      await _reconcileProxyChainsLocked(profile);
+    });
+  }
+
+  Future<void> reconcileProxyChainsForScript(int scriptId) async {
+    final affected = [
+      for (final profile in ref.read(profilesProvider))
+        if (profile.type != ProfileType.custom &&
+            profile.extendType == ExtendType.script &&
+            profile.scriptId == scriptId)
+          profile,
+    ];
+    for (final profile in affected) {
+      await reconcileProxyChainsForProfile(profile.id);
+    }
+  }
+
+  Future<void> _reconcileProxyChainsLocked(
+    Profile profile, {
+    bool allowTinyReplace = false,
+  }) async {
     if (profile.type == ProfileType.custom || !_profileExists(profile.id)) {
       return;
     }
@@ -641,71 +713,102 @@ class ProfilesAction extends _$ProfilesAction {
     if (chains.isEmpty) {
       return;
     }
-    final Map<String, dynamic> rawConfig;
+    final Map<String, dynamic> effectiveConfig;
     try {
-      rawConfig = await _core.getConfig(profile.id);
+      effectiveConfig = await _loadEffectiveBaseConfig(profile);
     } catch (error) {
       commonPrint.log(
         'reconcileProxyChains(${profile.id}) failed: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
+      if (profile.extendType == ExtendType.script && profile.scriptId != null) {
+        dialogs.showNotifier(
+          currentAppLocalizations.proxyChainScriptEvalFailedTip(
+            compactError(error),
+          ),
+          level: MessageLevel.warning,
+        );
+      }
       return;
     }
     if (!_profileExists(profile.id)) {
       return;
     }
-    final availableNames = extractRawProxyNames(rawConfig);
+    final availableNames = extractRawProxyNames(effectiveConfig);
     final ProxyChainReconcileResult result = reconcileProxyChains(
       chains: chains,
       availableProxyNames: availableNames,
+      rawConfig: effectiveConfig,
+      allowTinyReplace: allowTinyReplace,
     );
-    if (result.isSkipped) {
+    if (result.skippedEmptySubscription) {
       dialogs.showNotifier(
         currentAppLocalizations.proxyChainSkippedEmptyTip,
         level: MessageLevel.warning,
       );
       return;
     }
-    if (!result.hasChanges) {
+    if (result.skippedSuspiciousShrink) {
+      dialogs.showNotifier(
+        currentAppLocalizations.proxyChainSkippedShrinkTip(
+          result.availableNodeCount,
+        ),
+        level: MessageLevel.warning,
+      );
       return;
     }
-    await database.batch(
-      (b) => database.proxyChainsDao.setProfileChainsWithBatch(
-        profile.id,
-        b,
-        result.keptChains,
-      ),
-    );
-    final removedChainNames = {
-      for (final chain in result.removedChains) chain.name,
-    };
-    if (removedChainNames.isNotEmpty) {
-      final latestProfile = ref.read(profilesProvider).getProfile(profile.id);
-      if (latestProfile != null) {
-        ref
-            .read(profilesProvider.notifier)
-            .put(
-              cleanRemovedProxyChainsFromProfile(
-                latestProfile,
-                removedChainNames,
-              ),
-            );
+    if (result.hasChanges) {
+      await database.batch(
+        (b) => database.proxyChainsDao.setProfileChainsWithBatch(
+          profile.id,
+          b,
+          result.keptChains,
+        ),
+      );
+      final removedChainNames = {
+        for (final chain in result.removedChains) chain.name.trim(),
+      };
+      final removedChainIds = {
+        for (final chain in result.removedChains) chain.id,
+      };
+      if (removedChainNames.isNotEmpty || removedChainIds.isNotEmpty) {
+        final latestProfile = ref.read(profilesProvider).getProfile(profile.id);
+        if (latestProfile != null) {
+          ref
+              .read(profilesProvider.notifier)
+              .put(
+                cleanRemovedProxyChainsFromProfile(
+                  latestProfile,
+                  removedChainNames,
+                  removedChainIds: removedChainIds,
+                ),
+              );
+        }
       }
+      final parts = <String>[
+        if (removedChainNames.isNotEmpty)
+          currentAppLocalizations.proxyChainAutoRemovedTip(
+            removedChainNames.join(', '),
+          ),
+        if (result.removedNodesByChain.isNotEmpty)
+          currentAppLocalizations.proxyChainNodesPrunedTip(
+            result.removedNodesByChain.entries
+                .map((e) => '${e.key}: ${e.value.join(', ')}')
+                .join('; '),
+          ),
+      ];
+      if (parts.isNotEmpty) {
+        dialogs.showNotifier(parts.join(' '), level: MessageLevel.warning);
+      }
+      await _warnRulesReferencingRemovedChains(profile.id, removedChainNames);
     }
-    final parts = <String>[
-      if (removedChainNames.isNotEmpty)
-        currentAppLocalizations.proxyChainAutoRemovedTip(
-          removedChainNames.join(', '),
+    if (result.conflicts.isNotEmpty) {
+      dialogs.showNotifier(
+        currentAppLocalizations.proxyChainNameConflictTip(
+          formatProxyChainConflicts(result.conflicts),
         ),
-      if (result.removedNodesByChain.isNotEmpty)
-        currentAppLocalizations.proxyChainNodesPrunedTip(
-          result.removedNodesByChain.entries
-              .map((e) => '${e.key}: ${e.value.join(', ')}')
-              .join('; '),
-        ),
-    ];
-    if (parts.isNotEmpty) {
-      dialogs.showNotifier(parts.join(' '), level: MessageLevel.warning);
+        level: MessageLevel.error,
+      );
     }
   }
 
@@ -713,21 +816,72 @@ class ProfilesAction extends _$ProfilesAction {
     final profileId = chain.profileId;
     var mutated = false;
     await _runProfileExclusive(profileId, () async {
-      if (!_profileExists(profileId)) {
+      final currentProfile = ref.read(profilesProvider).getProfile(profileId);
+      if (currentProfile == null) {
         return;
       }
+      if (currentProfile.type == ProfileType.custom) {
+        throw MessageException(
+          currentAppLocalizations.proxyChainCustomUnsupported,
+        );
+      }
       final trimmedName = chain.name.trim();
-      if (trimmedName.isEmpty) {
-        throw MessageException(currentAppLocalizations.proxyChainNameRequired);
-      }
-      if (isReservedOrDerivedProxyChainName(trimmedName)) {
-        throw MessageException(currentAppLocalizations.proxyChainNameDuplicate);
-      }
+      final trimmedRelays = [
+        for (final node in chain.relayNodes)
+          if (node.trim().isNotEmpty) node.trim(),
+      ];
+      final trimmedLandings = [
+        for (final node in chain.landingNodes)
+          if (node.trim().isNotEmpty) node.trim(),
+      ];
+      final normalizedChain = chain.copyWith(
+        name: trimmedName,
+        profileId: profileId,
+        relayNodes: trimmedRelays,
+        landingNodes: trimmedLandings,
+        testUrl: chain.testUrl.trim(),
+        expectedStatus: chain.expectedStatus.trim(),
+      );
       final existing = await database.proxyChainsDao.query(profileId).get();
-      if (existing.any(
-        (item) => item.id != chain.id && item.name.trim() == trimmedName,
-      )) {
-        throw MessageException(currentAppLocalizations.proxyChainNameDuplicate);
+      final existingChainNames = {
+        for (final item in existing)
+          if (item.id != chain.id) item.name.trim(),
+      };
+      final Map<String, dynamic> effectiveConfig;
+      try {
+        effectiveConfig = await _loadEffectiveBaseConfig(currentProfile);
+      } catch (error) {
+        throw MessageException(compactError(error));
+      }
+      final validationError = validateProxyChainFields(
+        normalizedChain,
+        existingChainNames: existingChainNames,
+        rawProxyAllNames: extractAllRawProxyNames(effectiveConfig),
+        rawGroupNames: extractRawGroupNames(effectiveConfig),
+      );
+      if (validationError != null) {
+        throw MessageException(
+          proxyChainValidationErrorMessage(validationError),
+        );
+      }
+      final duplicateProxies = extractDuplicateRawProxyNames(effectiveConfig);
+      final dupRef = {
+        ...trimmedRelays,
+        ...trimmedLandings,
+      }.intersection(duplicateProxies);
+      if (dupRef.isNotEmpty) {
+        throw MessageException(
+          currentAppLocalizations.proxyChainNameConflictTip(
+            formatProxyChainConflicts([
+              ProxyChainConflict(
+                chainId: chain.id,
+                chainName: trimmedName,
+                reason: ProxyChainConflictReason.duplicateNormalizedProxy,
+                detail: dupRef.join(', '),
+              ),
+            ]),
+          ),
+        );
       }
       final matchIndex = existing.indexWhere((item) => item.id == chain.id);
       final order = matchIndex == -1
@@ -740,27 +894,40 @@ class ProfilesAction extends _$ProfilesAction {
                       ) +
                       1)
           : (chain.order ?? existing[matchIndex].order ?? matchIndex);
-      final saved = chain.copyWith(
-        name: trimmedName,
-        profileId: profileId,
-        order: order,
-        relayNodes: [for (final node in chain.relayNodes) node.trim()],
-        landingNodes: [for (final node in chain.landingNodes) node.trim()],
-      );
+      final saved = normalizedChain.copyWith(order: order);
       await database.proxyChainsDao.put(saved);
       final oldName = previousName?.trim();
-      if (oldName != null && oldName.isNotEmpty && oldName != trimmedName) {
-        final profile = ref.read(profilesProvider).getProfile(profileId);
-        if (profile != null) {
-          ref
-              .read(profilesProvider.notifier)
-              .put(
-                renameProxyChainInProfile(
-                  profile,
-                  oldName: oldName,
-                  newName: trimmedName,
-                ),
-              );
+      final renamed =
+          oldName != null && oldName.isNotEmpty && oldName != trimmedName;
+      if (renamed) {
+        await database.rulesDao.renameRuleTarget(
+          profileId,
+          oldName: oldName,
+          newName: trimmedName,
+        );
+      }
+      final latestProfile = ref.read(profilesProvider).getProfile(profileId);
+      if (latestProfile != null) {
+        var nextProfile = renamed
+            ? renameProxyChainInProfile(
+                latestProfile,
+                oldName: oldName,
+                newName: trimmedName,
+              )
+            : latestProfile;
+        final validDerived = computeProxyChainDerivedNames(
+          saved,
+          effectiveConfig,
+        );
+        nextProfile = pruneStaleProxyChainSelections(
+          nextProfile,
+          chainId: saved.id,
+          chainName: trimmedName,
+          validDerivedNames: validDerived,
+          isSelectGroup: validDerived.length == 1,
+        );
+        if (nextProfile != latestProfile) {
+          ref.read(profilesProvider.notifier).put(nextProfile);
         }
       }
       mutated = true;
@@ -772,12 +939,12 @@ class ProfilesAction extends _$ProfilesAction {
 
   Future<void> deleteProxyChain(ProxyChain chain) async {
     final profileId = chain.profileId;
+    final removedNames = {chain.name, chain.name.trim()};
     var mutated = false;
     await _runProfileExclusive(profileId, () async {
       await database.proxyChainsDao.del(chain.id);
       final profile = ref.read(profilesProvider).getProfile(profileId);
       if (profile != null) {
-        final removedNames = {chain.name, chain.name.trim()};
         ref
             .read(profilesProvider.notifier)
             .put(
@@ -788,6 +955,7 @@ class ProfilesAction extends _$ProfilesAction {
               ),
             );
       }
+      await _warnRulesReferencingRemovedChains(profileId, removedNames);
       mutated = true;
     });
     // Deleting a proxy chain removes derived nodes and always hot-reloads.
@@ -957,7 +1125,7 @@ class ProfilesAction extends _$ProfilesAction {
       }
       ref.read(profilesProvider.notifier).put(saved);
       _markProfileContentChanged(saved.id);
-      await _reconcileProxyChainsLocked(saved);
+      await _reconcileProxyChainsLocked(saved, allowTinyReplace: true);
       savedProfile = saved;
     });
     if (savedProfile != null && fileData != null) {
