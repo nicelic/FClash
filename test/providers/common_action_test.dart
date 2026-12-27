@@ -336,10 +336,7 @@ void main() {
 
         final applied = action.applyTrafficHistorySnapshot(
           const TrafficHistorySnapshot(
-            samples: [
-              Traffic(up: 100, down: 200),
-              Traffic(up: 300, down: 400),
-            ],
+            samples: [Traffic(up: 100, down: 200), Traffic(up: 300, down: 400)],
             lastTotal: Traffic(up: 1000, down: 2000),
             age: Duration(milliseconds: 500),
           ),

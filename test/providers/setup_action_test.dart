@@ -522,10 +522,7 @@ void main() {
           useNativeHistory: true,
           useBackgroundSampling: false,
           nativeHistory: const TrafficHistorySnapshot(
-            samples: [
-              Traffic(up: 10, down: 20),
-              Traffic(up: 30, down: 40),
-            ],
+            samples: [Traffic(up: 10, down: 20), Traffic(up: 30, down: 40)],
             lastTotal: Traffic(up: 100, down: 200),
             age: Duration(milliseconds: 200),
           ),
