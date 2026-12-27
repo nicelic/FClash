@@ -863,5 +863,52 @@ void main() {
         expect(listener.batches, isEmpty);
       },
     );
+
+    test('delivers small raw and binary byte event batches inline', () async {
+      final listener = _RecordingListener();
+      final noopListener = _RecordingStopListener();
+      Service().addListener(listener);
+      Service().addListener(noopListener);
+      addTearDown(() {
+        Service().removeListener(listener);
+        Service().removeListener(noopListener);
+      });
+
+      Future<void> sendBytes(Uint8List bytes) async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        await messenger.handlePlatformMessage(
+          channelName,
+          codec.encodeMethodCall(MethodCall('event', bytes)),
+          null,
+        );
+      }
+
+      final rawBody = Uint8List.fromList(
+        utf8.encode(
+          json.encode(
+            const CoreMethodCall(
+              method: CoreMethod.message,
+              arguments: [
+                {'type': 'loaded', 'data': 'raw-inline'},
+              ],
+            ).toJson(),
+          ),
+        ),
+      );
+      final binaryFrame = Uint8List(binFrameHeaderSize + rawBody.length);
+      binaryFrame[0] = binFrameMagic;
+      binaryFrame[1] = binFrameVersion;
+      binaryFrame[2] = binKindEventBatchJson;
+      binaryFrame.setRange(binFrameHeaderSize, binaryFrame.length, rawBody);
+
+      await sendBytes(rawBody);
+      await sendBytes(binaryFrame);
+
+      expect(listener.events.map((event) => event.data), [
+        'raw-inline',
+        'raw-inline',
+      ]);
+    });
   });
 }
