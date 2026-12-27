@@ -4,7 +4,7 @@ import com.follow.clash.common.RunIntentArbiter
 import com.follow.clash.models.SharedState
 import com.follow.clash.service.models.NotificationParams
 import com.follow.clash.service.models.VpnOptions
-import com.google.gson.Gson
+import org.json.JSONObject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Deferred
@@ -190,7 +190,7 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
         host.showToast(sharedState.startTip)
         return host.quickSetup(
             initParams(host.homeDirPath, host.sdkInt),
-            Gson().toJson(sharedState.setupParams),
+            sharedState.setupParams?.toJson() ?: "null",
         ).fold(
             onSuccess = { message ->
                 if (message.isEmpty()) {
@@ -365,12 +365,10 @@ internal class ServiceStateMachine(private val host: ServiceStateHost) {
          * The Core init payload. The key spelling is a cross-language contract with the Go wrapper,
          * not an implementation detail.
          */
-        fun initParams(homeDirPath: String, sdkInt: Int): String = Gson().toJson(
-            mapOf(
-                "home-dir" to homeDirPath,
-                "version" to sdkInt,
-            ),
-        )
+        fun initParams(homeDirPath: String, sdkInt: Int): String = JSONObject()
+            .put("home-dir", homeDirPath)
+            .put("version", sdkInt)
+            .toString()
 
         fun notificationParams(state: SharedState): NotificationParams = NotificationParams(
             title = state.currentProfileName,

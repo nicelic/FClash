@@ -1,11 +1,11 @@
 package com.follow.clash.service.models
 
 import com.follow.clash.common.GlobalState
+import com.follow.clash.common.longOrDefault
+import com.follow.clash.common.parseJsonObjectOrNull
 import com.follow.clash.core.Core
-import com.google.gson.Gson
 import kotlin.math.roundToLong
 
-private val gson = Gson()
 private const val BYTES_PER_KB = 1024L
 private const val BYTES_PER_MB = BYTES_PER_KB * 1024L
 private const val BYTES_PER_GB = BYTES_PER_MB * 1024L
@@ -119,7 +119,11 @@ internal class TrafficSpeedTracker(
 internal fun parseTraffic(raw: String): Traffic? {
     if (raw.isBlank()) return null
     return runCatching {
-        gson.fromJson(raw, Traffic::class.java)
+        val obj = parseJsonObjectOrNull(raw) ?: return null
+        Traffic(
+            up = obj.longOrDefault("up", 0L),
+            down = obj.longOrDefault("down", 0L),
+        )
     }.onFailure { error ->
         GlobalState.log("Unable to read traffic: $error")
     }.getOrNull()

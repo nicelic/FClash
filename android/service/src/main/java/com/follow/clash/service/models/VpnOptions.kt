@@ -1,7 +1,13 @@
 package com.follow.clash.service.models
 
 import com.follow.clash.common.AccessControlMode
-import com.google.gson.Gson
+import com.follow.clash.common.boolOrDefault
+import com.follow.clash.common.intOrDefault
+import com.follow.clash.common.stringList
+import com.follow.clash.common.stringOrDefault
+import com.follow.clash.common.stringOrNull
+import com.follow.clash.common.toJsonArray
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -11,7 +17,19 @@ data class AccessControlProps(
     val mode: AccessControlMode,
     val acceptList: List<String>,
     val rejectList: List<String>,
-)
+) {
+    companion object {
+        fun fromJson(obj: JSONObject): AccessControlProps? {
+            val mode = AccessControlMode.fromWireValue(obj.stringOrNull("mode")) ?: return null
+            return AccessControlProps(
+                enable = obj.boolOrDefault("enable", false),
+                mode = mode,
+                acceptList = obj.stringList("acceptList"),
+                rejectList = obj.stringList("rejectList"),
+            )
+        }
+    }
+}
 
 data class VpnOptions(
     val enable: Boolean,
@@ -33,7 +51,35 @@ data class VpnOptions(
     val dnsMode: String = "hijack",
     val mtu: Int = 0,
     val congestionController: String? = null,
-)
+) {
+    companion object {
+        fun fromJson(obj: JSONObject): VpnOptions? {
+            val accessControlObj = obj.optJSONObject("accessControlProps") ?: return null
+            val accessControlProps = AccessControlProps.fromJson(accessControlObj) ?: return null
+            return VpnOptions(
+                enable = obj.boolOrDefault("enable", false),
+                port = obj.intOrDefault("port", 0),
+                ipv6 = obj.boolOrDefault("ipv6", false),
+                dnsHijacking = obj.boolOrDefault("dnsHijacking", false),
+                accessControlProps = accessControlProps,
+                allowBypass = obj.boolOrDefault("allowBypass", false),
+                systemProxy = obj.boolOrDefault("systemProxy", false),
+                bypassDomain = obj.stringList("bypassDomain"),
+                stack = obj.stringOrDefault("stack", ""),
+                routeAddress = obj.stringList("routeAddress"),
+                disableIcmpForwarding = obj.boolOrDefault("disableIcmpForwarding", false),
+                autoRoute = obj.boolOrDefault("autoRoute", false),
+                strictRoute = obj.boolOrDefault("strictRoute", false),
+                autoDetectInterface = obj.boolOrDefault("autoDetectInterface", false),
+                interfaceName = obj.stringOrDefault("interfaceName", ""),
+                dnsHijack = obj.stringList("dnsHijack"),
+                dnsMode = obj.stringOrDefault("dnsMode", "hijack"),
+                mtu = obj.intOrDefault("mtu", 0),
+                congestionController = obj.stringOrNull("congestionController"),
+            )
+        }
+    }
+}
 
 private const val DEFAULT_TUN_MTU = 9000
 
@@ -41,26 +87,22 @@ private const val DEFAULT_TUN_MTU = 9000
 // the kernel drops the IPv6 address.
 private val TUN_MTU_RANGE = 1280..9000
 
-private val gson = Gson()
-
 val VpnOptions.tunMtu: Int
     get() = if (mtu > 0) mtu.coerceIn(TUN_MTU_RANGE) else DEFAULT_TUN_MTU
 
 val VpnOptions.tunOptions: String
-    get() = gson.toJson(
-        mapOf(
-            "mtu" to tunMtu,
-            "congestion-controller" to congestionController.orEmpty(),
-            "disable-icmp-forwarding" to disableIcmpForwarding,
-            "dns-hijacking" to dnsHijacking,
-            "auto-route" to autoRoute,
-            "strict-route" to strictRoute,
-            "auto-detect-interface" to autoDetectInterface,
-            "interface-name" to interfaceName,
-            "dns-hijack" to dnsHijack,
-            "dns-mode" to dnsMode,
-        ),
-    )
+    get() = JSONObject()
+        .put("mtu", tunMtu)
+        .put("congestion-controller", congestionController.orEmpty())
+        .put("disable-icmp-forwarding", disableIcmpForwarding)
+        .put("dns-hijacking", dnsHijacking)
+        .put("auto-route", autoRoute)
+        .put("strict-route", strictRoute)
+        .put("auto-detect-interface", autoDetectInterface)
+        .put("interface-name", interfaceName)
+        .put("dns-hijack", dnsHijack.toJsonArray())
+        .put("dns-mode", dnsMode)
+        .toString()
 
 data class CIDR(
     val address: InetAddress,

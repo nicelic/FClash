@@ -5,7 +5,7 @@ compileSdk = "37"
 ndkVersion = "30.0.16248370"
 coreKtx = "1.19.1"
 coreSplashscreen = "1.2.0"
-gson = "2.14.0"
+orgJson = "20260814"
 smaliDexlib2 = "3.0.10"
 junit = "4.13.2"
 kotlinxCoroutines = "1.11.0"
@@ -13,7 +13,7 @@ kotlinxCoroutines = "1.11.0"
 [libraries]
 androidx-core = { module = "androidx.core:core-ktx", version.ref = "coreKtx" }
 core-splashscreen = { module = "androidx.core:core-splashscreen", version.ref = "coreSplashscreen" }
-gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
+org-json = { module = "org.json:json", version.ref = "orgJson" }
 junit = { module = "junit:junit", version.ref = "junit" }
 kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-test", version.ref = "kotlinxCoroutines" }
 smali-dexlib2 = { module = "com.android.tools.smali:smali-dexlib2", version.ref = "smaliDexlib2" }

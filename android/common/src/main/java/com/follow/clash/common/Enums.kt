@@ -1,7 +1,5 @@
 package com.follow.clash.common
 
-import com.google.gson.annotations.SerializedName
-
 enum class QuickAction {
     STOP,
     START,
@@ -13,10 +11,12 @@ enum class BroadcastAction {
     VPN_REVOKED,
 }
 
-enum class AccessControlMode {
-    @SerializedName("acceptSelected")
-    ACCEPT_SELECTED,
+enum class AccessControlMode(val wireValue: String) {
+    ACCEPT_SELECTED("acceptSelected"),
+    REJECT_SELECTED("rejectSelected");
 
-    @SerializedName("rejectSelected")
-    REJECT_SELECTED,
+    companion object {
+        fun fromWireValue(value: String?): AccessControlMode? =
+            entries.firstOrNull { it.wireValue == value }
+    }
 }

@@ -1,7 +1,7 @@
 package com.follow.clash.service.models
 
 import com.follow.clash.common.AccessControlMode
-import com.google.gson.JsonParser
+import org.json.JSONObject
 import java.net.Inet4Address
 import java.net.Inet6Address
 import org.junit.Assert.assertEquals
@@ -162,23 +162,23 @@ class TunOptionsTest {
             dnsHijacking = true,
         )
 
-        val json = JsonParser.parseString(options.tunOptions).asJsonObject
+        val json = JSONObject(options.tunOptions)
 
-        assertEquals(9000, json["mtu"].asInt)
-        assertEquals("bbr3", json["congestion-controller"].asString)
-        assertTrue(json["disable-icmp-forwarding"].asBoolean)
-        assertTrue(json["dns-hijacking"].asBoolean)
-        assertFalse(json["auto-route"].asBoolean)
-        assertFalse(json["strict-route"].asBoolean)
-        assertFalse(json["auto-detect-interface"].asBoolean)
+        assertEquals(9000, json.getInt("mtu"))
+        assertEquals("bbr3", json.getString("congestion-controller"))
+        assertTrue(json.getBoolean("disable-icmp-forwarding"))
+        assertTrue(json.getBoolean("dns-hijacking"))
+        assertFalse(json.getBoolean("auto-route"))
+        assertFalse(json.getBoolean("strict-route"))
+        assertFalse(json.getBoolean("auto-detect-interface"))
     }
 
     @Test
     fun `a state saved before the options existed still encodes`() {
         val options = optionsWithRoutes(emptyList()).copy(congestionController = null)
 
-        val json = JsonParser.parseString(options.tunOptions).asJsonObject
+        val json = JSONObject(options.tunOptions)
 
-        assertEquals("", json["congestion-controller"].asString)
+        assertEquals("", json.getString("congestion-controller"))
     }
 }

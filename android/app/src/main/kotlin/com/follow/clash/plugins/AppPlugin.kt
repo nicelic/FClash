@@ -30,11 +30,11 @@ import com.follow.clash.common.QuickAction
 import com.follow.clash.common.quickIntent
 import com.follow.clash.common.registerReceiverCompat
 import com.follow.clash.common.shortcutId
+import com.follow.clash.common.toJsonArrayString
 import com.follow.clash.core.invalidatePackageCacheIfLoaded
 import com.follow.clash.getPackageIconPath
 import com.follow.clash.packages.PackageResolver
 import com.follow.clash.showToast
-import com.google.gson.Gson
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.embedding.engine.plugins.activity.ActivityAware
 import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
@@ -47,6 +47,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import org.json.JSONArray
 import java.net.Inet4Address
 import java.net.Inet6Address
 
@@ -79,8 +80,6 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
     private var isRequestingLocalNetworkPermission = false
 
     private var skipLocalNetworkPermissionRequest = false
-
-    private val gson = Gson()
 
     private val packageResolver by lazy {
         PackageResolver(
@@ -158,11 +157,13 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             }
 
             "getPackages" -> reply(result) {
-                gson.toJson(packageResolver.installedPackages)
+                JSONArray().apply {
+                    packageResolver.installedPackages.forEach { put(it.toJsonObject()) }
+                }.toString()
             }
 
             "getChinaPackageNames" -> reply(result) {
-                gson.toJson(packageResolver.getChinaPackageNames())
+                packageResolver.getChinaPackageNames().toJsonArrayString()
             }
 
             "isInstalledAppsPermissionGranted" -> reply(result) {

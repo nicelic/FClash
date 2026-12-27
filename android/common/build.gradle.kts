@@ -35,6 +35,6 @@ kotlin {
 
 dependencies {
     implementation(libs.androidx.core)
-    implementation(libs.gson)
+    testImplementation(libs.org.json)
     testImplementation(libs.junit)
 }

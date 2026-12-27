@@ -1,10 +1,11 @@
 package com.follow.clash.models
 
 import com.follow.clash.common.AccessControlMode
-import com.google.gson.Gson
+import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -13,13 +14,11 @@ import org.junit.Test
  * JSON spelling of every field is a cross-language contract rather than an implementation detail.
  */
 class SharedStateTest {
-    private val gson = Gson()
-
     @Test
     fun `setup params use the kebab-case spelling Flutter writes`() {
         val json = """{"test-url":"https://example.test/204","selected-map":{"GLOBAL":"auto"},"skip-cert-verify":true}"""
 
-        val params = gson.fromJson(json, SetupParams::class.java)
+        val params = SetupParams.fromJson(json)!!
 
         assertEquals("https://example.test/204", params.testUrl)
         assertEquals(mapOf("GLOBAL" to "auto"), params.selectedMap)
@@ -28,9 +27,10 @@ class SharedStateTest {
 
     @Test
     fun `setup params serialize back to the same spelling`() {
-        val encoded = gson.toJson(
-            SetupParams(testUrl = "https://example.test", selectedMap = emptyMap()),
-        )
+        val encoded = SetupParams(
+            testUrl = "https://example.test",
+            selectedMap = emptyMap(),
+        ).toJson()
 
         assertTrue(encoded.contains("\"test-url\""))
         assertTrue(encoded.contains("\"selected-map\""))
@@ -73,7 +73,7 @@ class SharedStateTest {
             }
         """.trimIndent()
 
-        val state = gson.fromJson(json, SharedState::class.java)
+        val state = SharedState.fromJson(json)!!
 
         assertEquals("Starting", state.startTip)
         assertEquals("Work", state.currentProfileName)
@@ -103,21 +103,20 @@ class SharedStateTest {
 
     @Test
     fun `an empty document still yields the declared defaults`() {
-        // Every SharedState parameter has a default, so Kotlin emits a no-arg constructor
-        // that Gson uses instead of its Unsafe fallback. Losing a default on any one
-        // parameter would silently turn the absent fields below into nulls.
-        val state = gson.fromJson("{}", SharedState::class.java)
+        val state = SharedState.fromJson("{}")
 
         assertNotNull(state)
-        assertEquals("Starting VPN...", state.startTip)
-        assertEquals("FlClash", state.currentProfileName)
-        assertNull(state.vpnOptions)
-        assertNull(state.setupParams)
+        assertEquals("Starting VPN...", state?.startTip)
+        assertEquals("FlClash", state?.currentProfileName)
+        assertNull(state?.vpnOptions)
+        assertNull(state?.setupParams)
     }
 
     @Test
-    fun `a partial document keeps defaults for the fields it omits`() {
-        val state = gson.fromJson("""{"currentProfileName":"Work"}""", SharedState::class.java)
+    fun `a partial document keeps defaults for omitted and null fields`() {
+        val state = SharedState.fromJson(
+            """{"currentProfileName":"Work","stopText":null,"stopTip":null}""",
+        )!!
 
         assertEquals("Work", state.currentProfileName)
         assertEquals("Stop", state.stopText)
@@ -125,32 +124,32 @@ class SharedStateTest {
     }
 
     @Test
-    fun `setup params have no defaults so absent fields decode as null`() {
-        // SetupParams declares no default values, so Gson builds it through Unsafe and
-        // leaves missing fields null despite the non-nullable Kotlin types.
-        val params = gson.fromJson("{}", SetupParams::class.java)
-
-        @Suppress("SENSELESS_COMPARISON")
-        assertTrue(params.testUrl == null)
-
-        @Suppress("SENSELESS_COMPARISON")
-        assertTrue(params.selectedMap == null)
+    fun `setup params missing required fields decode to null instead of partial object`() {
+        assertNull(SetupParams.fromJson("{}"))
+        assertNull(SetupParams.fromJson("""{"test-url":"https://example.test"}"""))
     }
 
     @Test
     fun `a null json document decodes to null so the caller can fall back`() {
-        assertNull(gson.fromJson("null", SharedState::class.java))
-        assertNull(gson.fromJson(null as String?, SharedState::class.java))
+        assertNull(SharedState.fromJson("null"))
+        assertNull(SharedState.fromJson(null))
     }
 
     @Test
-    fun `an access control payload without a matching mode decodes to null`() {
+    fun `malformed json still throws for callers to reject`() {
+        assertThrows(JSONException::class.java) {
+            SharedState.fromJson("{broken")
+        }
+    }
+
+    @Test
+    fun `an access control payload without a matching mode drops invalid vpn options`() {
         val json = """
             {"vpnOptions":{"accessControlProps":{"mode":"unknownMode"}}}
         """.trimIndent()
 
-        val state = gson.fromJson(json, SharedState::class.java)
+        val state = SharedState.fromJson(json)!!
 
-        assertNull(state.vpnOptions?.accessControlProps?.mode)
+        assertNull(state.vpnOptions)
     }
 }

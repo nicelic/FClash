@@ -36,7 +36,7 @@ kotlin {
 dependencies {
     implementation(project(":core"))
     implementation(project(":common"))
-    implementation(libs.gson)
+    testImplementation(libs.org.json)
     implementation(libs.androidx.core)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)

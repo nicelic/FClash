@@ -1,4 +1,1 @@
-
--keep class com.follow.clash.models.** { *; }
-
--keep class com.follow.clash.service.models.** { *; }
+# Models are parsed explicitly without reflection; default R8 rules apply.

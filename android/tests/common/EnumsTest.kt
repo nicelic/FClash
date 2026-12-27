@@ -1,7 +1,7 @@
 package com.follow.clash.common
 
-import com.google.gson.Gson
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 /**
@@ -9,24 +9,24 @@ import org.junit.Test
  * contract rather than an implementation detail.
  */
 class EnumsTest {
-    private val gson = Gson()
-
     @Test
     fun `access control mode serializes to the Dart spelling`() {
-        assertEquals("\"acceptSelected\"", gson.toJson(AccessControlMode.ACCEPT_SELECTED))
-        assertEquals("\"rejectSelected\"", gson.toJson(AccessControlMode.REJECT_SELECTED))
+        assertEquals("acceptSelected", AccessControlMode.ACCEPT_SELECTED.wireValue)
+        assertEquals("rejectSelected", AccessControlMode.REJECT_SELECTED.wireValue)
     }
 
     @Test
     fun `access control mode deserializes from the Dart spelling`() {
         assertEquals(
             AccessControlMode.ACCEPT_SELECTED,
-            gson.fromJson("\"acceptSelected\"", AccessControlMode::class.java),
+            AccessControlMode.fromWireValue("acceptSelected"),
         )
         assertEquals(
             AccessControlMode.REJECT_SELECTED,
-            gson.fromJson("\"rejectSelected\"", AccessControlMode::class.java),
+            AccessControlMode.fromWireValue("rejectSelected"),
         )
+        assertNull(AccessControlMode.fromWireValue("unknownMode"))
+        assertNull(AccessControlMode.fromWireValue(null))
     }
 
     @Test

@@ -6,7 +6,6 @@ import com.follow.clash.models.SharedState
 import com.follow.clash.service.models.AccessControlProps
 import com.follow.clash.service.models.NotificationParams
 import com.follow.clash.service.models.VpnOptions
-import com.google.gson.Gson
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.toList
@@ -565,7 +564,7 @@ class ServiceStateMachineTest {
             ServiceStateMachine.initParams(host.homeDirPath, host.sdkInt),
             host.lastInitParams,
         )
-        assertEquals(Gson().toJson(host.storedSharedState.setupParams), host.lastSetupParams)
+        assertEquals(host.storedSharedState.setupParams?.toJson(), host.lastSetupParams)
     }
 
     @Test

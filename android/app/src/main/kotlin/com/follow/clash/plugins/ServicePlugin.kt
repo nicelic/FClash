@@ -8,7 +8,6 @@ import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
 import com.follow.clash.core.Core
 import com.follow.clash.models.SharedState
-import com.google.gson.Gson
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -25,7 +24,6 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var channel: MethodChannel
     private lateinit var scope: CoroutineScope
     private lateinit var invokeExecutor: ExecutorService
-    private val gson = Gson()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var commandRevision = 0
 
@@ -114,7 +112,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val data = call.arguments as? String
         scope.launch {
             val state = runCatching {
-                gson.fromJson(data, SharedState::class.java)
+                SharedState.fromJson(data)
             }.getOrNull()
             if (state == null) {
                 result.success("Invalid shared state")
