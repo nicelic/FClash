@@ -193,15 +193,18 @@ class CoreController {
     required String defaultTestUrl,
     bool overrideTestUrl = false,
   }) async {
-    final fast = await _interface.tryGetProxiesGroups(
-      sortType: sortType,
-      delayMap: delayMap,
-      selectedMap: selectedMap,
-      defaultTestUrl: defaultTestUrl,
-      overrideTestUrl: overrideTestUrl,
-    );
-    if (fast != null) {
-      return fast;
+    final iface = _interface;
+    if (iface is ProxiesGroupsFetcher) {
+      final fast = await iface.tryGetProxiesGroups(
+        sortType: sortType,
+        delayMap: delayMap,
+        selectedMap: selectedMap,
+        defaultTestUrl: defaultTestUrl,
+        overrideTestUrl: overrideTestUrl,
+      );
+      if (fast != null) {
+        return fast;
+      }
     }
     final proxiesData = await _interface.getProxies();
     return toGroupsTask(

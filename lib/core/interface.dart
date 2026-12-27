@@ -686,14 +686,6 @@ abstract class CoreHandlerInterface with CoreInterface {
               .toList();
   }
 
-  Future<List<Group>?> tryGetProxiesGroups({
-    required ProxiesSortType sortType,
-    required DelayMap delayMap,
-    required Map<String, String> selectedMap,
-    required String defaultTestUrl,
-    bool overrideTestUrl = false,
-  }) async => null;
-
   @override
   Future<CoreMemoryStats?> getMemoryStats() async {
     final data = await _invokeMethod<Map<String, dynamic>>(
@@ -701,4 +693,14 @@ abstract class CoreHandlerInterface with CoreInterface {
     );
     return data == null ? null : CoreMemoryStats.fromJson(data);
   }
+}
+
+abstract interface class ProxiesGroupsFetcher {
+  Future<List<Group>?> tryGetProxiesGroups({
+    required ProxiesSortType sortType,
+    required DelayMap delayMap,
+    required Map<String, String> selectedMap,
+    required String defaultTestUrl,
+    bool overrideTestUrl = false,
+  });
 }

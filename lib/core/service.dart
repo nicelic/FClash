@@ -19,7 +19,8 @@ import 'event.dart';
 import 'interface.dart';
 import 'method.dart';
 
-class CoreService extends CoreHandlerInterface {
+class CoreService extends CoreHandlerInterface
+    implements ProxiesGroupsFetcher {
   static CoreService? _instance;
 
   final DesktopCoreLifecycleController _lifecycle;

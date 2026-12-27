@@ -83,7 +83,13 @@ void main() {
 
     expect(
       () => transport.send(utf8.encode('early')),
-      throwsA(contains('not connected')),
+      throwsA(
+        isA<Object>().having(
+          (error) => error.toString(),
+          'message',
+          contains('not connected'),
+        ),
+      ),
     );
   });
 

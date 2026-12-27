@@ -13,7 +13,7 @@ import 'desktop/model.dart';
 import 'interface.dart';
 import 'method.dart';
 
-class CoreLib extends CoreHandlerInterface {
+class CoreLib extends CoreHandlerInterface implements ProxiesGroupsFetcher {
   static CoreLib? _instance;
 
   final Service? _service;
