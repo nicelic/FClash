@@ -337,6 +337,7 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     override fun start() {
+        Core.ensureMemoryBudget(applicationContext)
         try {
             modules.start()
             handleStart(requireNotNull(ServiceConfig.vpnOptions) { "VPN options are missing" })

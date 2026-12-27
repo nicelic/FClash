@@ -120,12 +120,28 @@ mixin CoreInterface {
   FutureOr<bool> resetConnections();
 }
 
+const _quietPollMethods = {
+  CoreMethod.getTraffic,
+  CoreMethod.getTotalTraffic,
+  CoreMethod.getConnectionsDelta,
+  CoreMethod.getConnections,
+  CoreMethod.getConnectionCount,
+  CoreMethod.getProcessTraffic,
+};
+
 abstract class CoreHandlerInterface with CoreInterface {
   Future<T?> _invokeMethod<T>({
     required CoreMethod method,
     Object? arguments,
     Duration? timeout,
   }) async {
+    if (_quietPollMethods.contains(method)) {
+      return invokeMethod<T>(
+        method: method,
+        arguments: arguments,
+        timeout: timeout,
+      );
+    }
     return await handleWatch(
       onStart: () {
         commonPrint.log(

@@ -56,6 +56,9 @@ Uint8List encodeBinaryControlFrame(
 }
 
 Map<String, Object?> decodeBinaryTrafficPairFrame(Uint8List frame) {
+  if (frame.length < binFrameHeaderSize + 16) {
+    throw const FormatException('Truncated binary traffic frame');
+  }
   final data = ByteData.sublistView(frame);
   final reqId = data.getUint32(4, Endian.little);
   final up = data.getInt64(8, Endian.little);
@@ -66,11 +69,18 @@ Map<String, Object?> decodeBinaryTrafficPairFrame(Uint8List frame) {
   };
 }
 
+void _requireBytes(Uint8List frame, int pos, int need) {
+  if (pos < 0 || need < 0 || pos + need > frame.length) {
+    throw const FormatException('Truncated binary connections delta frame');
+  }
+}
+
 ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
   Uint8List frame,
   int offset,
   Converter<List<int>, Object?> jsonUtf8Decoder,
 ) {
+  _requireBytes(frame, offset, 25);
   final data = ByteData.sublistView(frame);
   var pos = offset;
   final epoch = data.getUint64(pos, Endian.little);
@@ -86,6 +96,7 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
   pos += 4;
   List<TrackerInfo> added = const [];
   if (addedLen > 0) {
+    _requireBytes(frame, pos, addedLen);
     final addedSlice = Uint8List.sublistView(frame, pos, pos + addedLen);
     pos += addedLen;
     final rawAdded = jsonUtf8Decoder.convert(addedSlice);
@@ -99,14 +110,19 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
       ];
     }
   }
+  _requireBytes(frame, pos, 4);
   final updatesCount = data.getUint32(pos, Endian.little);
   pos += 4;
   final updates = updatesCount == 0
       ? const <ConnectionCounterDelta>[]
       : List<ConnectionCounterDelta>.generate(updatesCount, (_) {
+          _requireBytes(frame, pos, 2);
           final idLen = data.getUint16(pos, Endian.little);
           pos += 2;
-          final id = utf8.decode(Uint8List.sublistView(frame, pos, pos + idLen));
+          _requireBytes(frame, pos, idLen + 16);
+          final id = utf8.decode(
+            Uint8List.sublistView(frame, pos, pos + idLen),
+          );
           pos += idLen;
           final upload = data.getInt64(pos, Endian.little);
           pos += 8;
@@ -118,14 +134,19 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
             download: download,
           );
         }, growable: false);
+  _requireBytes(frame, pos, 4);
   final closedCount = data.getUint32(pos, Endian.little);
   pos += 4;
   final closed = closedCount == 0
       ? const <String>[]
       : List<String>.generate(closedCount, (_) {
+          _requireBytes(frame, pos, 2);
           final idLen = data.getUint16(pos, Endian.little);
           pos += 2;
-          final id = utf8.decode(Uint8List.sublistView(frame, pos, pos + idLen));
+          _requireBytes(frame, pos, idLen);
+          final id = utf8.decode(
+            Uint8List.sublistView(frame, pos, pos + idLen),
+          );
           pos += idLen;
           return id;
         }, growable: false);

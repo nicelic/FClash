@@ -193,7 +193,7 @@ async fn receive(
                 return Ok(());
             }
         }
-        if is_control_frame(&payload) {
+        if super::shm::is_control_frame(&payload) {
             continue;
         }
         if !emit(Event::Message(payload)) {
@@ -225,30 +225,28 @@ async fn transmit(
     }
 }
 
-const BIN_FRAME_MAGIC: u8 = 0xF1;
-const BIN_FRAME_VERSION: u8 = 1;
-const BIN_KIND_CONTROL: u8 = 5;
 const BIN_CTRL_SHM_ATTACH: u8 = 1;
 const BIN_CTRL_ENABLE_BINARY: u8 = 4;
 
-fn is_control_frame(payload: &[u8]) -> bool {
-    payload.len() >= 8
-        && payload[0] == BIN_FRAME_MAGIC
-        && payload[1] == BIN_FRAME_VERSION
-        && payload[2] == BIN_KIND_CONTROL
-}
-
 fn is_enable_binary_frame(frame: &[u8]) -> bool {
     frame.len() >= 12
-        && frame[4] == BIN_FRAME_MAGIC
-        && frame[5] == BIN_FRAME_VERSION
-        && frame[6] == BIN_KIND_CONTROL
+        && frame[4] == super::shm::BIN_FRAME_MAGIC
+        && frame[5] == super::shm::BIN_FRAME_VERSION
+        && frame[6] == super::shm::BIN_KIND_CONTROL
         && frame[7] == BIN_CTRL_ENABLE_BINARY
 }
 
+const BIN_CTRL_SHM_ATTACH: u8 = 1;
+const BIN_CTRL_ENABLE_BINARY: u8 = 4;
+
 fn encode_shm_attach(path: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(8 + path.len());
-    out.extend_from_slice(&[BIN_FRAME_MAGIC, BIN_FRAME_VERSION, BIN_KIND_CONTROL, BIN_CTRL_SHM_ATTACH]);
+    out.extend_from_slice(&[
+        super::shm::BIN_FRAME_MAGIC,
+        super::shm::BIN_FRAME_VERSION,
+        super::shm::BIN_KIND_CONTROL,
+        BIN_CTRL_SHM_ATTACH,
+    ]);
     out.extend_from_slice(&0u32.to_le_bytes());
     out.extend_from_slice(path);
     out

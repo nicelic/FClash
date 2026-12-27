@@ -71,6 +71,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         ref.read(setupActionProvider.notifier).syncSuspend();
       }
     });
+    ref.listenManual(coreStatusProvider, (prev, next) {
+      if (next == CoreStatus.connected && prev != CoreStatus.connected) {
+        _syncHostActive(ref.read(appVisibleProvider));
+      }
+    });
     final systemDns = systemDnsCoordinator;
     if (systemDns != null) {
       ref.listenManual(shouldPatchSystemDnsProvider, (prev, next) {
@@ -81,8 +86,22 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   @override
   void dispose() {
+    debouncer.cancel(FunctionTag.syncHostActive);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _syncHostActive(bool visible) {
+    debouncer.call(FunctionTag.syncHostActive, () {
+      if (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
+        unawaited(
+          ref
+              .read(coreHandlerProvider)
+              .setHostActive(visible)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+    }, duration: const Duration(milliseconds: 250));
   }
 
   void _updateVisible(AppLifecycleState? state) {
@@ -102,16 +121,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         .setVisible(
           desktopVisible && allowsLivePolling(_lifecycleState, isWindows: true),
         );
-    debouncer.call(FunctionTag.syncHostActive, () {
-      if (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
-        unawaited(
-          ref
-              .read(coreHandlerProvider)
-              .setHostActive(visible)
-              .then<void>((_) {}, onError: (_) {}),
-        );
-      }
-    }, duration: const Duration(milliseconds: 250));
+    _syncHostActive(visible);
   }
 
   @override

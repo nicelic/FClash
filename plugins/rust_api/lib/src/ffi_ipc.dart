@@ -88,7 +88,9 @@ final class _FfiIpcBindings {
         lib.lookupFunction<_SendNative, _SendDart>('flclash_ipc_send'),
         lib.lookupFunction<_CloseNative, _CloseDart>('flclash_ipc_close'),
         lib.lookupFunction<_AllocNative, _AllocDart>('flclash_ipc_alloc'),
-        lib.lookupFunction<_FreeBufNative, _FreeBufDart>('flclash_ipc_free_buf'),
+        lib.lookupFunction<_FreeBufNative, _FreeBufDart>(
+          'flclash_ipc_free_buf',
+        ),
       );
       return _cached;
     } catch (_) {
@@ -213,7 +215,9 @@ final class FfiIpcServer {
           IpcEvent(
             kind: IpcEventKind.disconnected,
             payload: Uint8List(0),
-            error: bytes.isEmpty ? null : utf8.decode(bytes),
+            error: bytes.isEmpty
+                ? null
+                : utf8.decode(bytes, allowMalformed: true),
           ),
         );
       case 3:
@@ -221,7 +225,9 @@ final class FfiIpcServer {
           IpcEvent(
             kind: IpcEventKind.failed,
             payload: Uint8List(0),
-            error: bytes.isEmpty ? null : utf8.decode(bytes),
+            error: bytes.isEmpty
+                ? null
+                : utf8.decode(bytes, allowMalformed: true),
           ),
         );
     }

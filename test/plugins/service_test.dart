@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -340,6 +341,25 @@ void main() {
         expect(delta.closed, closed);
       },
     );
+
+    test('decodes a binary traffic pair response frame', () async {
+      final frame = Uint8List(binFrameHeaderSize + 16);
+      frame[0] = binFrameMagic;
+      frame[1] = binFrameVersion;
+      frame[2] = binKindTrafficPair;
+      final view = ByteData.sublistView(frame);
+      view.setUint32(4, 12, Endian.little);
+      view.setInt64(8, 512, Endian.little);
+      view.setInt64(16, 1024, Endian.little);
+      mockChannel((_) async => frame);
+
+      final response = await Service().invokeMethod(
+        const CoreMethodCall(id: '12', method: CoreMethod.getTraffic),
+      );
+
+      expect(response!.id, '12');
+      expect(response.result, {'up': 512, 'down': 1024});
+    });
 
     test('returns null when the platform sends no envelope', () async {
       mockChannel((_) async => null);

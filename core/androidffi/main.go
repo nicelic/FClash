@@ -179,6 +179,16 @@ func goStopListener() {
 	core.StopListener()
 }
 
+//export goSetEventListener
+func goSetEventListener() {
+	core.SetEventListener(func(data []byte) {
+		if len(data) == 0 {
+			return
+		}
+		C.clash_jni_on_event((*C.uint8_t)(unsafe.Pointer(&data[0])), C.int32_t(len(data)))
+	})
+}
+
 //export goClearEventListener
 func goClearEventListener() {
 	core.SetEventListenerBinary(false, nil)

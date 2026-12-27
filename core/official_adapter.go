@@ -17,13 +17,19 @@ import (
 // proxies are added only when their name is not already owned by the config
 // table, matching mihomo's name resolution order.
 func allProxies() map[string]constant.Proxy {
-	proxies := make(map[string]constant.Proxy)
-	for name, proxy := range tunnel.Proxies() {
+	baseProxies := tunnel.Proxies()
+	providers := tunnel.Providers()
+	capacity := len(baseProxies)
+	for _, proxyProvider := range providers {
+		capacity += len(proxyProvider.Proxies())
+	}
+	proxies := make(map[string]constant.Proxy, capacity)
+	for name, proxy := range baseProxies {
 		if proxy != nil {
 			proxies[name] = proxy
 		}
 	}
-	for _, proxyProvider := range tunnel.Providers() {
+	for _, proxyProvider := range providers {
 		for _, proxy := range proxyProvider.Proxies() {
 			if proxy != nil {
 				if _, exists := proxies[proxy.Name()]; !exists {

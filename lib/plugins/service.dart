@@ -49,52 +49,25 @@ class Service {
       switch (call.method) {
         case 'event':
           final raw = call.arguments;
-          List<CoreEvent> events;
           if (raw is Uint8List) {
-            if (raw.isEmpty) {
-              break;
-            }
-            if (raw.length >= backgroundDecodeThresholdBytes) {
-              final decoded = await _decodeWorker.decode(
-                raw,
-                kind: FrameDecodeKind.eventBatch,
-              );
-              events = decoded is List<CoreEvent> ? decoded : const [];
-            } else {
-              final slice = isBinaryCoreFrame(raw)
-                  ? Uint8List.sublistView(raw, binFrameHeaderSize)
-                  : raw;
-              final decoded = _utf8JsonDecoder.convert(slice);
-              if (decoded is! Map) {
-                break;
-              }
+            await _handleEventBytes(raw);
+          } else if (raw is String && raw.isNotEmpty) {
+            final decoded = json.decode(raw);
+            if (decoded is Map) {
               final map = decoded is Map<String, Object?>
                   ? decoded
                   : Map<String, Object?>.from(decoded);
-              events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
+              final events = coreEventsFromData(
+                CoreMethodCall.fromJson(map).arguments,
+              );
+              if (events.isNotEmpty) {
+                _dispatch(
+                  'Core event batch',
+                  (listener) => listener.onServiceEvents(events),
+                );
+              }
             }
-          } else if (raw is String) {
-            if (raw.isEmpty) {
-              break;
-            }
-            final decoded = json.decode(raw);
-            if (decoded is! Map) {
-              break;
-            }
-            final map = decoded is Map<String, Object?>
-                ? decoded
-                : Map<String, Object?>.from(decoded);
-            events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
-          } else {
-            break;
           }
-          if (events.isEmpty) {
-            break;
-          }
-          _dispatch(
-            'Core event batch',
-            (listener) => listener.onServiceEvents(events),
-          );
           break;
         case 'stopped':
           // A report stamped before the newest command no longer describes it.
@@ -176,7 +149,9 @@ class Service {
     ProxiesGroupsDecodeParams? groupsParams,
   }) async {
     final encoded = _requestEncoder.convert(call);
-    final payload = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
+    final payload = encoded is Uint8List
+        ? encoded
+        : Uint8List.fromList(encoded);
     final ffiBridge = AndroidCoreFfi.instance;
     final data = ffiBridge != null
         ? await ffiBridge.invoke(payload)

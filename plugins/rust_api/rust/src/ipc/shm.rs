@@ -3,7 +3,7 @@ use std::collections::hash_map::RandomState;
 use std::fs::{self, OpenOptions};
 use std::hash::{BuildHasher, Hasher};
 use std::io;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
 pub const SHM_DEFAULT_CAPACITY: usize = 1024 * 1024;
@@ -16,9 +16,9 @@ const SHM_READ_POS_OFFSET: usize = 128;
 const SHM_WAITING_OFFSET: usize = 192;
 const SHM_FLAG_CLOSED: u32 = 1;
 const SHM_WRAP_MARKER: u32 = u32::MAX;
-const BIN_FRAME_MAGIC: u8 = 0xF1;
-const BIN_FRAME_VERSION: u8 = 1;
-const BIN_KIND_CONTROL: u8 = 5;
+pub(super) const BIN_FRAME_MAGIC: u8 = 0xF1;
+pub(super) const BIN_FRAME_VERSION: u8 = 1;
+pub(super) const BIN_KIND_CONTROL: u8 = 5;
 
 struct Mapping {
     ptr: *mut u8,
@@ -155,8 +155,9 @@ impl ShmConsumer {
             }
             unsafe {
                 self.waiting().store(1, Ordering::SeqCst);
-                if self.write_pos().load(Ordering::SeqCst) == self.read_pos().load(Ordering::Relaxed)
-                {
+                let wp = self.write_pos().load(Ordering::SeqCst);
+                let rp = self.read_pos().load(Ordering::Relaxed);
+                if wp == rp {
                     return true;
                 }
             }
@@ -194,7 +195,7 @@ impl Drop for ShmConsumer {
     }
 }
 
-fn is_control_frame(payload: &[u8]) -> bool {
+pub(super) fn is_control_frame(payload: &[u8]) -> bool {
     payload.len() >= 8
         && payload[0] == BIN_FRAME_MAGIC
         && payload[1] == BIN_FRAME_VERSION
@@ -211,7 +212,7 @@ fn unique_shm_path() -> PathBuf {
 }
 
 #[cfg(unix)]
-fn create_shm_file(path: &PathBuf, total_len: usize) -> io::Result<std::fs::File> {
+fn create_shm_file(path: &Path, total_len: usize) -> io::Result<std::fs::File> {
     use std::os::unix::fs::OpenOptionsExt;
     let file = OpenOptions::new()
         .read(true)
@@ -224,7 +225,7 @@ fn create_shm_file(path: &PathBuf, total_len: usize) -> io::Result<std::fs::File
 }
 
 #[cfg(windows)]
-fn create_shm_file(path: &PathBuf, total_len: usize) -> io::Result<std::fs::File> {
+fn create_shm_file(path: &Path, total_len: usize) -> io::Result<std::fs::File> {
     let file = OpenOptions::new()
         .read(true)
         .write(true)

@@ -25,5 +25,6 @@ int32_t clash_jni_resolve_uid_raw(
 int32_t clash_jni_resolve_package(int32_t uid, char* out_buf, int32_t out_cap);
 void clash_jni_on_quick_setup_result(int64_t req_id, const char* msg);
 void clash_jni_on_invoke_result(int64_t req_id, const uint8_t* data, int32_t len);
+void clash_jni_on_event(const uint8_t* data, int32_t len);
 
 #endif

@@ -393,7 +393,9 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
         message.kind,
         message.groupsParams,
       );
-      mainPort.send(_FrameDecodeOutcome(token: message.token, decoded: decoded));
+      mainPort.send(
+        _FrameDecodeOutcome(token: message.token, decoded: decoded),
+      );
     } catch (error) {
       mainPort.send(
         _FrameDecodeOutcome(token: message.token, error: error.toString()),

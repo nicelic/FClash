@@ -110,6 +110,7 @@ object ServiceController {
             return@withLock false
         }
 
+        Core.ensureMemoryBudget(GlobalState.application)
         Core.startListener()
         runtime = ServiceRuntime(
             vpn = options.enable,

@@ -95,9 +95,10 @@ final class AndroidCoreFfi {
         'clash_set_event_listener',
       ),
       _free = lib.lookupFunction<_FreeNative, _FreeDart>('clash_free'),
-      _setHostActive = lib.lookupFunction<_SetHostActiveNative, _SetHostActiveDart>(
-        'clash_set_host_active',
-      ) {
+        _setHostActive = lib
+          .lookupFunction<_SetHostActiveNative, _SetHostActiveDart>(
+            'clash_set_host_active',
+          ) {
     _replyCallable = ffi.NativeCallable<_ReplyNativeCallback>.listener(
       _handleReply,
     );

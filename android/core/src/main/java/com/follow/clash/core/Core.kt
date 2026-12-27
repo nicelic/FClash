@@ -1,8 +1,11 @@
 package com.follow.clash.core
 
+import android.app.ActivityManager
+import android.content.Context
 import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 object Core {
@@ -10,6 +13,7 @@ object Core {
         System.loadLibrary("clash")
     }
 
+    private val memoryBudgetApplied = AtomicBoolean(false)
     private val nextRequestId = AtomicLong(1L)
     private val quickSetupCallbacks = ConcurrentHashMap<Long, (String?) -> Unit>()
     private val invokeCallbacks = ConcurrentHashMap<Long, (ByteArray?) -> Unit>()
@@ -43,6 +47,9 @@ object Core {
 
     @JvmStatic
     external fun nativeStopListener()
+
+    @JvmStatic
+    external fun nativeSetEventListener()
 
     @JvmStatic
     external fun nativeClearEventListener()
@@ -121,6 +128,11 @@ object Core {
         invokeCallbacks.remove(requestId)?.invoke(result)
     }
 
+    @JvmStatic
+    fun onEvent(data: ByteArray?) {
+        eventListener?.invoke(data)
+    }
+
     private fun buildInetSocketAddress(
         hi: Long,
         lo: Long,
@@ -153,6 +165,17 @@ object Core {
     fun invalidatePackageCache() = nativeInvalidatePackageCache()
 
     fun setMemoryBudget(limitBytes: Long) = nativeSetMemoryBudget(limitBytes)
+
+    fun ensureMemoryBudget(context: Context) {
+        if (!memoryBudgetApplied.compareAndSet(false, true)) {
+            return
+        }
+        val manager = context.getSystemService(ActivityManager::class.java)
+        val memoryClassMb = manager?.memoryClass ?: return
+        val budgetBytes = (memoryClassMb.toLong() * 1024L * 1024L * 3L / 4L)
+            .coerceIn(96L * 1024L * 1024L, 512L * 1024L * 1024L)
+        runCatching { setMemoryBudget(budgetBytes) }
+    }
 
     fun startTun(
         fd: Int,
@@ -198,6 +221,8 @@ object Core {
         eventListener = callback
         if (callback == null) {
             nativeClearEventListener()
+        } else {
+            nativeSetEventListener()
         }
     }
 

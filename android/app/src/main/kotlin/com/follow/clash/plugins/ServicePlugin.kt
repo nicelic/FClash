@@ -3,6 +3,8 @@ package com.follow.clash.plugins
 import com.follow.clash.ServiceController
 import com.follow.clash.ServiceState
 import com.follow.clash.common.Components
+import com.follow.clash.common.GlobalState
+import com.follow.clash.core.Core
 import com.follow.clash.models.SharedState
 import com.google.gson.Gson
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -58,6 +60,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun initialize(call: MethodCall, result: MethodChannel.Result) {
+        scope.launch {
+            runCatching { Core.ensureMemoryBudget(GlobalState.application) }
+        }
         if (call.arguments == true) {
             result.success("")
             return

@@ -14,6 +14,7 @@ static jmethodID g_m_on_resolve_uid_raw = NULL;
 static jmethodID g_m_on_resolve_package = NULL;
 static jmethodID g_m_on_quick_setup_result = NULL;
 static jmethodID g_m_on_invoke_result = NULL;
+static jmethodID g_m_on_event = NULL;
 static pthread_key_t g_env_key;
 static int g_env_key_ready = 0;
 
@@ -202,6 +203,30 @@ void clash_jni_on_invoke_result(int64_t req_id, const uint8_t* data, int32_t len
     }
 }
 
+void clash_jni_on_event(const uint8_t* data, int32_t len) {
+    JNIEnv* env = acquire_env();
+    if (env == NULL || g_m_on_event == NULL) {
+        return;
+    }
+    jbyteArray jbytes = NULL;
+    if (len > 0 && data != NULL) {
+        jbytes = (*env)->NewByteArray(env, (jsize)len);
+        if (jbytes != NULL) {
+            (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)len, (const jbyte*)data);
+        }
+    }
+    (*env)->CallStaticVoidMethod(
+        env,
+        g_core_class,
+        g_m_on_event,
+        jbytes
+    );
+    clear_pending_exception(env);
+    if (jbytes != NULL) {
+        (*env)->DeleteLocalRef(env, jbytes);
+    }
+}
+
 static jboolean JNICALL native_start_tun(
     JNIEnv* env,
     jclass clazz,
@@ -256,6 +281,12 @@ static void JNICALL native_stop_listener(JNIEnv* env, jclass clazz) {
     (void)env;
     (void)clazz;
     goStopListener();
+}
+
+static void JNICALL native_set_event_listener(JNIEnv* env, jclass clazz) {
+    (void)env;
+    (void)clazz;
+    goSetEventListener();
 }
 
 static void JNICALL native_clear_event_listener(JNIEnv* env, jclass clazz) {
@@ -386,6 +417,7 @@ static const JNINativeMethod kNativeMethods[] = {
     {"nativeStopTun", "()V", (void*)native_stop_tun},
     {"nativeStartListener", "()V", (void*)native_start_listener},
     {"nativeStopListener", "()V", (void*)native_stop_listener},
+    {"nativeSetEventListener", "()V", (void*)native_set_event_listener},
     {"nativeClearEventListener", "()V", (void*)native_clear_event_listener},
     {"nativeForceGC", "()V", (void*)native_force_gc},
     {"nativeUpdateDns", "(Ljava/lang/String;)V", (void*)native_update_dns},
@@ -425,11 +457,13 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     g_m_on_resolve_package = (*env)->GetStaticMethodID(env, g_core_class, "onResolvePackage", "(I)Ljava/lang/String;");
     g_m_on_quick_setup_result = (*env)->GetStaticMethodID(env, g_core_class, "onQuickSetupResult", "(JLjava/lang/String;)V");
     g_m_on_invoke_result = (*env)->GetStaticMethodID(env, g_core_class, "onInvokeResult", "(J[B)V");
+    g_m_on_event = (*env)->GetStaticMethodID(env, g_core_class, "onEvent", "([B)V");
     if (g_m_on_protect == NULL ||
         g_m_on_resolve_uid_raw == NULL ||
         g_m_on_resolve_package == NULL ||
         g_m_on_quick_setup_result == NULL ||
-        g_m_on_invoke_result == NULL) {
+        g_m_on_invoke_result == NULL ||
+        g_m_on_event == NULL) {
         clear_pending_exception(env);
         return JNI_ERR;
     }

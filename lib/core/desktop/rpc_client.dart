@@ -231,6 +231,13 @@ final class CoreRpcClient implements CoreRpcChannel {
         return;
       }
       if (kind == binKindTrafficPair) {
+        if (frame.length < binFrameHeaderSize + 16) {
+          commonPrint.log(
+            'Failed to parse transport data: Truncated binary traffic frame',
+            logLevel: LogLevel.error,
+          );
+          return;
+        }
         final data = ByteData.sublistView(frame);
         final reqId = data.getUint32(4, Endian.little);
         final up = data.getInt64(8, Endian.little);

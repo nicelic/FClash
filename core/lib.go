@@ -419,19 +419,6 @@ func QuickSetup(initParamsString, setupParamsString string, answer func(string))
 	}()
 }
 
-// The listener goes away with the Flutter engine, which never gets to release
-// the route watch it held, while the service and this core run on.
-func SetEventListener(listener func([]byte)) {
-	defer recoverExport("setEventListener")
-	if listener == nil {
-		eventListenerPtr.Store(nil)
-		stopRouteWatch()
-		return
-	}
-	fn := listener
-	eventListenerPtr.Store(&fn)
-}
-
 func hasEventListener() bool {
 	return eventListenerPtr.Load() != nil
 }

@@ -37,6 +37,7 @@ class ProxyService : Service(), ManagedService {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun start() {
+        Core.ensureMemoryBudget(applicationContext)
         try {
             modules.start()
         } catch (error: Exception) {
