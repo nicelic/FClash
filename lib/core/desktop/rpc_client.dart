@@ -76,9 +76,8 @@ final class CoreRpcClient implements CoreRpcChannel {
     this.transport, {
     @visibleForTesting this.extensionGrace = _maxExtensionGrace,
   }) {
-    final activeTransport = transport;
-    if (activeTransport is NativeFrameTransport) {
-      activeTransport.setRawFrameHandler(_handleRawNativeFrame);
+    if (transport case final NativeFrameTransport native) {
+      native.setRawFrameHandler(_handleRawNativeFrame);
     }
     _frameSubscription = transport.frames.listen(
       _handleFrame,
@@ -562,9 +561,8 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   Future<void> _close() async {
-    final activeTransport = transport;
-    if (activeTransport is NativeFrameTransport) {
-      activeTransport.setRawFrameHandler(null);
+    if (transport case final NativeFrameTransport native) {
+      native.setRawFrameHandler(null);
     }
     _decodeWorker?.close();
     _decodeWorker = null;

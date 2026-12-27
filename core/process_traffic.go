@@ -242,7 +242,8 @@ func backupValidProcessTraffic(path string) bool {
 	if err != nil || len(existing) == 0 {
 		return false
 	}
-	if _, ok := decodeProcessTrafficDisk(existing); !ok {
+	existingDisk, ok := decodeProcessTrafficDisk(existing)
+	if !ok {
 		return false
 	}
 	bakTmp := path + ".bak.tmp"
@@ -253,7 +254,7 @@ func backupValidProcessTraffic(path string) bool {
 		_ = os.Remove(bakTmp)
 		return false
 	}
-	return true
+	return len(existingDisk.Data) > 0
 }
 
 func writeProcessTrafficFileAtomic(path string, data []byte) error {
