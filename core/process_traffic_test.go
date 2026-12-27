@@ -283,7 +283,10 @@ func TestProcessTrafficPollUnifiedPath(t *testing.T) {
 	}
 
 	snap := tracker.snapshot(ProcessTrafficRequest{})
-	if len(snap.Items) != 1 || snap.Items[0].Key != "wget" || snap.Items[0].DirectUp != 25 {
+	if len(snap.Items) != 1 ||
+		snap.Items[0].Key != "wget" ||
+		snap.Items[0].DirectUp != 125 ||
+		snap.Items[0].DirectDown != 250 {
 		t.Fatalf("unexpected snapshot items: %+v", snap.Items)
 	}
 	tracker.resetMemory()

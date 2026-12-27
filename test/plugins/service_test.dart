@@ -757,45 +757,46 @@ void main() {
     test(
       'delivers large binary event batch to onServiceDecodedBatch',
       () async {
-      final listener = _DecodedBatchListener();
-      Service().addListener(listener);
-      addTearDown(() => Service().removeListener(listener));
+        final listener = _DecodedBatchListener();
+        Service().addListener(listener);
+        addTearDown(() => Service().removeListener(listener));
 
-      final body = utf8.encode(
-        json.encode(
-          CoreMethodCall(
-            method: CoreMethod.message,
-            arguments: [
-              {
-                'type': CoreEventType.log.name,
-                'data': {'LogLevel': 'info', 'Payload': 'l' * 17000},
-              },
-              {
-                'type': CoreEventType.delay.name,
-                'data': {'name': 'D1', 'url': 'http://1.1.1.1', 'value': 18},
-              },
-              {'type': CoreEventType.loaded.name, 'data': 'provider-z'},
-            ],
-          ).toJson(),
-        ),
-      );
-      final frame = Uint8List(binFrameHeaderSize + body.length);
-      frame[0] = binFrameMagic;
-      frame[1] = binFrameVersion;
-      frame[2] = binKindEventBatchJson;
-      frame.setRange(binFrameHeaderSize, frame.length, body);
+        final body = utf8.encode(
+          json.encode(
+            CoreMethodCall(
+              method: CoreMethod.message,
+              arguments: [
+                {
+                  'type': CoreEventType.log.name,
+                  'data': {'LogLevel': 'info', 'Payload': 'l' * 17000},
+                },
+                {
+                  'type': CoreEventType.delay.name,
+                  'data': {'name': 'D1', 'url': 'http://1.1.1.1', 'value': 18},
+                },
+                {'type': CoreEventType.loaded.name, 'data': 'provider-z'},
+              ],
+            ).toJson(),
+          ),
+        );
+        final frame = Uint8List(binFrameHeaderSize + body.length);
+        frame[0] = binFrameMagic;
+        frame[1] = binFrameVersion;
+        frame[2] = binKindEventBatchJson;
+        frame.setRange(binFrameHeaderSize, frame.length, body);
 
-      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
-          .handlePlatformMessage(
-            channelName,
-            codec.encodeMethodCall(MethodCall('event', frame)),
-            null,
-          );
+        await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+            .handlePlatformMessage(
+              channelName,
+              codec.encodeMethodCall(MethodCall('event', frame)),
+              null,
+            );
 
-      final batch = listener.batches.single;
-      expect(batch.logs.single.payload.length, 17000);
-      expect(batch.delays.single.value, 18);
-      expect(batch.otherEvents.single.data, 'provider-z');
-    });
+        final batch = listener.batches.single;
+        expect(batch.logs.single.payload.length, 17000);
+        expect(batch.delays.single.value, 18);
+        expect(batch.otherEvents.single.data, 'provider-z');
+      },
+    );
   });
 }
