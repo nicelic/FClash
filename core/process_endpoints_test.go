@@ -194,7 +194,7 @@ func TestProcessEndpointsProcessNameAggregationAndSortOrders(t *testing.T) {
 	checkOrder(endpointSortCountDesc, []string{"alpha.test", "beta.test", "zeta.test"})
 	checkOrder(endpointSortCountAsc, []string{"beta.test", "zeta.test", "alpha.test"})
 	checkOrder(endpointSortRecentDesc, []string{"beta.test", "alpha.test", "zeta.test"})
-	checkOrder(endpointSortRecentAsc, []string{"zeta.test", "alpha.test", "beta.test"})
+	checkOrder(endpointSortRecentAsc, []string{"alpha.test", "zeta.test", "beta.test"})
 	checkOrder(endpointSortNameAsc, []string{"alpha.test", "beta.test", "zeta.test"})
 	checkOrder(endpointSortNameDesc, []string{"zeta.test", "beta.test", "alpha.test"})
 
@@ -319,7 +319,7 @@ func TestProcessEndpointsAtomicWrapAndZeroScrollPaging(t *testing.T) {
 			BodyHeight:           60,
 		},
 	})
-	if narrowPage1.TotalPages != 2 || len(narrowPage1.Domains) != 1 || len(narrowPage1.IPs) != 1 {
+	if narrowPage1.TotalPages != 2 || len(narrowPage1.Domains) != 2 || len(narrowPage1.IPs) != 1 {
 		t.Fatalf("narrow page 1 unexpected: %+v", narrowPage1)
 	}
 

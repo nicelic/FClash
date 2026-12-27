@@ -186,7 +186,7 @@ void main() {
         expect(find.text('X42'), findsOneWidget);
 
         // Open inline search and trigger a refresh; search field must stay mounted.
-        await tester.tap(findByGlyph(AppGlyphs.search));
+        await tester.tap(find.byGlyph(AppGlyphs.search));
         await tester.pump();
         await tester.enterText(find.byType(TextField).first, 'example');
         await tester.pump(const Duration(milliseconds: 50));
@@ -239,7 +239,7 @@ void main() {
         expect(requests.last.page, 2);
 
         // Sort menu changes sort order and resets page back to 1.
-        await tester.tap(findByGlyph(AppGlyphs.more));
+        await tester.tap(find.byGlyph(AppGlyphs.more));
         await tester.pumpAndSettle();
         await tester.tap(find.text(l10n.accessControlEndpointsSortNameAsc));
         await tester.pumpAndSettle();

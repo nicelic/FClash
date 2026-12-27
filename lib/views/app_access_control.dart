@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/process_endpoints.dart';
 import 'package:fl_clash/core/process_traffic.dart';
 import 'package:fl_clash/enum/enum.dart';
