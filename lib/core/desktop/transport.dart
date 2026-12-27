@@ -181,6 +181,7 @@ final class IpcCoreTransport
   final String address;
 
   final IpcServerBinder? _customBind;
+  final bool _enableBinaryOnConnect;
   final StreamController<DesktopTransportEvent> _eventController =
       StreamController<DesktopTransportEvent>.broadcast();
   final StreamController<Uint8List> _frameController =
@@ -197,8 +198,12 @@ final class IpcCoreTransport
   TransportFailed? _failure;
   int _connectionGeneration = 0;
 
-  IpcCoreTransport({required this.address, IpcServerBinder? bind})
-    : _customBind = bind;
+  IpcCoreTransport({
+    required this.address,
+    IpcServerBinder? bind,
+    bool enableBinaryOnConnect = false,
+  }) : _customBind = bind,
+       _enableBinaryOnConnect = enableBinaryOnConnect;
 
   @override
   void setRawFrameHandler(RawNativeFrameHandler? handler) {
@@ -305,7 +310,7 @@ final class IpcCoreTransport
     );
     _connection = connection;
     _state = DesktopTransportState.connected;
-    if (_customBind == null) {
+    if (_enableBinaryOnConnect) {
       try {
         send(encodeBinaryControlFrame(binCtrlEnableBinary));
       } catch (_) {}
