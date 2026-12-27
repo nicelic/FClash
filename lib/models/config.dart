@@ -281,6 +281,7 @@ abstract class AppAccessRule with _$AppAccessRule {
 abstract class AppAccessControlConfig with _$AppAccessControlConfig {
   const factory AppAccessControlConfig({
     @Default(false) bool enable,
+    @Default(false) bool paused,
     @Default(true) bool keepPrivateDirect,
     @Default({}) Map<String, List<AppAccessRule>> rulesByPlatform,
   }) = _AppAccessControlConfig;
@@ -301,6 +302,8 @@ abstract class AppAccessControlConfig with _$AppAccessControlConfig {
 }
 
 extension AppAccessControlConfigExt on AppAccessControlConfig {
+  bool get isEffective => enable && !paused;
+
   List<AppAccessRule> rulesFor(String platformKey) =>
       rulesByPlatform[platformKey] ?? const [];
 
@@ -381,6 +384,15 @@ extension AppAccessControlConfigExt on AppAccessControlConfig {
     return copyWith(rulesByPlatform: nextMap);
   }
 
+  AppAccessControlConfig withoutRulesFor(String platformKey) {
+    if (!rulesByPlatform.containsKey(platformKey)) {
+      return this;
+    }
+    final nextMap = Map<String, List<AppAccessRule>>.from(rulesByPlatform)
+      ..remove(platformKey);
+    return copyWith(rulesByPlatform: nextMap);
+  }
+
   AppAccessControlConfig mergeFromBackup(
     AppAccessControlConfig incoming, {
     String? currentPlatformKey,
@@ -394,6 +406,7 @@ extension AppAccessControlConfigExt on AppAccessControlConfig {
         : nonEmptyIncoming.isNotEmpty;
     return copyWith(
       enable: shouldApplyFlags ? incoming.enable : enable,
+      paused: shouldApplyFlags ? incoming.paused : paused,
       keepPrivateDirect: shouldApplyFlags
           ? incoming.keepPrivateDirect
           : keepPrivateDirect,

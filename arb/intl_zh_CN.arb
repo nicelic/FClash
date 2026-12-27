@@ -1087,6 +1087,14 @@
   "accessControlClearTrafficStats": "清除统计",
   "accessControlClearTrafficStatsConfirm": "确定清除所有进程和应用的流量统计吗？不会影响已配置的访问控制规则。",
   "accessControlTrafficStatsCleared": "已清除流量统计",
+  "accessControlPause": "暂停",
+  "accessControlResume": "恢复",
+  "accessControlPausedDesc": "应用访问控制已暂停",
+  "accessControlDisabledAndPausedDesc": "应用访问控制已关闭（已暂停，开启后需手动恢复）",
+  "accessControlResetRules": "重置规则",
+  "accessControlResetRulesConfirm": "确定将当前平台已设置的 {count} 条规则恢复为默认吗？不会清除进程列表和流量统计。",
+  "accessControlRulesReset": "已将 {count} 条规则重置为默认",
+  "accessControlRuleSavedInactive": "规则已保存，当前访问控制未生效",
   "autoPollInterval": "自动轮询时间",
   "autoPollIntervalInvalid": "请输入 30–2592000 之间的正整数"
 }

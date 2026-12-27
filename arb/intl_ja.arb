@@ -1087,6 +1087,14 @@
   "accessControlClearTrafficStats": "統計をクリア",
   "accessControlClearTrafficStatsConfirm": "すべてのプロセスとアプリの通信量統計をクリアしますか？アクセス制御ルールには影響しません。",
   "accessControlTrafficStatsCleared": "通信量統計をクリアしました",
+  "accessControlPause": "一時停止",
+  "accessControlResume": "再開",
+  "accessControlPausedDesc": "アプリアクセス制御は一時停止中です",
+  "accessControlDisabledAndPausedDesc": "アプリアクセス制御はオフです（一時停止中のため、オン後に手動で再開してください）",
+  "accessControlResetRules": "ルールをリセット",
+  "accessControlResetRulesConfirm": "現在のプラットフォームで設定済みの {count} 件のルールを既定に戻しますか？プロセス一覧と通信量統計は保持されます。",
+  "accessControlRulesReset": "{count} 件のルールを既定に戻しました",
+  "accessControlRuleSavedInactive": "ルールを保存しましたが、アクセス制御は現在無効です",
   "autoPollInterval": "自動ポーリング間隔",
   "autoPollIntervalInvalid": "30〜2592000 の正の整数を入力してください"
 }

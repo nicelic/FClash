@@ -161,9 +161,47 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   }
 
   void _toggleEnable(bool enable) {
-    ref
-        .read(appAccessControlSettingProvider.notifier)
-        .update((state) => state.copyWith(enable: enable));
+    unawaited(
+      setAppAccessControlEnabled(
+        ref,
+        platformKey: _platformKey,
+        enable: enable,
+      ),
+    );
+  }
+
+  void _setPaused(bool paused) {
+    unawaited(
+      setAppAccessControlPaused(
+        ref,
+        platformKey: _platformKey,
+        paused: paused,
+      ),
+    );
+  }
+
+  Future<void> _handleResetRules(AppAccessControlConfig config) async {
+    final count = config.rulesFor(_platformKey).length;
+    if (count == 0) {
+      return;
+    }
+    final appLocalizations = context.appLocalizations;
+    final confirmed = await dialogs.showMessage(
+      title: appLocalizations.accessControlResetRules,
+      message: TextSpan(
+        text: appLocalizations.accessControlResetRulesConfirm(count),
+      ),
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    final resetCount = await resetAppAccessRulesForPlatform(
+      ref,
+      platformKey: _platformKey,
+    );
+    if (resetCount > 0 && mounted) {
+      context.showNotifier(appLocalizations.accessControlRulesReset(resetCount));
+    }
   }
 
   void _toggleKeepPrivateDirect(bool value) {
@@ -390,7 +428,6 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       displayName: entry.displayName,
       processName: entry.processName,
       processPath: entry.processPath,
-      ensureEnabled: nextAction != null,
     );
     if (!mounted) {
       return;
@@ -721,6 +758,21 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         label: appLocalizations.accessControlClearTrafficStats,
         onPressed: _handleClearTrafficStats,
       ),
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.playPause(config.paused ? 0 : 1),
+        label: config.paused
+            ? appLocalizations.accessControlResume
+            : appLocalizations.accessControlPause,
+        onPressed: config.enable ? () => _setPaused(!config.paused) : null,
+      ),
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.delete,
+        label: appLocalizations.accessControlResetRules,
+        danger: true,
+        onPressed: config.hasRulesFor(_platformKey)
+            ? () => _handleResetRules(config)
+            : null,
+      ),
     ];
   }
 
@@ -911,18 +963,36 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     BuildContext context,
     AppAccessControlConfig config,
   ) {
-    if (config.enable) {
+    if (config.isEffective) {
       return const SizedBox.shrink();
     }
     final appLocalizations = context.appLocalizations;
+    if (!config.enable) {
+      return MaterialBanner(
+        leading: GlyphIcon(AppGlyphs.info, color: context.colorScheme.outline),
+        content: Text(
+          config.paused
+              ? appLocalizations.accessControlDisabledAndPausedDesc
+              : appLocalizations.accessControlDisabledDesc,
+        ),
+        actions: [
+          CommonMinFilledButtonTheme(
+            child: FilledButton.tonal(
+              onPressed: () => _toggleEnable(true),
+              child: Text(appLocalizations.turnOn),
+            ),
+          ),
+        ],
+      );
+    }
     return MaterialBanner(
-      leading: GlyphIcon(AppGlyphs.info, color: context.colorScheme.outline),
-      content: Text(appLocalizations.accessControlDisabledDesc),
+      leading: GlyphIcon(AppGlyphs.info, color: context.colorScheme.primary),
+      content: Text(appLocalizations.accessControlPausedDesc),
       actions: [
         CommonMinFilledButtonTheme(
           child: FilledButton.tonal(
-            onPressed: () => _toggleEnable(true),
-            child: Text(appLocalizations.turnOn),
+            onPressed: () => _setPaused(false),
+            child: Text(appLocalizations.accessControlResume),
           ),
         ),
       ],

@@ -860,7 +860,7 @@ class SetupAction extends _$SetupAction {
         manualGroup: setupState?.proxyFallbackGroup,
         candidates: realProfile.accessCandidates,
         autoFallbackGroup: realProfile.accessAutoGroup,
-        enabled: appAccessControlConfig.enable,
+        enabled: appAccessControlConfig.isEffective,
         hasProxyEntries: realProfile.hasProxyAccessEntries,
       );
     } else {

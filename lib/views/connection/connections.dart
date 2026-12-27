@@ -300,7 +300,7 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
         : extractProcessBasename(processPath);
 
     Future<void> applyAction(AppAccessAction? action) async {
-      await applyAppAccessRuleChange(
+      final result = await applyAppAccessRuleChange(
         ref,
         platformKey: platformKey,
         id: currentRule?.id ?? defaultId,
@@ -309,9 +309,18 @@ class _ProcessAccessMenuButton extends ConsumerWidget {
         displayName: displayName,
         processName: processName.isNotEmpty ? processName : displayName,
         processPath: processPath,
-        ensureEnabled: action != null,
       );
-      if (!context.mounted || action != AppAccessAction.proxy) {
+      if (!context.mounted) {
+        return;
+      }
+      if (result.changed && !result.isEffective) {
+        context.showNotifier(
+          appLocalizations.accessControlRuleSavedInactive,
+          level: MessageLevel.warning,
+        );
+        return;
+      }
+      if (action != AppAccessAction.proxy) {
         return;
       }
       final profileId = ref.read(currentProfileIdProvider);

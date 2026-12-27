@@ -785,4 +785,147 @@ void main() {
       expect(res.group, 'Home-Proxy');
     });
   });
+
+  group('pause and reset helpers', () {
+    test('isEffective is true only when enabled and not paused', () {
+      expect(
+        const AppAccessControlConfig(enable: false, paused: false).isEffective,
+        isFalse,
+      );
+      expect(
+        const AppAccessControlConfig(enable: true, paused: false).isEffective,
+        isTrue,
+      );
+      expect(
+        const AppAccessControlConfig(enable: true, paused: true).isEffective,
+        isFalse,
+      );
+      expect(
+        const AppAccessControlConfig(enable: false, paused: true).isEffective,
+        isFalse,
+      );
+    });
+
+    test('buildAppAccessControlRules emits no rules when paused', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        paused: true,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(
+              id: r'c:\app.exe',
+              action: AppAccessAction.reject,
+              processName: 'app.exe',
+              processPath: r'C:\app.exe',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'windows',
+        effectiveRules: const ['MATCH,DIRECT'],
+        existingSubRules: const {},
+        proxyGroupDefs: const [],
+        proxyNames: const [],
+      );
+      expect(built.prependRules, isEmpty);
+      expect(built.subRules, isEmpty);
+    });
+
+    test('withoutRulesFor clears only the requested platform', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        paused: true,
+        keepPrivateDirect: false,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(id: r'c:\app.exe', action: AppAccessAction.reject),
+          ],
+          'android': [
+            AppAccessRule(id: 'com.example.app', action: AppAccessAction.proxy),
+          ],
+        },
+      );
+      final reset = config.withoutRulesFor('windows');
+      expect(reset.enable, isTrue);
+      expect(reset.paused, isTrue);
+      expect(reset.keepPrivateDirect, isFalse);
+      expect(reset.rulesFor('windows'), isEmpty);
+      expect(reset.rulesByPlatform.containsKey('windows'), isFalse);
+      expect(reset.rulesFor('android').map((e) => e.id), ['com.example.app']);
+    });
+
+    test('mergeFromBackup syncs paused only when platform rules exist', () {
+      const local = AppAccessControlConfig(
+        enable: true,
+        paused: true,
+        rulesByPlatform: {
+          'android': [
+            AppAccessRule(id: 'com.local.app', action: AppAccessAction.proxy),
+          ],
+        },
+      );
+      const desktopBackup = AppAccessControlConfig(
+        enable: true,
+        paused: false,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(id: r'c:\app.exe', action: AppAccessAction.direct),
+          ],
+        },
+      );
+      final mergedWithoutCurrent = local.mergeFromBackup(
+        desktopBackup,
+        currentPlatformKey: 'android',
+      );
+      expect(mergedWithoutCurrent.paused, isTrue);
+      final mergedWithCurrent = local.mergeFromBackup(
+        desktopBackup,
+        currentPlatformKey: 'windows',
+      );
+      expect(mergedWithCurrent.paused, isFalse);
+    });
+
+    test('safeFromJson defaults paused to false for legacy configs', () {
+      final decoded = AppAccessControlConfig.safeFromJson({
+        'enable': true,
+        'keepPrivateDirect': false,
+        'rulesByPlatform': {},
+      });
+      expect(decoded.enable, isTrue);
+      expect(decoded.paused, isFalse);
+      expect(decoded.keepPrivateDirect, isFalse);
+    });
+
+    test('processKeyForRuleMatching extracts basename for processName', () {
+      expect(
+        processKeyForRuleMatching(
+          process: '',
+          processPath: r'C:\Program Files\Demo\App.EXE',
+          matchType: AppAccessMatchType.processName,
+          isWindows: true,
+        ),
+        'app.exe',
+      );
+      expect(
+        processKeyForRuleMatching(
+          process: '',
+          processPath: '/usr/bin/DemoApp',
+          matchType: AppAccessMatchType.processName,
+          isWindows: false,
+        ),
+        'DemoApp',
+      );
+      expect(
+        processKeyForRuleMatching(
+          process: 'app.exe',
+          processPath: '',
+          matchType: AppAccessMatchType.processPath,
+          isWindows: true,
+        ),
+        'app.exe',
+      );
+    });
+  });
 }

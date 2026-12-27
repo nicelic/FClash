@@ -1087,6 +1087,14 @@
   "accessControlClearTrafficStats": "Clear traffic stats",
   "accessControlClearTrafficStatsConfirm": "Clear recorded traffic stats for all processes and apps? Access control rules will not be affected.",
   "accessControlTrafficStatsCleared": "Traffic stats cleared",
+  "accessControlPause": "Pause",
+  "accessControlResume": "Resume",
+  "accessControlPausedDesc": "App access control is paused",
+  "accessControlDisabledAndPausedDesc": "App access control is off (paused; resume manually after turning on)",
+  "accessControlResetRules": "Reset rules",
+  "accessControlResetRulesConfirm": "Reset all {count} configured rules on this platform to default? Captured processes and traffic stats will not be cleared.",
+  "accessControlRulesReset": "Reset {count} rules to default",
+  "accessControlRuleSavedInactive": "Rule saved, but access control is currently inactive",
   "autoPollInterval": "Auto-poll interval",
   "autoPollIntervalInvalid": "Enter a positive integer between 30 and 2592000"
 }

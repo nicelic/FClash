@@ -242,6 +242,27 @@ String normalizeProcessKey({
   return isWindows ? raw.toLowerCase() : raw;
 }
 
+String processKeyForRuleMatching({
+  required String process,
+  required String processPath,
+  required AppAccessMatchType matchType,
+  required bool isWindows,
+}) {
+  final trimmedProcess = process.trim();
+  final trimmedPath = processPath.trim();
+  final raw = matchType == AppAccessMatchType.processPath
+      ? (trimmedPath.isNotEmpty ? trimmedPath : trimmedProcess)
+      : (trimmedProcess.isNotEmpty
+            ? trimmedProcess
+            : (trimmedPath.isNotEmpty
+                  ? extractProcessBasename(trimmedPath)
+                  : ''));
+  if (raw.isEmpty) {
+    return '';
+  }
+  return isWindows ? raw.toLowerCase() : raw;
+}
+
 String extractProcessBasename(String path) => _basenameOf(path);
 
 String _basenameOf(String path) {
@@ -1855,7 +1876,7 @@ BuiltAppAccessRules buildAppAccessControlRules({
   final hasProxyEntries = platformRules.any(
     (item) => item.action == AppAccessAction.proxy,
   );
-  if (!config.enable || platformRules.isEmpty) {
+  if (!config.isEffective || platformRules.isEmpty) {
     return BuiltAppAccessRules(
       prependRules: const [],
       subRules: const {},

@@ -12,6 +12,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'action.dart';
 import 'app.dart';
 import 'config.dart';
 import 'core.dart';
@@ -98,9 +99,16 @@ class _SeenProcessesFileStore {
   }
 }
 
+typedef _PendingCloseTarget = ({
+  AppAccessMatchType matchType,
+  String targetKey,
+  bool isWindows,
+  int revision,
+});
+
 var _pendingCloseRevision = 0;
-final _pendingCloseRules =
-    <String, ({AppAccessRule rule, bool isWindows, int revision})>{};
+final _pendingCloseRules = <String, _PendingCloseTarget>{};
+Future<void> _configSaveChain = Future.value();
 
 class AppAccessFallbackSnapshot {
   final int profileId;
@@ -867,15 +875,43 @@ void setProfileProxyFallbackGroup(
   });
 }
 
+AppAccessMatchType _effectiveMatchTypeForRule(AppAccessRule rule) {
+  return rule.matchType == AppAccessMatchType.processPath &&
+          rule.processPath.trim().isNotEmpty
+      ? AppAccessMatchType.processPath
+      : AppAccessMatchType.processName;
+}
+
 int currentPendingCloseRevision() => _pendingCloseRevision;
 
 void _queueConnectionClose(AppAccessRule rule, {required bool isWindows}) {
+  final matchType = _effectiveMatchTypeForRule(rule);
+  final targetKey = processKeyForRuleMatching(
+    process: rule.processName,
+    processPath: rule.processPath,
+    matchType: matchType,
+    isWindows: isWindows,
+  );
+  if (targetKey.isEmpty) {
+    return;
+  }
   _pendingCloseRevision++;
-  _pendingCloseRules[rule.id] = (
-    rule: rule,
+  final mapKey = '${isWindows ? 'w' : 'o'}:${matchType.name}:$targetKey';
+  _pendingCloseRules[mapKey] = (
+    matchType: matchType,
+    targetKey: targetKey,
     isWindows: isWindows,
     revision: _pendingCloseRevision,
   );
+}
+
+void _queueConnectionCloses(
+  Iterable<AppAccessRule> rules, {
+  required bool isWindows,
+}) {
+  for (final rule in rules) {
+    _queueConnectionClose(rule, isWindows: isWindows);
+  }
 }
 
 void clearPendingConnectionCloses({int? upToRevision}) {
@@ -891,64 +927,161 @@ Future<void> flushPendingConnectionCloses(
   int? upToRevision,
 }) async {
   if (_pendingCloseRules.isEmpty) return;
-  final pending = <({AppAccessRule rule, bool isWindows})>[];
+  final pending = <_PendingCloseTarget>[];
   _pendingCloseRules.removeWhere((_, item) {
     final shouldTake = upToRevision == null || item.revision <= upToRevision;
     if (shouldTake) {
-      pending.add((rule: item.rule, isWindows: item.isWindows));
+      pending.add(item);
     }
     return shouldTake;
   });
-  for (final item in pending) {
-    await closeMatchingConnectionsForRule(
-      core,
-      rule: item.rule,
-      isWindows: item.isWindows,
-    );
-  }
+  if (pending.isEmpty) return;
+  await _closeConnectionsMatchingTargets(core, pending);
 }
 
-Future<void> closeMatchingConnectionsForRule(
-  CoreController core, {
-  required AppAccessRule rule,
-  required bool isWindows,
-}) async {
+Future<void> _closeConnectionSafely(CoreController core, String id) async {
   try {
-    final targetKey = normalizeProcessKey(
-      process: rule.processName,
-      processPath: rule.processPath,
-      matchType: rule.matchType,
-      isWindows: isWindows,
-    );
-    if (targetKey.isEmpty) return;
-    final connections = await core.getConnections();
-    for (final info in connections) {
-      final candidateKey = normalizeProcessKey(
-        process: info.metadata.process,
-        processPath: info.metadata.processPath,
-        matchType: rule.matchType,
-        isWindows: isWindows,
-      );
-      if (candidateKey == targetKey) {
-        try {
-          await core.closeConnection(info.id);
-        } catch (error) {
-          commonPrint.log(
-            'closeConnection failed: ${compactError(error)}',
-            logLevel: LogLevel.warning,
-          );
-        }
-      }
-    }
+    await core.closeConnection(id);
   } catch (error) {
     commonPrint.log(
-      'closeMatchingConnectionsForRule failed: ${compactError(error)}',
+      'closeConnection failed: ${compactError(error)}',
       logLevel: LogLevel.warning,
     );
   }
 }
 
-Future<void> applyAppAccessRuleChange(
+Future<void> _closeConnectionsMatchingTargets(
+  CoreController core,
+  List<_PendingCloseTarget> targets,
+) async {
+  try {
+    final byMatchBucket = <(AppAccessMatchType, bool), Set<String>>{};
+    for (final target in targets) {
+      byMatchBucket
+          .putIfAbsent((target.matchType, target.isWindows), () => <String>{})
+          .add(target.targetKey);
+    }
+    final connections = await core.getConnections();
+    final idsToClose = <String>{};
+    for (final info in connections) {
+      if (info.id.isEmpty) continue;
+      for (final entry in byMatchBucket.entries) {
+        final (matchType, isWindows) = entry.key;
+        final candidateKey = processKeyForRuleMatching(
+          process: info.metadata.process,
+          processPath: info.metadata.processPath,
+          matchType: matchType,
+          isWindows: isWindows,
+        );
+        if (candidateKey.isNotEmpty && entry.value.contains(candidateKey)) {
+          idsToClose.add(info.id);
+          break;
+        }
+      }
+    }
+    if (idsToClose.isEmpty) return;
+    await Future.wait([
+      for (final id in idsToClose) _closeConnectionSafely(core, id),
+    ]);
+  } catch (error) {
+    commonPrint.log(
+      'closeMatchingConnections failed: ${compactError(error)}',
+      logLevel: LogLevel.warning,
+    );
+  }
+}
+
+Future<void> _persistConfigNow(WidgetRef ref) {
+  debouncer.cancel(FunctionTag.savePreferences);
+  final snapshot = ref.read(configProvider);
+  final completer = Completer<void>();
+  _configSaveChain = _configSaveChain.then((_) async {
+    try {
+      await preferences.saveConfig(snapshot);
+    } catch (error) {
+      commonPrint.log(
+        'saveConfig failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    } finally {
+      completer.complete();
+    }
+  });
+  return completer.future;
+}
+
+void _applyProfileNow(WidgetRef ref) {
+  debouncer.cancel(FunctionTag.applyProfile);
+  unawaited(
+    ref.read(setupActionProvider.notifier).applyProfile(silence: true),
+  );
+}
+
+Future<void> setAppAccessControlEnabled(
+  WidgetRef ref, {
+  required String platformKey,
+  required bool enable,
+}) async {
+  final notifier = ref.read(appAccessControlSettingProvider.notifier);
+  final current = ref.read(appAccessControlSettingProvider);
+  if (current.enable == enable) {
+    return;
+  }
+  final next = current.copyWith(enable: enable);
+  final rules = current.rulesFor(platformKey);
+  final effectiveChanged = current.isEffective != next.isEffective;
+  notifier.value = next;
+  final saveFuture = _persistConfigNow(ref);
+  if (effectiveChanged && rules.isNotEmpty) {
+    // Close only after Core applies the new rules so reconnects hit the updated rule.
+    _queueConnectionCloses(rules, isWindows: platformKey == 'windows');
+    _applyProfileNow(ref);
+  }
+  await saveFuture;
+}
+
+Future<void> setAppAccessControlPaused(
+  WidgetRef ref, {
+  required String platformKey,
+  required bool paused,
+}) async {
+  final notifier = ref.read(appAccessControlSettingProvider.notifier);
+  final current = ref.read(appAccessControlSettingProvider);
+  if (!current.enable || current.paused == paused) {
+    return;
+  }
+  final next = current.copyWith(paused: paused);
+  final rules = current.rulesFor(platformKey);
+  notifier.value = next;
+  final saveFuture = _persistConfigNow(ref);
+  if (rules.isNotEmpty) {
+    _queueConnectionCloses(rules, isWindows: platformKey == 'windows');
+    _applyProfileNow(ref);
+  }
+  await saveFuture;
+}
+
+Future<int> resetAppAccessRulesForPlatform(
+  WidgetRef ref, {
+  required String platformKey,
+}) async {
+  final notifier = ref.read(appAccessControlSettingProvider.notifier);
+  final current = ref.read(appAccessControlSettingProvider);
+  final previousRules = current.rulesFor(platformKey);
+  if (previousRules.isEmpty) {
+    return 0;
+  }
+  notifier.value = current.withoutRulesFor(platformKey);
+  final saveFuture = _persistConfigNow(ref);
+  if (current.isEffective) {
+    _queueConnectionCloses(previousRules, isWindows: platformKey == 'windows');
+    _applyProfileNow(ref);
+  }
+  await saveFuture;
+  return previousRules.length;
+}
+
+Future<({bool changed, bool isEffective})> applyAppAccessRuleChange(
   WidgetRef ref, {
   required String platformKey,
   required String id,
@@ -957,7 +1090,6 @@ Future<void> applyAppAccessRuleChange(
   required String displayName,
   required String processName,
   required String processPath,
-  bool ensureEnabled = false,
 }) async {
   final notifier = ref.read(appAccessControlSettingProvider.notifier);
   final current = ref.read(appAccessControlSettingProvider);
@@ -965,6 +1097,9 @@ Future<void> applyAppAccessRuleChange(
   AppAccessControlConfig next;
   AppAccessRule? updatedRule;
   if (action == null) {
+    if (previousRule == null) {
+      return (changed: false, isEffective: current.isEffective);
+    }
     next = current.withoutRule(platformKey, id);
   } else {
     updatedRule = AppAccessRule(
@@ -975,19 +1110,34 @@ Future<void> applyAppAccessRuleChange(
       processName: processName,
       processPath: processPath,
     );
-    next = current.withRule(platformKey, updatedRule);
-    if (ensureEnabled && !next.enable) {
-      next = next.copyWith(enable: true);
+    if (previousRule == updatedRule) {
+      return (changed: false, isEffective: current.isEffective);
     }
+    next = current.withRule(platformKey, updatedRule);
   }
   notifier.value = next;
-  if (!(next.enable || current.enable)) {
-    return;
+  final saveFuture = _persistConfigNow(ref);
+  if (current.isEffective) {
+    final previousEffectiveMatch = previousRule == null
+        ? null
+        : _effectiveMatchTypeForRule(previousRule);
+    final updatedEffectiveMatch = updatedRule == null
+        ? null
+        : _effectiveMatchTypeForRule(updatedRule);
+    final routingChanged =
+        previousRule?.action != updatedRule?.action ||
+        previousEffectiveMatch != updatedEffectiveMatch;
+    if (routingChanged) {
+      final isWindows = platformKey == 'windows';
+      if (previousRule != null) {
+        _queueConnectionClose(previousRule, isWindows: isWindows);
+      }
+      if (updatedRule != null) {
+        _queueConnectionClose(updatedRule, isWindows: isWindows);
+      }
+      _applyProfileNow(ref);
+    }
   }
-  // Close only after Core applies the new rules so reconnects hit the updated rule.
-  if (updatedRule != null && previousRule?.action != action) {
-    _queueConnectionClose(updatedRule, isWindows: platformKey == 'windows');
-  } else if (updatedRule == null && previousRule != null) {
-    _queueConnectionClose(previousRule, isWindows: platformKey == 'windows');
-  }
+  await saveFuture;
+  return (changed: true, isEffective: current.isEffective);
 }

@@ -1087,6 +1087,14 @@
   "accessControlClearTrafficStats": "Очистить статистику",
   "accessControlClearTrafficStatsConfirm": "Очистить статистику трафика всех процессов и приложений? Правила контроля доступа не изменятся.",
   "accessControlTrafficStatsCleared": "Статистика трафика очищена",
+  "accessControlPause": "Пауза",
+  "accessControlResume": "Возобновить",
+  "accessControlPausedDesc": "Контроль доступа приложений приостановлен",
+  "accessControlDisabledAndPausedDesc": "Контроль доступа приложений выключен (приостановлен; возобновите вручную после включения)",
+  "accessControlResetRules": "Сбросить правила",
+  "accessControlResetRulesConfirm": "Сбросить все настроенные правила ({count}) на этой платформе к значению по умолчанию? Список процессов и статистика трафика сохранятся.",
+  "accessControlRulesReset": "Сброшено правил к значению по умолчанию: {count}",
+  "accessControlRuleSavedInactive": "Правило сохранено, но контроль доступа сейчас неактивен",
   "autoPollInterval": "Интервал автоопроса",
   "autoPollIntervalInvalid": "Введите целое число от 30 до 2592000"
 }
