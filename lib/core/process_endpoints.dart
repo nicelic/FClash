@@ -163,7 +163,9 @@ final class ProcessEndpointsSnapshot {
     final rawTotalPages = (json['totalPages'] as num?)?.toInt() ?? 1;
     final totalPages = rawTotalPages < 1 ? 1 : rawTotalPages;
     final rawPage = (json['page'] as num?)?.toInt() ?? 1;
-    final page = rawPage < 1 ? 1 : (rawPage > totalPages ? totalPages : rawPage);
+    final page = rawPage < 1
+        ? 1
+        : (rawPage > totalPages ? totalPages : rawPage);
 
     return ProcessEndpointsSnapshot(
       rev: (json['rev'] as num?)?.toInt() ?? 0,

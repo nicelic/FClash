@@ -109,8 +109,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   String? _lastTappedValue;
   var _tapCount = 0;
 
-  String get _matchTypeWire =>
-      widget.isAndroid ? '' : widget.matchType.name;
+  String get _matchTypeWire => widget.isAndroid ? '' : widget.matchType.name;
 
   bool get _shouldPoll =>
       _allowsPolling &&
@@ -476,15 +475,15 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     final padding = media.padding;
     final copyLabel = context.appLocalizations.accessControlEndpointsCopy;
     final labelPainter = TextPainter(
-      text: TextSpan(
-        text: copyLabel,
-        style: context.textTheme.labelLarge,
-      ),
+      text: TextSpan(text: copyLabel, style: context.textTheme.labelLarge),
       textDirection: Directionality.of(context),
       textScaler: media.textScaler,
       maxLines: 1,
     )..layout();
-    final popupWidth = math.max(88.0, labelPainter.width + _copyPopupHorizontalChrome);
+    final popupWidth = math.max(
+      88.0,
+      labelPainter.width + _copyPopupHorizontalChrome,
+    );
     labelPainter.dispose();
 
     final left = (globalPosition.dx - popupWidth - 4).clamp(
@@ -664,7 +663,10 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       lineAdvance: lineAdvance,
       bubbleVerticalChrome: _bubbleVerticalPadding * 2,
       itemGap: _itemGap,
-      bodyHeight: math.max(firstLineHeight + _bubbleVerticalPadding * 2, bodyHeight),
+      bodyHeight: math.max(
+        firstLineHeight + _bubbleVerticalPadding * 2,
+        bodyHeight,
+      ),
     );
   }
 
@@ -790,7 +792,8 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
                               onTap: () => _handleBubbleTap(item.value),
                               onLongPressStart: (pos) =>
                                   _handleBubbleLongPressStart(pos, item.value),
-                              onLongPressReleased: _handleBubbleLongPressReleased,
+                              onLongPressReleased:
+                                  _handleBubbleLongPressReleased,
                             ),
                         ],
                       ),
@@ -1066,9 +1069,8 @@ class _EndpointBubble extends StatelessWidget {
             ),
         LongPressGestureRecognizer:
             GestureRecognizerFactoryWithHandlers<LongPressGestureRecognizer>(
-              () => LongPressGestureRecognizer(
-                duration: _longPressCopyDuration,
-              ),
+              () =>
+                  LongPressGestureRecognizer(duration: _longPressCopyDuration),
               (instance) {
                 instance.onLongPressStart = (details) {
                   onLongPressStart(details.globalPosition);
@@ -1085,52 +1087,57 @@ class _EndpointBubble extends StatelessWidget {
             color: colorScheme.surfaceContainerLow,
             shape: shape,
           ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(
-            horizontal: _bubbleHorizontalPadding,
-            vertical: _bubbleVerticalPadding,
-          ),
-          child: Semantics(
-            label: '${item.value}${item.countSuffix}',
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (var i = 0; i < lines.length; i++)
-                  if (i == lines.length - 1 && !item.suffixOnNewLine)
-                    Text.rich(
-                      TextSpan(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: _bubbleHorizontalPadding,
+              vertical: _bubbleVerticalPadding,
+            ),
+            child: Semantics(
+              label: '${item.value}${item.countSuffix}',
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var i = 0; i < lines.length; i++)
+                    if (i == lines.length - 1 && !item.suffixOnNewLine)
+                      Text.rich(
+                        TextSpan(
+                          style: monoStyle.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
+                          children: [
+                            TextSpan(text: lines[i]),
+                            TextSpan(
+                              text: item.countSuffix,
+                              style: suffixStyle,
+                            ),
+                          ],
+                        ),
+                        maxLines: 1,
+                        softWrap: false,
+                      )
+                    else
+                      Text(
+                        lines[i],
+                        maxLines: 1,
+                        softWrap: false,
                         style: monoStyle.copyWith(color: colorScheme.onSurface),
-                        children: [
-                          TextSpan(text: lines[i]),
-                          TextSpan(text: item.countSuffix, style: suffixStyle),
-                        ],
                       ),
-                      maxLines: 1,
-                      softWrap: false,
-                    )
-                  else
-                    Text(
-                      lines[i],
-                      maxLines: 1,
-                      softWrap: false,
-                      style: monoStyle.copyWith(color: colorScheme.onSurface),
+                  if (item.suffixOnNewLine)
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        item.countSuffix,
+                        maxLines: 1,
+                        softWrap: false,
+                        style: suffixStyle,
+                      ),
                     ),
-                if (item.suffixOnNewLine)
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      item.countSuffix,
-                      maxLines: 1,
-                      softWrap: false,
-                      style: suffixStyle,
-                    ),
-                  ),
-              ],
+                ],
+              ),
             ),
           ),
-        ),
         ),
       ),
     );

@@ -94,11 +94,7 @@ void main() {
         'ipLimitReached': true,
         'domainLimitReached': false,
         'ips': [
-          {
-            'value': '1.1.1.1',
-            'count': 7,
-            'lastSeenMillis': 1000,
-          },
+          {'value': '1.1.1.1', 'count': 7, 'lastSeenMillis': 1000},
         ],
         'domains': [
           {
@@ -140,21 +136,14 @@ void main() {
 
   group('ResetProcessEndpointsRequest', () {
     test('encodes all and single-target requests', () {
-      expect(
-        const ResetProcessEndpointsRequest.all().toJson(),
-        {'all': true},
-      );
+      expect(const ResetProcessEndpointsRequest.all().toJson(), {'all': true});
       expect(
         const ResetProcessEndpointsRequest(
           key: 'msedge.exe',
           matchType: 'processName',
           isWindows: true,
         ).toJson(),
-        {
-          'key': 'msedge.exe',
-          'matchType': 'processName',
-          'isWindows': true,
-        },
+        {'key': 'msedge.exe', 'matchType': 'processName', 'isWindows': true},
       );
     });
   });

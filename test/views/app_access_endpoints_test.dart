@@ -201,7 +201,8 @@ void main() {
         final pageField = find.byWidgetPredicate(
           (w) =>
               w is TextField &&
-              w.decoration?.hintText == l10n.accessControlEndpointsPageInputHint,
+              w.decoration?.hintText ==
+                  l10n.accessControlEndpointsPageInputHint,
         );
         await tester.enterText(pageField, '5');
         await tester.pump();
@@ -210,10 +211,7 @@ void main() {
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pump(const Duration(milliseconds: 50));
         expect(requests.last.page, 5);
-        expect(
-          tester.widget<TextField>(pageField).controller?.text,
-          '5',
-        );
+        expect(tester.widget<TextField>(pageField).controller?.text, '5');
 
         // Clearing input while focused must NOT trigger a page jump.
         await tester.tap(pageField);
@@ -228,10 +226,7 @@ void main() {
         await tester.tap(find.widgetWithText(InkWell, '1'));
         await tester.pump(const Duration(milliseconds: 50));
         expect(requests.last.page, 1);
-        expect(
-          tester.widget<TextField>(pageField).controller?.text,
-          isEmpty,
-        );
+        expect(tester.widget<TextField>(pageField).controller?.text, isEmpty);
 
         // Empty input blur must NOT trigger a page jump.
         await tester.tap(find.widgetWithText(InkWell, '2'));
@@ -246,9 +241,7 @@ void main() {
         // Sort menu changes sort order and resets page back to 1.
         await tester.tap(findByGlyph(AppGlyphs.more));
         await tester.pumpAndSettle();
-        await tester.tap(
-          find.text(l10n.accessControlEndpointsSortNameAsc),
-        );
+        await tester.tap(find.text(l10n.accessControlEndpointsSortNameAsc));
         await tester.pumpAndSettle();
         expect(requests.last.sort, EndpointSortOrder.nameAsc);
         expect(requests.last.page, 1);

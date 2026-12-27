@@ -1196,98 +1196,98 @@ class _AppAccessListItem extends StatelessWidget {
             onTap: onOpen,
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 8,
-            children: [
-              Row(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 8,
                 children: [
-                  if (isAndroid && entry.androidPackage != null) ...[
-                    PackageIcon(
-                      packageName: entry.androidPackage!.packageName,
-                      size: 40,
-                    ),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 2,
-                      children: [
-                        Text(
-                          entry.displayName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: context.textTheme.bodyLarge,
+                  Row(
+                    children: [
+                      if (isAndroid && entry.androidPackage != null) ...[
+                        PackageIcon(
+                          packageName: entry.androidPackage!.packageName,
+                          size: 40,
                         ),
-                        if (entry.subtitle.isNotEmpty &&
-                            entry.subtitle != entry.displayName)
-                          Text(
-                            entry.subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: context.textTheme.bodySmall?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                        const SizedBox(width: 12),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          spacing: 2,
+                          children: [
+                            Text(
+                              entry.displayName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodyLarge,
                             ),
+                            if (entry.subtitle.isNotEmpty &&
+                                entry.subtitle != entry.displayName)
+                              Text(
+                                entry.subtitle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            if (!isAndroid && seen != null)
+                              Text(
+                                seen.manual
+                                    ? appLocalizations.accessControlManualEntry
+                                    : appLocalizations.accessControlSeenCount(
+                                        seen.hitCount,
+                                      ),
+                                style: context.textTheme.labelSmall?.copyWith(
+                                  color: colorScheme.outline,
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      if (onToggleMatchType != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 8),
+                          child: TonalChip(
+                            label:
+                                entry.effectiveMatchType ==
+                                    AppAccessMatchType.processPath
+                                ? appLocalizations.accessControlMatchPath
+                                : appLocalizations.accessControlMatchName,
+                            color: colorScheme.secondaryContainer,
+                            foregroundColor: colorScheme.onSecondaryContainer,
+                            onPressed: onToggleMatchType,
                           ),
-                        if (!isAndroid && seen != null)
-                          Text(
-                            seen.manual
-                                ? appLocalizations.accessControlManualEntry
-                                : appLocalizations.accessControlSeenCount(
-                                    seen.hitCount,
-                                  ),
-                            style: context.textTheme.labelSmall?.copyWith(
-                              color: colorScheme.outline,
-                            ),
-                          ),
+                        ),
+                      if (onRemove != null)
+                        IconButton(
+                          tooltip: appLocalizations.delete,
+                          onPressed: onRemove,
+                          icon: const GlyphIcon(AppGlyphs.delete, size: 18),
+                        ),
+                    ],
+                  ),
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        _ActionPillGroup(
+                          selected: entry.action,
+                          onSelected: onActionSelected,
+                        ),
+                        _ProcessTrafficStats(
+                          entry: entry,
+                          isAndroid: isAndroid,
+                          isWindows: isWindows,
+                        ),
                       ],
                     ),
                   ),
-                  if (onToggleMatchType != null)
-                    Padding(
-                      padding: const EdgeInsets.only(left: 8),
-                      child: TonalChip(
-                        label:
-                            entry.effectiveMatchType ==
-                                AppAccessMatchType.processPath
-                            ? appLocalizations.accessControlMatchPath
-                            : appLocalizations.accessControlMatchName,
-                        color: colorScheme.secondaryContainer,
-                        foregroundColor: colorScheme.onSecondaryContainer,
-                        onPressed: onToggleMatchType,
-                      ),
-                    ),
-                  if (onRemove != null)
-                    IconButton(
-                      tooltip: appLocalizations.delete,
-                      onPressed: onRemove,
-                      icon: const GlyphIcon(AppGlyphs.delete, size: 18),
-                    ),
                 ],
               ),
-              SizedBox(
-                width: double.infinity,
-                child: Wrap(
-                  alignment: WrapAlignment.spaceBetween,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  spacing: 12,
-                  runSpacing: 6,
-                  children: [
-                    _ActionPillGroup(
-                      selected: entry.action,
-                      onSelected: onActionSelected,
-                    ),
-                    _ProcessTrafficStats(
-                      entry: entry,
-                      isAndroid: isAndroid,
-                      isWindows: isWindows,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
             ),
           ),
         ),

@@ -9307,6 +9307,246 @@ class AppLocalizations {
     );
   }
 
+  /// `Clear IP/domain stats`
+  String get accessControlClearEndpointStats {
+    return Intl.message(
+      'Clear IP/domain stats',
+      name: 'accessControlClearEndpointStats',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear recorded IP/domain stats for all processes and apps? Traffic stats and access control rules will not be affected.`
+  String get accessControlClearEndpointStatsConfirm {
+    return Intl.message(
+      'Clear recorded IP/domain stats for all processes and apps? Traffic stats and access control rules will not be affected.',
+      name: 'accessControlClearEndpointStatsConfirm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP/domain stats cleared`
+  String get accessControlEndpointStatsCleared {
+    return Intl.message(
+      'IP/domain stats cleared',
+      name: 'accessControlEndpointStatsCleared',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP`
+  String get accessControlEndpointsIpColumn {
+    return Intl.message(
+      'IP',
+      name: 'accessControlEndpointsIpColumn',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Domain`
+  String get accessControlEndpointsDomainColumn {
+    return Intl.message(
+      'Domain',
+      name: 'accessControlEndpointsDomainColumn',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No records`
+  String get accessControlEndpointsEmpty {
+    return Intl.message(
+      'No records',
+      name: 'accessControlEndpointsEmpty',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear data`
+  String get accessControlEndpointsClearData {
+    return Intl.message(
+      'Clear data',
+      name: 'accessControlEndpointsClearData',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Clear IP/domain stats for "{name}"?`
+  String accessControlEndpointsClearDataConfirm(Object name) {
+    return Intl.message(
+      'Clear IP/domain stats for "$name"?',
+      name: 'accessControlEndpointsClearDataConfirm',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Cleared IP/domain stats for "{name}"`
+  String accessControlEndpointsDataCleared(Object name) {
+    return Intl.message(
+      'Cleared IP/domain stats for "$name"',
+      name: 'accessControlEndpointsDataCleared',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Sort order`
+  String get accessControlEndpointsSort {
+    return Intl.message(
+      'Sort order',
+      name: 'accessControlEndpointsSort',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connections (high to low)`
+  String get accessControlEndpointsSortCountDesc {
+    return Intl.message(
+      'Connections (high to low)',
+      name: 'accessControlEndpointsSortCountDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Connections (low to high)`
+  String get accessControlEndpointsSortCountAsc {
+    return Intl.message(
+      'Connections (low to high)',
+      name: 'accessControlEndpointsSortCountAsc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Most recent first`
+  String get accessControlEndpointsSortRecentDesc {
+    return Intl.message(
+      'Most recent first',
+      name: 'accessControlEndpointsSortRecentDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Oldest first`
+  String get accessControlEndpointsSortRecentAsc {
+    return Intl.message(
+      'Oldest first',
+      name: 'accessControlEndpointsSortRecentAsc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Name (A-Z)`
+  String get accessControlEndpointsSortNameAsc {
+    return Intl.message(
+      'Name (A-Z)',
+      name: 'accessControlEndpointsSortNameAsc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Name (Z-A)`
+  String get accessControlEndpointsSortNameDesc {
+    return Intl.message(
+      'Name (Z-A)',
+      name: 'accessControlEndpointsSortNameDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP limit reached (65535). Least-connected and oldest entries are evicted automatically.`
+  String get accessControlEndpointsLimitIp {
+    return Intl.message(
+      'IP limit reached (65535). Least-connected and oldest entries are evicted automatically.',
+      name: 'accessControlEndpointsLimitIp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Domain limit reached (65535). Least-connected and oldest entries are evicted automatically.`
+  String get accessControlEndpointsLimitDomain {
+    return Intl.message(
+      'Domain limit reached (65535). Least-connected and oldest entries are evicted automatically.',
+      name: 'accessControlEndpointsLimitDomain',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `IP and domain limits reached (65535 each). Least-connected and oldest entries are evicted automatically.`
+  String get accessControlEndpointsLimitBoth {
+    return Intl.message(
+      'IP and domain limits reached (65535 each). Least-connected and oldest entries are evicted automatically.',
+      name: 'accessControlEndpointsLimitBoth',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Copy`
+  String get accessControlEndpointsCopy {
+    return Intl.message(
+      'Copy',
+      name: 'accessControlEndpointsCopy',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Copied: {value}`
+  String accessControlEndpointsCopied(Object value) {
+    return Intl.message(
+      'Copied: $value',
+      name: 'accessControlEndpointsCopied',
+      desc: '',
+      args: [value],
+    );
+  }
+
+  /// `Page`
+  String get accessControlEndpointsPageInputHint {
+    return Intl.message(
+      'Page',
+      name: 'accessControlEndpointsPageInputHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Previous page`
+  String get accessControlEndpointsPrevPage {
+    return Intl.message(
+      'Previous page',
+      name: 'accessControlEndpointsPrevPage',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Next page`
+  String get accessControlEndpointsNextPage {
+    return Intl.message(
+      'Next page',
+      name: 'accessControlEndpointsNextPage',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Pause`
   String get accessControlPause {
     return Intl.message(
