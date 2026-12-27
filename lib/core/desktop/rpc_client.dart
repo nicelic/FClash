@@ -3,11 +3,13 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
 import 'transport.dart';
@@ -47,6 +49,7 @@ final class CoreRpcClient implements CoreRpcChannel {
   final Duration extensionGrace;
   final Map<String, Completer<Object?>> _pending = {};
   final Set<String> _deltaDecodeIds = {};
+  final Map<String, ProxiesGroupsDecodeParams> _groupsDecodeParams = {};
   late final StreamSubscription<Uint8List> _frameSubscription;
   late final StreamSubscription<DesktopTransportEvent> _eventSubscription;
 
@@ -74,11 +77,31 @@ final class CoreRpcClient implements CoreRpcChannel {
 
   int get pendingCount => _pending.length;
 
+  Future<List<Group>?> invokeGroups(
+    ProxiesGroupsDecodeParams params, {
+    Duration? timeout,
+  }) {
+    return _invoke<List<Group>>(
+      method: CoreMethod.getProxies,
+      timeout: timeout,
+      groupsParams: params,
+    );
+  }
+
   @override
   Future<T?> invoke<T>({
     required CoreMethod method,
     Object? arguments,
     Duration? timeout,
+  }) {
+    return _invoke<T>(method: method, arguments: arguments, timeout: timeout);
+  }
+
+  Future<T?> _invoke<T>({
+    required CoreMethod method,
+    Object? arguments,
+    Duration? timeout,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) async {
     if (_closeOperation != null) {
       throw const CoreMethodException(
@@ -89,7 +112,9 @@ final class CoreRpcClient implements CoreRpcChannel {
     final id = '${++_methodCallId}';
     final completer = Completer<Object?>();
     _pending[id] = completer;
-    if (method == CoreMethod.getConnectionsDelta &&
+    if (groupsParams != null) {
+      _groupsDecodeParams[id] = groupsParams;
+    } else if (method == CoreMethod.getConnectionsDelta &&
         const <ConnectionsDelta>[] is List<T>) {
       _deltaDecodeIds.add(id);
     }
@@ -130,6 +155,7 @@ final class CoreRpcClient implements CoreRpcChannel {
     } on CoreMethodException {
       _pending.remove(id);
       _deltaDecodeIds.remove(id);
+      _groupsDecodeParams.remove(id);
       rethrow;
     } catch (error) {
       _removePending(id, completer);
@@ -190,6 +216,7 @@ final class CoreRpcClient implements CoreRpcChannel {
 
   void _removePending(String id, Completer<Object?> completer) {
     _deltaDecodeIds.remove(id);
+    _groupsDecodeParams.remove(id);
     final removed = _pending.remove(id);
     if (identical(removed, completer) && !completer.isCompleted) {
       completer.complete(null);
@@ -198,19 +225,103 @@ final class CoreRpcClient implements CoreRpcChannel {
 
   void _handleFrame(Uint8List frame) {
     final worker = _decodeWorker;
+    if (isBinaryCoreFrame(frame)) {
+      final kind = binaryFrameKind(frame);
+      if (kind == binKindControl) {
+        return;
+      }
+      if (kind == binKindTrafficPair) {
+        final data = ByteData.sublistView(frame);
+        final reqId = data.getUint32(4, Endian.little);
+        final up = data.getInt64(8, Endian.little);
+        final down = data.getInt64(16, Endian.little);
+        _handleResponse(
+          CoreMethodResponse(id: '$reqId', result: Traffic(up: up, down: down)),
+        );
+        return;
+      }
+      if (kind == binKindConnDelta) {
+        if (frame.length < backgroundDecodeThresholdBytes) {
+          try {
+            final reqId = binaryFrameReqId(frame);
+            final delta = decodeBinaryConnectionsDeltaPayload(
+              frame,
+              binFrameHeaderSize,
+              _frameDecoder,
+            );
+            _handleResponse(CoreMethodResponse(id: '$reqId', result: delta));
+          } catch (error) {
+            commonPrint.log(
+              'Failed to parse transport data: $error',
+              logLevel: LogLevel.error,
+            );
+          }
+          return;
+        }
+        final nextWorker =
+            worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+        _decodeWorker = nextWorker;
+        nextWorker.enqueue(frame, kind: FrameDecodeKind.connectionsDelta);
+        return;
+      }
+      final responseId = kind == binKindResponseJson
+          ? '${binaryFrameReqId(frame)}'
+          : null;
+      final groupsParams = responseId == null
+          ? null
+          : _groupsDecodeParams.remove(responseId);
+      final decodeKind = groupsParams != null
+          ? FrameDecodeKind.proxiesGroups
+          : (responseId != null && _deltaDecodeIds.contains(responseId))
+          ? FrameDecodeKind.connectionsDelta
+          : kind == binKindEventBatchJson
+          ? FrameDecodeKind.eventBatch
+          : FrameDecodeKind.raw;
+      final shouldDecodeInBackground =
+          groupsParams != null ||
+          frame.length >= backgroundDecodeThresholdBytes ||
+          (worker != null && worker.hasInFlight && responseId == null);
+      if (shouldDecodeInBackground) {
+        final nextWorker =
+            worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+        _decodeWorker = nextWorker;
+        nextWorker.enqueue(
+          frame,
+          kind: decodeKind,
+          groupsParams: groupsParams,
+        );
+        return;
+      }
+      try {
+        final slice = Uint8List.sublistView(frame, binFrameHeaderSize);
+        _dispatchDecodedFrame(_frameDecoder.convert(slice));
+      } catch (error) {
+        commonPrint.log(
+          'Failed to parse transport data: $error',
+          logLevel: LogLevel.error,
+        );
+      }
+      return;
+    }
+
     final responseId = peekRpcResponseId(frame);
-    final decodeKind =
-        responseId != null && _deltaDecodeIds.contains(responseId)
+    final groupsParams = responseId == null
+        ? null
+        : _groupsDecodeParams.remove(responseId);
+    final decodeKind = groupsParams != null
+        ? FrameDecodeKind.proxiesGroups
+        : (responseId != null && _deltaDecodeIds.contains(responseId))
         ? FrameDecodeKind.connectionsDelta
         : FrameDecodeKind.raw;
     final shouldDecodeInBackground =
+        groupsParams != null ||
         frame.length >= backgroundDecodeThresholdBytes ||
         (worker != null && worker.hasInFlight && responseId == null);
     if (shouldDecodeInBackground) {
       final nextWorker =
           worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
       _decodeWorker = nextWorker;
-      nextWorker.enqueue(frame, kind: decodeKind);
+      nextWorker.enqueue(frame, kind: decodeKind, groupsParams: groupsParams);
       return;
     }
     try {
@@ -242,6 +353,12 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   void _dispatchDecodedFrame(Object? decoded) {
+    if (decoded is List<CoreEvent>) {
+      if (decoded.isNotEmpty) {
+        coreEventManager.sendEvents(decoded);
+      }
+      return;
+    }
     if (decoded is! Map) {
       throw const FormatException('Core transport data is not an object');
     }
@@ -278,6 +395,7 @@ final class CoreRpcClient implements CoreRpcChannel {
     final id = response.id;
     if (id != null) {
       _deltaDecodeIds.remove(id);
+      _groupsDecodeParams.remove(id);
     }
     final completer = id == null ? null : _pending.remove(id);
     if (completer == null || completer.isCompleted) {
@@ -330,6 +448,7 @@ final class CoreRpcClient implements CoreRpcChannel {
     final completers = _pending.values.toList(growable: false);
     _pending.clear();
     _deltaDecodeIds.clear();
+    _groupsDecodeParams.clear();
     for (final completer in completers) {
       if (!completer.isCompleted) {
         completer.completeError(error);

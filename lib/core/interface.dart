@@ -83,6 +83,8 @@ mixin CoreInterface {
 
   FutureOr<Traffic?> getTotalTraffic({Duration? timeout});
 
+  Future<bool> setHostActive(bool active) async => active;
+
   FutureOr<CoreMemoryStats?> getMemoryStats();
 
   FutureOr<void> resetTraffic();
@@ -537,20 +539,43 @@ abstract class CoreHandlerInterface with CoreInterface {
   }
 
   @override
+  Future<bool> setHostActive(bool active) async {
+    return await _invokeMethod<bool>(
+          method: CoreMethod.setHostActive,
+          arguments: active,
+          timeout: _pollTimeout,
+        ) ??
+        active;
+  }
+
+  @override
   Future<Traffic?> getTotalTraffic({Duration? timeout}) async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
+    final data = await _invokeMethod<Object?>(
       method: CoreMethod.getTotalTraffic,
-      timeout: timeout,
+      timeout: timeout ?? _pollTimeout,
     );
-    return data == null ? null : Traffic.fromJson(data);
+    if (data is Traffic) {
+      return data;
+    }
+    if (data is Map<String, dynamic>) {
+      return Traffic.fromJson(data);
+    }
+    return null;
   }
 
   @override
   Future<Traffic> getTraffic() async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
+    final data = await _invokeMethod<Object?>(
       method: CoreMethod.getTraffic,
+      timeout: _pollTimeout,
     );
-    return data == null ? const Traffic() : Traffic.fromJson(data);
+    if (data is Traffic) {
+      return data;
+    }
+    if (data is Map<String, dynamic>) {
+      return Traffic.fromJson(data);
+    }
+    return const Traffic();
   }
 
   @override
@@ -644,6 +669,14 @@ abstract class CoreHandlerInterface with CoreInterface {
               )
               .toList();
   }
+
+  Future<List<Group>?> tryGetProxiesGroups({
+    required ProxiesSortType sortType,
+    required DelayMap delayMap,
+    required Map<String, String> selectedMap,
+    required String defaultTestUrl,
+    bool overrideTestUrl = false,
+  }) async => null;
 
   @override
   Future<CoreMemoryStats?> getMemoryStats() async {

@@ -37,6 +37,10 @@ var methodCallSeq atomic.Uint64
 // host's latest intent compares seq, stamped here in arrival order; every
 // transport has to deliver calls in the order the host sent them.
 func dispatchMethodCall(call *MethodCall, reply func(data []byte)) {
+	dispatchMethodCallMode(call, false, reply)
+}
+
+func dispatchMethodCallMode(call *MethodCall, binaryMode bool, reply func(data []byte)) {
 	call.seq = methodCallSeq.Add(1)
 	// A developer-only fatal-path test. It runs outside every recovery so the
 	// core process terminates; on Android that is the whole application.
@@ -45,6 +49,10 @@ func dispatchMethodCall(call *MethodCall, reply func(data []byte)) {
 		return
 	}
 	safeGo(string(call.Method), func() {
+		if binaryMode {
+			reply(handleMethodCallBinary(call))
+			return
+		}
 		reply(handleMethodCall(call))
 	})
 }
@@ -54,26 +62,61 @@ func handleCrash() {
 }
 
 func handleMethodCall(call *MethodCall) (data []byte) {
+	return handleMethodCallMode(call, false)
+}
+
+func handleMethodCallBinary(call *MethodCall) (data []byte) {
+	return handleMethodCallMode(call, true)
+}
+
+func wrapBinaryJSON(call *MethodCall, raw []byte) []byte {
+	reqID, ok := parseUint32ID(call.ID)
+	if !ok {
+		return raw
+	}
+	return encodeBinaryJSONResponse(reqID, raw)
+}
+
+func handleMethodCallMode(call *MethodCall, binaryMode bool) (data []byte) {
 	defer func() {
 		if r := recover(); r != nil {
 			logError("panic in %s: %v\n%s", call.Method, r, stackTrace())
-			data = encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
+			raw := encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
 				Code:    "internal_error",
 				Message: fmt.Sprintf("internal panic: %v", r),
 			}})
+			if binaryMode {
+				data = wrapBinaryJSON(call, raw)
+			} else {
+				data = raw
+			}
 		}
 	}()
 
 	handler, exists := methodHandlers[call.Method]
 	if !exists {
-		return encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
+		raw := encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
 			Code:    "not_implemented",
 			Message: fmt.Sprintf("unknown method: %s", call.Method),
 		}})
+		if binaryMode {
+			return wrapBinaryJSON(call, raw)
+		}
+		return raw
 	}
 	result, err := handler(call)
 	if err != nil {
-		return encodeResponse(MethodResponse{ID: call.ID, Error: asMethodError(err)})
+		raw := encodeResponse(MethodResponse{ID: call.ID, Error: asMethodError(err)})
+		if binaryMode {
+			return wrapBinaryJSON(call, raw)
+		}
+		return raw
+	}
+	if binaryMode {
+		if packed, ok := encodeBinaryResult(call, result); ok {
+			return packed
+		}
+		return wrapBinaryJSON(call, encodeResponse(MethodResponse{ID: call.ID, Result: result}))
 	}
 	return encodeResponse(MethodResponse{ID: call.ID, Result: result})
 }
@@ -223,6 +266,7 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	dumpRuleSetMethod:              withFallible(handleDumpRuleSet),
 	compileRuleSetMethod:           withFallible(handleCompileRuleSet),
 	clearEffectMethod:              withMessage(handleClearEffect),
+	setHostActiveMethod:            withArguments(handleSetHostActive),
 }
 
 func watchRouteHandler(call *MethodCall) (any, error) {

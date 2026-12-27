@@ -184,6 +184,8 @@ class CoreController {
     return result;
   }
 
+  Future<bool> setHostActive(bool active) => _interface.setHostActive(active);
+
   Future<List<Group>> getProxiesGroups({
     required ProxiesSortType sortType,
     required DelayMap delayMap,
@@ -191,6 +193,16 @@ class CoreController {
     required String defaultTestUrl,
     bool overrideTestUrl = false,
   }) async {
+    final fast = await _interface.tryGetProxiesGroups(
+      sortType: sortType,
+      delayMap: delayMap,
+      selectedMap: selectedMap,
+      defaultTestUrl: defaultTestUrl,
+      overrideTestUrl: overrideTestUrl,
+    );
+    if (fast != null) {
+      return fast;
+    }
     final proxiesData = await _interface.getProxies();
     return toGroupsTask(
       ComputeGroupsState(

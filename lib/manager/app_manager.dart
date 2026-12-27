@@ -93,14 +93,25 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   void _syncVisible() {
     final desktopVisible =
         !system.isDesktop || ref.read(desktopWindowVisibleProvider);
-    ref.read(appVisibleProvider.notifier).value =
+    final visible =
         desktopVisible &&
         allowsLivePolling(_lifecycleState, isWindows: system.isDesktop);
+    ref.read(appVisibleProvider.notifier).value = visible;
     ref
         .read(appForegroundVisibleProvider.notifier)
         .setVisible(
           desktopVisible && allowsLivePolling(_lifecycleState, isWindows: true),
         );
+    debouncer.call(FunctionTag.syncHostActive, () {
+      if (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
+        unawaited(
+          ref
+              .read(coreHandlerProvider)
+              .setHostActive(visible)
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+    }, duration: const Duration(milliseconds: 250));
   }
 
   @override

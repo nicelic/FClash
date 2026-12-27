@@ -52,6 +52,7 @@ enum CoreMethod {
   clearEffect,
   updateDns,
   watchRoute,
+  setHostActive,
 }
 
 class CoreMethodCall {

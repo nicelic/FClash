@@ -505,6 +505,7 @@ enum FunctionTag {
   reloadPackages,
   appAccessFallbackNotifier,
   saveSeenProcesses,
+  syncHostActive,
 }
 
 enum DashboardWidget {

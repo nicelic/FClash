@@ -154,13 +154,14 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   @override
   final String address;
 
-  final IpcServerBinder _bind;
+  final IpcServerBinder? _customBind;
   final StreamController<DesktopTransportEvent> _eventController =
       StreamController<DesktopTransportEvent>.broadcast();
   final StreamController<Uint8List> _frameController =
       StreamController<Uint8List>.broadcast();
 
   IpcServer? _server;
+  FfiIpcServer? _ffiServer;
   StreamSubscription<IpcEvent>? _subscription;
   Future<void>? _openOperation;
   Future<void>? _closeOperation;
@@ -170,7 +171,7 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   int _connectionGeneration = 0;
 
   IpcCoreTransport({required this.address, IpcServerBinder? bind})
-    : _bind = bind ?? _bindIpcServer;
+    : _customBind = bind;
 
   static Future<IpcServer> _bindIpcServer(String address) {
     return IpcServer.bind(address: address);
@@ -200,16 +201,38 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   Future<void> _open() async {
     _state = DesktopTransportState.starting;
     try {
-      final server = await _bind(address);
-      if (_state == DesktopTransportState.closed) {
-        await server.close();
-        throw StateError('IPC transport is closed');
+      Stream<IpcEvent> eventStream;
+      if (_customBind == null) {
+        final ffiServer = FfiIpcServer.tryBind(address: address);
+        if (ffiServer != null) {
+          if (_state == DesktopTransportState.closed) {
+            await ffiServer.close();
+            throw StateError('IPC transport is closed');
+          }
+          _ffiServer = ffiServer;
+          eventStream = ffiServer.events();
+        } else {
+          final server = await _bindIpcServer(address);
+          if (_state == DesktopTransportState.closed) {
+            await server.close();
+            throw StateError('IPC transport is closed');
+          }
+          _server = server;
+          eventStream = server.events();
+        }
+      } else {
+        final server = await _customBind(address);
+        if (_state == DesktopTransportState.closed) {
+          await server.close();
+          throw StateError('IPC transport is closed');
+        }
+        _server = server;
+        eventStream = server.events();
       }
-      _server = server;
       _state = DesktopTransportState.ready;
       commonPrint.log('IPC Ready');
       _eventController.add(const TransportReady());
-      _subscription = server.events().listen(
+      _subscription = eventStream.listen(
         _handleEvent,
         onError: _fail,
         onDone: _handleDone,
@@ -315,6 +338,11 @@ final class IpcCoreTransport implements DesktopCoreTransport {
     if (_state == DesktopTransportState.closed) {
       throw StateError('IPC transport is closed');
     }
+    final ffiServer = _ffiServer;
+    if (ffiServer != null) {
+      ffiServer.send(message: frame);
+      return;
+    }
     final server = _server;
     if (server == null) {
       throw StateError('IPC transport is not open');
@@ -331,8 +359,11 @@ final class IpcCoreTransport implements DesktopCoreTransport {
     _state = DesktopTransportState.closed;
     _connection = null;
     try {
+      await _ffiServer?.close();
       await _server?.close();
     } finally {
+      _ffiServer = null;
+      _server = null;
       await _subscription?.cancel();
       await _eventController.close();
       await _frameController.close();

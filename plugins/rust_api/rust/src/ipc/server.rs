@@ -171,7 +171,7 @@ async fn exchange(stream: Stream, emit: &EventSink, outbox: &Outbox) -> Option<S
 }
 
 async fn receive(reader: RecvHalf, emit: &EventSink) -> io::Result<()> {
-    let mut reader = BufReader::new(reader);
+    let mut reader = BufReader::with_capacity(64 * 1024, reader);
     loop {
         let payload = frame::read(&mut reader).await?;
         if !emit(Event::Message(payload)) {

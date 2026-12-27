@@ -65,6 +65,7 @@ const (
 	compileRuleSetMethod           CoreMethod = "compileRuleSet"
 	clearEffectMethod              CoreMethod = "clearEffect"
 	watchRouteMethod               CoreMethod = "watchRoute"
+	setHostActiveMethod            CoreMethod = "setHostActive"
 )
 
 type MessageType string

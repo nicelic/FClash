@@ -60,6 +60,10 @@ Future<List<Group>> toGroupsTask(ComputeGroupsState data) async {
 
 @visibleForTesting
 Future<List<Group>> buildGroups(ComputeGroupsState state) async {
+  return buildGroupsSync(state);
+}
+
+List<Group> buildGroupsSync(ComputeGroupsState state) {
   final proxiesData = state.proxiesData;
   final all = proxiesData.all;
   final sortType = state.sortType;

@@ -3,12 +3,48 @@ package core
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-const requestPollInterval = 500 * time.Millisecond
+const (
+	requestPollInterval     = 500 * time.Millisecond
+	requestPollIdleInterval = 2 * time.Second
+)
+
+var (
+	hostActive        atomic.Bool
+	requestPollWakeCh = make(chan struct{}, 1)
+)
+
+func init() {
+	hostActive.Store(true)
+}
+
+func isHostActive() bool {
+	return hostActive.Load()
+}
+
+func currentRequestPollInterval() time.Duration {
+	if !hostActive.Load() || !hasEventListener() {
+		return requestPollIdleInterval
+	}
+	return requestPollInterval
+}
+
+func handleSetHostActive(active bool) bool {
+	previous := hostActive.Swap(active)
+	setEventThrottle(!active)
+	if previous != active {
+		select {
+		case requestPollWakeCh <- struct{}{}:
+		default:
+		}
+	}
+	return active
+}
 
 var requestPoller struct {
 	mu     sync.Mutex
@@ -22,7 +58,8 @@ func startRequestPoller() {
 	requestPoller.cancel = cancel
 	requestPoller.mu.Unlock()
 	safeGo("request poller", func() {
-		ticker := time.NewTicker(requestPollInterval)
+		interval := currentRequestPollInterval()
+		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
 		seen := make(map[string]struct{})
 		current := make(map[string]struct{})
@@ -31,7 +68,21 @@ func startRequestPoller() {
 			select {
 			case <-ctx.Done():
 				return
+			case <-requestPollWakeCh:
+				next := currentRequestPollInterval()
+				if next != interval {
+					interval = next
+					ticker.Reset(interval)
+				}
+				if hostActive.Load() && hasEventListener() {
+					seen, current = pollRequestsWithCache(seen, current, classifyCache), seen
+				}
 			case <-ticker.C:
+				next := currentRequestPollInterval()
+				if next != interval {
+					interval = next
+					ticker.Reset(interval)
+				}
 				seen, current = pollRequestsWithCache(seen, current, classifyCache), seen
 			}
 		}

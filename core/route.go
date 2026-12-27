@@ -78,6 +78,9 @@ func startProviderPoller() {
 			case <-ctx.Done():
 				return
 			case <-ticker.C:
+				if !hasEventListener() || !isHostActive() {
+					continue
+				}
 				pollProviderVersions()
 			}
 		}

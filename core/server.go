@@ -23,9 +23,10 @@ type ipcConn interface {
 var (
 	conn         ipcConn
 	connMu       sync.Mutex
-	writeMu      sync.Mutex
-	writeBuf     []byte
-	activeWriter atomic.Pointer[ipcWriter]
+	writeMu       sync.Mutex
+	writeBuf      []byte
+	activeWriter  atomic.Pointer[ipcWriter]
+	ipcBinaryMode atomic.Bool
 )
 
 const (
@@ -54,6 +55,9 @@ func deliverEvent(data []byte) {
 }
 
 func deliverEventWithClass(data []byte, isState bool) {
+	if ipcBinaryMode.Load() {
+		data = encodeBinaryEventBatch(data, isState)
+	}
 	if writer := activeWriter.Load(); writer != nil {
 		if isState {
 			writer.enqueueStateEvent(data)
@@ -328,12 +332,14 @@ func StartServer(arg string) {
 func serve(dialed ipcConn) {
 	defer releaseOnExit()
 	writer := newIPCWriter(send)
+	ipcBinaryMode.Store(false)
 	connMu.Lock()
 	conn = dialed
 	deliveryFailureReported.Store(false)
 	connMu.Unlock()
 	activeWriter.Store(writer)
 	defer func() {
+		ipcBinaryMode.Store(false)
 		activeWriter.CompareAndSwap(writer, nil)
 		connMu.Lock()
 		c := conn
@@ -354,6 +360,15 @@ func serve(dialed ipcConn) {
 			}
 			return
 		}
+		if isBinaryFrame(data) {
+			if data[2] == binKindControl {
+				switch data[3] {
+				case binCtrlEnableBinary:
+					ipcBinaryMode.Store(true)
+				}
+			}
+			continue
+		}
 
 		call := &MethodCall{}
 		if err := json.Unmarshal(data, call); err != nil {
@@ -361,6 +376,6 @@ func serve(dialed ipcConn) {
 			continue
 		}
 
-		dispatchMethodCall(call, writer.enqueueReply)
+		dispatchMethodCallMode(call, ipcBinaryMode.Load(), writer.enqueueReply)
 	}
 }

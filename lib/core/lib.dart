@@ -1,11 +1,14 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'decode_worker.dart';
 import 'desktop/model.dart';
 import 'interface.dart';
 import 'method.dart';
@@ -142,9 +145,30 @@ class CoreLib extends CoreHandlerInterface {
     );
   }
 
+  @override
+  Future<List<Group>?> tryGetProxiesGroups({
+    required ProxiesSortType sortType,
+    required DelayMap delayMap,
+    required Map<String, String> selectedMap,
+    required String defaultTestUrl,
+    bool overrideTestUrl = false,
+  }) async {
+    return _invokeMethod<List<Group>>(
+      method: CoreMethod.getProxies,
+      groupsParams: ProxiesGroupsDecodeParams(
+        sortType: sortType,
+        delayMap: delayMap,
+        selectedMap: selectedMap,
+        defaultTestUrl: defaultTestUrl,
+        overrideTestUrl: overrideTestUrl,
+      ),
+    ).withTimeout(timeout: _defaultInvokeTimeout, onTimeout: () => null);
+  }
+
   Future<T?> _invokeMethod<T>({
     required CoreMethod method,
     Object? arguments,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) async {
     try {
       await _connectedCompleter.future.timeout(coreConnectionWaitDuration);
@@ -158,6 +182,7 @@ class CoreLib extends CoreHandlerInterface {
     final id = '${++_methodCallId}';
     final response = await _service?.invokeMethod(
       CoreMethodCall(id: id, method: method, arguments: arguments),
+      groupsParams: groupsParams,
     );
     if (response == null) {
       return null;

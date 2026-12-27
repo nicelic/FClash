@@ -3,7 +3,13 @@ import 'dart:convert';
 import 'dart:isolate';
 import 'dart:typed_data';
 
+import 'package:fl_clash/common/task.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+
+import 'binary_proto.dart';
 import 'connection_delta.dart';
+import 'method.dart';
 
 const backgroundDecodeThresholdBytes = 16 * 1024;
 const _defaultIdleTimeout = Duration(minutes: 5);
@@ -11,9 +17,31 @@ const _defaultIdleTimeout = Duration(minutes: 5);
 const _rpcIdPrefix = [123, 34, 105, 100, 34, 58]; // {"id":
 const _maxPeekedIdLength = 64;
 
-enum FrameDecodeKind { raw, connectionsDelta }
+enum FrameDecodeKind { raw, connectionsDelta, proxiesGroups, eventBatch }
+
+final class ProxiesGroupsDecodeParams {
+  final ProxiesSortType sortType;
+  final DelayMap delayMap;
+  final Map<String, String> selectedMap;
+  final String defaultTestUrl;
+  final bool overrideTestUrl;
+
+  const ProxiesGroupsDecodeParams({
+    required this.sortType,
+    required this.delayMap,
+    required this.selectedMap,
+    required this.defaultTestUrl,
+    this.overrideTestUrl = false,
+  });
+}
 
 bool looksLikeRpcResponse(Uint8List frame) {
+  if (isBinaryCoreFrame(frame)) {
+    final kind = binaryFrameKind(frame);
+    return kind == binKindResponseJson ||
+        kind == binKindTrafficPair ||
+        kind == binKindConnDelta;
+  }
   if (frame.length < _rpcIdPrefix.length) {
     return false;
   }
@@ -26,6 +54,15 @@ bool looksLikeRpcResponse(Uint8List frame) {
 }
 
 String? peekRpcResponseId(Uint8List frame) {
+  if (isBinaryCoreFrame(frame)) {
+    final kind = binaryFrameKind(frame);
+    if (kind == binKindResponseJson ||
+        kind == binKindTrafficPair ||
+        kind == binKindConnDelta) {
+      return '${binaryFrameReqId(frame)}';
+    }
+    return null;
+  }
   if (!looksLikeRpcResponse(frame) ||
       frame.length <= _rpcIdPrefix.length + 1 ||
       frame[_rpcIdPrefix.length] != 34) {
@@ -71,22 +108,29 @@ final class FrameDecodeWorker {
   void enqueue(
     Uint8List frame, {
     FrameDecodeKind kind = FrameDecodeKind.raw,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) {
     if (_closed) {
       return;
     }
-    _submit(frame, kind: kind, completer: null);
+    _submit(frame, kind: kind, completer: null, groupsParams: groupsParams);
   }
 
   Future<Object?> decode(
     Uint8List frame, {
     FrameDecodeKind kind = FrameDecodeKind.raw,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) {
     if (_closed) {
       return Future.error(StateError('Frame decode worker is closed'));
     }
     final completer = Completer<Object?>();
-    _submit(frame, kind: kind, completer: completer);
+    _submit(
+      frame,
+      kind: kind,
+      completer: completer,
+      groupsParams: groupsParams,
+    );
     return completer.future;
   }
 
@@ -94,6 +138,7 @@ final class FrameDecodeWorker {
     Uint8List frame, {
     required FrameDecodeKind kind,
     required Completer<Object?>? completer,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) {
     _idleTimer?.cancel();
     _idleTimer = null;
@@ -108,6 +153,7 @@ final class FrameDecodeWorker {
         sendPortFuture: sendPortFuture,
         transferable: TransferableTypedData.fromList([frame]),
         kind: kind,
+        groupsParams: groupsParams,
       ),
     );
   }
@@ -161,6 +207,7 @@ final class FrameDecodeWorker {
     required Future<SendPort?> sendPortFuture,
     required TransferableTypedData transferable,
     required FrameDecodeKind kind,
+    ProxiesGroupsDecodeParams? groupsParams,
   }) async {
     try {
       final sendPort = await sendPortFuture;
@@ -168,7 +215,14 @@ final class FrameDecodeWorker {
         _failWaiter(token, StateError('Frame decode worker stopped'));
         return;
       }
-      sendPort.send(_WorkerTask(token: token, payload: transferable, kind: kind));
+      sendPort.send(
+        _WorkerTask(
+          token: token,
+          payload: transferable,
+          kind: kind,
+          groupsParams: groupsParams,
+        ),
+      );
     } catch (error) {
       _failWaiter(token, error);
     }
@@ -301,11 +355,13 @@ final class _WorkerTask {
   final int token;
   final TransferableTypedData payload;
   final FrameDecodeKind kind;
+  final ProxiesGroupsDecodeParams? groupsParams;
 
   const _WorkerTask({
     required this.token,
     required this.payload,
     required this.kind,
+    this.groupsParams,
   });
 }
 
@@ -331,15 +387,12 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
     }
     try {
       final bytes = message.payload.materialize().asUint8List();
-      final decoded = decoder.convert(bytes);
-      if (message.kind == FrameDecodeKind.connectionsDelta &&
-          decoded is Map<String, Object?> &&
-          decoded['error'] == null) {
-        final result = decoded['result'];
-        if (result is Map<String, Object?>) {
-          decoded['result'] = ConnectionsDelta.fromJson(result);
-        }
-      }
+      final decoded = _decodeFramePayload(
+        bytes,
+        decoder,
+        message.kind,
+        message.groupsParams,
+      );
       mainPort.send(_FrameDecodeOutcome(token: message.token, decoded: decoded));
     } catch (error) {
       mainPort.send(
@@ -347,4 +400,80 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
       );
     }
   });
+}
+
+Object? _decodeFramePayload(
+  Uint8List bytes,
+  Converter<List<int>, Object?> decoder,
+  FrameDecodeKind kind,
+  ProxiesGroupsDecodeParams? groupsParams,
+) {
+  Object? decoded;
+  if (isBinaryCoreFrame(bytes)) {
+    final frameKind = binaryFrameKind(bytes);
+    if (frameKind == binKindTrafficPair) {
+      return decodeBinaryTrafficPairFrame(bytes);
+    }
+    if (frameKind == binKindConnDelta) {
+      final reqId = binaryFrameReqId(bytes);
+      final delta = decodeBinaryConnectionsDeltaPayload(
+        bytes,
+        binFrameHeaderSize,
+        decoder,
+      );
+      return {'id': '$reqId', 'result': delta};
+    }
+    final slice = Uint8List.sublistView(bytes, binFrameHeaderSize);
+    decoded = decoder.convert(slice);
+  } else {
+    decoded = decoder.convert(bytes);
+  }
+
+  if (decoded is! Map<String, Object?>) {
+    return decoded;
+  }
+  if (kind == FrameDecodeKind.connectionsDelta && decoded['error'] == null) {
+    final result = decoded['result'];
+    if (result is Map<String, Object?>) {
+      decoded['result'] = ConnectionsDelta.fromJson(result);
+    }
+  } else if (kind == FrameDecodeKind.proxiesGroups &&
+      groupsParams != null &&
+      decoded['error'] == null) {
+    final result = decoded['result'];
+    if (result is Map<String, Object?>) {
+      final proxiesData = ProxiesData.fromJson(result);
+      decoded['result'] = buildGroupsSync(
+        ComputeGroupsState(
+          proxiesData: proxiesData,
+          sortType: groupsParams.sortType,
+          delayMap: groupsParams.delayMap,
+          selectedMap: groupsParams.selectedMap,
+          defaultTestUrl: groupsParams.defaultTestUrl,
+          overrideTestUrl: groupsParams.overrideTestUrl,
+        ),
+      );
+    }
+  } else if (kind == FrameDecodeKind.eventBatch && decoded['method'] != null) {
+    final call = CoreMethodCall.fromJson(decoded);
+    return _decodeCoreEvents(call.arguments);
+  }
+  return decoded;
+}
+
+List<CoreEvent> _decodeCoreEvents(Object? data) {
+  final items = data is List ? data : [data];
+  final events = <CoreEvent>[];
+  for (final item in items) {
+    if (item is! Map) {
+      continue;
+    }
+    try {
+      final map = item is Map<String, Object?>
+          ? item
+          : Map<String, Object?>.from(item);
+      events.add(CoreEvent.fromJson(map));
+    } catch (_) {}
+  }
+  return events;
 }

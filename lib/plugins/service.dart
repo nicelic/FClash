@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
@@ -47,30 +48,45 @@ class Service {
       switch (call.method) {
         case 'event':
           final raw = call.arguments;
-          final Object? decoded;
+          List<CoreEvent> events;
           if (raw is Uint8List) {
             if (raw.isEmpty) {
               break;
             }
-            decoded = raw.length >= backgroundDecodeThresholdBytes
-                ? await _decodeWorker.decode(raw)
-                : _utf8JsonDecoder.convert(raw);
+            if (raw.length >= backgroundDecodeThresholdBytes) {
+              final decoded = await _decodeWorker.decode(
+                raw,
+                kind: FrameDecodeKind.eventBatch,
+              );
+              events = decoded is List<CoreEvent> ? decoded : const [];
+            } else {
+              final slice = isBinaryCoreFrame(raw)
+                  ? Uint8List.sublistView(raw, binFrameHeaderSize)
+                  : raw;
+              final decoded = _utf8JsonDecoder.convert(slice);
+              if (decoded is! Map) {
+                break;
+              }
+              final map = decoded is Map<String, Object?>
+                  ? decoded
+                  : Map<String, Object?>.from(decoded);
+              events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
+            }
           } else if (raw is String) {
             if (raw.isEmpty) {
               break;
             }
-            decoded = json.decode(raw);
+            final decoded = json.decode(raw);
+            if (decoded is! Map) {
+              break;
+            }
+            final map = decoded is Map<String, Object?>
+                ? decoded
+                : Map<String, Object?>.from(decoded);
+            events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
           } else {
             break;
           }
-          if (decoded is! Map) {
-            break;
-          }
-          final map = decoded is Map<String, Object?>
-              ? decoded
-              : Map<String, Object?>.from(decoded);
-          final methodCall = CoreMethodCall.fromJson(map);
-          final events = coreEventsFromData(methodCall.arguments);
           if (events.isEmpty) {
             break;
           }
@@ -93,7 +109,58 @@ class Service {
     });
   }
 
-  Future<Object?> _decodeResponse(Uint8List data, CoreMethod method) async {
+  Future<Object?> _decodeResponse(
+    Uint8List data,
+    CoreMethod method, {
+    ProxiesGroupsDecodeParams? groupsParams,
+  }) async {
+    if (isBinaryCoreFrame(data)) {
+      final kind = binaryFrameKind(data);
+      if (kind == binKindTrafficPair) {
+        return decodeBinaryTrafficPairFrame(data);
+      }
+      if (kind == binKindConnDelta) {
+        if (data.length < backgroundDecodeThresholdBytes) {
+          return {
+            'id': '${binaryFrameReqId(data)}',
+            'result': decodeBinaryConnectionsDeltaPayload(
+              data,
+              binFrameHeaderSize,
+              _utf8JsonDecoder,
+            ),
+          };
+        }
+        return _decodeWorker.decode(
+          data,
+          kind: FrameDecodeKind.connectionsDelta,
+        );
+      }
+      if (groupsParams != null) {
+        return _decodeWorker.decode(
+          data,
+          kind: FrameDecodeKind.proxiesGroups,
+          groupsParams: groupsParams,
+        );
+      }
+      if (data.length < backgroundDecodeThresholdBytes) {
+        return _utf8JsonDecoder.convert(
+          Uint8List.sublistView(data, binFrameHeaderSize),
+        );
+      }
+      return _decodeWorker.decode(
+        data,
+        kind: method == CoreMethod.getConnectionsDelta
+            ? FrameDecodeKind.connectionsDelta
+            : FrameDecodeKind.raw,
+      );
+    }
+    if (groupsParams != null) {
+      return _decodeWorker.decode(
+        data,
+        kind: FrameDecodeKind.proxiesGroups,
+        groupsParams: groupsParams,
+      );
+    }
     if (data.length < backgroundDecodeThresholdBytes) {
       return _utf8JsonDecoder.convert(data);
     }
@@ -103,7 +170,10 @@ class Service {
     return _decodeWorker.decode(data, kind: kind);
   }
 
-  Future<CoreMethodResponse?> invokeMethod(CoreMethodCall call) async {
+  Future<CoreMethodResponse?> invokeMethod(
+    CoreMethodCall call, {
+    ProxiesGroupsDecodeParams? groupsParams,
+  }) async {
     final encoded = _requestEncoder.convert(call);
     final payload = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
     final data = await methodChannel.invokeMethod<Uint8List>(
@@ -113,7 +183,11 @@ class Service {
     if (data == null || data.isEmpty) {
       return null;
     }
-    final dataJson = await _decodeResponse(data, call.method);
+    final dataJson = await _decodeResponse(
+      data,
+      call.method,
+      groupsParams: groupsParams,
+    );
     return CoreMethodResponse.fromJson(dataJson as Map<String, dynamic>);
   }
 

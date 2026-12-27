@@ -113,9 +113,10 @@ class TrackerSpeedRanker {
     _lastDeltaAt = sampleAt;
 
     var changed = false;
-    final touchedIds = (delta.added.isEmpty && delta.updates.isEmpty)
-        ? null
-        : <String>{};
+    final trackTouched =
+        _activeSpeedIds.isNotEmpty &&
+        (delta.added.isNotEmpty || delta.updates.isNotEmpty);
+    final touchedIds = trackTouched ? <String>{} : null;
 
     for (final id in delta.closed) {
       if (_entries.remove(id) != null) {

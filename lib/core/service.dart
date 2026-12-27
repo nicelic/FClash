@@ -6,6 +6,10 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/core.dart';
 import 'package:flutter/foundation.dart';
 
+import 'package:fl_clash/models/models.dart';
+
+import 'binary_proto.dart';
+import 'decode_worker.dart';
 import 'desktop/helper_client.dart';
 import 'desktop/launcher.dart';
 import 'desktop/lifecycle.dart';
@@ -22,6 +26,7 @@ class CoreService extends CoreHandlerInterface {
   final DesktopCoreLifecycleController _lifecycle;
   final CoreRpcChannel _rpcClient;
   late final StreamSubscription<DesktopCoreFailure> _crashSubscription;
+  StreamSubscription<DesktopTransportEvent>? _transportEventSubscription;
   Future<CoreLifecycleResult>? _closeOperation;
 
   factory CoreService() {
@@ -50,6 +55,7 @@ class CoreService extends CoreHandlerInterface {
     return CoreService._(
       lifecycle: lifecycle,
       rpcClient: CoreRpcClient(lifecycle.transport),
+      negotiateBinary: true,
     );
   }
 
@@ -62,6 +68,7 @@ class CoreService extends CoreHandlerInterface {
   CoreService._({
     required DesktopCoreLifecycleController lifecycle,
     required CoreRpcChannel rpcClient,
+    bool negotiateBinary = false,
   }) : _lifecycle = lifecycle,
        _rpcClient = rpcClient {
     _crashSubscription = _lifecycle.crashEvents.listen((failure) {
@@ -72,6 +79,16 @@ class CoreService extends CoreHandlerInterface {
         ),
       );
     });
+    if (negotiateBinary) {
+      final transport = _lifecycle.transport;
+      _transportEventSubscription = transport.events.listen((event) {
+        if (event is TransportConnected) {
+          try {
+            transport.send(encodeBinaryControlFrame(binCtrlEnableBinary));
+          } catch (_) {}
+        }
+      });
+    }
   }
 
   @override
@@ -92,9 +109,33 @@ class CoreService extends CoreHandlerInterface {
     try {
       return await _lifecycle.close();
     } finally {
+      await _transportEventSubscription?.cancel();
       await _rpcClient.close();
       await _crashSubscription.cancel();
     }
+  }
+
+  @override
+  Future<List<Group>?> tryGetProxiesGroups({
+    required ProxiesSortType sortType,
+    required DelayMap delayMap,
+    required Map<String, String> selectedMap,
+    required String defaultTestUrl,
+    bool overrideTestUrl = false,
+  }) {
+    final client = _rpcClient;
+    if (client is! CoreRpcClient) {
+      return Future.value(null);
+    }
+    return client.invokeGroups(
+      ProxiesGroupsDecodeParams(
+        sortType: sortType,
+        delayMap: delayMap,
+        selectedMap: selectedMap,
+        defaultTestUrl: defaultTestUrl,
+        overrideTestUrl: overrideTestUrl,
+      ),
+    );
   }
 
   @override
