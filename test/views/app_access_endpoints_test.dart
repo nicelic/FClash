@@ -186,15 +186,18 @@ void main() {
         expect(find.text('X42'), findsOneWidget);
 
         // Open inline search and trigger a refresh; search field must stay mounted.
+        final searchField = find.byWidgetPredicate(
+          (w) => w is TextField && w.decoration?.hintText == l10n.search,
+        );
         await tester.tap(find.byGlyph(AppGlyphs.search));
         await tester.pump();
-        await tester.enterText(find.byType(TextField).first, 'example');
+        await tester.enterText(searchField, 'example');
         await tester.pump(const Duration(milliseconds: 50));
 
         rev++;
         await tester.pump(const Duration(seconds: 1));
         await tester.pump();
-        expect(find.byType(TextField).first, findsOneWidget);
+        expect(searchField, findsOneWidget);
         expect(requests.last.query, 'example');
 
         // Enter page number and blur: jumps and keeps displaying the jumped page.
@@ -235,6 +238,14 @@ void main() {
         await tester.tap(pageField);
         await tester.pump();
         FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(requests.last.page, 2);
+
+        // Exit search so the overflow sort menu is visible, then switch sort.
+        await tester.tap(find.byGlyph(AppGlyphs.arrowBack));
+        await tester.pumpAndSettle();
+        expect(requests.last.query, isEmpty);
+        await tester.tap(find.widgetWithText(InkWell, '2'));
         await tester.pump(const Duration(milliseconds: 50));
         expect(requests.last.page, 2);
 
