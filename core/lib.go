@@ -280,6 +280,7 @@ func handleStopTun() {
 	defer tunLock.Unlock()
 	stopTunLocked()
 	defaultProcessTraffic.flushSync()
+	defaultProcessEndpoints.flushSync()
 }
 
 func stopTunLocked() {

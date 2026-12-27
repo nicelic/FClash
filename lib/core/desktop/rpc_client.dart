@@ -28,6 +28,7 @@ const _nonExtendingMethods = {
   CoreMethod.getConnections,
   CoreMethod.getConnectionCount,
   CoreMethod.getProcessTraffic,
+  CoreMethod.getProcessEndpoints,
   CoreMethod.getTraffic,
   CoreMethod.getTotalTraffic,
   CoreMethod.setHostActive,

@@ -7,6 +7,7 @@ import 'package:fl_clash/models/models.dart';
 import 'connection_delta.dart';
 import 'desktop/model.dart';
 import 'method.dart';
+import 'process_endpoints.dart';
 import 'process_traffic.dart';
 
 mixin CoreInterface {
@@ -109,6 +110,12 @@ mixin CoreInterface {
 
   FutureOr<ProcessTrafficSnapshot?> setProcessTrafficConfig(int resetDays);
 
+  FutureOr<ProcessEndpointsSnapshot?> getProcessEndpoints(
+    ProcessEndpointsRequest request,
+  );
+
+  FutureOr<bool> resetProcessEndpoints(ResetProcessEndpointsRequest request);
+
   FutureOr<int> getConnectionCount();
 
   FutureOr<bool> closeConnection(String id);
@@ -127,6 +134,7 @@ const _quietPollMethods = {
   CoreMethod.getConnections,
   CoreMethod.getConnectionCount,
   CoreMethod.getProcessTraffic,
+  CoreMethod.getProcessEndpoints,
 };
 
 abstract class CoreHandlerInterface with CoreInterface {
@@ -529,6 +537,32 @@ abstract class CoreHandlerInterface with CoreInterface {
       return null;
     }
     return ProcessTrafficSnapshot.fromJson(data);
+  }
+
+  @override
+  Future<ProcessEndpointsSnapshot?> getProcessEndpoints(
+    ProcessEndpointsRequest request,
+  ) async {
+    final data = await _invokeMethod<Map<String, dynamic>>(
+      method: CoreMethod.getProcessEndpoints,
+      arguments: request.toJson(),
+      timeout: _pollTimeout,
+    );
+    if (data == null) {
+      return null;
+    }
+    return ProcessEndpointsSnapshot.fromJson(data);
+  }
+
+  @override
+  Future<bool> resetProcessEndpoints(
+    ResetProcessEndpointsRequest request,
+  ) async {
+    return await _invokeMethod<bool>(
+          method: CoreMethod.resetProcessEndpoints,
+          arguments: request.toJson(),
+        ) ??
+        false;
   }
 
   @override

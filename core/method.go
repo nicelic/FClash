@@ -269,6 +269,8 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	getProcessTrafficMethod:        withArguments(handleGetProcessTraffic),
 	resetProcessTrafficMethod:      withoutArguments(handleResetProcessTraffic),
 	setProcessTrafficConfigMethod:  withArguments(handleSetProcessTrafficConfig),
+	getProcessEndpointsMethod:      withArguments(handleGetProcessEndpoints),
+	resetProcessEndpointsMethod:    withArguments(handleResetProcessEndpoints),
 	closeConnectionsMethod:         withoutArguments(handleCloseConnections),
 	resetConnectionsMethod:         withoutArguments(handleResetConnections),
 	closeConnectionMethod:          withArguments(handleCloseConnection),

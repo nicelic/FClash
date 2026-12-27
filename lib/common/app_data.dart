@@ -19,10 +19,13 @@ Future<void> clearAppData() async {
   final homeDir = await appPath.homeDirPath;
   await File(await appPath.databasePath).safeDelete(recursive: true);
   await File(await appPath.seenProcessesPath).safeDelete(recursive: true);
-  for (final suffix in const ['', '.bak', '.tmp', '.bak.tmp']) {
-    await File(
-      join(homeDir, 'process_traffic.json$suffix'),
-    ).safeDelete(recursive: true);
+  for (final fileName in const [
+    'process_traffic.json',
+    'process_endpoints.json',
+  ]) {
+    for (final suffix in const ['', '.bak', '.tmp', '.bak.tmp']) {
+      await File(join(homeDir, '$fileName$suffix')).safeDelete(recursive: true);
+    }
   }
   await Directory(await appPath.profilesPath).safeDelete(recursive: true);
 }

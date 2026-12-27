@@ -256,6 +256,18 @@ class CoreController {
     return _interface.setProcessTrafficConfig(resetDays);
   }
 
+  Future<ProcessEndpointsSnapshot?> getProcessEndpoints(
+    ProcessEndpointsRequest request,
+  ) async {
+    return _interface.getProcessEndpoints(request);
+  }
+
+  Future<bool> resetProcessEndpoints(
+    ResetProcessEndpointsRequest request,
+  ) async {
+    return _interface.resetProcessEndpoints(request);
+  }
+
   Future<int> getConnectionCount() async {
     return _interface.getConnectionCount();
   }

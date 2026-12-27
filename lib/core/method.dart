@@ -34,6 +34,8 @@ enum CoreMethod {
   getProcessTraffic,
   resetProcessTraffic,
   setProcessTrafficConfig,
+  getProcessEndpoints,
+  resetProcessEndpoints,
   closeConnections,
   resetConnections,
   closeConnection,

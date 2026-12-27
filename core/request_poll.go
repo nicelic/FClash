@@ -143,6 +143,7 @@ func pollRequestsWithBuffers(
 		return true
 	})
 	defaultProcessTraffic.poll(samples, classifyCache)
+	defaultProcessEndpoints.poll(samples)
 	clear(samples)
 	return current, samples[:0]
 }

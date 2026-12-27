@@ -5,5 +5,6 @@ export 'desktop/model.dart';
 export 'event.dart';
 export 'lib.dart';
 export 'method.dart';
+export 'process_endpoints.dart';
 export 'process_traffic.dart';
 export 'service.dart';

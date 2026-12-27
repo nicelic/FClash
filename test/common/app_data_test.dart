@@ -30,6 +30,11 @@ void main() {
     await preferences.setVersion(7);
     final databaseFile = File(await appPath.databasePath)
       ..writeAsStringSync('not a database');
+    final homeDir = await appPath.homeDirPath;
+    final endpointsFile = File(join(homeDir, 'process_endpoints.json'))
+      ..writeAsStringSync('{"v":1,"p":{}}');
+    final endpointsBakFile = File(join(homeDir, 'process_endpoints.json.bak'))
+      ..writeAsStringSync('{"v":1,"p":{}}');
     final profilesDir = Directory(join(await appPath.profilesPath, '1'))
       ..createSync(recursive: true);
     final broken = db.Database(
@@ -48,6 +53,8 @@ void main() {
           'a database that failed to open rethrows from close, and it is '
           'the file most likely to be why startup failed',
     );
+    expect(endpointsFile.existsSync(), isFalse);
+    expect(endpointsBakFile.existsSync(), isFalse);
     expect(profilesDir.parent.existsSync(), isFalse);
   });
 }

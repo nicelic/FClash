@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/process_endpoints.dart';
 import 'package:fl_clash/core/process_traffic.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -8,6 +9,7 @@ import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/access.dart';
+import 'package:fl_clash/views/app_access_endpoints.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -410,6 +412,63 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     }
   }
 
+  Future<void> _handleClearEndpointStats() async {
+    final appLocalizations = context.appLocalizations;
+    final confirmed = await dialogs.showMessage(
+      title: appLocalizations.accessControlClearEndpointStats,
+      message: TextSpan(
+        text: appLocalizations.accessControlClearEndpointStatsConfirm,
+      ),
+    );
+    if (!mounted || confirmed != true) {
+      return;
+    }
+    try {
+      final cleared = await ref
+          .read(coreHandlerProvider)
+          .resetProcessEndpoints(const ResetProcessEndpointsRequest.all());
+      if (cleared && mounted) {
+        context.showNotifier(
+          appLocalizations.accessControlEndpointStatsCleared,
+        );
+      }
+    } catch (error) {
+      commonPrint.log(
+        'resetProcessEndpoints error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
+  }
+
+  void _handleOpenEndpoints(_AccessEntry entry) {
+    final isWindows = _platformKey == 'windows';
+    final matchType = entry.effectiveMatchType;
+    final targetKey = _isAndroid
+        ? entry.id
+        : processKeyForRuleMatching(
+            process: entry.processName,
+            processPath: entry.processPath,
+            matchType: matchType,
+            isWindows: isWindows,
+          );
+    if (targetKey.isEmpty) {
+      return;
+    }
+    unawaited(
+      BaseNavigator.push<void>(
+        context,
+        AppAccessEndpointsView(
+          targetKey: targetKey,
+          displayName: entry.displayName,
+          subtitle: entry.subtitle,
+          matchType: matchType,
+          isAndroid: _isAndroid,
+          isWindows: isWindows,
+        ),
+      ),
+    );
+  }
+
   Future<void> _handleActionChange(
     _AccessEntry entry,
     AppAccessAction? nextAction, {
@@ -760,6 +819,11 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         onPressed: _handleClearTrafficStats,
       ),
       CommonPopupMenuItem(
+        glyph: AppGlyphs.clearAll,
+        label: appLocalizations.accessControlClearEndpointStats,
+        onPressed: _handleClearEndpointStats,
+      ),
+      CommonPopupMenuItem(
         glyph: AppGlyphs.playPause(config.paused ? 0 : 1),
         label: config.paused
             ? appLocalizations.accessControlResume
@@ -1075,6 +1139,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                                 entry.canToggleMatchType && entry.rule != null
                                 ? () => _handleToggleMatchType(entry)
                                 : null,
+                            onOpen: () => _handleOpenEndpoints(entry),
                             onRemove: !_isAndroid && entry.rule == null
                                 ? () => ref
                                       .read(seenProcessesProvider.notifier)
@@ -1098,6 +1163,7 @@ class _AppAccessListItem extends StatelessWidget {
   final bool isWindows;
   final ValueChanged<AppAccessAction?> onActionSelected;
   final VoidCallback? onToggleMatchType;
+  final VoidCallback? onOpen;
   final VoidCallback? onRemove;
 
   const _AppAccessListItem({
@@ -1107,6 +1173,7 @@ class _AppAccessListItem extends StatelessWidget {
     required this.isWindows,
     required this.onActionSelected,
     this.onToggleMatchType,
+    this.onOpen,
     this.onRemove,
   });
 
@@ -1122,8 +1189,13 @@ class _AppAccessListItem extends StatelessWidget {
           color: colorScheme.surfaceContainerLow,
           shape: AppShape.xl,
         ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: AppShape.xl,
+            onTap: onOpen,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             spacing: 8,
@@ -1215,6 +1287,8 @@ class _AppAccessListItem extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+            ),
           ),
         ),
       ),

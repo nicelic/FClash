@@ -227,11 +227,19 @@ func writeSyncedTemp(tempPath string, data []byte) error {
 	return nil
 }
 
-func backupValidProcessTraffic(path string) bool {
+func hasProcessTrafficDiskData(raw []byte) (valid bool, hasData bool) {
+	disk, ok := decodeProcessTrafficDisk(raw)
+	if !ok {
+		return false, false
+	}
+	return true, len(disk.Data) > 0
+}
+
+func backupValidFile(path string, backupDelay time.Duration, inspect func([]byte) (bool, bool)) bool {
 	bakPath := path + ".bak"
-	if info, err := os.Stat(bakPath); err == nil && time.Since(info.ModTime()) < processTrafficBackupDelay {
+	if info, err := os.Stat(bakPath); err == nil && time.Since(info.ModTime()) < backupDelay {
 		if bakBytes, readErr := os.ReadFile(bakPath); readErr == nil {
-			if bakDisk, ok := decodeProcessTrafficDisk(bakBytes); ok && len(bakDisk.Data) > 0 {
+			if valid, hasData := inspect(bakBytes); valid && hasData {
 				return true
 			}
 		}
@@ -240,8 +248,8 @@ func backupValidProcessTraffic(path string) bool {
 	if err != nil || len(existing) == 0 {
 		return false
 	}
-	existingDisk, ok := decodeProcessTrafficDisk(existing)
-	if !ok {
+	valid, hasData := inspect(existing)
+	if !valid {
 		return false
 	}
 	bakTmp := path + ".bak.tmp"
@@ -252,7 +260,43 @@ func backupValidProcessTraffic(path string) bool {
 		_ = os.Remove(bakTmp)
 		return false
 	}
-	return len(existingDisk.Data) > 0
+	return hasData
+}
+
+func writeFileAtomicMode(
+	path string,
+	data []byte,
+	allowBackup bool,
+	backupDelay time.Duration,
+	inspect func([]byte) (bool, bool),
+) (bool, error) {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return false, err
+	}
+	tempPath := path + ".tmp"
+	if err := writeSyncedTemp(tempPath, data); err != nil {
+		return false, err
+	}
+	backupVerified := false
+	if allowBackup && inspect != nil {
+		backupVerified = backupValidFile(path, backupDelay, inspect)
+	}
+	if err := os.Rename(tempPath, path); err != nil {
+		_ = os.Remove(tempPath)
+		return false, err
+	}
+	if runtime.GOOS != "windows" {
+		if dirFile, err := os.Open(dir); err == nil {
+			_ = dirFile.Sync()
+			_ = dirFile.Close()
+		}
+	}
+	return backupVerified, nil
+}
+
+func backupValidProcessTraffic(path string) bool {
+	return backupValidFile(path, processTrafficBackupDelay, hasProcessTrafficDiskData)
 }
 
 func writeProcessTrafficFileAtomic(path string, data []byte) error {
@@ -266,29 +310,7 @@ func writeProcessTrafficFileAtomicNoBackup(path string, data []byte) error {
 }
 
 func writeProcessTrafficFileAtomicMode(path string, data []byte, allowBackup bool) (bool, error) {
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return false, err
-	}
-	tempPath := path + ".tmp"
-	if err := writeSyncedTemp(tempPath, data); err != nil {
-		return false, err
-	}
-	backupVerified := false
-	if allowBackup {
-		backupVerified = backupValidProcessTraffic(path)
-	}
-	if err := os.Rename(tempPath, path); err != nil {
-		_ = os.Remove(tempPath)
-		return false, err
-	}
-	if runtime.GOOS != "windows" {
-		if dirFile, err := os.Open(dir); err == nil {
-			_ = dirFile.Sync()
-			_ = dirFile.Close()
-		}
-	}
-	return backupVerified, nil
+	return writeFileAtomicMode(path, data, allowBackup, processTrafficBackupDelay, hasProcessTrafficDiskData)
 }
 
 func loadProcessTrafficDiskFile(path string) (processTrafficDisk, bool, error) {
