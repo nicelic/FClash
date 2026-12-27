@@ -323,7 +323,34 @@ func InvokeMethod(data string, reply func([]byte)) {
 	InvokeMethodBytes([]byte(data), reply)
 }
 
+var eventListenerBinary atomic.Bool
+
+func SetEventListener(listener func([]byte)) {
+	SetEventListenerBinary(false, listener)
+}
+
+func SetEventListenerBinary(binary bool, listener func([]byte)) {
+	defer recoverExport("setEventListener")
+	eventListenerBinary.Store(binary && listener != nil)
+	if listener == nil {
+		eventListenerPtr.Store(nil)
+		stopRouteWatch()
+		return
+	}
+	fn := listener
+	eventListenerPtr.Store(&fn)
+}
+
+func SetHostActive(active bool) {
+	defer recoverExport("setHostActive")
+	handleSetHostActive(active)
+}
+
 func InvokeMethodBytes(data []byte, reply func([]byte)) {
+	InvokeMethodBytesMode(data, false, reply)
+}
+
+func InvokeMethodBytesMode(data []byte, binaryMode bool, reply func([]byte)) {
 	var replied atomic.Bool
 	sendReply := func(resp []byte) {
 		if replied.CompareAndSwap(false, true) {
@@ -347,7 +374,7 @@ func InvokeMethodBytes(data []byte, reply func([]byte)) {
 		}}))
 		return
 	}
-	dispatchMethodCall(call, sendReply)
+	dispatchMethodCallMode(call, binaryMode, sendReply)
 }
 
 func StartTun(callbacks TunCallbacks, fd int, stack, address, dns, options string) bool {
@@ -456,8 +483,15 @@ func deliverEvent(data []byte) {
 	(*fn)(data)
 }
 
-func deliverEventWithClass(data []byte, _ bool) {
-	deliverEvent(data)
+func deliverEventWithClass(data []byte, isState bool) {
+	fn := eventListenerPtr.Load()
+	if fn == nil {
+		return
+	}
+	if eventListenerBinary.Load() {
+		data = encodeBinaryEventBatch(data, isState)
+	}
+	(*fn)(data)
 }
 
 func StopTun() {

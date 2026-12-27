@@ -6,6 +6,8 @@ mod frame;
 mod outbox;
 #[cfg(not(target_os = "android"))]
 mod server;
+#[cfg(not(target_os = "android"))]
+mod shm;
 #[cfg(target_os = "android")]
 mod unsupported;
 

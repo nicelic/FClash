@@ -46,7 +46,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         // Wrapping once here covers every branch, including notImplemented.
         val result = MainThreadResult(rawResult)
         when (call.method) {
-            "init" -> initialize(result)
+            "init" -> initialize(call, result)
             "shutdown" -> shutdown(result)
             "invokeMethod" -> invokeMethod(call, result)
             "getRunTime" -> getRunTime(result)
@@ -57,7 +57,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun initialize(result: MethodChannel.Result) {
+    private fun initialize(call: MethodCall, result: MethodChannel.Result) {
+        if (call.arguments == true) {
+            result.success("")
+            return
+        }
         ServiceController.setEventListener(::sendEvent)
             .onSuccess { result.success("") }
             .onFailure { error -> result.success(error.message.orEmpty()) }

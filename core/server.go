@@ -26,6 +26,7 @@ var (
 	writeMu       sync.Mutex
 	writeBuf      []byte
 	activeWriter  atomic.Pointer[ipcWriter]
+	activeShm     atomic.Pointer[shmProducer]
 	ipcBinaryMode atomic.Bool
 )
 
@@ -189,6 +190,15 @@ func send(data []byte) {
 		logDeliveryError("send conn nil")
 		return
 	}
+	if p := activeShm.Load(); p != nil {
+		if shouldRing, ok := p.tryWrite(data); ok {
+			deliveryFailureReported.Store(false)
+			if !shouldRing {
+				return
+			}
+			data = binDoorbellFrame
+		}
+	}
 	if err := c.SetWriteDeadline(time.Now().Add(ipcWriteTimeout)); err != nil {
 		logDeliveryError("server write deadline error: %v", err)
 	}
@@ -329,10 +339,20 @@ func StartServer(arg string) {
 	serve(dialed)
 }
 
+func setActiveShm(next *shmProducer) {
+	writeMu.Lock()
+	prev := activeShm.Swap(next)
+	writeMu.Unlock()
+	if prev != nil {
+		_ = prev.close()
+	}
+}
+
 func serve(dialed ipcConn) {
 	defer releaseOnExit()
 	writer := newIPCWriter(send)
 	ipcBinaryMode.Store(false)
+	setActiveShm(nil)
 	connMu.Lock()
 	conn = dialed
 	deliveryFailureReported.Store(false)
@@ -349,6 +369,7 @@ func serve(dialed ipcConn) {
 			_ = c.Close()
 		}
 		writer.close()
+		setActiveShm(nil)
 	}()
 
 	reader := bufio.NewReaderSize(dialed, ipcReadBufferSize)
@@ -365,6 +386,13 @@ func serve(dialed ipcConn) {
 				switch data[3] {
 				case binCtrlEnableBinary:
 					ipcBinaryMode.Store(true)
+				case binCtrlShmAttach:
+					if ipcBinaryMode.Load() {
+						if p, err := attachShm(string(data[binFrameHeaderSize:])); err == nil {
+							setActiveShm(p)
+							writer.enqueueReply(encodeBinaryControl(binCtrlShmReady, 0, nil))
+						}
+					}
 				}
 			}
 			continue

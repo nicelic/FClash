@@ -1,10 +1,6 @@
 import com.android.build.api.dsl.LibraryExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
-import java.util.zip.ZipEntry
-import java.util.zip.ZipFile
-import java.util.zip.ZipInputStream
-import java.util.zip.ZipOutputStream
 import javax.inject.Inject
 
 plugins {
@@ -33,13 +29,23 @@ kotlin {
     }
 }
 
-val gomobileTargetByPlatform =
-    linkedMapOf("android-arm" to "android/arm", "android-arm64" to "android/arm64", "android-x64" to "android/amd64")
-val gomobileTargets =
+val platformTargets =
+    linkedMapOf(
+        "android-arm" to "arm:7:armeabi-v7a:armv7a-linux-androideabi",
+        "android-arm64" to "arm64::arm64-v8a:aarch64-linux-android",
+        "android-x64" to "amd64::x86_64:x86_64-linux-android",
+    )
+val selectedTargets =
     (rootProject.findProperty("target-platform") as String?)
         ?.split(",")
-        ?.map { gomobileTargetByPlatform[it.trim()] ?: throw GradleException("No Core for Flutter target platform $it") }
-        ?: gomobileTargetByPlatform.values.toList()
+        ?.map {
+            platformTargets[it.trim()]
+                ?: throw GradleException("No Core for Flutter target platform $it")
+        }
+        ?: platformTargets.values.toList()
+
+val liteBuild =
+    (rootProject.findProperty("flclashLite") as String?)?.toBooleanStrictOrNull() ?: false
 
 val isWindows = System.getProperty("os.name").startsWith("Windows")
 
@@ -56,12 +62,10 @@ val goExecutablePath =
             .map { File(it, name) }
             .firstOrNull { it.canExecute() }
             ?.path
-            ?: throw GradleException("The Android Core is built with gomobile, which needs Go on PATH")
+            ?: throw GradleException("The Android Core build needs Go on PATH")
     }
 
 val goModule = rootProject.layout.projectDirectory.dir("../core")
-
-// gomobile names the library gojni, both as the file it builds and in go.Seq's System.loadLibrary, and has no option to change it.
 val coreLibraryName = "clash"
 
 val buildConfig =
@@ -78,7 +82,7 @@ val mihomoVersion =
         }
     }
 
-abstract class GomobileBind : DefaultTask() {
+abstract class BuildCoreCShared : DefaultTask() {
     @get:Inject
     abstract val execOperations: ExecOperations
 
@@ -108,9 +112,6 @@ abstract class GomobileBind : DefaultTask() {
     abstract val ldflags: Property<String>
 
     @get:Internal
-    abstract val sdkDirectory: DirectoryProperty
-
-    @get:Internal
     abstract val ndkDirectory: DirectoryProperty
 
     @get:Input
@@ -119,122 +120,84 @@ abstract class GomobileBind : DefaultTask() {
     @get:Input
     abstract val libraryName: Property<String>
 
-    @get:OutputFile
-    abstract val aar: RegularFileProperty
-
-    @get:OutputFile
-    abstract val classesJar: RegularFileProperty
-
-    @TaskAction
-    fun bind() {
-        val go = goExecutable.get()
-        val tools = temporaryDir.resolve("bin")
-        val executableSuffix = if (System.getProperty("os.name").startsWith("Windows")) ".exe" else ""
-        tools.mkdirs()
-        val path =
-            listOf(tools, File(System.getProperty("java.home"), "bin"), File(go).parentFile)
-                .joinToString(File.pathSeparator) { it.path } + File.pathSeparator + System.getenv("PATH").orEmpty()
-        execOperations.exec {
-            workingDir(moduleDirectory)
-            environment("PATH", path)
-            commandLine(go, "build", "-o", tools.path + File.separator, "golang.org/x/mobile/cmd/gomobile", "golang.org/x/mobile/cmd/gobind")
-        }
-        // gomobile links the library as the main package of a module it generates, whose go line is the toolchain's,
-        // so the GODEBUG defaults that the go line of core/go.mod sets for the desktop Core would not reach it on their own.
-        val godebug = ByteArrayOutputStream()
-        execOperations.exec {
-            workingDir(moduleDirectory)
-            environment("PATH", path)
-            commandLine(go, "list", "-f", "{{.DefaultGODEBUG}}", "./cmd/core")
-            standardOutput = godebug
-        }
-        execOperations.exec {
-            workingDir(moduleDirectory)
-            environment("PATH", path)
-            environment("ANDROID_HOME", sdkDirectory.get().asFile.path)
-            environment("ANDROID_NDK_HOME", ndkDirectory.get().asFile.path)
-            commandLine(
-                tools.resolve("gomobile$executableSuffix").path,
-                "bind",
-                "-target=${targets.get().joinToString(",")}",
-                "-androidapi=${androidApi.get()}",
-                "-javapkg=com.follow.clash.core",
-                "-tags=${tags.get()}",
-                "-ldflags=${ldflags.get()} -X=runtime.godebugDefault=${godebug.toString().trim()}",
-                "-o",
-                aar.get().asFile.path,
-                "./mobile",
-            )
-        }
-        ZipFile(aar.get().asFile).use { aarFile ->
-            ZipInputStream(aarFile.getInputStream(aarFile.getEntry("classes.jar"))).use { jar ->
-                ZipOutputStream(classesJar.get().asFile.outputStream()).use { out ->
-                    var seqPatched = false
-                    generateSequence { jar.nextEntry }.forEach { entry ->
-                        var bytes = jar.readBytes()
-                        if (entry.name == "go/Seq.class") {
-                            bytes = bytes.replaceUtf8Constant("gojni", libraryName.get())
-                            seqPatched = true
-                        }
-                        out.putNextEntry(ZipEntry(entry.name).apply { time = entry.time })
-                        out.write(bytes)
-                    }
-                    if (!seqPatched) throw GradleException("gomobile's classes.jar has no go/Seq.class to load lib${libraryName.get()}.so")
-                }
-            }
-        }
-    }
-
-    private fun ByteArray.replaceUtf8Constant(old: String, new: String): ByteArray {
-        fun constant(value: String) = value.toByteArray().let { byteArrayOf(1, (it.size shr 8).toByte(), it.size.toByte()) + it }
-        val target = constant(old)
-        val matches = (0..size - target.size).filter { start -> target.indices.all { this[start + it] == target[it] } }
-        if (matches.size != 1) throw GradleException("Expected one \"$old\" constant in go/Seq.class, found ${matches.size}")
-        val start = matches.single()
-        return copyOfRange(0, start) + constant(new) + copyOfRange(start + target.size, size)
-    }
-}
-
-abstract class UnpackJniLibs : DefaultTask() {
-    @get:Inject
-    abstract val archiveOperations: ArchiveOperations
-
-    @get:Inject
-    abstract val fileSystemOperations: FileSystemOperations
-
-    @get:InputFile
-    @get:PathSensitive(PathSensitivity.NONE)
-    abstract val aar: RegularFileProperty
-
-    @get:Input
-    abstract val libraryName: Property<String>
-
     @get:OutputDirectory
     abstract val outputDirectory: DirectoryProperty
 
+    private fun resolveClang(ndkRoot: File, clangPrefix: String, api: Int): String {
+        val prebuiltRoot = File(ndkRoot, "toolchains/llvm/prebuilt")
+        val hostDir = prebuiltRoot.listFiles()
+            ?.firstOrNull { it.isDirectory && File(it, "bin").isDirectory }
+            ?: throw GradleException("No LLVM prebuilt toolchain found under ${prebuiltRoot.path}")
+        val binDir = File(hostDir, "bin")
+        val base = "$clangPrefix$api-clang"
+        val windowsCmd = File(binDir, "$base.cmd")
+        if (windowsCmd.exists()) return windowsCmd.path
+        val direct = File(binDir, base)
+        if (direct.canExecute()) return direct.path
+        throw GradleException("Missing NDK clang compiler ${direct.path}")
+    }
+
     @TaskAction
-    fun unpack() {
-        var renamed = 0
-        fileSystemOperations.sync {
-            from(archiveOperations.zipTree(aar)) {
-                include("jni/**")
-                eachFile {
-                    path = path.removePrefix("jni/")
-                    if (name == "libgojni.so") {
-                        name = "lib${libraryName.get()}.so"
-                        renamed++
-                    }
-                }
-                includeEmptyDirs = false
-            }
-            into(outputDirectory)
+    fun buildLibraries() {
+        val go = goExecutable.get()
+        val ndkRoot = ndkDirectory.get().asFile
+        val api = androidApi.get()
+        val outRoot = outputDirectory.get().asFile
+        outRoot.deleteRecursively()
+        outRoot.mkdirs()
+
+        val godebug = ByteArrayOutputStream()
+        execOperations.exec {
+            workingDir(moduleDirectory)
+            commandLine(go, "list", "-f", "{{.DefaultGODEBUG}}", "./cmd/core")
+            standardOutput = godebug
         }
-        if (renamed == 0) throw GradleException("gomobile's AAR has no libgojni.so to rename")
+        val finalLdflags =
+            "${ldflags.get()} -X=runtime.godebugDefault=${godebug.toString().trim()}".trim()
+
+        for (spec in targets.get()) {
+            val parts = spec.split(":")
+            val goarch = parts[0]
+            val goarm = parts[1]
+            val abi = parts[2]
+            val clangPrefix = parts[3]
+            val cc = resolveClang(ndkRoot, clangPrefix, api)
+            val abiDir = File(outRoot, abi).apply { mkdirs() }
+            val soFile = File(abiDir, "lib${libraryName.get()}.so")
+            val headerFile = File(abiDir, "lib${libraryName.get()}.h")
+
+            execOperations.exec {
+                workingDir(moduleDirectory)
+                environment("CGO_ENABLED", "1")
+                environment("GOOS", "android")
+                environment("GOARCH", goarch)
+                if (goarm.isNotEmpty()) {
+                    environment("GOARM", goarm)
+                }
+                environment("CC", cc)
+                environment("CGO_LDFLAGS", "-Wl,-z,max-page-size=16384")
+                commandLine(
+                    go,
+                    "build",
+                    "-buildmode=c-shared",
+                    "-trimpath",
+                    "-buildvcs=false",
+                    "-tags=${tags.get()}",
+                    "-ldflags=$finalLdflags",
+                    "-o",
+                    soFile.path,
+                    "./androidffi",
+                )
+            }
+            if (headerFile.exists()) {
+                headerFile.delete()
+            }
+        }
     }
 }
 
-val bindCore =
-    tasks.register<GomobileBind>("bindCore") {
+val buildCore =
+    tasks.register<BuildCoreCShared>("buildCore") {
         sources.from(
             fileTree(goModule) {
                 exclude("**/*_test.go", "**/testdata/**", "cmd/**", "Clash.Meta/.github/**")
@@ -247,42 +210,35 @@ val bindCore =
                 .flatMap { go -> providers.exec { commandLine(go, "env", "GOVERSION") }.standardOutput.asText }
                 .map { it.trim() },
         )
-        targets.set(gomobileTargets)
+        targets.set(selectedTargets)
         androidApi.set(libs.versions.minSdk.get().toInt())
-        // Official mihomo gates Android DNS replacement and package handling behind cmfa.
         tags.set(buildConfig.map { config ->
-            val configured = config["tags"].orEmpty().split(Regex("\\s+")).filter(String::isNotEmpty)
+            val configured = config["tags"].orEmpty()
+                .split(Regex("\\s+"))
+                .filter(String::isNotEmpty)
+                .filterNot { liteBuild && it == "with_gvisor" }
             (configured + "cmfa").distinct().joinToString(" ")
         })
         ldflags.set(
             mihomoVersion.flatMap { version ->
                 buildConfig.map { config ->
                     val flags = config["go_ldflags"].orEmpty().split(" ").filter(String::isNotEmpty)
-                    (flags + listOfNotNull(version.takeIf { it.isNotEmpty() }?.let { "-X=github.com/metacubex/mihomo/constant.Version=$it" }))
-                        .joinToString(" ")
+                    (flags + listOfNotNull(
+                        version.takeIf { it.isNotEmpty() }?.let {
+                            "-X=github.com/metacubex/mihomo/constant.Version=$it"
+                        },
+                    )).joinToString(" ")
                 }
             },
         )
-        sdkDirectory.set(androidComponents.sdkComponents.sdkDirectory)
         ndkDirectory.set(androidComponents.sdkComponents.ndkDirectory)
         ndkVersion.set(libs.versions.ndkVersion)
         libraryName.set(coreLibraryName)
-        aar.set(layout.buildDirectory.file("gomobile/core.aar"))
-        classesJar.set(layout.buildDirectory.file("gomobile/classes.jar"))
+        outputDirectory.set(layout.buildDirectory.dir("generated/coreJniLibs"))
     }
 
-// A library cannot bundle a local AAR into its own, so the gomobile AAR reaches AGP as a classes jar and generated jniLibs.
 androidComponents {
     onVariants { variant ->
-        val unpack =
-            tasks.register<UnpackJniLibs>("unpack${variant.name.replaceFirstChar { it.uppercase() }}CoreJniLibs") {
-                aar.set(bindCore.flatMap { it.aar })
-                libraryName.set(coreLibraryName)
-            }
-        variant.sources.jniLibs?.addGeneratedSourceDirectory(unpack, UnpackJniLibs::outputDirectory)
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(buildCore, BuildCoreCShared::outputDirectory)
     }
-}
-
-dependencies {
-    implementation(files(bindCore.flatMap { it.classesJar }))
 }

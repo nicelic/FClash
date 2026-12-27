@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/android_ffi.dart';
 import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/event.dart';
@@ -176,10 +177,10 @@ class Service {
   }) async {
     final encoded = _requestEncoder.convert(call);
     final payload = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
-    final data = await methodChannel.invokeMethod<Uint8List>(
-      'invokeMethod',
-      payload,
-    );
+    final ffiBridge = AndroidCoreFfi.instance;
+    final data = ffiBridge != null
+        ? await ffiBridge.invoke(payload)
+        : await methodChannel.invokeMethod<Uint8List>('invokeMethod', payload);
     if (data == null || data.isEmpty) {
       return null;
     }
@@ -189,6 +190,39 @@ class Service {
       groupsParams: groupsParams,
     );
     return CoreMethodResponse.fromJson(dataJson as Map<String, dynamic>);
+  }
+
+  Future<void> _handleEventBytes(Uint8List raw) async {
+    if (raw.isEmpty) {
+      return;
+    }
+    List<CoreEvent> events;
+    if (raw.length >= backgroundDecodeThresholdBytes) {
+      final decoded = await _decodeWorker.decode(
+        raw,
+        kind: FrameDecodeKind.eventBatch,
+      );
+      events = decoded is List<CoreEvent> ? decoded : const [];
+    } else {
+      final slice = isBinaryCoreFrame(raw)
+          ? Uint8List.sublistView(raw, binFrameHeaderSize)
+          : raw;
+      final decoded = _utf8JsonDecoder.convert(slice);
+      if (decoded is! Map) {
+        return;
+      }
+      final map = decoded is Map<String, Object?>
+          ? decoded
+          : Map<String, Object?>.from(decoded);
+      events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
+    }
+    if (events.isEmpty) {
+      return;
+    }
+    _dispatch(
+      'Core event batch',
+      (listener) => listener.onServiceEvents(events),
+    );
   }
 
   void _dispatch(String label, void Function(ServiceListener) deliver) {
@@ -220,7 +254,16 @@ class Service {
   }
 
   Future<String> init() async {
-    return await methodChannel.invokeMethod<String>('init') ?? '';
+    final ffiBridge = AndroidCoreFfi.instance;
+    final error =
+        await methodChannel.invokeMethod<String>('init', ffiBridge != null) ??
+        '';
+    if (error.isEmpty && ffiBridge != null) {
+      ffiBridge.setEventListener((bytes) {
+        unawaited(_handleEventBytes(bytes));
+      });
+    }
+    return error;
   }
 
   Future<String> syncState(SharedState state) async {
@@ -232,6 +275,7 @@ class Service {
   }
 
   Future<bool> shutdown() async {
+    AndroidCoreFfi.instance?.clearEventListener();
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }
 

@@ -56,7 +56,7 @@ extensions.configure<ApplicationExtension> {
 
     packaging {
         jniLibs {
-            useLegacyPackaging = true
+            useLegacyPackaging = false
         }
     }
 

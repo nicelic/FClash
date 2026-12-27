@@ -1,47 +1,158 @@
 package com.follow.clash.core
 
-import com.follow.clash.core.mobile.Mobile
-import com.follow.clash.core.mobile.ResultHandler
-import com.follow.clash.core.mobile.TunHandler
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 
 object Core {
-    fun forceGC() = Mobile.forceGC()
-
-    fun updateDNS(
-        dns: String,
-    ) = Mobile.updateDns(dns)
-
-    fun resetNetwork() = Mobile.resetNetwork()
-
-    private fun parseInetSocketAddress(address: String): InetSocketAddress {
-        val trimmed = address.trim()
-        val host: String
-        val portText: String
-        if (trimmed.startsWith('[')) {
-            val closeBracket = trimmed.indexOf(']')
-            require(
-                closeBracket > 1 &&
-                    closeBracket + 1 < trimmed.length &&
-                    trimmed[closeBracket + 1] == ':',
-            ) { "Invalid address: $address" }
-            host = trimmed.substring(1, closeBracket)
-            portText = trimmed.substring(closeBracket + 2)
-        } else {
-            val colon = trimmed.lastIndexOf(':')
-            require(colon > 0 && colon + 1 < trimmed.length) {
-                "Invalid address: $address"
-            }
-            host = trimmed.substring(0, colon)
-            portText = trimmed.substring(colon + 1)
-        }
-        val port = requireNotNull(portText.toIntOrNull()) { "Invalid port in address: $address" }
-        require(port in 0..65535) { "Port out of range in address: $address" }
-        val cleanHost = host.substringBefore('%')
-        require(cleanHost.isNotEmpty()) { "Missing host in address: $address" }
-        return InetSocketAddress(InetAddress.getByName(cleanHost), port)
+    init {
+        System.loadLibrary("clash")
     }
+
+    private val nextRequestId = AtomicLong(1L)
+    private val quickSetupCallbacks = ConcurrentHashMap<Long, (String?) -> Unit>()
+    private val invokeCallbacks = ConcurrentHashMap<Long, (ByteArray?) -> Unit>()
+
+    @Volatile
+    private var protectCallback: ((Int) -> Boolean)? = null
+
+    @Volatile
+    private var resolveUidCallback: ((Int, InetSocketAddress, InetSocketAddress) -> Int)? = null
+
+    @Volatile
+    private var resolvePackageCallback: ((Int) -> String)? = null
+
+    @Volatile
+    private var eventListener: ((ByteArray?) -> Unit)? = null
+
+    @JvmStatic
+    external fun nativeStartTun(
+        fd: Int,
+        stack: String,
+        address: String,
+        dns: String,
+        options: String,
+    ): Boolean
+
+    @JvmStatic
+    external fun nativeStopTun()
+
+    @JvmStatic
+    external fun nativeStartListener()
+
+    @JvmStatic
+    external fun nativeStopListener()
+
+    @JvmStatic
+    external fun nativeClearEventListener()
+
+    @JvmStatic
+    external fun nativeForceGC()
+
+    @JvmStatic
+    external fun nativeUpdateDns(dns: String)
+
+    @JvmStatic
+    external fun nativeResetNetwork()
+
+    @JvmStatic
+    external fun nativeInvalidatePackageCache()
+
+    @JvmStatic
+    external fun nativeSetMemoryBudget(limitBytes: Long)
+
+    @JvmStatic
+    external fun nativeGetTotalTraffic(out: LongArray): Boolean
+
+    @JvmStatic
+    external fun nativeGetTraffic(out: LongArray): Boolean
+
+    @JvmStatic
+    external fun nativeGetTrafficJson(): String
+
+    @JvmStatic
+    external fun nativeGetTotalTrafficJson(): String
+
+    @JvmStatic
+    external fun nativeQuickSetup(
+        requestId: Long,
+        initParams: String,
+        setupParams: String,
+    )
+
+    @JvmStatic
+    external fun nativeInvokeMethodBytes(
+        requestId: Long,
+        data: ByteArray,
+    )
+
+    @JvmStatic
+    fun onProtect(fd: Int): Boolean = protectCallback?.invoke(fd) ?: false
+
+    @JvmStatic
+    fun onResolveUidRaw(
+        protocol: Int,
+        srcHi: Long,
+        srcLo: Long,
+        srcLen: Int,
+        srcPort: Int,
+        dstHi: Long,
+        dstLo: Long,
+        dstLen: Int,
+        dstPort: Int,
+    ): Int {
+        val resolver = resolveUidCallback ?: return -1
+        val src = buildInetSocketAddress(srcHi, srcLo, srcLen, srcPort) ?: return -1
+        val dst = buildInetSocketAddress(dstHi, dstLo, dstLen, dstPort) ?: return -1
+        return resolver(protocol, src, dst)
+    }
+
+    @JvmStatic
+    fun onResolvePackage(uid: Int): String = resolvePackageCallback?.invoke(uid).orEmpty()
+
+    @JvmStatic
+    fun onQuickSetupResult(requestId: Long, result: String) {
+        quickSetupCallbacks.remove(requestId)?.invoke(result)
+    }
+
+    @JvmStatic
+    fun onInvokeResult(requestId: Long, result: ByteArray?) {
+        invokeCallbacks.remove(requestId)?.invoke(result)
+    }
+
+    private fun buildInetSocketAddress(
+        hi: Long,
+        lo: Long,
+        len: Int,
+        port: Int,
+    ): InetSocketAddress? {
+        if (port !in 0..65535) {
+            return null
+        }
+        val bytes = when (len) {
+            4 -> ByteArray(4) { i -> ((lo ushr ((3 - i) * 8)) and 0xffL).toByte() }
+            16 -> ByteArray(16) { i ->
+                val word = if (i < 8) hi else lo
+                val shift = (7 - (i and 7)) * 8
+                ((word ushr shift) and 0xffL).toByte()
+            }
+            else -> return null
+        }
+        return runCatching {
+            InetSocketAddress(InetAddress.getByAddress(bytes), port)
+        }.getOrNull()
+    }
+
+    fun forceGC() = nativeForceGC()
+
+    fun updateDNS(dns: String) = nativeUpdateDns(dns)
+
+    fun resetNetwork() = nativeResetNetwork()
+
+    fun invalidatePackageCache() = nativeInvalidatePackageCache()
+
+    fun setMemoryBudget(limitBytes: Long) = nativeSetMemoryBudget(limitBytes)
 
     fun startTun(
         fd: Int,
@@ -53,52 +164,41 @@ object Core {
         dns: String,
         options: String,
     ): Boolean {
-        return Mobile.startTun(
-            fd,
-            object : TunHandler {
-                override fun protect(fd: Int): Boolean = protect(fd)
-
-                override fun resolveUid(
-                    protocol: Int,
-                    source: String,
-                    target: String,
-                ): Int {
-                    return resolveUid(
-                        protocol,
-                        parseInetSocketAddress(source),
-                        parseInetSocketAddress(target),
-                    )
-                }
-
-                override fun resolvePackage(uid: Int): String = resolvePackage(uid)
-            },
-            stack,
-            address,
-            dns,
-            options,
-        )
+        protectCallback = protect
+        resolveUidCallback = resolveUid
+        resolvePackageCallback = resolvePackage
+        val started = nativeStartTun(fd, stack, address, dns, options)
+        if (!started) {
+            protectCallback = null
+            resolveUidCallback = null
+            resolvePackageCallback = null
+        }
+        return started
     }
 
     fun invokeMethod(
         data: String,
         cb: (result: ByteArray?) -> Unit,
     ) {
-        Mobile.invokeMethod(data, ResultHandler { result -> cb(result) })
+        invokeMethodBytes(data.encodeToByteArray(), cb)
     }
 
     fun invokeMethodBytes(
         data: ByteArray,
         cb: (result: ByteArray?) -> Unit,
     ) {
-        Mobile.invokeMethodBytes(data, ResultHandler { result -> cb(result) })
+        val id = nextRequestId.getAndIncrement()
+        invokeCallbacks[id] = cb
+        nativeInvokeMethodBytes(id, data)
     }
 
     fun updateEventListener(
         callback: ((result: ByteArray?) -> Unit)?,
     ) {
-        Mobile.setEventListener(
-            callback?.let { ResultHandler { result -> it(result) } },
-        )
+        eventListener = callback
+        if (callback == null) {
+            nativeClearEventListener()
+        }
     }
 
     fun quickSetup(
@@ -106,40 +206,36 @@ object Core {
         setupParamsString: String,
         callback: (result: String?) -> Unit,
     ) {
-        Mobile.quickSetup(
-            initParamsString,
-            setupParamsString,
-            ResultHandler { result -> callback(result?.decodeToString()) },
-        )
+        val id = nextRequestId.getAndIncrement()
+        quickSetupCallbacks[id] = callback
+        nativeQuickSetup(id, initParamsString, setupParamsString)
     }
 
-    fun stopTun() = Mobile.stopTun()
+    fun stopTun() {
+        try {
+            nativeStopTun()
+        } finally {
+            protectCallback = null
+            resolveUidCallback = null
+            resolvePackageCallback = null
+        }
+    }
 
-    fun startListener() = Mobile.startListener()
+    fun startListener() = nativeStartListener()
 
-    fun stopListener() = Mobile.stopListener()
+    fun stopListener() = nativeStopListener()
 
-    fun getTraffic(): String = Mobile.getTraffic()
+    fun getTraffic(): String = nativeGetTrafficJson()
 
-    fun getTotalTraffic(): String = Mobile.getTotalTraffic()
+    fun getTotalTraffic(): String = nativeGetTotalTrafficJson()
 
     fun getTotalTrafficPair(out: LongArray): Boolean {
-        val raw = Mobile.getTotalTrafficPacked() ?: return false
-        if (raw.size < 16 || out.size < 2) return false
-        out[0] = readLittleEndianLong(raw, 0)
-        out[1] = readLittleEndianLong(raw, 8)
-        return true
+        if (out.size < 2) return false
+        return nativeGetTotalTraffic(out)
     }
 
-    fun invalidatePackageCache() = Mobile.invalidatePackageCache()
-
-    fun setMemoryBudget(limitBytes: Long) = Mobile.setMemoryBudget(limitBytes)
-
-    private fun readLittleEndianLong(bytes: ByteArray, offset: Int): Long {
-        var value = 0L
-        for (i in 0 until 8) {
-            value = value or ((bytes[offset + i].toLong() and 0xffL) shl (i * 8))
-        }
-        return value
+    fun getTrafficPair(out: LongArray): Boolean {
+        if (out.size < 2) return false
+        return nativeGetTraffic(out)
     }
 }

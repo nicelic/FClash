@@ -1,4 +1,5 @@
 use super::outbox::Outbox;
+use super::shm::{ShmConsumer, SHM_DEFAULT_CAPACITY};
 use super::{access, frame, Event, EventSink};
 use interprocess::local_socket::tokio::{prelude::*, Listener, RecvHalf, SendHalf, Stream};
 use interprocess::local_socket::{GenericFilePath, ListenerOptions};
@@ -160,9 +161,10 @@ async fn accept_peers(listener: &Listener, emit: &EventSink, outbox: &Outbox) {
 
 async fn exchange(stream: Stream, emit: &EventSink, outbox: &Outbox) -> Option<String> {
     let (reader, writer) = stream.split();
+    let (shm_tx, shm_rx) = oneshot::channel();
     let result = tokio::select! {
-        result = receive(reader, emit) => result,
-        result = transmit(writer, outbox) => result,
+        result = receive(reader, emit, shm_rx) => result,
+        result = transmit(writer, outbox, shm_tx) => result,
     };
     match result {
         Err(error) if !is_peer_gone(&error) => Some(error.to_string()),
@@ -170,21 +172,86 @@ async fn exchange(stream: Stream, emit: &EventSink, outbox: &Outbox) -> Option<S
     }
 }
 
-async fn receive(reader: RecvHalf, emit: &EventSink) -> io::Result<()> {
+async fn receive(
+    reader: RecvHalf,
+    emit: &EventSink,
+    mut shm_rx: oneshot::Receiver<ShmConsumer>,
+) -> io::Result<()> {
     let mut reader = BufReader::with_capacity(64 * 1024, reader);
+    let mut shm: Option<ShmConsumer> = None;
     loop {
         let payload = frame::read(&mut reader).await?;
+        if shm.is_none() {
+            if let Ok(consumer) = shm_rx.try_recv() {
+                shm = Some(consumer);
+            }
+        }
+        // Always drain SHM before forwarding any control or fallback frame so
+        // records written earlier stay strictly ordered ahead of pipe frames.
+        if let Some(consumer) = shm.as_mut() {
+            if !consumer.drain(emit) {
+                return Ok(());
+            }
+        }
+        if is_control_frame(&payload) {
+            continue;
+        }
         if !emit(Event::Message(payload)) {
             return Ok(());
         }
     }
 }
 
-async fn transmit(mut writer: SendHalf, outbox: &Outbox) -> io::Result<()> {
+async fn transmit(
+    mut writer: SendHalf,
+    outbox: &Outbox,
+    shm_tx: oneshot::Sender<ShmConsumer>,
+) -> io::Result<()> {
+    let mut shm_tx = Some(shm_tx);
     loop {
         let frame = outbox.next().await;
         writer.write_all(&frame).await?;
+        if shm_tx.is_some() && is_enable_binary_frame(&frame) {
+            if let Ok(consumer) = ShmConsumer::create(SHM_DEFAULT_CAPACITY) {
+                if let Ok(attach_frame) = frame::encode(&encode_shm_attach(consumer.path_bytes())) {
+                    if let Some(tx) = shm_tx.take() {
+                        if tx.send(consumer).is_ok() {
+                            writer.write_all(&attach_frame).await?;
+                        }
+                    }
+                }
+            }
+        }
     }
+}
+
+const BIN_FRAME_MAGIC: u8 = 0xF1;
+const BIN_FRAME_VERSION: u8 = 1;
+const BIN_KIND_CONTROL: u8 = 5;
+const BIN_CTRL_SHM_ATTACH: u8 = 1;
+const BIN_CTRL_ENABLE_BINARY: u8 = 4;
+
+fn is_control_frame(payload: &[u8]) -> bool {
+    payload.len() >= 8
+        && payload[0] == BIN_FRAME_MAGIC
+        && payload[1] == BIN_FRAME_VERSION
+        && payload[2] == BIN_KIND_CONTROL
+}
+
+fn is_enable_binary_frame(frame: &[u8]) -> bool {
+    frame.len() >= 12
+        && frame[4] == BIN_FRAME_MAGIC
+        && frame[5] == BIN_FRAME_VERSION
+        && frame[6] == BIN_KIND_CONTROL
+        && frame[7] == BIN_CTRL_ENABLE_BINARY
+}
+
+fn encode_shm_attach(path: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(8 + path.len());
+    out.extend_from_slice(&[BIN_FRAME_MAGIC, BIN_FRAME_VERSION, BIN_KIND_CONTROL, BIN_CTRL_SHM_ATTACH]);
+    out.extend_from_slice(&0u32.to_le_bytes());
+    out.extend_from_slice(path);
+    out
 }
 
 fn is_peer_gone(error: &io::Error) -> bool {
