@@ -32,7 +32,7 @@ const _ruleTrailingFlags = {'no-resolve', 'src'};
 final _proxyChainExcludePattern = '^${RegExp.escape(proxyChainDerivedPrefix)}';
 final _httpStatusTokenPattern = RegExp(r'^(\d{3})(?:-(\d{3}))?$');
 final _derivedDisplayPattern = RegExp(
-  '^${RegExp.escape(proxyChainDerivedPrefix)}\\d+_(.+?)(?: \\[h:[0-9a-f]{8}\\])?\$',
+  '^${RegExp.escape(proxyChainDerivedPrefix)}\\d+_(?:hop_)?(.+?)(?: \\[h:[0-9a-f]{8}\\])?\$',
 );
 
 enum ProxyChainConflictReason {
@@ -67,7 +67,10 @@ enum ProxyChainValidationError {
   conflictsWithConfig,
   emptyNodes,
   overlappingNodes,
+  tooManyHops,
+  groupNotAllowedInHop,
   sideCountLimit,
+  combinationLimit,
   invalidTestUrl,
   invalidExpectedStatus,
   invalidInterval,
@@ -151,9 +154,14 @@ String buildProxyChainDerivedName({
   required String landingName,
   required List<String> relaysInOrder,
   required Set<String> takenInChain,
+  bool isIntermediate = false,
 }) {
-  final path = [landingName, ...relaysInOrder.reversed];
-  final base = '$proxyChainDerivedPrefix${chainId}_${path.join(' <- ')}';
+  final path = isIntermediate
+      ? [...relaysInOrder.reversed]
+      : [landingName, ...relaysInOrder.reversed];
+  final kindPrefix = isIntermediate ? 'hop_' : '';
+  final base =
+      '$proxyChainDerivedPrefix${chainId}_$kindPrefix${path.join(' <- ')}';
   if (takenInChain.add(base)) {
     return base;
   }
@@ -545,6 +553,74 @@ Set<String> extractRawGroupNames(Map<String, dynamic> rawConfig) {
   return names;
 }
 
+Set<String> extractSelectableRelayGroupNames(Map<String, dynamic> rawConfig) {
+  return {
+    for (final name in extractRawGroupNames(rawConfig))
+      if (!isReservedOrDerivedProxyChainName(name)) name,
+  };
+}
+
+Map<String, Set<String>> _buildGroupEdges(
+  List<dynamic> rawGroupsList,
+  Set<String> rawGroupNames,
+) {
+  final edges = <String, Set<String>>{};
+  for (final entry in rawGroupsList) {
+    if (entry is! Map) {
+      continue;
+    }
+    final rawName = entry['name'];
+    if (rawName is! String) {
+      continue;
+    }
+    final groupName = rawName.trim();
+    if (groupName.isEmpty) {
+      continue;
+    }
+    final members = entry['proxies'];
+    if (members is! List) {
+      continue;
+    }
+    final targets = <String>{};
+    for (final item in members) {
+      final memberName = item.toString().trim();
+      if (rawGroupNames.contains(memberName)) {
+        targets.add(memberName);
+      }
+    }
+    if (targets.isNotEmpty) {
+      edges[groupName] = targets;
+    }
+  }
+  return edges;
+}
+
+Set<String> _reachableGroupsFrom(
+  Iterable<String> seeds,
+  Map<String, Set<String>> edges,
+) {
+  final visited = <String>{};
+  final queue = <String>[];
+  for (final seed in seeds) {
+    if (visited.add(seed)) {
+      queue.add(seed);
+    }
+  }
+  while (queue.isNotEmpty) {
+    final current = queue.removeLast();
+    final next = edges[current];
+    if (next == null) {
+      continue;
+    }
+    for (final target in next) {
+      if (visited.add(target)) {
+        queue.add(target);
+      }
+    }
+  }
+  return visited;
+}
+
 ProxyChainValidationError? validateProxyChainFields(
   ProxyChain chain, {
   required Set<String> existingChainNames,
@@ -565,29 +641,48 @@ ProxyChainValidationError? validateProxyChainFields(
       rawGroupNames.contains(trimmedName)) {
     return ProxyChainValidationError.conflictsWithConfig;
   }
-  final relays = [
-    for (final node in chain.relayNodes)
-      if (node.trim().isNotEmpty) node.trim(),
+  final stages = [
+    for (final stage in chain.relayStages)
+      [
+        for (final node in stage)
+          if (node.trim().isNotEmpty) node.trim(),
+      ],
+    [
+      for (final node in chain.landingNodes)
+        if (node.trim().isNotEmpty) node.trim(),
+    ],
   ];
-  final landings = [
-    for (final node in chain.landingNodes)
-      if (node.trim().isNotEmpty) node.trim(),
-  ];
-  if (relays.isEmpty || landings.isEmpty) {
-    return ProxyChainValidationError.emptyNodes;
+  if (stages.length > proxyChainMaxHops) {
+    return ProxyChainValidationError.tooManyHops;
   }
-  final landingSet = landings.toSet();
-  final relaySet = relays.toSet();
-  if (relaySet.intersection(landingSet).isNotEmpty) {
-    return ProxyChainValidationError.overlappingNodes;
+  final stageSets = <Set<String>>[];
+  for (final stage in stages) {
+    if (stage.isEmpty) {
+      return ProxyChainValidationError.emptyNodes;
+    }
+    stageSets.add(stage.toSet());
   }
-  if (!canSetProxyChainSideCounts(
-    relayCount: relaySet.length,
-    landingCount: landingSet.length,
-  )) {
-    return ProxyChainValidationError.sideCountLimit;
+  // Only the entry hop can dial a group; later hops must be concrete proxies.
+  for (var i = 1; i < stageSets.length; i++) {
+    if (stageSets[i].any(rawGroupNames.contains)) {
+      return ProxyChainValidationError.groupNotAllowedInHop;
+    }
   }
-  final usesAutoCheck = relaySet.length > 1 || landingSet.length > 1;
+  final seenAcrossStages = <String>{};
+  for (final stageSet in stageSets) {
+    for (final node in stageSet) {
+      if (!seenAcrossStages.add(node)) {
+        return ProxyChainValidationError.overlappingNodes;
+      }
+    }
+  }
+  final counts = [for (final stageSet in stageSets) stageSet.length];
+  if (!canSetProxyChainHopCounts(counts)) {
+    return counts.length == 2
+        ? ProxyChainValidationError.sideCountLimit
+        : ProxyChainValidationError.combinationLimit;
+  }
+  final usesAutoCheck = counts.any((count) => count > 1);
   if (usesAutoCheck) {
     if (!isValidProxyChainTestUrl(chain.testUrl)) {
       return ProxyChainValidationError.invalidTestUrl;
@@ -679,7 +774,8 @@ List<ProxyChainConflict> findProxyChainNameConflicts({
       continue;
     }
     final referenced = {
-      for (final name in chain.relayNodes) name.trim(),
+      for (final stage in chain.relayStages)
+        for (final name in stage) name.trim(),
       for (final name in chain.landingNodes) name.trim(),
     };
     final dupRef = referenced.intersection(duplicateProxies);
@@ -700,6 +796,7 @@ List<ProxyChainConflict> findProxyChainNameConflicts({
 ProxyChainReconcileResult reconcileProxyChains({
   required List<ProxyChain> chains,
   required Set<String> availableProxyNames,
+  Set<String> availableGroupNames = const {},
   Map<String, dynamic>? rawConfig,
   bool allowTinyReplace = false,
 }) {
@@ -707,6 +804,12 @@ ProxyChainReconcileResult reconcileProxyChains({
     for (final name in availableProxyNames)
       if (name.trim().isNotEmpty) name.trim(),
   };
+  final trimmedGroups = {
+    for (final name in availableGroupNames)
+      if (name.trim().isNotEmpty && !isReservedOrDerivedProxyChainName(name))
+        name.trim(),
+  };
+  final availableEntryNames = {...trimmedAvailable, ...trimmedGroups};
   if (chains.isEmpty || trimmedAvailable.isEmpty) {
     return ProxyChainReconcileResult(
       keptChains: chains,
@@ -722,8 +825,15 @@ ProxyChainReconcileResult reconcileProxyChains({
   var anyOverlap = false;
   for (final chain in chains) {
     for (final name in chain.relayNodes) {
-      if (trimmedAvailable.contains(name.trim())) {
+      if (availableEntryNames.contains(name.trim())) {
         anyOverlap = true;
+      }
+    }
+    for (final stage in chain.extraRelayHops) {
+      for (final name in stage) {
+        if (trimmedAvailable.contains(name.trim())) {
+          anyOverlap = true;
+        }
       }
     }
     for (final name in chain.landingNodes) {
@@ -732,18 +842,33 @@ ProxyChainReconcileResult reconcileProxyChains({
       }
     }
     final validLandings = _dedupeExisting(chain.landingNodes, trimmedAvailable);
-    final landingSet = validLandings.toSet();
+    final usedInLaterStages = <String>{...validLandings};
+    final validExtraReversed = <List<String>>[];
+    for (var i = chain.extraRelayHops.length - 1; i >= 0; i--) {
+      final validStage = _dedupeExisting(
+        chain.extraRelayHops[i],
+        trimmedAvailable,
+      ).where((name) => !usedInLaterStages.contains(name)).toList();
+      validExtraReversed.add(validStage);
+      usedInLaterStages.addAll(validStage);
+    }
+    final validExtraHops = validExtraReversed.reversed.toList();
     final validRelays = _dedupeExisting(
       chain.relayNodes,
-      trimmedAvailable,
-    ).where((name) => !landingSet.contains(name)).toList();
+      availableEntryNames,
+    ).where((name) => !usedInLaterStages.contains(name)).toList();
     final removedNodes = <String>[
       for (final name in chain.relayNodes)
         if (!validRelays.contains(name.trim())) name,
+      for (var i = 0; i < chain.extraRelayHops.length; i++)
+        for (final name in chain.extraRelayHops[i])
+          if (!validExtraHops[i].contains(name.trim())) name,
       for (final name in chain.landingNodes)
         if (!validLandings.contains(name.trim())) name,
     ];
-    if (validRelays.isEmpty || validLandings.isEmpty) {
+    if (validRelays.isEmpty ||
+        validExtraHops.any((stage) => stage.isEmpty) ||
+        validLandings.isEmpty) {
       removed.add(chain);
       continue;
     }
@@ -755,6 +880,7 @@ ProxyChainReconcileResult reconcileProxyChains({
       chain.copyWith(
         name: trimmedName,
         relayNodes: validRelays,
+        extraRelayHops: validExtraHops,
         landingNodes: validLandings,
       ),
     );
@@ -833,6 +959,179 @@ Map<String, Map<String, dynamic>> extractRawProxyMap(
   return result;
 }
 
+({
+  List<Map<String, dynamic>> proxies,
+  List<String> exposedDerivedNames,
+  Set<String> allDerivedNames,
+  List<String> entryRelayGroups,
+  ProxyChainConflictReason? errorReason,
+  String? errorDetail,
+})
+_buildChainDerivedProxies({
+  required ProxyChain chain,
+  required String groupName,
+  required Map<String, Map<String, dynamic>> proxyMap,
+  required Set<String> availableProxyNames,
+  required Set<String> availableEntryGroupNames,
+  required Set<String> duplicateProxies,
+  required Set<String> takenGlobalNames,
+}) {
+  final allEntryNames = {...availableProxyNames, ...availableEntryGroupNames};
+  final landings = _dedupeExisting(chain.landingNodes, availableProxyNames);
+  final usedInLater = <String>{...landings};
+  final extraReversed = <List<String>>[];
+  for (var i = chain.extraRelayHops.length - 1; i >= 0; i--) {
+    final stage = _dedupeExisting(
+      chain.extraRelayHops[i],
+      availableProxyNames,
+    ).where((name) => !usedInLater.contains(name)).toList();
+    extraReversed.add(stage);
+    usedInLater.addAll(stage);
+  }
+  final extraHops = extraReversed.reversed.toList();
+  final entryRelays = _dedupeExisting(
+    chain.relayNodes,
+    allEntryNames,
+  ).where((name) => !usedInLater.contains(name)).toList();
+  final relayStages = [entryRelays, ...extraHops];
+  if (landings.isEmpty || relayStages.any((stage) => stage.isEmpty)) {
+    return (
+      proxies: const [],
+      exposedDerivedNames: const [],
+      allDerivedNames: const {},
+      entryRelayGroups: const [],
+      errorReason: null,
+      errorDetail: null,
+    );
+  }
+  final referencedProxies = <String>{
+    for (final name in entryRelays)
+      if (availableProxyNames.contains(name)) name,
+    for (final stage in extraHops) ...stage,
+    ...landings,
+  };
+  final dupRef = referencedProxies.intersection(duplicateProxies);
+  if (dupRef.isNotEmpty) {
+    return (
+      proxies: const [],
+      exposedDerivedNames: const [],
+      allDerivedNames: const {},
+      entryRelayGroups: const [],
+      errorReason: ProxyChainConflictReason.duplicateNormalizedProxy,
+      errorDetail: dupRef.join(', '),
+    );
+  }
+  final stageCounts = [
+    for (final stage in relayStages) stage.length,
+    landings.length,
+  ];
+  if (!canSetProxyChainHopCounts(stageCounts)) {
+    return (
+      proxies: const [],
+      exposedDerivedNames: const [],
+      allDerivedNames: const {},
+      entryRelayGroups: const [],
+      errorReason: ProxyChainConflictReason.sideCountLimit,
+      errorDetail: null,
+    );
+  }
+
+  final takenInChain = <String>{};
+  final intermediateKeyToName = <String, String>{};
+  final chainProxies = <Map<String, dynamic>>[];
+  final derivedNames = <String>[];
+  final allDerivedNames = <String>{};
+  final entryRelayGroups = [
+    for (final name in entryRelays)
+      if (availableEntryGroupNames.contains(name)) name,
+  ];
+
+  // Expand relay stages in reverse so fallback stays on the same exit IP first.
+  List<List<String>> expandRelays(int stageIndex) {
+    final stage = relayStages[stageIndex];
+    if (stageIndex == relayStages.length - 1) {
+      return [
+        for (final node in stage) [node],
+      ];
+    }
+    final inner = expandRelays(stageIndex + 1);
+    return [
+      for (final suffix in inner)
+        for (final node in stage) [node, ...suffix],
+    ];
+  }
+
+  final relayPaths = expandRelays(0);
+  for (final landingName in landings) {
+    final landingMap = proxyMap[landingName]!;
+    for (final relayPath in relayPaths) {
+      var prevName = relayPath.first;
+      for (var hop = 1; hop < relayPath.length; hop++) {
+        final hopNode = relayPath[hop];
+        final prefix = relayPath.sublist(0, hop + 1);
+        final prefixKey = json.encode(prefix);
+        var interName = intermediateKeyToName[prefixKey];
+        if (interName == null) {
+          interName = buildProxyChainDerivedName(
+            chainId: chain.id,
+            landingName: '',
+            relaysInOrder: prefix,
+            takenInChain: takenInChain,
+            isIntermediate: true,
+          );
+          if (takenGlobalNames.contains(interName)) {
+            return (
+              proxies: const [],
+              exposedDerivedNames: const [],
+              allDerivedNames: const {},
+              entryRelayGroups: const [],
+              errorReason: ProxyChainConflictReason.derivedNameCollision,
+              errorDetail: interName,
+            );
+          }
+          final interMap = Map<String, dynamic>.from(proxyMap[hopNode]!)
+            ..['name'] = interName
+            ..['dialer-proxy'] = prevName;
+          intermediateKeyToName[prefixKey] = interName;
+          chainProxies.add(interMap);
+          allDerivedNames.add(interName);
+        }
+        prevName = interName;
+      }
+      final derivedName = buildProxyChainDerivedName(
+        chainId: chain.id,
+        landingName: landingName,
+        relaysInOrder: relayPath,
+        takenInChain: takenInChain,
+      );
+      if (takenGlobalNames.contains(derivedName)) {
+        return (
+          proxies: const [],
+          exposedDerivedNames: const [],
+          allDerivedNames: const {},
+          entryRelayGroups: const [],
+          errorReason: ProxyChainConflictReason.derivedNameCollision,
+          errorDetail: derivedName,
+        );
+      }
+      final derivedMap = Map<String, dynamic>.from(landingMap)
+        ..['name'] = derivedName
+        ..['dialer-proxy'] = prevName;
+      chainProxies.add(derivedMap);
+      derivedNames.add(derivedName);
+      allDerivedNames.add(derivedName);
+    }
+  }
+  return (
+    proxies: chainProxies,
+    exposedDerivedNames: derivedNames,
+    allDerivedNames: allDerivedNames,
+    entryRelayGroups: entryRelayGroups,
+    errorReason: null,
+    errorDetail: null,
+  );
+}
+
 Set<String> computeProxyChainDerivedNames(
   ProxyChain chain,
   Map<String, dynamic> rawConfig,
@@ -842,37 +1141,16 @@ Set<String> computeProxyChainDerivedNames(
   if (proxyMap.isEmpty) {
     return const {};
   }
-  final availableNames = proxyMap.keys.toSet();
-  final landings = _dedupeExisting(chain.landingNodes, availableNames);
-  final landingSet = landings.toSet();
-  final relays = _dedupeExisting(
-    chain.relayNodes,
-    availableNames,
-  ).where((name) => !landingSet.contains(name)).toList();
-  if (relays.isEmpty || landings.isEmpty) {
-    return const {};
-  }
-  if (!canSetProxyChainSideCounts(
-    relayCount: relays.length,
-    landingCount: landings.length,
-  )) {
-    return const {};
-  }
-  final takenInChain = <String>{};
-  final names = <String>{};
-  for (final landingName in landings) {
-    for (final relayName in relays) {
-      names.add(
-        buildProxyChainDerivedName(
-          chainId: chain.id,
-          landingName: landingName,
-          relaysInOrder: [relayName],
-          takenInChain: takenInChain,
-        ),
-      );
-    }
-  }
-  return names;
+  final built = _buildChainDerivedProxies(
+    chain: chain,
+    groupName: chain.name.trim(),
+    proxyMap: proxyMap,
+    availableProxyNames: proxyMap.keys.toSet(),
+    availableEntryGroupNames: extractSelectableRelayGroupNames(normalized),
+    duplicateProxies: const {},
+    takenGlobalNames: const {},
+  );
+  return built.allDerivedNames;
 }
 
 Map<String, dynamic> applyProxyChainsToConfig(
@@ -926,8 +1204,13 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
   final addedProxies = <Map<String, dynamic>>[];
   final addedGroups = <Map<String, dynamic>>[];
   final exposedGroupNames = <String>[];
+  final blockedTargetGroups = <String, Set<String>>{};
   final conflicts = <ProxyChainConflict>[];
   final seenChainNames = <String>{};
+  final selectableRelayGroups = extractSelectableRelayGroupNames(
+    normalizedConfig,
+  );
+  final groupEdges = _buildGroupEdges(rawGroupsList, rawGroupNames);
 
   for (final chain in chains) {
     final groupName = chain.name.trim();
@@ -982,87 +1265,41 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
       continue;
     }
 
-    final landings = _dedupeExisting(chain.landingNodes, availableNames);
-    final landingSet = landings.toSet();
-    final relays = _dedupeExisting(
-      chain.relayNodes,
-      availableNames,
-    ).where((name) => !landingSet.contains(name)).toList();
-    if (relays.isEmpty || landings.isEmpty) {
-      continue;
-    }
-    final dupRef = {
-      ...relays,
-      ...landings,
-    }.intersection(duplicateProxies);
-    if (dupRef.isNotEmpty) {
+    final built = _buildChainDerivedProxies(
+      chain: chain,
+      groupName: groupName,
+      proxyMap: proxyMap,
+      availableProxyNames: availableNames,
+      availableEntryGroupNames: selectableRelayGroups,
+      duplicateProxies: duplicateProxies,
+      takenGlobalNames: takenGlobalNames,
+    );
+    if (built.errorReason != null) {
       conflicts.add(
         ProxyChainConflict(
           chainId: chain.id,
           chainName: groupName,
-          reason: ProxyChainConflictReason.duplicateNormalizedProxy,
-          detail: dupRef.join(', '),
+          reason: built.errorReason!,
+          detail: built.errorDetail,
         ),
       );
       continue;
     }
-    if (!canSetProxyChainSideCounts(
-      relayCount: relays.length,
-      landingCount: landings.length,
-    )) {
-      conflicts.add(
-        ProxyChainConflict(
-          chainId: chain.id,
-          chainName: groupName,
-          reason: ProxyChainConflictReason.sideCountLimit,
-        ),
-      );
+    if (built.exposedDerivedNames.isEmpty) {
       continue;
     }
 
-    final takenInChain = <String>{};
-    final chainProxies = <Map<String, dynamic>>[];
-    final derivedNames = <String>[];
-    String? derivedCollision;
-    // Landing-major ordering keeps fallback on the same landing IP across relays.
-    for (final landingName in landings) {
-      final landingMap = proxyMap[landingName]!;
-      for (final relayName in relays) {
-        final derivedName = buildProxyChainDerivedName(
-          chainId: chain.id,
-          landingName: landingName,
-          relaysInOrder: [relayName],
-          takenInChain: takenInChain,
-        );
-        if (takenGlobalNames.contains(derivedName)) {
-          derivedCollision = derivedName;
-          break;
-        }
-        final derivedMap = Map<String, dynamic>.from(landingMap)
-          ..['name'] = derivedName
-          ..['dialer-proxy'] = relayName;
-        chainProxies.add(derivedMap);
-        derivedNames.add(derivedName);
-      }
-      if (derivedCollision != null) {
-        break;
-      }
-    }
-    if (derivedCollision != null) {
-      conflicts.add(
-        ProxyChainConflict(
-          chainId: chain.id,
-          chainName: groupName,
-          reason: ProxyChainConflictReason.derivedNameCollision,
-          detail: derivedCollision,
-        ),
-      );
-      continue;
-    }
-
+    final derivedNames = built.exposedDerivedNames;
     takenGlobalNames.add(groupName);
-    takenGlobalNames.addAll(derivedNames);
-    addedProxies.addAll(chainProxies);
+    takenGlobalNames.addAll(built.allDerivedNames);
+    addedProxies.addAll(built.proxies);
+    if (built.entryRelayGroups.isNotEmpty) {
+      // Prevent injecting a chain into any group reachable from its relay group.
+      blockedTargetGroups[groupName] = _reachableGroupsFrom(
+        built.entryRelayGroups,
+        groupEdges,
+      );
+    }
 
     if (derivedNames.length == 1) {
       addedGroups.add({
@@ -1156,6 +1393,9 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
             )
           : <String>[];
       for (final chainName in exposedGroupNames) {
+        if (blockedTargetGroups[chainName]?.contains(name) == true) {
+          continue;
+        }
         if (!proxies.contains(chainName)) {
           proxies.add(chainName);
         }

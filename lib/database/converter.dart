@@ -36,6 +36,30 @@ class StringListConverter extends TypeConverter<List<String>, String> {
   }
 }
 
+class StringListListConverter
+    extends TypeConverter<List<List<String>>, String> {
+  const StringListListConverter();
+
+  @override
+  List<List<String>> fromSql(String fromDb) {
+    return decodeOrRestoreDefault('string list list', () {
+      final decoded = json.decode(fromDb);
+      if (decoded is! List) {
+        return <List<String>>[];
+      }
+      return [
+        for (final item in decoded)
+          if (item is List) List<String>.from(item),
+      ];
+    }, () => []);
+  }
+
+  @override
+  String toSql(List<List<String>> value) {
+    return json.encode(value);
+  }
+}
+
 class StringSetConverter extends TypeConverter<Set<String>, String> {
   const StringSetConverter();
 

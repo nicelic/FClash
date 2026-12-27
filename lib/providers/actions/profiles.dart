@@ -735,9 +735,13 @@ class ProfilesAction extends _$ProfilesAction {
       return;
     }
     final availableNames = extractRawProxyNames(effectiveConfig);
+    final availableGroupNames = extractSelectableRelayGroupNames(
+      effectiveConfig,
+    );
     final ProxyChainReconcileResult result = reconcileProxyChains(
       chains: chains,
       availableProxyNames: availableNames,
+      availableGroupNames: availableGroupNames,
       rawConfig: effectiveConfig,
       allowTinyReplace: allowTinyReplace,
     );
@@ -830,6 +834,13 @@ class ProfilesAction extends _$ProfilesAction {
         for (final node in chain.relayNodes)
           if (node.trim().isNotEmpty) node.trim(),
       ];
+      final trimmedExtraHops = [
+        for (final stage in chain.extraRelayHops)
+          [
+            for (final node in stage)
+              if (node.trim().isNotEmpty) node.trim(),
+          ],
+      ];
       final trimmedLandings = [
         for (final node in chain.landingNodes)
           if (node.trim().isNotEmpty) node.trim(),
@@ -838,6 +849,7 @@ class ProfilesAction extends _$ProfilesAction {
         name: trimmedName,
         profileId: profileId,
         relayNodes: trimmedRelays,
+        extraRelayHops: trimmedExtraHops,
         landingNodes: trimmedLandings,
         testUrl: chain.testUrl.trim(),
         expectedStatus: chain.expectedStatus.trim(),
@@ -867,6 +879,7 @@ class ProfilesAction extends _$ProfilesAction {
       final duplicateProxies = extractDuplicateRawProxyNames(effectiveConfig);
       final dupRef = {
         ...trimmedRelays,
+        for (final stage in trimmedExtraHops) ...stage,
         ...trimmedLandings,
       }.intersection(duplicateProxies);
       if (dupRef.isNotEmpty) {
@@ -919,12 +932,16 @@ class ProfilesAction extends _$ProfilesAction {
           saved,
           effectiveConfig,
         );
+        final hopPrefix = '$proxyChainDerivedPrefix${saved.id}_hop_';
+        final exposedCount = validDerived
+            .where((name) => !name.startsWith(hopPrefix))
+            .length;
         nextProfile = pruneStaleProxyChainSelections(
           nextProfile,
           chainId: saved.id,
           chainName: trimmedName,
           validDerivedNames: validDerived,
-          isSelectGroup: validDerived.length == 1,
+          isSelectGroup: exposedCount == 1,
         );
         if (nextProfile != latestProfile) {
           ref.read(profilesProvider.notifier).put(nextProfile);

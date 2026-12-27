@@ -18,6 +18,10 @@ class ProxyChains extends Table {
 
   TextColumn get relayNodes => text().map(const StringListConverter())();
 
+  TextColumn get extraRelayHops => text()
+      .map(const StringListListConverter())
+      .withDefault(const Constant('[]'))();
+
   TextColumn get landingNodes => text().map(const StringListConverter())();
 
   TextColumn get strategy => textEnum<ProxyChainStrategy>()();
@@ -124,6 +128,7 @@ extension RawProxyChainExt on RawProxyChain {
       profileId: profileId,
       name: name,
       relayNodes: relayNodes,
+      extraRelayHops: extraRelayHops,
       landingNodes: landingNodes,
       strategy: strategy,
       testUrl: testUrl,
@@ -146,6 +151,7 @@ extension ProxyChainsCompanionExt on ProxyChain {
       profileId: profileId,
       name: name,
       relayNodes: relayNodes,
+      extraRelayHops: Value(extraRelayHops),
       landingNodes: landingNodes,
       strategy: strategy,
       testUrl: testUrl,

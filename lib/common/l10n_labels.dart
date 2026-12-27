@@ -84,7 +84,13 @@ String proxyChainValidationErrorMessage(
     ProxyChainValidationError.emptyNodes => l10n.proxyChainNodesRequired,
     ProxyChainValidationError.overlappingNodes =>
       l10n.proxyChainNodesOverlapError,
+    ProxyChainValidationError.tooManyHops =>
+      l10n.proxyChainMaxHopsTip(proxyChainMaxHops),
+    ProxyChainValidationError.groupNotAllowedInHop =>
+      l10n.proxyChainGroupEntryOnlyError,
     ProxyChainValidationError.sideCountLimit => l10n.proxyChainDualLimitTip,
+    ProxyChainValidationError.combinationLimit =>
+      l10n.proxyChainCombinationLimitTip(proxyChainMaxTotalCombinations),
     ProxyChainValidationError.invalidTestUrl => l10n.invalidLinkTip,
     ProxyChainValidationError.invalidExpectedStatus =>
       l10n.invalidRangeContent,

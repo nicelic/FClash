@@ -169,6 +169,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     final proxyMap = extractRawProxyMap(rawConfig);
     final allRawProxyNames = extractAllRawProxyNames(rawConfig);
     final rawGroupNames = extractRawGroupNames(rawConfig);
+    final selectableRelayGroups = extractSelectableRelayGroupNames(rawConfig);
     final items = <({ProxyChain chain, bool isNew})>[
       for (final chain in chains) (chain: chain, isNew: false),
       if (_newDraft case final draft? when draft.profileId == profile?.id)
@@ -301,6 +302,8 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                                 isNew: entry.isNew,
                                 expanded: _expandedId == chain.id,
                                 proxyMap: proxyMap,
+                                selectableRelayGroups: selectableRelayGroups,
+                                rawGroupNames: rawGroupNames,
                                 takenNames: {
                                   ...proxyChainReservedNames,
                                   ...allRawProxyNames,
@@ -337,6 +340,8 @@ class _ProxyChainCard extends StatefulWidget {
   final bool isNew;
   final bool expanded;
   final Map<String, Map<String, dynamic>> proxyMap;
+  final Set<String> selectableRelayGroups;
+  final Set<String> rawGroupNames;
   final Set<String> takenNames;
   final VoidCallback onToggle;
   final VoidCallback onCancel;
@@ -348,6 +353,8 @@ class _ProxyChainCard extends StatefulWidget {
     required this.isNew,
     required this.expanded,
     required this.proxyMap,
+    required this.selectableRelayGroups,
+    required this.rawGroupNames,
     required this.takenNames,
     required this.onToggle,
     required this.onCancel,
@@ -369,6 +376,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   late final TextEditingController _statusController;
 
   late List<String> _relayNodes;
+  late List<List<String>> _extraRelayHops;
   late List<String> _landingNodes;
   late ProxyChainStrategy _strategy;
   late bool _lazy;
@@ -413,6 +421,9 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _toleranceController.text = chain.tolerance.toString();
     _statusController.text = chain.expectedStatus;
     _relayNodes = List<String>.from(chain.relayNodes);
+    _extraRelayHops = [
+      for (final stage in chain.extraRelayHops) List<String>.from(stage),
+    ];
     _landingNodes = List<String>.from(chain.landingNodes);
     _strategy = chain.strategy;
     _lazy = chain.lazy;
@@ -439,53 +450,106 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _errorText = null;
   }
 
-  Future<void> _pickNodes({required bool isRelay}) async {
-    final current = isRelay ? _relayNodes : _landingNodes;
-    final opposite = isRelay ? _landingNodes : _relayNodes;
-    final oppositeSet = opposite.toSet();
+  List<List<String>> get _allStages => [
+    _relayNodes,
+    ..._extraRelayHops,
+    _landingNodes,
+  ];
+
+  void _setStageNodes(int stageIndex, List<String> next) {
+    if (stageIndex == 0) {
+      _relayNodes = next;
+    } else if (stageIndex <= _extraRelayHops.length) {
+      _extraRelayHops[stageIndex - 1] = next;
+    } else {
+      _landingNodes = next;
+    }
+  }
+
+  void _addRelayHop() {
+    if (_allStages.length >= proxyChainMaxHops) {
+      return;
+    }
+    setState(() {
+      _extraRelayHops = [..._extraRelayHops, <String>[]];
+      _markDirty();
+    });
+  }
+
+  void _removeRelayHop(int extraIndex) {
+    if (extraIndex < 0 || extraIndex >= _extraRelayHops.length) {
+      return;
+    }
+    setState(() {
+      final next = List<List<String>>.from(_extraRelayHops);
+      next.removeAt(extraIndex);
+      _extraRelayHops = next;
+      _markDirty();
+    });
+  }
+
+  Future<void> _pickNodes({required int stageIndex}) async {
+    final stages = _allStages;
+    final current = stages[stageIndex];
+    final isEntry = stageIndex == 0;
+    final isLanding = stageIndex == stages.length - 1;
+    final otherSet = <String>{
+      for (var i = 0; i < stages.length; i++)
+        if (i != stageIndex) ...stages[i],
+    };
+    final otherCounts = [
+      for (var i = 0; i < stages.length; i++)
+        if (i != stageIndex) stages[i].length,
+    ];
     final candidates = [
       for (final entry in widget.proxyMap.entries)
-        if (!oppositeSet.contains(entry.key)) entry.key,
+        if (!otherSet.contains(entry.key)) entry.key,
+      if (isEntry)
+        for (final groupName in widget.selectableRelayGroups)
+          if (!otherSet.contains(groupName) &&
+              !widget.proxyMap.containsKey(groupName))
+            groupName,
     ];
+    final appLocalizations = context.appLocalizations;
+    final title = isLanding
+        ? appLocalizations.proxyChainLandingNodes
+        : (_extraRelayHops.isEmpty
+              ? appLocalizations.proxyChainRelayNodes
+              : appLocalizations.proxyChainRelayHopLabel(stageIndex + 1));
     final picked = await showSheet<List<String>>(
       context: context,
       builder: (_) => _NodePickerSheet(
-        title: isRelay
-            ? context.appLocalizations.proxyChainRelayNodes
-            : context.appLocalizations.proxyChainLandingNodes,
+        title: title,
         candidates: candidates,
         proxyMap: widget.proxyMap,
+        groupNames: isEntry ? widget.selectableRelayGroups : const {},
         initialSelected: current,
-        otherSideCount: opposite.length,
+        otherStageCounts: otherCounts,
       ),
     );
     if (picked == null || !mounted) {
       return;
     }
     setState(() {
-      if (isRelay) {
-        _relayNodes = picked;
-      } else {
-        _landingNodes = picked;
-      }
+      _setStageNodes(stageIndex, picked);
       _markDirty();
     });
   }
 
-  void _removeNode(String name, {required bool isRelay}) {
+  void _removeNode(String name, {required int stageIndex}) {
+    final current = _allStages[stageIndex];
     setState(() {
-      if (isRelay) {
-        _relayNodes = _relayNodes.where((item) => item != name).toList();
-      } else {
-        _landingNodes = _landingNodes.where((item) => item != name).toList();
-      }
+      _setStageNodes(
+        stageIndex,
+        current.where((item) => item != name).toList(),
+      );
       _markDirty();
     });
   }
 
-  void _moveNode(int index, int delta, {required bool isRelay}) {
+  void _moveNode(int index, int delta, {required int stageIndex}) {
+    final source = _allStages[stageIndex];
     final target = index + delta;
-    final source = isRelay ? _relayNodes : _landingNodes;
     if (target < 0 || target >= source.length) {
       return;
     }
@@ -493,11 +557,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       final next = List<String>.from(source);
       final moved = next.removeAt(index);
       next.insert(target, moved);
-      if (isRelay) {
-        _relayNodes = next;
-      } else {
-        _landingNodes = next;
-      }
+      _setStageNodes(stageIndex, next);
       _markDirty();
     });
   }
@@ -530,7 +590,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
         return;
       }
     }
-    final usesAutoCheck = _relayNodes.length > 1 || _landingNodes.length > 1;
+    final stages = _allStages;
+    final usesAutoCheck = stages.any((stage) => stage.length > 1);
     var interval = widget.chain.interval;
     var timeout = widget.chain.timeout;
     var maxFailedTimes = widget.chain.maxFailedTimes;
@@ -611,6 +672,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     final candidate = widget.chain.copyWith(
       name: name,
       relayNodes: _relayNodes,
+      extraRelayHops: _extraRelayHops,
       landingNodes: _landingNodes,
       strategy: _strategy,
       testUrl: testUrl,
@@ -626,7 +688,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       candidate,
       existingChainNames: widget.takenNames,
       rawProxyAllNames: const {},
-      rawGroupNames: const {},
+      rawGroupNames: widget.rawGroupNames,
     );
     if (validationError != null) {
       setState(
@@ -661,8 +723,12 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
-    final usesAutoCheck = _relayNodes.length > 1 || _landingNodes.length > 1;
-    final totalPairs = _relayNodes.length * _landingNodes.length;
+    final stages = _allStages;
+    final usesAutoCheck = stages.any((stage) => stage.length > 1);
+    final totalPairs = stages.fold<int>(
+      1,
+      (acc, stage) => acc * (stage.isEmpty ? 0 : stage.length),
+    );
     final parsedInterval =
         int.tryParse(_intervalController.text.trim()) ??
         proxyChainDefaultIntervalSeconds;
@@ -670,16 +736,22 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
         int.tryParse(_timeoutController.text.trim()) ??
         proxyChainDefaultTimeoutMillis;
     final udpMismatch = proxyChainHasUdpMismatch(
-      relayNodes: _relayNodes,
+      relayNodes: [
+        for (final node in _relayNodes)
+          if (widget.proxyMap.containsKey(node)) node,
+      ],
       landingNodes: _landingNodes,
       proxyMap: widget.proxyMap,
     );
     final titleText = widget.isNew && widget.chain.name.isEmpty
         ? appLocalizations.proxyChainAdd
         : widget.chain.name;
-    final summaryText =
-        '${appLocalizations.proxyChainRelayNodes}: ${_relayNodes.length}  ·  '
-        '${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}';
+    final summaryText = _extraRelayHops.isEmpty
+        ? '${appLocalizations.proxyChainRelayNodes}: ${_relayNodes.length}  ·  '
+              '${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}'
+        : '${appLocalizations.proxyChainHopCountSummary(stages.length)}  ·  '
+              '${[for (var i = 0; i < stages.length - 1; i++) '${appLocalizations.proxyChainRelayHopLabel(i + 1)}: ${stages[i].length}'].join('  ·  ')}'
+              '  ·  ${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}';
 
     return Material(
       color: colorScheme.surfaceContainerLow,
@@ -782,21 +854,75 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                   ),
                                   const SizedBox(height: 12),
                                   _NodeSelectionSection(
-                                    label:
-                                        appLocalizations.proxyChainRelayNodes,
+                                    label: _extraRelayHops.isEmpty
+                                        ? appLocalizations.proxyChainRelayNodes
+                                        : appLocalizations
+                                              .proxyChainRelayHopLabel(1),
                                     nodes: _relayNodes,
                                     missingNodes: {
                                       for (final node in _relayNodes)
-                                        if (!widget.proxyMap.containsKey(node))
+                                        if (!widget.proxyMap.containsKey(
+                                              node,
+                                            ) &&
+                                            !widget.selectableRelayGroups
+                                                .contains(node))
                                           node,
                                     },
-                                    onAdd: () => _pickNodes(isRelay: true),
+                                    onAdd: () => _pickNodes(stageIndex: 0),
                                     onRemove: (name) =>
-                                        _removeNode(name, isRelay: true),
-                                    onMove: (index, delta) =>
-                                        _moveNode(index, delta, isRelay: true),
+                                        _removeNode(name, stageIndex: 0),
+                                    onMove: (index, delta) => _moveNode(
+                                      index,
+                                      delta,
+                                      stageIndex: 0,
+                                    ),
                                   ),
-                                  const SizedBox(height: 12),
+                                  for (
+                                    var i = 0;
+                                    i < _extraRelayHops.length;
+                                    i++
+                                  ) ...[
+                                    const SizedBox(height: 12),
+                                    _NodeSelectionSection(
+                                      label: appLocalizations
+                                          .proxyChainRelayHopLabel(i + 2),
+                                      nodes: _extraRelayHops[i],
+                                      missingNodes: {
+                                        for (final node in _extraRelayHops[i])
+                                          if (!widget.proxyMap.containsKey(
+                                            node,
+                                          ))
+                                            node,
+                                      },
+                                      onAdd: () =>
+                                          _pickNodes(stageIndex: i + 1),
+                                      onRemove: (name) =>
+                                          _removeNode(name, stageIndex: i + 1),
+                                      onMove: (index, delta) => _moveNode(
+                                        index,
+                                        delta,
+                                        stageIndex: i + 1,
+                                      ),
+                                      onRemoveStage: () => _removeRelayHop(i),
+                                    ),
+                                  ],
+                                  if (stages.length < proxyChainMaxHops)
+                                    Align(
+                                      alignment:
+                                          AlignmentDirectional.centerStart,
+                                      child: TextButton.icon(
+                                        onPressed: _addRelayHop,
+                                        icon: const GlyphIcon(
+                                          AppGlyphs.add,
+                                          size: 16,
+                                        ),
+                                        label: Text(
+                                          appLocalizations
+                                              .proxyChainAddRelayHop,
+                                        ),
+                                      ),
+                                    ),
+                                  const SizedBox(height: 8),
                                   _NodeSelectionSection(
                                     label:
                                         appLocalizations.proxyChainLandingNodes,
@@ -806,12 +932,28 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                         if (!widget.proxyMap.containsKey(node))
                                           node,
                                     },
-                                    onAdd: () => _pickNodes(isRelay: false),
-                                    onRemove: (name) =>
-                                        _removeNode(name, isRelay: false),
-                                    onMove: (index, delta) =>
-                                        _moveNode(index, delta, isRelay: false),
+                                    onAdd: () => _pickNodes(
+                                      stageIndex: stages.length - 1,
+                                    ),
+                                    onRemove: (name) => _removeNode(
+                                      name,
+                                      stageIndex: stages.length - 1,
+                                    ),
+                                    onMove: (index, delta) => _moveNode(
+                                      index,
+                                      delta,
+                                      stageIndex: stages.length - 1,
+                                    ),
                                   ),
+                                  if (widget
+                                      .selectableRelayGroups
+                                      .isNotEmpty) ...[
+                                    const SizedBox(height: 8),
+                                    _HintBanner(
+                                      text: appLocalizations
+                                          .proxyChainEntryGroupHint,
+                                    ),
+                                  ],
                                   const SizedBox(height: 12),
                                   _HintBanner(
                                     text: usesAutoCheck
@@ -1066,6 +1208,7 @@ class _NodeSelectionSection extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<String> onRemove;
   final void Function(int index, int delta) onMove;
+  final VoidCallback? onRemoveStage;
 
   const _NodeSelectionSection({
     required this.label,
@@ -1074,6 +1217,7 @@ class _NodeSelectionSection extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onMove,
+    this.onRemoveStage,
   });
 
   @override
@@ -1092,6 +1236,17 @@ class _NodeSelectionSection extends StatelessWidget {
                 style: context.textTheme.labelLarge,
               ),
             ),
+            if (onRemoveStage != null)
+              IconButton(
+                tooltip: appLocalizations.proxyChainRemoveHop,
+                visualDensity: VisualDensity.compact,
+                onPressed: onRemoveStage,
+                icon: GlyphIcon(
+                  AppGlyphs.delete,
+                  size: 16,
+                  color: colorScheme.error,
+                ),
+              ),
             TextButton(
               onPressed: onAdd,
               child: Text(appLocalizations.proxyChainSelectNodes),
@@ -1251,15 +1406,17 @@ class _NodePickerSheet extends StatefulWidget {
   final String title;
   final List<String> candidates;
   final Map<String, Map<String, dynamic>> proxyMap;
+  final Set<String> groupNames;
   final List<String> initialSelected;
-  final int otherSideCount;
+  final List<int> otherStageCounts;
 
   const _NodePickerSheet({
     required this.title,
     required this.candidates,
     required this.proxyMap,
+    this.groupNames = const {},
     required this.initialSelected,
-    required this.otherSideCount,
+    required this.otherStageCounts,
   });
 
   @override
@@ -1302,11 +1459,13 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
         return;
       }
       final nextCount = _selected.length + 1;
-      if (!canSetProxyChainSideCounts(
-        relayCount: nextCount,
-        landingCount: widget.otherSideCount,
-      )) {
-        _limitWarning = context.appLocalizations.proxyChainDualLimitTip;
+      final nextCounts = [...widget.otherStageCounts, nextCount];
+      if (!canSetProxyChainHopCounts(nextCounts)) {
+        _limitWarning = nextCounts.length == 2
+            ? context.appLocalizations.proxyChainDualLimitTip
+            : context.appLocalizations.proxyChainCombinationLimitTip(
+                proxyChainMaxTotalCombinations,
+              );
         return;
       }
       _selected.add(name);
@@ -1365,9 +1524,13 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
                   itemBuilder: (_, index) {
                     final name = filtered[index];
                     final isMissing = _missingNames.contains(name);
+                    final isGroup = widget.groupNames.contains(name);
                     final type = isMissing
                         ? appLocalizations.unknown
-                        : (widget.proxyMap[name]?['type']?.toString() ?? '');
+                        : (isGroup
+                              ? appLocalizations.proxyChainGroupTag
+                              : (widget.proxyMap[name]?['type']?.toString() ??
+                                    ''));
                     final isSelected = _selected.contains(name);
                     return CheckboxListTile(
                       shape: AppShape.md,
