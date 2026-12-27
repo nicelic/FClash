@@ -172,11 +172,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
 
   void _setPaused(bool paused) {
     unawaited(
-      setAppAccessControlPaused(
-        ref,
-        platformKey: _platformKey,
-        paused: paused,
-      ),
+      setAppAccessControlPaused(ref, platformKey: _platformKey, paused: paused),
     );
   }
 
@@ -200,7 +196,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       platformKey: _platformKey,
     );
     if (resetCount > 0 && mounted) {
-      context.showNotifier(appLocalizations.accessControlRulesReset(resetCount));
+      context.showNotifier(
+        appLocalizations.accessControlRulesReset(resetCount),
+      );
     }
   }
 

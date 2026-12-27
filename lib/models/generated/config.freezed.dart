@@ -1306,7 +1306,7 @@ as String,
 /// @nodoc
 mixin _$AppAccessControlConfig {
 
- bool get enable; bool get keepPrivateDirect; Map<String, List<AppAccessRule>> get rulesByPlatform;
+ bool get enable; bool get paused; bool get keepPrivateDirect; Map<String, List<AppAccessRule>> get rulesByPlatform;
 /// Create a copy of AppAccessControlConfig
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -1320,20 +1320,20 @@ $AppAccessControlConfigCopyWith<AppAccessControlConfig> get copyWith => _$AppAcc
 @override
 bool operator ==(Object other) {
   final _this = this as AppAccessControlConfig;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppAccessControlConfig&&(identical(other.enable, _this.enable) || other.enable == _this.enable)&&(identical(other.keepPrivateDirect, _this.keepPrivateDirect) || other.keepPrivateDirect == _this.keepPrivateDirect)&&const DeepCollectionEquality().equals(other.rulesByPlatform, _this.rulesByPlatform));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is AppAccessControlConfig&&(identical(other.enable, _this.enable) || other.enable == _this.enable)&&(identical(other.paused, _this.paused) || other.paused == _this.paused)&&(identical(other.keepPrivateDirect, _this.keepPrivateDirect) || other.keepPrivateDirect == _this.keepPrivateDirect)&&const DeepCollectionEquality().equals(other.rulesByPlatform, _this.rulesByPlatform));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as AppAccessControlConfig;
-  return Object.hash(runtimeType,_this.enable,_this.keepPrivateDirect,const DeepCollectionEquality().hash(_this.rulesByPlatform));
+  return Object.hash(runtimeType,_this.enable,_this.paused,_this.keepPrivateDirect,const DeepCollectionEquality().hash(_this.rulesByPlatform));
 }
 
 @override
 String toString() {
   final _this = this as AppAccessControlConfig;
-  return 'AppAccessControlConfig(enable: ${_this.enable}, keepPrivateDirect: ${_this.keepPrivateDirect}, rulesByPlatform: ${_this.rulesByPlatform})';
+  return 'AppAccessControlConfig(enable: ${_this.enable}, paused: ${_this.paused}, keepPrivateDirect: ${_this.keepPrivateDirect}, rulesByPlatform: ${_this.rulesByPlatform})';
 }
 
 
@@ -1344,7 +1344,7 @@ abstract mixin class $AppAccessControlConfigCopyWith<$Res>  {
   factory $AppAccessControlConfigCopyWith(AppAccessControlConfig value, $Res Function(AppAccessControlConfig) _then) = _$AppAccessControlConfigCopyWithImpl;
 @useResult
 $Res call({
- bool enable, bool keepPrivateDirect, Map<String, List<AppAccessRule>> rulesByPlatform
+ bool enable, bool paused, bool keepPrivateDirect, Map<String, List<AppAccessRule>> rulesByPlatform
 });
 
 
@@ -1361,9 +1361,10 @@ class _$AppAccessControlConfigCopyWithImpl<$Res>
 
 /// Create a copy of AppAccessControlConfig
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? enable = null,Object? keepPrivateDirect = null,Object? rulesByPlatform = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? enable = null,Object? paused = null,Object? keepPrivateDirect = null,Object? rulesByPlatform = null,}) {
   return _then(AppAccessControlConfig(
 enable: null == enable ? _self.enable : enable // ignore: cast_nullable_to_non_nullable
+as bool,paused: null == paused ? _self.paused : paused // ignore: cast_nullable_to_non_nullable
 as bool,keepPrivateDirect: null == keepPrivateDirect ? _self.keepPrivateDirect : keepPrivateDirect // ignore: cast_nullable_to_non_nullable
 as bool,rulesByPlatform: null == rulesByPlatform ? _self.rulesByPlatform : rulesByPlatform // ignore: cast_nullable_to_non_nullable
 as Map<String, List<AppAccessRule>>,
@@ -1451,10 +1452,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool enable,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool enable,  bool paused,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _AppAccessControlConfig() when $default != null:
-return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
+return $default(_that.enable,_that.paused,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
   return orElse();
 
 }
@@ -1472,10 +1473,10 @@ return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool enable,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool enable,  bool paused,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)  $default,) {final _that = this;
 switch (_that) {
 case _AppAccessControlConfig():
-return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
+return $default(_that.enable,_that.paused,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -1492,10 +1493,10 @@ return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool enable,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool enable,  bool paused,  bool keepPrivateDirect,  Map<String, List<AppAccessRule>> rulesByPlatform)?  $default,) {final _that = this;
 switch (_that) {
 case _AppAccessControlConfig() when $default != null:
-return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
+return $default(_that.enable,_that.paused,_that.keepPrivateDirect,_that.rulesByPlatform);case _:
   return null;
 
 }
@@ -1507,10 +1508,11 @@ return $default(_that.enable,_that.keepPrivateDirect,_that.rulesByPlatform);case
 @JsonSerializable()
 
 class _AppAccessControlConfig implements AppAccessControlConfig {
-  const _AppAccessControlConfig({this.enable = false, this.keepPrivateDirect = true,  Map<String, List<AppAccessRule>> rulesByPlatform = const {}}): _rulesByPlatform = rulesByPlatform;
+  const _AppAccessControlConfig({this.enable = false, this.paused = false, this.keepPrivateDirect = true,  Map<String, List<AppAccessRule>> rulesByPlatform = const {}}): _rulesByPlatform = rulesByPlatform;
   factory _AppAccessControlConfig.fromJson(Map<String, dynamic> json) => _$AppAccessControlConfigFromJson(json);
 
 @override@JsonKey() final  bool enable;
+@override@JsonKey() final  bool paused;
 @override@JsonKey() final  bool keepPrivateDirect;
  final  Map<String, List<AppAccessRule>> _rulesByPlatform;
 @override@JsonKey() Map<String, List<AppAccessRule>> get rulesByPlatform {
@@ -1533,18 +1535,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppAccessControlConfig&&(identical(other.enable, enable) || other.enable == enable)&&(identical(other.keepPrivateDirect, keepPrivateDirect) || other.keepPrivateDirect == keepPrivateDirect)&&const DeepCollectionEquality().equals(other.rulesByPlatform, _rulesByPlatform));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _AppAccessControlConfig&&(identical(other.enable, enable) || other.enable == enable)&&(identical(other.paused, paused) || other.paused == paused)&&(identical(other.keepPrivateDirect, keepPrivateDirect) || other.keepPrivateDirect == keepPrivateDirect)&&const DeepCollectionEquality().equals(other.rulesByPlatform, _rulesByPlatform));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,enable,keepPrivateDirect,const DeepCollectionEquality().hash(_rulesByPlatform));
+    return Object.hash(runtimeType,enable,paused,keepPrivateDirect,const DeepCollectionEquality().hash(_rulesByPlatform));
 }
 
 @override
 String toString() {
-    return 'AppAccessControlConfig(enable: $enable, keepPrivateDirect: $keepPrivateDirect, rulesByPlatform: $rulesByPlatform)';
+    return 'AppAccessControlConfig(enable: $enable, paused: $paused, keepPrivateDirect: $keepPrivateDirect, rulesByPlatform: $rulesByPlatform)';
 }
 
 
@@ -1555,7 +1557,7 @@ abstract mixin class _$AppAccessControlConfigCopyWith<$Res> implements $AppAcces
   factory _$AppAccessControlConfigCopyWith(_AppAccessControlConfig value, $Res Function(_AppAccessControlConfig) _then) = __$AppAccessControlConfigCopyWithImpl;
 @override @useResult
 $Res call({
- bool enable, bool keepPrivateDirect, Map<String, List<AppAccessRule>> rulesByPlatform
+ bool enable, bool paused, bool keepPrivateDirect, Map<String, List<AppAccessRule>> rulesByPlatform
 });
 
 
@@ -1572,9 +1574,10 @@ class __$AppAccessControlConfigCopyWithImpl<$Res>
 
 /// Create a copy of AppAccessControlConfig
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? enable = null,Object? keepPrivateDirect = null,Object? rulesByPlatform = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? enable = null,Object? paused = null,Object? keepPrivateDirect = null,Object? rulesByPlatform = null,}) {
   return _then(_AppAccessControlConfig(
 enable: null == enable ? _self.enable : enable // ignore: cast_nullable_to_non_nullable
+as bool,paused: null == paused ? _self.paused : paused // ignore: cast_nullable_to_non_nullable
 as bool,keepPrivateDirect: null == keepPrivateDirect ? _self.keepPrivateDirect : keepPrivateDirect // ignore: cast_nullable_to_non_nullable
 as bool,rulesByPlatform: null == rulesByPlatform ? _self._rulesByPlatform : rulesByPlatform // ignore: cast_nullable_to_non_nullable
 as Map<String, List<AppAccessRule>>,

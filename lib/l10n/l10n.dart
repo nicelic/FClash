@@ -9307,6 +9307,86 @@ class AppLocalizations {
     );
   }
 
+  /// `Pause`
+  String get accessControlPause {
+    return Intl.message(
+      'Pause',
+      name: 'accessControlPause',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Resume`
+  String get accessControlResume {
+    return Intl.message(
+      'Resume',
+      name: 'accessControlResume',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `App access control is paused`
+  String get accessControlPausedDesc {
+    return Intl.message(
+      'App access control is paused',
+      name: 'accessControlPausedDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `App access control is off (paused; resume manually after turning on)`
+  String get accessControlDisabledAndPausedDesc {
+    return Intl.message(
+      'App access control is off (paused; resume manually after turning on)',
+      name: 'accessControlDisabledAndPausedDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reset rules`
+  String get accessControlResetRules {
+    return Intl.message(
+      'Reset rules',
+      name: 'accessControlResetRules',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reset all {count} configured rules on this platform to default? Captured processes and traffic stats will not be cleared.`
+  String accessControlResetRulesConfirm(Object count) {
+    return Intl.message(
+      'Reset all $count configured rules on this platform to default? Captured processes and traffic stats will not be cleared.',
+      name: 'accessControlResetRulesConfirm',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Reset {count} rules to default`
+  String accessControlRulesReset(Object count) {
+    return Intl.message(
+      'Reset $count rules to default',
+      name: 'accessControlRulesReset',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Rule saved, but access control is currently inactive`
+  String get accessControlRuleSavedInactive {
+    return Intl.message(
+      'Rule saved, but access control is currently inactive',
+      name: 'accessControlRuleSavedInactive',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Auto-poll interval`
   String get autoPollInterval {
     return Intl.message(

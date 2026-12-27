@@ -283,6 +283,7 @@ _AppAccessControlConfig _$AppAccessControlConfigFromJson(
   Map<String, dynamic> json,
 ) => _AppAccessControlConfig(
   enable: json['enable'] as bool? ?? false,
+  paused: json['paused'] as bool? ?? false,
   keepPrivateDirect: json['keepPrivateDirect'] as bool? ?? true,
   rulesByPlatform:
       (json['rulesByPlatform'] as Map<String, dynamic>?)?.map(
@@ -300,6 +301,7 @@ Map<String, dynamic> _$AppAccessControlConfigToJson(
   _AppAccessControlConfig instance,
 ) => <String, dynamic>{
   'enable': instance.enable,
+  'paused': instance.paused,
   'keepPrivateDirect': instance.keepPrivateDirect,
   'rulesByPlatform': instance.rulesByPlatform,
 };

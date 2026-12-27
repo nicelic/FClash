@@ -1012,9 +1012,7 @@ Future<void> _persistConfigNow(WidgetRef ref) {
 
 void _applyProfileNow(WidgetRef ref) {
   debouncer.cancel(FunctionTag.applyProfile);
-  unawaited(
-    ref.read(setupActionProvider.notifier).applyProfile(silence: true),
-  );
+  unawaited(ref.read(setupActionProvider.notifier).applyProfile(silence: true));
 }
 
 Future<void> setAppAccessControlEnabled(
