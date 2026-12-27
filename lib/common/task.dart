@@ -402,7 +402,9 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
         .toList();
   }
   rawConfig['rules'] = rules;
-  final normalizedRaw = normalizeConfigNames(Map<String, dynamic>.from(rawConfig));
+  final normalizedRaw = normalizeConfigNames(
+    Map<String, dynamic>.from(rawConfig),
+  );
   final chainResult = data.proxyChains.isEmpty
       ? (
           config: normalizedRaw,

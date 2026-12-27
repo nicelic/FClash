@@ -250,45 +250,81 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m90(names) => "Удалены цепочки без доступных узлов: ${names}.";
 
-  static String m91(count) => "Цепочек: ${count}";
+  static String m91(max) =>
+      "Число комбинаций многоэтапной цепочки не должно превышать ${max}. Уменьшите число узлов на этапах.";
 
-  static String m92(name) =>
+  static String m92(name, detail) =>
+      "${name} (производное имя конфликтует с ${detail})";
+
+  static String m93(name) => "${name} (дубликат имени цепочки)";
+
+  static String m94(name, detail) =>
+      "${name} (дубликат узла после обрезки пробелов: ${detail})";
+
+  static String m95(name) =>
+      "${name} (зарезервированное имя или внутренний префикс)";
+
+  static String m96(name) => "${name} (конфликт с существующей группой)";
+
+  static String m97(name) => "${name} (конфликт с существующим узлом)";
+
+  static String m98(count) => "Цепочек: ${count}";
+
+  static String m99(name) =>
       "Удалить цепочку «${name}» и очистить её упоминания?";
 
-  static String m93(details) => "Удалены отсутствующие узлы: ${details}.";
+  static String m100(hops) => "Этапов: ${hops}";
 
-  static String m94(count) => "Выбрано: ${count}";
+  static String m101(max) => "Цепочка поддерживает не более ${max} этапов.";
 
-  static String m95(label) =>
+  static String m102(details) =>
+      "Обнаружены конфликты имён цепочек прокси: ${details}.";
+
+  static String m103(details) => "Удалены отсутствующие узлы: ${details}.";
+
+  static String m104(index) => "Транзитный этап ${index}";
+
+  static String m105(count, names) =>
+      "${count} добавленных правил всё ещё ссылаются на удалённые цепочки (${names}).";
+
+  static String m106(error) =>
+      "Ошибка выполнения скрипта; автоочистка цепочек пропущена: ${error}";
+
+  static String m107(count) => "Выбрано: ${count}";
+
+  static String m108(count) =>
+      "Подписка вернула только ${count} узлов без пересечения с текущими цепочками; автоочистка пропущена.";
+
+  static String m109(label) =>
       "На «${label}» всё ещё ссылаются правила, группы прокси, прокси для подключения, DNS или NTP этого профиля, и после удаления эти ссылки перестанут работать. Вы уверены, что хотите удалить её?";
 
-  static String m96(count, label) =>
+  static String m110(count, label) =>
       "${Intl.plural(count, one: '${label} правило', few: '${label} правила', many: '${label} правил', other: '${label} правила')}";
 
-  static String m97(appName) => "${appName} (Безопасный режим)";
+  static String m111(appName) => "${appName} (Безопасный режим)";
 
-  static String m98(count) =>
+  static String m112(count) =>
       "${Intl.plural(count, one: '${count} секунда', few: '${count} секунды', many: '${count} секунд', other: '${count} секунды')}";
 
-  static String m99(count) => "Действуют: ${count}";
+  static String m113(count) => "Действуют: ${count}";
 
-  static String m100(count) => "Выбрано: ${count}";
+  static String m114(count) => "Выбрано: ${count}";
 
-  static String m101(time) => "Проверено в ${time}";
+  static String m115(time) => "Проверено в ${time}";
 
-  static String m102(count) =>
+  static String m116(count) =>
       "${Intl.plural(count, one: '${count} настройка', few: '${count} настройки', many: '${count} настроек', other: '${count} настройки')}";
 
-  static String m103(link) => "Не удалось прочитать прокси из ${link}";
+  static String m117(link) => "Не удалось прочитать прокси из ${link}";
 
-  static String m104(label) => "«${label}» — только одно значение";
+  static String m118(label) => "«${label}» — только одно значение";
 
-  static String m105(label) => "Значение «${label}» должно быть URL";
+  static String m119(label) => "Значение «${label}» должно быть URL";
 
-  static String m106(count) =>
+  static String m120(count) =>
       "${Intl.plural(count, one: '${count} год назад', few: '${count} года назад', many: '${count} лет назад', other: '${count} года назад')}";
 
-  static String m107(count) =>
+  static String m121(count) =>
       "${Intl.plural(count, one: '${count} г. назад', few: '${count} г. назад', many: '${count} л. назад', other: '${count} г. назад')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
@@ -1831,24 +1867,45 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxiesRemovedTip": m88,
     "proxiesReplacedTip": m89,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("Добавить цепочку"),
+    "proxyChainAddRelayHop": MessageLookupByLibrary.simpleMessage(
+      "Добавить промежуточный этап",
+    ),
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "При 2 и более узлах на любой стороне mihomo обязательно включает URL-проверку по параметрам ниже.",
     ),
     "proxyChainAutoRemovedTip": m90,
-    "proxyChainCount": m91,
+    "proxyChainCombinationLimitTip": m91,
+    "proxyChainConflictDerivedCollision": m92,
+    "proxyChainConflictDuplicateChain": m93,
+    "proxyChainConflictDuplicateProxy": m94,
+    "proxyChainConflictReserved": m95,
+    "proxyChainConflictWithGroup": m96,
+    "proxyChainConflictWithNode": m97,
+    "proxyChainCount": m98,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "В пользовательских профилях dialer-proxy настраивается в редакторе профиля.",
     ),
-    "proxyChainDeleteConfirm": m92,
+    "proxyChainDeleteConfirm": m99,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "Когда с обеих сторон больше 1 узла, лимит — по 10 узлов с каждой стороны. Сначала удалите лишние узлы на другой стороне.",
     ),
     "proxyChainEmpty": MessageLookupByLibrary.simpleMessage(
       "В этом профиле нет цепочек прокси",
     ),
+    "proxyChainEntryGroupHint": MessageLookupByLibrary.simpleMessage(
+      "На первом транзитном этапе можно выбирать узлы или прокси-группы; на последующих этапах и выходе — только узлы.",
+    ),
+    "proxyChainExternalChangedWarning": MessageLookupByLibrary.simpleMessage(
+      "Эта цепочка была обновлена в фоне во время редактирования. Перезагрузите последнюю версию, чтобы не перезаписать удалённые узлы.",
+    ),
+    "proxyChainGroupEntryOnlyError": MessageLookupByLibrary.simpleMessage(
+      "Прокси-группу можно выбрать только на первом транзитном этапе; последующие этапы и выход требуют конкретных узлов.",
+    ),
+    "proxyChainGroupTag": MessageLookupByLibrary.simpleMessage("Группа"),
     "proxyChainHighCountTip": MessageLookupByLibrary.simpleMessage(
       "Большое число комбинаций увеличивает время цикла проверки; увеличьте интервал.",
     ),
+    "proxyChainHopCountSummary": m100,
     "proxyChainHttpUrlWarning": MessageLookupByLibrary.simpleMessage(
       "Рекомендуется HTTPS: некоторые провайдеры перехватывают повторные HTTP-запросы.",
     ),
@@ -1865,7 +1922,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainLazyDesc": MessageLookupByLibrary.simpleMessage(
       "Не выполнять фоновые проверки без активного трафика",
     ),
+    "proxyChainMaxHopsTip": m101,
+    "proxyChainMissingNodeTag": MessageLookupByLibrary.simpleMessage(
+      "Отсутствует",
+    ),
     "proxyChainName": MessageLookupByLibrary.simpleMessage("Имя цепочки"),
+    "proxyChainNameConflictTip": m102,
     "proxyChainNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Имя конфликтует с существующей цепочкой, узлом или группой",
     ),
@@ -1875,23 +1937,37 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNoProfile": MessageLookupByLibrary.simpleMessage(
       "Сначала добавьте или выберите профиль",
     ),
-    "proxyChainNodesPrunedTip": m93,
+    "proxyChainNodesOverlapError": MessageLookupByLibrary.simpleMessage(
+      "Один и тот же узел нельзя использовать на нескольких этапах цепочки.",
+    ),
+    "proxyChainNodesPrunedTip": m103,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "Выберите хотя бы по одному промежуточному и выходному узлу",
     ),
+    "proxyChainOverwriteConfirm": MessageLookupByLibrary.simpleMessage(
+      "Цепочка изменилась в фоне во время редактирования. Перезаписать её текущими изменениями?",
+    ),
+    "proxyChainRelayHopLabel": m104,
     "proxyChainRelayNodes": MessageLookupByLibrary.simpleMessage(
       "Промежуточные узлы",
     ),
+    "proxyChainReloadLatest": MessageLookupByLibrary.simpleMessage(
+      "Перезагрузить",
+    ),
+    "proxyChainRemoveHop": MessageLookupByLibrary.simpleMessage("Удалить этап"),
+    "proxyChainRulesAffectedTip": m105,
+    "proxyChainScriptEvalFailedTip": m106,
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage(
       "Выбрать узлы",
     ),
-    "proxyChainSelectedCount": m94,
+    "proxyChainSelectedCount": m107,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "При одном промежуточном и одном выходном узле автопроверка URL не выполняется.",
     ),
     "proxyChainSkippedEmptyTip": MessageLookupByLibrary.simpleMessage(
       "Подписка не вернула узлов; автоочистка цепочек пропущена.",
     ),
+    "proxyChainSkippedShrinkTip": m108,
     "proxyChainStrategy": MessageLookupByLibrary.simpleMessage(
       "Стратегия выбора",
     ),
@@ -1921,7 +1997,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage(
       "Группа прокси пуста",
     ),
-    "proxyGroupInUse": m95,
+    "proxyGroupInUse": m109,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Название группы прокси уже используется",
     ),
@@ -2177,10 +2253,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "Правило должно начинаться с поддерживаемого типа, например DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("Правила"),
-    "rulesCount": m96,
+    "rulesCount": m110,
     "runTime": MessageLookupByLibrary.simpleMessage("Время работы"),
     "safeMode": MessageLookupByLibrary.simpleMessage("Безопасный режим"),
-    "safeModeAppTitle": m97,
+    "safeModeAppTitle": m111,
     "save": MessageLookupByLibrary.simpleMessage("Сохранить"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("Сохранить изменения?"),
     "script": MessageLookupByLibrary.simpleMessage("Скрипт"),
@@ -2192,9 +2268,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Поиск"),
     "seconds": MessageLookupByLibrary.simpleMessage("секунд"),
-    "secondsCount": m98,
+    "secondsCount": m112,
     "secretKey": MessageLookupByLibrary.simpleMessage("Ключ"),
-    "sectionsInEffect": m99,
+    "sectionsInEffect": m113,
     "selectAll": MessageLookupByLibrary.simpleMessage("Выбрать всё"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("Выбрать профиль"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Выбрать прокси"),
@@ -2211,13 +2287,13 @@ class MessageLookup extends MessageLookupByLibrary {
       "Выберите подправило",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Выбрано"),
-    "selectedCountTitle": m100,
+    "selectedCountTitle": m114,
     "server": MessageLookupByLibrary.simpleMessage("Сервер"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("Доступен"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("Заблокировано"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("Проверить"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("Проверить все"),
-    "serviceCheckedAt": m101,
+    "serviceCheckedAt": m115,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("Скоро появится"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage(
       "Недопустимый провайдер",
@@ -2240,8 +2316,8 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "settingEntries": MessageLookupByLibrary.simpleMessage("параметры"),
     "settings": MessageLookupByLibrary.simpleMessage("Настройки"),
-    "settingsCount": m102,
-    "shareLinkUnreadable": m103,
+    "settingsCount": m116,
+    "shareLinkUnreadable": m117,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage(
       "Не удалось прочитать прокси из ссылок",
     ),
@@ -2271,7 +2347,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "Здесь укажите одну ссылку, несколько можно задать в быстром редактировании списка",
     ),
-    "singleValueTip": m104,
+    "singleValueTip": m118,
     "size": MessageLookupByLibrary.simpleMessage("Размер"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage(
       "Пропускать проверку сертификата",
@@ -2430,7 +2506,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Отдача"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Скорость отдачи"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m105,
+    "urlTip": m119,
     "useHosts": MessageLookupByLibrary.simpleMessage("Использовать hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage(
       "Использовать системный hosts",
@@ -2465,8 +2541,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "«Записывать в систему» также устанавливает системные часы; Android это игнорирует.",
     ),
-    "yearsAgo": m106,
-    "yearsAgoShort": m107,
+    "yearsAgo": m120,
+    "yearsAgoShort": m121,
     "yes": MessageLookupByLibrary.simpleMessage("Да"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Упрощённый китайский"),
   };

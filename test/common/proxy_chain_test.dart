@@ -266,10 +266,9 @@ void main() {
         ),
       ]);
       expect(conflictResult.generatedGroupNames, isEmpty);
-      expect(
-        conflictResult.conflicts.map((c) => c.reason),
-        [ProxyChainConflictReason.conflictsWithGroup],
-      );
+      expect(conflictResult.conflicts.map((c) => c.reason), [
+        ProxyChainConflictReason.conflictsWithGroup,
+      ]);
       final groups = (conflictResult.config['proxy-groups'] as List)
           .cast<Map<String, dynamic>>();
       expect(groups.any((g) => g['name'] == 'dup (2)'), isFalse);
@@ -284,10 +283,9 @@ void main() {
         ),
       ]);
       expect(limitResult.generatedGroupNames, isEmpty);
-      expect(
-        limitResult.conflicts.map((c) => c.reason),
-        [ProxyChainConflictReason.sideCountLimit],
-      );
+      expect(limitResult.conflicts.map((c) => c.reason), [
+        ProxyChainConflictReason.sideCountLimit,
+      ]);
     });
 
     test('trims proxy and group names and keeps references valid', () {
@@ -476,14 +474,8 @@ void main() {
         ),
         ProxyChainValidationError.groupNotAllowedInHop,
       );
-      expect(
-        canSetProxyChainHopCounts(const [5, 5, 4]),
-        isTrue,
-      );
-      expect(
-        canSetProxyChainHopCounts(const [5, 5, 5]),
-        isFalse,
-      );
+      expect(canSetProxyChainHopCounts(const [5, 5, 4]), isTrue);
+      expect(canSetProxyChainHopCounts(const [5, 5, 5]), isFalse);
     });
   });
 

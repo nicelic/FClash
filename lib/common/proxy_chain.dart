@@ -319,19 +319,13 @@ Map<String, dynamic> normalizeConfigNames(Map<String, dynamic> rawConfig) {
   if (rawProxies is List) {
     nextConfig['proxies'] = [
       for (final entry in rawProxies)
-        if (entry is Map)
-          _normalizeProxyEntry(entry, resolveRef)
-        else
-          entry,
+        if (entry is Map) _normalizeProxyEntry(entry, resolveRef) else entry,
     ];
   }
   if (rawGroups is List) {
     nextConfig['proxy-groups'] = [
       for (final entry in rawGroups)
-        if (entry is Map)
-          _normalizeGroupEntry(entry, resolveRef)
-        else
-          entry,
+        if (entry is Map) _normalizeGroupEntry(entry, resolveRef) else entry,
     ];
   }
   if (renameMap.isNotEmpty) {

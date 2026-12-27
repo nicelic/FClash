@@ -15,6 +15,11 @@ _ProxyChain _$ProxyChainFromJson(Map<String, dynamic> json) => _ProxyChain(
           ?.map((e) => e as String)
           .toList() ??
       const [],
+  extraRelayHops:
+      (json['extraRelayHops'] as List<dynamic>?)
+          ?.map((e) => (e as List<dynamic>).map((e) => e as String).toList())
+          .toList() ??
+      const [],
   landingNodes:
       (json['landingNodes'] as List<dynamic>?)
           ?.map((e) => e as String)
@@ -44,6 +49,7 @@ Map<String, dynamic> _$ProxyChainToJson(_ProxyChain instance) =>
       'profileId': instance.profileId,
       'name': instance.name,
       'relayNodes': instance.relayNodes,
+      'extraRelayHops': instance.extraRelayHops,
       'landingNodes': instance.landingNodes,
       'strategy': _$ProxyChainStrategyEnumMap[instance.strategy]!,
       'testUrl': instance.testUrl,

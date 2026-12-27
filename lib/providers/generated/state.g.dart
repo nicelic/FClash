@@ -3831,6 +3831,99 @@ final class RawProfileConfigFamily extends $Family
   String toString() => r'rawProfileConfigProvider';
 }
 
+/// Evaluates the active JS script and trims proxy/group names so chain UI
+/// matches the config built during profile setup.
+
+@ProviderFor(effectiveProfileConfig)
+final effectiveProfileConfigProvider = EffectiveProfileConfigFamily._();
+
+/// Evaluates the active JS script and trims proxy/group names so chain UI
+/// matches the config built during profile setup.
+
+final class EffectiveProfileConfigProvider
+    extends
+        $FunctionalProvider<
+          AsyncValue<Map<String, dynamic>>,
+          Map<String, dynamic>,
+          FutureOr<Map<String, dynamic>>
+        >
+    with
+        $FutureModifier<Map<String, dynamic>>,
+        $FutureProvider<Map<String, dynamic>> {
+  /// Evaluates the active JS script and trims proxy/group names so chain UI
+  /// matches the config built during profile setup.
+  EffectiveProfileConfigProvider._({
+    required EffectiveProfileConfigFamily super.from,
+    required int super.argument,
+  }) : super(
+         retry: null,
+         name: r'effectiveProfileConfigProvider',
+         isAutoDispose: true,
+         dependencies: null,
+         $allTransitiveDependencies: null,
+       );
+
+  @override
+  String debugGetCreateSourceHash() => _$effectiveProfileConfigHash();
+
+  @override
+  String toString() {
+    return r'effectiveProfileConfigProvider'
+        ''
+        '($argument)';
+  }
+
+  @$internal
+  @override
+  $FutureProviderElement<Map<String, dynamic>> $createElement(
+    $ProviderPointer pointer,
+  ) => $FutureProviderElement(pointer);
+
+  @override
+  FutureOr<Map<String, dynamic>> create(Ref ref) {
+    final argument = this.argument as int;
+    return effectiveProfileConfig(ref, argument);
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EffectiveProfileConfigProvider &&
+        other.argument == argument;
+  }
+
+  @override
+  int get hashCode {
+    return argument.hashCode;
+  }
+}
+
+String _$effectiveProfileConfigHash() =>
+    r'd869ae85956c154ff8af897643c53f62a35fe10c';
+
+/// Evaluates the active JS script and trims proxy/group names so chain UI
+/// matches the config built during profile setup.
+
+final class EffectiveProfileConfigFamily extends $Family
+    with $FunctionalFamilyOverride<FutureOr<Map<String, dynamic>>, int> {
+  EffectiveProfileConfigFamily._()
+    : super(
+        retry: null,
+        name: r'effectiveProfileConfigProvider',
+        dependencies: null,
+        $allTransitiveDependencies: null,
+        isAutoDispose: true,
+      );
+
+  /// Evaluates the active JS script and trims proxy/group names so chain UI
+  /// matches the config built during profile setup.
+
+  EffectiveProfileConfigProvider call(int profileId) =>
+      EffectiveProfileConfigProvider._(argument: profileId, from: this);
+
+  @override
+  String toString() => r'effectiveProfileConfigProvider';
+}
+
 @ProviderFor(setupState)
 final setupStateProvider = SetupStateFamily._();
 

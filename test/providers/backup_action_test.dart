@@ -575,14 +575,12 @@ void main() {
           RestoreOption.onlyProfiles,
         );
 
-        final restoredProfile = (await testDatabase.profilesDao.query().get())
-            .single;
+        final restoredProfile =
+            (await testDatabase.profilesDao.query().get()).single;
         expect(restoredProfile.currentGroupName, 'ChainA (2)');
         expect(restoredProfile.selectedMap['Selector'], 'ChainA (2)');
-        final restoredRule = (await testDatabase.rulesDao
-                .queryProfileRules(1)
-                .get())
-            .single;
+        final restoredRule =
+            (await testDatabase.rulesDao.queryProfileRules(1).get()).single;
         expect(restoredRule.ruleTarget, 'ChainA (2)');
       },
     );

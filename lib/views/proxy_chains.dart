@@ -871,11 +871,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                     onAdd: () => _pickNodes(stageIndex: 0),
                                     onRemove: (name) =>
                                         _removeNode(name, stageIndex: 0),
-                                    onMove: (index, delta) => _moveNode(
-                                      index,
-                                      delta,
-                                      stageIndex: 0,
-                                    ),
+                                    onMove: (index, delta) =>
+                                        _moveNode(index, delta, stageIndex: 0),
                                   ),
                                   for (
                                     var i = 0;

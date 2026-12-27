@@ -282,10 +282,7 @@ class BackupAction extends _$BackupAction {
     return rule.copyWith(ruleTarget: nextTarget);
   }
 
-  ({
-    List<ProxyChain> chains,
-    Map<int, Map<String, String>> renamedByProfile,
-  })
+  ({List<ProxyChain> chains, Map<int, Map<String, String>> renamedByProfile})
   _normalizeRestoredProxyChains({
     required List<ProxyChain> existing,
     required List<ProxyChain> incoming,
@@ -330,10 +327,8 @@ class BackupAction extends _$BackupAction {
           !incomingClaimedByProfile
               .putIfAbsent(chain.profileId, () => {})
               .contains(rawTrimmed)) {
-        renamedByProfile.putIfAbsent(
-          chain.profileId,
-          () => {},
-        )[rawTrimmed] = candidate;
+        renamedByProfile.putIfAbsent(chain.profileId, () => {})[rawTrimmed] =
+            candidate;
       }
       if (rawTrimmed.isNotEmpty) {
         incomingClaimedByProfile

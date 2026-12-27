@@ -984,7 +984,7 @@ final class ProxyChainsProvider
   }
 }
 
-String _$proxyChainsHash() => r'ae58e1eccd0663d699ca94a1bb689f0471072060';
+String _$proxyChainsHash() => r'2439cac17e3f5c4420050005d95ef2a2adeeaaf6';
 
 final class ProxyChainsFamily extends $Family
     with
@@ -1080,7 +1080,7 @@ final class ProtocolParamOverridesProvider
 }
 
 String _$protocolParamOverridesHash() =>
-    r'82b92588075684da10c85add67914a301b001d53';
+    r'0022ce5ab4add634d32d42078d6f0cecb8629313';
 
 final class ProtocolParamOverridesFamily extends $Family
     with

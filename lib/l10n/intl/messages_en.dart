@@ -246,46 +246,81 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m90(names) =>
       "Removed chained proxies with no available nodes: ${names}.";
 
-  static String m91(count) => "${count} chains";
+  static String m91(max) =>
+      "Multi-hop chains cannot exceed ${max} combinations. Reduce node counts on some hops.";
 
-  static String m92(name) =>
+  static String m92(name, detail) =>
+      "${name} (derived name collides with ${detail})";
+
+  static String m93(name) => "${name} (duplicate chain name)";
+
+  static String m94(name, detail) =>
+      "${name} (duplicate node after trimming: ${detail})";
+
+  static String m95(name) => "${name} (reserved name or internal prefix)";
+
+  static String m96(name) => "${name} (conflicts with existing group)";
+
+  static String m97(name) => "${name} (conflicts with existing node)";
+
+  static String m98(count) => "${count} chains";
+
+  static String m99(name) =>
       "Delete chained proxy \"${name}\" and clear its selections?";
 
-  static String m93(details) =>
+  static String m100(hops) => "${hops} hops";
+
+  static String m101(max) => "A chain supports at most ${max} hops.";
+
+  static String m102(details) =>
+      "Chained proxy name conflicts detected: ${details}.";
+
+  static String m103(details) =>
       "Removed missing nodes from chained proxies: ${details}.";
 
-  static String m94(count) => "${count} selected";
+  static String m104(index) => "Relay hop ${index}";
 
-  static String m95(label) =>
+  static String m105(count, names) =>
+      "${count} added rules still reference removed chains (${names}).";
+
+  static String m106(error) =>
+      "Script evaluation failed; skipped chained proxy cleanup: ${error}";
+
+  static String m107(count) => "${count} selected";
+
+  static String m108(count) =>
+      "This subscription returned only ${count} nodes with no overlap with existing chains, so automatic cleanup was skipped.";
+
+  static String m109(label) =>
       "${label} is still named by rules, proxy groups, dialer proxies, DNS or NTP in this profile, which stop working once it is deleted. Are you sure you want to delete it?";
 
-  static String m96(count, label) =>
+  static String m110(count, label) =>
       "${Intl.plural(count, one: '1 rule', other: '${label} rules')}";
 
-  static String m97(appName) => "${appName} (Safe mode)";
+  static String m111(appName) => "${appName} (Safe mode)";
 
-  static String m98(count) =>
+  static String m112(count) =>
       "${Intl.plural(count, one: '1 second', other: '${count} seconds')}";
 
-  static String m99(count) => "${count} in effect";
+  static String m113(count) => "${count} in effect";
 
-  static String m100(count) => "${count} selected";
+  static String m114(count) => "${count} selected";
 
-  static String m101(time) => "Checked at ${time}";
+  static String m115(time) => "Checked at ${time}";
 
-  static String m102(count) =>
+  static String m116(count) =>
       "${Intl.plural(count, one: '1 setting', other: '${count} settings')}";
 
-  static String m103(link) => "No proxy could be read from ${link}";
+  static String m117(link) => "No proxy could be read from ${link}";
 
-  static String m104(label) => "${label} must be a single item";
+  static String m118(label) => "${label} must be a single item";
 
-  static String m105(label) => "${label} must be a URL";
+  static String m119(label) => "${label} must be a URL";
 
-  static String m106(count) =>
+  static String m120(count) =>
       "${Intl.plural(count, one: '1 year ago', other: '${count} years ago')}";
 
-  static String m107(count) => "${Intl.plural(count, other: '${count}y ago')}";
+  static String m121(count) => "${Intl.plural(count, other: '${count}y ago')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -1753,24 +1788,45 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxiesRemovedTip": m88,
     "proxiesReplacedTip": m89,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("Add chain"),
+    "proxyChainAddRelayHop": MessageLookupByLibrary.simpleMessage(
+      "Add relay hop",
+    ),
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "With 2 or more nodes, mihomo automatically enables URL health checks using the settings below.",
     ),
     "proxyChainAutoRemovedTip": m90,
-    "proxyChainCount": m91,
+    "proxyChainCombinationLimitTip": m91,
+    "proxyChainConflictDerivedCollision": m92,
+    "proxyChainConflictDuplicateChain": m93,
+    "proxyChainConflictDuplicateProxy": m94,
+    "proxyChainConflictReserved": m95,
+    "proxyChainConflictWithGroup": m96,
+    "proxyChainConflictWithNode": m97,
+    "proxyChainCount": m98,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "Custom profiles configure dialer proxies directly in the profile editor.",
     ),
-    "proxyChainDeleteConfirm": m92,
+    "proxyChainDeleteConfirm": m99,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "When both sides have more than 1 node, each side is capped at 10. Remove extra nodes on the other side first.",
     ),
     "proxyChainEmpty": MessageLookupByLibrary.simpleMessage(
       "No chained proxies for this profile",
     ),
+    "proxyChainEntryGroupHint": MessageLookupByLibrary.simpleMessage(
+      "The first relay hop can select nodes or proxy groups; later hops and landing support nodes only.",
+    ),
+    "proxyChainExternalChangedWarning": MessageLookupByLibrary.simpleMessage(
+      "This chain was updated in the background while editing. Reload the latest version before saving to avoid overwriting pruned nodes.",
+    ),
+    "proxyChainGroupEntryOnlyError": MessageLookupByLibrary.simpleMessage(
+      "Only the first relay hop can use a proxy group; later hops and landing must use concrete nodes.",
+    ),
+    "proxyChainGroupTag": MessageLookupByLibrary.simpleMessage("Group"),
     "proxyChainHighCountTip": MessageLookupByLibrary.simpleMessage(
       "Large node count may take longer per probe round; consider a larger interval.",
     ),
+    "proxyChainHopCountSummary": m100,
     "proxyChainHttpUrlWarning": MessageLookupByLibrary.simpleMessage(
       "HTTPS is recommended; some providers hijack repeated HTTP probe requests.",
     ),
@@ -1787,7 +1843,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainLazyDesc": MessageLookupByLibrary.simpleMessage(
       "Skip periodic checks while idle until new traffic arrives",
     ),
+    "proxyChainMaxHopsTip": m101,
+    "proxyChainMissingNodeTag": MessageLookupByLibrary.simpleMessage("Missing"),
     "proxyChainName": MessageLookupByLibrary.simpleMessage("Chain name"),
+    "proxyChainNameConflictTip": m102,
     "proxyChainNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Name conflicts with an existing chain, node, or group",
     ),
@@ -1797,21 +1856,35 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNoProfile": MessageLookupByLibrary.simpleMessage(
       "Add or select a profile first",
     ),
-    "proxyChainNodesPrunedTip": m93,
+    "proxyChainNodesOverlapError": MessageLookupByLibrary.simpleMessage(
+      "The same node cannot be used in multiple stages of a chain.",
+    ),
+    "proxyChainNodesPrunedTip": m103,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "Select at least one relay node and one landing node",
     ),
+    "proxyChainOverwriteConfirm": MessageLookupByLibrary.simpleMessage(
+      "This chain changed in the background while editing. Overwrite it with your current edits?",
+    ),
+    "proxyChainRelayHopLabel": m104,
     "proxyChainRelayNodes": MessageLookupByLibrary.simpleMessage("Relay nodes"),
+    "proxyChainReloadLatest": MessageLookupByLibrary.simpleMessage(
+      "Reload latest",
+    ),
+    "proxyChainRemoveHop": MessageLookupByLibrary.simpleMessage("Remove hop"),
+    "proxyChainRulesAffectedTip": m105,
+    "proxyChainScriptEvalFailedTip": m106,
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage(
       "Select nodes",
     ),
-    "proxyChainSelectedCount": m94,
+    "proxyChainSelectedCount": m107,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "A single relay and landing node skips automatic URL health checks.",
     ),
     "proxyChainSkippedEmptyTip": MessageLookupByLibrary.simpleMessage(
       "Subscription returned no proxies; existing chained proxies were kept.",
     ),
+    "proxyChainSkippedShrinkTip": m108,
     "proxyChainStrategy": MessageLookupByLibrary.simpleMessage(
       "Selection strategy",
     ),
@@ -1841,7 +1914,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage(
       "Proxy group is empty",
     ),
-    "proxyGroupInUse": m95,
+    "proxyGroupInUse": m109,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Duplicate proxy group name",
     ),
@@ -2083,10 +2156,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "The rule must start with a supported type, such as DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("Rules"),
-    "rulesCount": m96,
+    "rulesCount": m110,
     "runTime": MessageLookupByLibrary.simpleMessage("Run time"),
     "safeMode": MessageLookupByLibrary.simpleMessage("Safe mode"),
-    "safeModeAppTitle": m97,
+    "safeModeAppTitle": m111,
     "save": MessageLookupByLibrary.simpleMessage("Save"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("Save the changes?"),
     "script": MessageLookupByLibrary.simpleMessage("Script"),
@@ -2098,9 +2171,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Search"),
     "seconds": MessageLookupByLibrary.simpleMessage("seconds"),
-    "secondsCount": m98,
+    "secondsCount": m112,
     "secretKey": MessageLookupByLibrary.simpleMessage("Key"),
-    "sectionsInEffect": m99,
+    "sectionsInEffect": m113,
     "selectAll": MessageLookupByLibrary.simpleMessage("Select all"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("Select profile"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Select proxies"),
@@ -2117,13 +2190,13 @@ class MessageLookup extends MessageLookupByLibrary {
       "Please select a sub-rule",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Selected"),
-    "selectedCountTitle": m100,
+    "selectedCountTitle": m114,
     "server": MessageLookupByLibrary.simpleMessage("Server"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("Available"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("Blocked"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("Check"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("Check all"),
-    "serviceCheckedAt": m101,
+    "serviceCheckedAt": m115,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("Coming soon"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage(
       "Disallowed ISP",
@@ -2144,8 +2217,8 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "settingEntries": MessageLookupByLibrary.simpleMessage("settings"),
     "settings": MessageLookupByLibrary.simpleMessage("Settings"),
-    "settingsCount": m102,
-    "shareLinkUnreadable": m103,
+    "settingsCount": m116,
+    "shareLinkUnreadable": m117,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage(
       "No proxy could be read from the links",
     ),
@@ -2173,7 +2246,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "Enter one link here; edit several from the quick edit of the list",
     ),
-    "singleValueTip": m104,
+    "singleValueTip": m118,
     "size": MessageLookupByLibrary.simpleMessage("Size"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage(
       "Skip certificate verification",
@@ -2318,7 +2391,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Upload"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Upload bandwidth"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m105,
+    "urlTip": m119,
     "useHosts": MessageLookupByLibrary.simpleMessage("Use hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("Use system hosts"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("Used traffic"),
@@ -2345,8 +2418,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "Write to system also sets the system clock; Android ignores it.",
     ),
-    "yearsAgo": m106,
-    "yearsAgoShort": m107,
+    "yearsAgo": m120,
+    "yearsAgoShort": m121,
     "yes": MessageLookupByLibrary.simpleMessage("Yes"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Simplified Chinese"),
   };

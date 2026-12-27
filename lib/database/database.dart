@@ -168,10 +168,10 @@ class Database extends _$Database {
         suffix++;
       }
       if (candidate != rawName) {
-        await customStatement(
-          'UPDATE proxy_chains SET name = ? WHERE id = ?',
-          [candidate, id],
-        );
+        await customStatement('UPDATE proxy_chains SET name = ? WHERE id = ?', [
+          candidate,
+          id,
+        ]);
       }
     }
   }

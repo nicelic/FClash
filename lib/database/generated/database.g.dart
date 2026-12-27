@@ -4497,6 +4497,19 @@ class $ProxyChainsTable extends ProxyChains
         requiredDuringInsert: true,
       ).withConverter<List<String>>($ProxyChainsTable.$converterrelayNodes);
   @override
+  late final GeneratedColumnWithTypeConverter<List<List<String>>, String>
+  extraRelayHops =
+      GeneratedColumn<String>(
+        'extra_relay_hops',
+        aliasedName,
+        false,
+        type: DriftSqlType.string,
+        requiredDuringInsert: false,
+        defaultValue: const Constant('[]'),
+      ).withConverter<List<List<String>>>(
+        $ProxyChainsTable.$converterextraRelayHops,
+      );
+  @override
   late final GeneratedColumnWithTypeConverter<List<String>, String>
   landingNodes = GeneratedColumn<String>(
     'landing_nodes',
@@ -4621,6 +4634,7 @@ class $ProxyChainsTable extends ProxyChains
     profileId,
     name,
     relayNodes,
+    extraRelayHops,
     landingNodes,
     strategy,
     testUrl,
@@ -4746,6 +4760,10 @@ class $ProxyChainsTable extends ProxyChains
   @override
   Set<GeneratedColumn> get $primaryKey => {id};
   @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {profileId, name},
+  ];
+  @override
   RawProxyChain map(Map<String, dynamic> data, {String? tablePrefix}) {
     final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
     return RawProxyChain(
@@ -4765,6 +4783,12 @@ class $ProxyChainsTable extends ProxyChains
         attachedDatabase.typeMapping.read(
           DriftSqlType.string,
           data['${effectivePrefix}relay_nodes'],
+        )!,
+      ),
+      extraRelayHops: $ProxyChainsTable.$converterextraRelayHops.fromSql(
+        attachedDatabase.typeMapping.read(
+          DriftSqlType.string,
+          data['${effectivePrefix}extra_relay_hops'],
         )!,
       ),
       landingNodes: $ProxyChainsTable.$converterlandingNodes.fromSql(
@@ -4825,6 +4849,8 @@ class $ProxyChainsTable extends ProxyChains
 
   static TypeConverter<List<String>, String> $converterrelayNodes =
       const StringListConverter();
+  static TypeConverter<List<List<String>>, String> $converterextraRelayHops =
+      const StringListListConverter();
   static TypeConverter<List<String>, String> $converterlandingNodes =
       const StringListConverter();
   static JsonTypeConverter2<ProxyChainStrategy, String, String>
@@ -4838,6 +4864,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
   final int profileId;
   final String name;
   final List<String> relayNodes;
+  final List<List<String>> extraRelayHops;
   final List<String> landingNodes;
   final ProxyChainStrategy strategy;
   final String testUrl;
@@ -4854,6 +4881,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     required this.profileId,
     required this.name,
     required this.relayNodes,
+    required this.extraRelayHops,
     required this.landingNodes,
     required this.strategy,
     required this.testUrl,
@@ -4875,6 +4903,11 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     {
       map['relay_nodes'] = Variable<String>(
         $ProxyChainsTable.$converterrelayNodes.toSql(relayNodes),
+      );
+    }
+    {
+      map['extra_relay_hops'] = Variable<String>(
+        $ProxyChainsTable.$converterextraRelayHops.toSql(extraRelayHops),
       );
     }
     {
@@ -4907,6 +4940,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       profileId: Value(profileId),
       name: Value(name),
       relayNodes: Value(relayNodes),
+      extraRelayHops: Value(extraRelayHops),
       landingNodes: Value(landingNodes),
       strategy: Value(strategy),
       testUrl: Value(testUrl),
@@ -4933,6 +4967,9 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       profileId: serializer.fromJson<int>(json['profileId']),
       name: serializer.fromJson<String>(json['name']),
       relayNodes: serializer.fromJson<List<String>>(json['relayNodes']),
+      extraRelayHops: serializer.fromJson<List<List<String>>>(
+        json['extraRelayHops'],
+      ),
       landingNodes: serializer.fromJson<List<String>>(json['landingNodes']),
       strategy: $ProxyChainsTable.$converterstrategy.fromJson(
         serializer.fromJson<String>(json['strategy']),
@@ -4956,6 +4993,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       'profileId': serializer.toJson<int>(profileId),
       'name': serializer.toJson<String>(name),
       'relayNodes': serializer.toJson<List<String>>(relayNodes),
+      'extraRelayHops': serializer.toJson<List<List<String>>>(extraRelayHops),
       'landingNodes': serializer.toJson<List<String>>(landingNodes),
       'strategy': serializer.toJson<String>(
         $ProxyChainsTable.$converterstrategy.toJson(strategy),
@@ -4977,6 +5015,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     int? profileId,
     String? name,
     List<String>? relayNodes,
+    List<List<String>>? extraRelayHops,
     List<String>? landingNodes,
     ProxyChainStrategy? strategy,
     String? testUrl,
@@ -4993,6 +5032,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     profileId: profileId ?? this.profileId,
     name: name ?? this.name,
     relayNodes: relayNodes ?? this.relayNodes,
+    extraRelayHops: extraRelayHops ?? this.extraRelayHops,
     landingNodes: landingNodes ?? this.landingNodes,
     strategy: strategy ?? this.strategy,
     testUrl: testUrl ?? this.testUrl,
@@ -5013,6 +5053,9 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       relayNodes: data.relayNodes.present
           ? data.relayNodes.value
           : this.relayNodes,
+      extraRelayHops: data.extraRelayHops.present
+          ? data.extraRelayHops.value
+          : this.extraRelayHops,
       landingNodes: data.landingNodes.present
           ? data.landingNodes.value
           : this.landingNodes,
@@ -5042,6 +5085,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
           ..write('profileId: $profileId, ')
           ..write('name: $name, ')
           ..write('relayNodes: $relayNodes, ')
+          ..write('extraRelayHops: $extraRelayHops, ')
           ..write('landingNodes: $landingNodes, ')
           ..write('strategy: $strategy, ')
           ..write('testUrl: $testUrl, ')
@@ -5063,6 +5107,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     profileId,
     name,
     relayNodes,
+    extraRelayHops,
     landingNodes,
     strategy,
     testUrl,
@@ -5083,6 +5128,7 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
           other.profileId == this.profileId &&
           other.name == this.name &&
           other.relayNodes == this.relayNodes &&
+          other.extraRelayHops == this.extraRelayHops &&
           other.landingNodes == this.landingNodes &&
           other.strategy == this.strategy &&
           other.testUrl == this.testUrl &&
@@ -5101,6 +5147,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
   final Value<int> profileId;
   final Value<String> name;
   final Value<List<String>> relayNodes;
+  final Value<List<List<String>>> extraRelayHops;
   final Value<List<String>> landingNodes;
   final Value<ProxyChainStrategy> strategy;
   final Value<String> testUrl;
@@ -5117,6 +5164,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     this.profileId = const Value.absent(),
     this.name = const Value.absent(),
     this.relayNodes = const Value.absent(),
+    this.extraRelayHops = const Value.absent(),
     this.landingNodes = const Value.absent(),
     this.strategy = const Value.absent(),
     this.testUrl = const Value.absent(),
@@ -5134,6 +5182,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     required int profileId,
     required String name,
     required List<String> relayNodes,
+    this.extraRelayHops = const Value.absent(),
     required List<String> landingNodes,
     required ProxyChainStrategy strategy,
     required String testUrl,
@@ -5163,6 +5212,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     Expression<int>? profileId,
     Expression<String>? name,
     Expression<String>? relayNodes,
+    Expression<String>? extraRelayHops,
     Expression<String>? landingNodes,
     Expression<String>? strategy,
     Expression<String>? testUrl,
@@ -5180,6 +5230,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
       if (profileId != null) 'profile_id': profileId,
       if (name != null) 'name': name,
       if (relayNodes != null) 'relay_nodes': relayNodes,
+      if (extraRelayHops != null) 'extra_relay_hops': extraRelayHops,
       if (landingNodes != null) 'landing_nodes': landingNodes,
       if (strategy != null) 'strategy': strategy,
       if (testUrl != null) 'test_url': testUrl,
@@ -5199,6 +5250,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     Value<int>? profileId,
     Value<String>? name,
     Value<List<String>>? relayNodes,
+    Value<List<List<String>>>? extraRelayHops,
     Value<List<String>>? landingNodes,
     Value<ProxyChainStrategy>? strategy,
     Value<String>? testUrl,
@@ -5216,6 +5268,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
       profileId: profileId ?? this.profileId,
       name: name ?? this.name,
       relayNodes: relayNodes ?? this.relayNodes,
+      extraRelayHops: extraRelayHops ?? this.extraRelayHops,
       landingNodes: landingNodes ?? this.landingNodes,
       strategy: strategy ?? this.strategy,
       testUrl: testUrl ?? this.testUrl,
@@ -5245,6 +5298,11 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     if (relayNodes.present) {
       map['relay_nodes'] = Variable<String>(
         $ProxyChainsTable.$converterrelayNodes.toSql(relayNodes.value),
+      );
+    }
+    if (extraRelayHops.present) {
+      map['extra_relay_hops'] = Variable<String>(
+        $ProxyChainsTable.$converterextraRelayHops.toSql(extraRelayHops.value),
       );
     }
     if (landingNodes.present) {
@@ -5294,6 +5352,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
           ..write('profileId: $profileId, ')
           ..write('name: $name, ')
           ..write('relayNodes: $relayNodes, ')
+          ..write('extraRelayHops: $extraRelayHops, ')
           ..write('landingNodes: $landingNodes, ')
           ..write('strategy: $strategy, ')
           ..write('testUrl: $testUrl, ')
@@ -9797,6 +9856,7 @@ typedef $$ProxyChainsTableCreateCompanionBuilder =
       required int profileId,
       required String name,
       required List<String> relayNodes,
+      Value<List<List<String>>> extraRelayHops,
       required List<String> landingNodes,
       required ProxyChainStrategy strategy,
       required String testUrl,
@@ -9815,6 +9875,7 @@ typedef $$ProxyChainsTableUpdateCompanionBuilder =
       Value<int> profileId,
       Value<String> name,
       Value<List<String>> relayNodes,
+      Value<List<List<String>>> extraRelayHops,
       Value<List<String>> landingNodes,
       Value<ProxyChainStrategy> strategy,
       Value<String> testUrl,
@@ -9872,6 +9933,12 @@ class $$ProxyChainsTableFilterComposer
   ColumnWithTypeConverterFilters<List<String>, List<String>, String>
   get relayNodes => $composableBuilder(
     column: $table.relayNodes,
+    builder: (column) => ColumnWithTypeConverterFilters(column),
+  );
+
+  ColumnWithTypeConverterFilters<List<List<String>>, List<List<String>>, String>
+  get extraRelayHops => $composableBuilder(
+    column: $table.extraRelayHops,
     builder: (column) => ColumnWithTypeConverterFilters(column),
   );
 
@@ -9980,6 +10047,11 @@ class $$ProxyChainsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get extraRelayHops => $composableBuilder(
+    column: $table.extraRelayHops,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get landingNodes => $composableBuilder(
     column: $table.landingNodes,
     builder: (column) => ColumnOrderings(column),
@@ -10080,6 +10152,12 @@ class $$ProxyChainsTableAnnotationComposer
         builder: (column) => column,
       );
 
+  GeneratedColumnWithTypeConverter<List<List<String>>, String>
+  get extraRelayHops => $composableBuilder(
+    column: $table.extraRelayHops,
+    builder: (column) => column,
+  );
+
   GeneratedColumnWithTypeConverter<List<String>, String> get landingNodes =>
       $composableBuilder(
         column: $table.landingNodes,
@@ -10178,6 +10256,7 @@ class $$ProxyChainsTableTableManager
                 Value<int> profileId = const Value.absent(),
                 Value<String> name = const Value.absent(),
                 Value<List<String>> relayNodes = const Value.absent(),
+                Value<List<List<String>>> extraRelayHops = const Value.absent(),
                 Value<List<String>> landingNodes = const Value.absent(),
                 Value<ProxyChainStrategy> strategy = const Value.absent(),
                 Value<String> testUrl = const Value.absent(),
@@ -10194,6 +10273,7 @@ class $$ProxyChainsTableTableManager
                 profileId: profileId,
                 name: name,
                 relayNodes: relayNodes,
+                extraRelayHops: extraRelayHops,
                 landingNodes: landingNodes,
                 strategy: strategy,
                 testUrl: testUrl,
@@ -10212,6 +10292,7 @@ class $$ProxyChainsTableTableManager
                 required int profileId,
                 required String name,
                 required List<String> relayNodes,
+                Value<List<List<String>>> extraRelayHops = const Value.absent(),
                 required List<String> landingNodes,
                 required ProxyChainStrategy strategy,
                 required String testUrl,
@@ -10228,6 +10309,7 @@ class $$ProxyChainsTableTableManager
                 profileId: profileId,
                 name: name,
                 relayNodes: relayNodes,
+                extraRelayHops: extraRelayHops,
                 landingNodes: landingNodes,
                 strategy: strategy,
                 testUrl: testUrl,

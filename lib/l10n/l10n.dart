@@ -8057,6 +8057,246 @@ class AppLocalizations {
     );
   }
 
+  /// `This subscription returned only {count} nodes with no overlap with existing chains, so automatic cleanup was skipped.`
+  String proxyChainSkippedShrinkTip(Object count) {
+    return Intl.message(
+      'This subscription returned only $count nodes with no overlap with existing chains, so automatic cleanup was skipped.',
+      name: 'proxyChainSkippedShrinkTip',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Chained proxy name conflicts detected: {details}.`
+  String proxyChainNameConflictTip(Object details) {
+    return Intl.message(
+      'Chained proxy name conflicts detected: $details.',
+      name: 'proxyChainNameConflictTip',
+      desc: '',
+      args: [details],
+    );
+  }
+
+  /// `{count} added rules still reference removed chains ({names}).`
+  String proxyChainRulesAffectedTip(Object count, Object names) {
+    return Intl.message(
+      '$count added rules still reference removed chains ($names).',
+      name: 'proxyChainRulesAffectedTip',
+      desc: '',
+      args: [count, names],
+    );
+  }
+
+  /// `Missing`
+  String get proxyChainMissingNodeTag {
+    return Intl.message(
+      'Missing',
+      name: 'proxyChainMissingNodeTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This chain was updated in the background while editing. Reload the latest version before saving to avoid overwriting pruned nodes.`
+  String get proxyChainExternalChangedWarning {
+    return Intl.message(
+      'This chain was updated in the background while editing. Reload the latest version before saving to avoid overwriting pruned nodes.',
+      name: 'proxyChainExternalChangedWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reload latest`
+  String get proxyChainReloadLatest {
+    return Intl.message(
+      'Reload latest',
+      name: 'proxyChainReloadLatest',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `This chain changed in the background while editing. Overwrite it with your current edits?`
+  String get proxyChainOverwriteConfirm {
+    return Intl.message(
+      'This chain changed in the background while editing. Overwrite it with your current edits?',
+      name: 'proxyChainOverwriteConfirm',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The same node cannot be used in multiple stages of a chain.`
+  String get proxyChainNodesOverlapError {
+    return Intl.message(
+      'The same node cannot be used in multiple stages of a chain.',
+      name: 'proxyChainNodesOverlapError',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Script evaluation failed; skipped chained proxy cleanup: {error}`
+  String proxyChainScriptEvalFailedTip(Object error) {
+    return Intl.message(
+      'Script evaluation failed; skipped chained proxy cleanup: $error',
+      name: 'proxyChainScriptEvalFailedTip',
+      desc: '',
+      args: [error],
+    );
+  }
+
+  /// `{name} (derived name collides with {detail})`
+  String proxyChainConflictDerivedCollision(Object name, Object detail) {
+    return Intl.message(
+      '$name (derived name collides with $detail)',
+      name: 'proxyChainConflictDerivedCollision',
+      desc: '',
+      args: [name, detail],
+    );
+  }
+
+  /// `{name} (duplicate node after trimming: {detail})`
+  String proxyChainConflictDuplicateProxy(Object name, Object detail) {
+    return Intl.message(
+      '$name (duplicate node after trimming: $detail)',
+      name: 'proxyChainConflictDuplicateProxy',
+      desc: '',
+      args: [name, detail],
+    );
+  }
+
+  /// `{name} (reserved name or internal prefix)`
+  String proxyChainConflictReserved(Object name) {
+    return Intl.message(
+      '$name (reserved name or internal prefix)',
+      name: 'proxyChainConflictReserved',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `{name} (conflicts with existing node)`
+  String proxyChainConflictWithNode(Object name) {
+    return Intl.message(
+      '$name (conflicts with existing node)',
+      name: 'proxyChainConflictWithNode',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `{name} (conflicts with existing group)`
+  String proxyChainConflictWithGroup(Object name) {
+    return Intl.message(
+      '$name (conflicts with existing group)',
+      name: 'proxyChainConflictWithGroup',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `{name} (duplicate chain name)`
+  String proxyChainConflictDuplicateChain(Object name) {
+    return Intl.message(
+      '$name (duplicate chain name)',
+      name: 'proxyChainConflictDuplicateChain',
+      desc: '',
+      args: [name],
+    );
+  }
+
+  /// `Add relay hop`
+  String get proxyChainAddRelayHop {
+    return Intl.message(
+      'Add relay hop',
+      name: 'proxyChainAddRelayHop',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Relay hop {index}`
+  String proxyChainRelayHopLabel(Object index) {
+    return Intl.message(
+      'Relay hop $index',
+      name: 'proxyChainRelayHopLabel',
+      desc: '',
+      args: [index],
+    );
+  }
+
+  /// `Remove hop`
+  String get proxyChainRemoveHop {
+    return Intl.message(
+      'Remove hop',
+      name: 'proxyChainRemoveHop',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{hops} hops`
+  String proxyChainHopCountSummary(Object hops) {
+    return Intl.message(
+      '$hops hops',
+      name: 'proxyChainHopCountSummary',
+      desc: '',
+      args: [hops],
+    );
+  }
+
+  /// `A chain supports at most {max} hops.`
+  String proxyChainMaxHopsTip(Object max) {
+    return Intl.message(
+      'A chain supports at most $max hops.',
+      name: 'proxyChainMaxHopsTip',
+      desc: '',
+      args: [max],
+    );
+  }
+
+  /// `Only the first relay hop can use a proxy group; later hops and landing must use concrete nodes.`
+  String get proxyChainGroupEntryOnlyError {
+    return Intl.message(
+      'Only the first relay hop can use a proxy group; later hops and landing must use concrete nodes.',
+      name: 'proxyChainGroupEntryOnlyError',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Multi-hop chains cannot exceed {max} combinations. Reduce node counts on some hops.`
+  String proxyChainCombinationLimitTip(Object max) {
+    return Intl.message(
+      'Multi-hop chains cannot exceed $max combinations. Reduce node counts on some hops.',
+      name: 'proxyChainCombinationLimitTip',
+      desc: '',
+      args: [max],
+    );
+  }
+
+  /// `Group`
+  String get proxyChainGroupTag {
+    return Intl.message(
+      'Group',
+      name: 'proxyChainGroupTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `The first relay hop can select nodes or proxy groups; later hops and landing support nodes only.`
+  String get proxyChainEntryGroupHint {
+    return Intl.message(
+      'The first relay hop can select nodes or proxy groups; later hops and landing support nodes only.',
+      name: 'proxyChainEntryGroupHint',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `Group`
   String get profileGroup {
     return Intl.message('Group', name: 'profileGroup', desc: '', args: []);
