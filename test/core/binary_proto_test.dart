@@ -166,4 +166,42 @@ void main() {
     expect(delta.added.single.id, 'a1');
     expect(delta.added.single.metadata.host, 'example.com');
   });
+
+  test('rejects huge updates or closed counts before allocating', () {
+    final frame = Uint8List(binFrameHeaderSize + 25 + 4);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindConnDelta;
+    final view = ByteData.sublistView(frame);
+    view.setUint32(4, 1, Endian.little);
+    view.setUint32(binFrameHeaderSize + 25, 0xFFFFFFFF, Endian.little);
+    expect(
+      () => decodeBinaryConnectionsDeltaPayload(
+        frame,
+        binFrameHeaderSize,
+        decoder,
+      ),
+      throwsFormatException,
+    );
+
+    final closedFrame = Uint8List(binFrameHeaderSize + 25 + 8);
+    closedFrame[0] = binFrameMagic;
+    closedFrame[1] = binFrameVersion;
+    closedFrame[2] = binKindConnDelta;
+    final closedView = ByteData.sublistView(closedFrame);
+    closedView.setUint32(4, 1, Endian.little);
+    closedView.setUint32(
+      binFrameHeaderSize + 25 + 4,
+      0xFFFFFFFF,
+      Endian.little,
+    );
+    expect(
+      () => decodeBinaryConnectionsDeltaPayload(
+        closedFrame,
+        binFrameHeaderSize,
+        decoder,
+      ),
+      throwsFormatException,
+    );
+  });
 }

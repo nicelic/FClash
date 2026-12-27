@@ -64,6 +64,28 @@ func TestShmProducerWriteWrapAndDoorbell(t *testing.T) {
 	if _, ok := p.tryWrite([]byte("after-close")); ok {
 		t.Fatal("expected write after close to fail")
 	}
+	p.armDoorbell()
+	if got := atomic.LoadUint32(p.waitingPtr()); got != 0 {
+		t.Fatalf("armDoorbell after close set waiting=%d, want 0", got)
+	}
+}
+
+func TestShmArmDoorbellAndControlFrameBypass(t *testing.T) {
+	p := newTestShmProducer(shmMinCapacity)
+	if ring, ok := p.tryWrite([]byte("first")); !ok || ring {
+		t.Fatalf("first write: ring=%v ok=%v, want false, true", ring, ok)
+	}
+	p.armDoorbell()
+	if ring, ok := p.tryWrite([]byte("second")); !ok || !ring {
+		t.Fatalf("second write after armDoorbell: ring=%v ok=%v, want true, true", ring, ok)
+	}
+	if !isBinaryControlFrame(encodeBinaryControl(binCtrlShmReady, 0, nil)) {
+		t.Fatal("expected binCtrlShmReady to be recognized as control frame")
+	}
+	if isBinaryControlFrame(encodeBinaryTraffic(1, 2, 3)) {
+		t.Fatal("did not expect traffic frame to be classified as control frame")
+	}
+	_ = p.close()
 }
 
 func TestAttachShmRejectsInvalidPath(t *testing.T) {

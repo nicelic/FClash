@@ -7,6 +7,13 @@ import 'package:rust_api/rust_api.dart';
 
 typedef IpcServerBinder = Future<IpcServer> Function(String address);
 
+typedef RawNativeFrameHandler =
+    bool Function(int address, int length, int capacity, int freeFnAddress);
+
+abstract interface class NativeFrameTransport {
+  void setRawFrameHandler(RawNativeFrameHandler? handler);
+}
+
 enum DesktopTransportState { idle, starting, ready, connected, failed, closed }
 
 sealed class DesktopTransportEvent {
@@ -56,7 +63,8 @@ abstract interface class DesktopCoreTransport {
   Future<void> close();
 }
 
-final class DesktopCoreTransportBinding implements DesktopCoreTransport {
+final class DesktopCoreTransportBinding
+    implements DesktopCoreTransport, NativeFrameTransport {
   DesktopCoreTransport _transport;
   final StreamController<DesktopTransportEvent> _eventController =
       StreamController<DesktopTransportEvent>.broadcast();
@@ -64,11 +72,20 @@ final class DesktopCoreTransportBinding implements DesktopCoreTransport {
       StreamController<Uint8List>.broadcast();
   StreamSubscription<DesktopTransportEvent>? _eventSubscription;
   StreamSubscription<Uint8List>? _frameSubscription;
+  RawNativeFrameHandler? _rawFrameHandler;
   Future<void>? _closeOperation;
 
   DesktopCoreTransportBinding(DesktopCoreTransport transport)
     : _transport = transport {
     _bind(transport);
+  }
+
+  @override
+  void setRawFrameHandler(RawNativeFrameHandler? handler) {
+    _rawFrameHandler = handler;
+    if (_transport case final NativeFrameTransport native) {
+      native.setRawFrameHandler(handler);
+    }
   }
 
   void _bind(DesktopCoreTransport transport) {
@@ -80,9 +97,15 @@ final class DesktopCoreTransportBinding implements DesktopCoreTransport {
       _frameController.add,
       onError: _frameController.addError,
     );
+    if (transport case final NativeFrameTransport native) {
+      native.setRawFrameHandler(_rawFrameHandler);
+    }
   }
 
   Future<void> _unbind() async {
+    if (_transport case final NativeFrameTransport native) {
+      native.setRawFrameHandler(null);
+    }
     await _eventSubscription?.cancel();
     await _frameSubscription?.cancel();
     _eventSubscription = null;
@@ -140,6 +163,7 @@ final class DesktopCoreTransportBinding implements DesktopCoreTransport {
   }
 
   Future<void> _close() async {
+    _rawFrameHandler = null;
     await _unbind();
     try {
       await _transport.close();
@@ -150,7 +174,8 @@ final class DesktopCoreTransportBinding implements DesktopCoreTransport {
   }
 }
 
-final class IpcCoreTransport implements DesktopCoreTransport {
+final class IpcCoreTransport
+    implements DesktopCoreTransport, NativeFrameTransport {
   @override
   final String address;
 
@@ -162,6 +187,7 @@ final class IpcCoreTransport implements DesktopCoreTransport {
 
   IpcServer? _server;
   FfiIpcServer? _ffiServer;
+  RawNativeFrameHandler? _rawFrameHandler;
   StreamSubscription<IpcEvent>? _subscription;
   Future<void>? _openOperation;
   Future<void>? _closeOperation;
@@ -172,6 +198,12 @@ final class IpcCoreTransport implements DesktopCoreTransport {
 
   IpcCoreTransport({required this.address, IpcServerBinder? bind})
     : _customBind = bind;
+
+  @override
+  void setRawFrameHandler(RawNativeFrameHandler? handler) {
+    _rawFrameHandler = handler;
+    _ffiServer?.onRawMessage = handler;
+  }
 
   static Future<IpcServer> _bindIpcServer(String address) {
     return IpcServer.bind(address: address);
@@ -209,6 +241,7 @@ final class IpcCoreTransport implements DesktopCoreTransport {
             await ffiServer.close();
             throw StateError('IPC transport is closed');
           }
+          ffiServer.onRawMessage = _rawFrameHandler;
           _ffiServer = ffiServer;
           eventStream = ffiServer.events();
         } else {
@@ -358,6 +391,8 @@ final class IpcCoreTransport implements DesktopCoreTransport {
   Future<void> _close() async {
     _state = DesktopTransportState.closed;
     _connection = null;
+    _rawFrameHandler = null;
+    _ffiServer?.onRawMessage = null;
     try {
       await _ffiServer?.close();
       await _server?.close();

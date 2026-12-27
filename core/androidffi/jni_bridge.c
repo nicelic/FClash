@@ -165,6 +165,9 @@ void clash_jni_on_quick_setup_result(int64_t req_id, const char* msg) {
         return;
     }
     jstring jmsg = (*env)->NewStringUTF(env, msg != NULL ? msg : "");
+    if (jmsg == NULL) {
+        clear_pending_exception(env);
+    }
     (*env)->CallStaticVoidMethod(
         env,
         g_core_class,
@@ -188,6 +191,8 @@ void clash_jni_on_invoke_result(int64_t req_id, const uint8_t* data, int32_t len
         jbytes = (*env)->NewByteArray(env, (jsize)len);
         if (jbytes != NULL) {
             (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)len, (const jbyte*)data);
+        } else {
+            clear_pending_exception(env);
         }
     }
     (*env)->CallStaticVoidMethod(
@@ -211,9 +216,11 @@ void clash_jni_on_event(const uint8_t* data, int32_t len) {
     jbyteArray jbytes = NULL;
     if (len > 0 && data != NULL) {
         jbytes = (*env)->NewByteArray(env, (jsize)len);
-        if (jbytes != NULL) {
-            (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)len, (const jbyte*)data);
+        if (jbytes == NULL) {
+            clear_pending_exception(env);
+            return;
         }
+        (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)len, (const jbyte*)data);
     }
     (*env)->CallStaticVoidMethod(
         env,

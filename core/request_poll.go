@@ -115,9 +115,12 @@ func pollRequestsWithCache(
 	hasListener := hasEventListener()
 	stamp, nowMillis := defaultProcessTraffic.beginPoll()
 	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
+		info := tracker.Info()
+		if info == nil {
+			return true
+		}
 		id := tracker.ID()
 		current[id] = struct{}{}
-		info := tracker.Info()
 		defaultProcessTraffic.observeCached(id, info, stamp, nowMillis, classifyCache)
 		if _, existed := seen[id]; !existed {
 			notifyProbeRoute(tracker)

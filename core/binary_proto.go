@@ -40,6 +40,10 @@ func isBinaryFrame(data []byte) bool {
 	return len(data) >= binFrameHeaderSize && data[0] == binFrameMagic && data[1] == binFrameVersion
 }
 
+func isBinaryControlFrame(data []byte) bool {
+	return isBinaryFrame(data) && data[2] == binKindControl
+}
+
 func encodeBinaryHeader(dst []byte, kind, flags byte, reqID uint32) {
 	dst[0] = binFrameMagic
 	dst[1] = binFrameVersion

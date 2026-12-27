@@ -12,6 +12,7 @@ import com.follow.clash.common.AccessControlMode
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.R as CommonR
 import com.follow.clash.core.Core
+import com.follow.clash.core.currentPackageCacheGeneration
 import com.follow.clash.service.models.CIDR
 import com.follow.clash.service.models.VpnOptions
 import com.follow.clash.service.models.getIpv4RouteAddress
@@ -47,6 +48,10 @@ class VpnService : SystemVpnService(), ManagedService {
     }
     private val uidPackageNameMap = ConcurrentHashMap<Int, String>()
     private val lastResolveWarnAt = AtomicLong(0L)
+    @Volatile
+    private var lastPackageCacheGen = 0L
+    @Volatile
+    private var preferMappedIpv6 = false
 
     private fun logResolveFailure(message: String) {
         val now = System.currentTimeMillis()
@@ -120,16 +125,40 @@ class VpnService : SystemVpnService(), ManagedService {
             return -1
         }
         val manager = connectivity ?: return -1
+        val isV4Pair = source.address is Inet4Address && target.address is Inet4Address
+        if (isV4Pair && preferMappedIpv6) {
+            val mapped = alternateSocketPair(source, target)
+            if (mapped != null) {
+                val mappedUid = queryConnectionOwnerUid(manager, protocol, mapped.first, mapped.second)
+                if (mappedUid >= 0) {
+                    return mappedUid
+                }
+            }
+            val directUid = queryConnectionOwnerUid(manager, protocol, source, target)
+            if (directUid >= 0) {
+                preferMappedIpv6 = false
+            }
+            return directUid
+        }
         val uid = queryConnectionOwnerUid(manager, protocol, source, target)
         if (uid >= 0) {
             return uid
         }
         val alternate = alternateSocketPair(source, target) ?: return -1
-        return queryConnectionOwnerUid(manager, protocol, alternate.first, alternate.second)
+        val altUid = queryConnectionOwnerUid(manager, protocol, alternate.first, alternate.second)
+        if (altUid >= 0 && isV4Pair) {
+            preferMappedIpv6 = true
+        }
+        return altUid
     }
 
     private fun resolvePackage(uid: Int): String {
         if (uid < 0) return ""
+        val gen = currentPackageCacheGeneration()
+        if (gen != lastPackageCacheGen) {
+            uidPackageNameMap.clear()
+            lastPackageCacheGen = gen
+        }
         val cached = uidPackageNameMap[uid]
         if (!cached.isNullOrEmpty()) return cached
         val packageName = runCatching {
@@ -372,6 +401,8 @@ class VpnService : SystemVpnService(), ManagedService {
             Core.stopTun()
             tunRunning = false
         }
+        uidPackageNameMap.clear()
+        lastPackageCacheGen = currentPackageCacheGeneration()
     }
 
     companion object {

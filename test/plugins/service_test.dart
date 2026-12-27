@@ -530,5 +530,65 @@ void main() {
       );
       expect(known, isNotNull);
     });
+
+    test('preserves FIFO order between large and small byte events', () async {
+      final listener = _RecordingListener();
+      Service().addListener(listener);
+      addTearDown(() => Service().removeListener(listener));
+
+      final largeBody = utf8.encode(
+        json.encode(
+          CoreMethodCall(
+            method: CoreMethod.message,
+            arguments: [
+              {'type': CoreEventType.loaded.name, 'data': 'p' * 17000},
+            ],
+          ).toJson(),
+        ),
+      );
+      final largeFrame = Uint8List(binFrameHeaderSize + largeBody.length);
+      largeFrame[0] = binFrameMagic;
+      largeFrame[1] = binFrameVersion;
+      largeFrame[2] = binKindEventBatchJson;
+      largeFrame.setRange(binFrameHeaderSize, largeFrame.length, largeBody);
+
+      final smallBody = utf8.encode(
+        json.encode(
+          CoreMethodCall(
+            method: CoreMethod.message,
+            arguments: [
+              {'type': CoreEventType.loaded.name, 'data': 'tail'},
+            ],
+          ).toJson(),
+        ),
+      );
+      final smallFrame = Uint8List(binFrameHeaderSize + smallBody.length);
+      smallFrame[0] = binFrameMagic;
+      smallFrame[1] = binFrameVersion;
+      smallFrame[2] = binKindEventBatchJson;
+      smallFrame.setRange(binFrameHeaderSize, smallFrame.length, smallBody);
+
+      final first = TestDefaultBinaryMessengerBinding
+          .instance
+          .defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('event', largeFrame)),
+            null,
+          );
+      final second = TestDefaultBinaryMessengerBinding
+          .instance
+          .defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('event', smallFrame)),
+            null,
+          );
+      await Future.wait([first, second]);
+
+      expect(listener.events.length, 2);
+      expect((listener.events[0].data as String).length, 17000);
+      expect(listener.events[1].data, 'tail');
+    });
   });
 }

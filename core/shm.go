@@ -96,7 +96,7 @@ func (p *shmProducer) tryWrite(payload []byte) (shouldRing bool, ok bool) {
 	if atomic.LoadUint32(p.flagsPtr())&shmFlagClosed != 0 {
 		return false, false
 	}
-	recSize := uint64((4 + len(payload) + 7) &^ 7)
+	recSize := (4 + uint64(len(payload)) + 7) &^ 7
 	if recSize > p.capacity/4 {
 		return false, false
 	}
@@ -128,6 +128,16 @@ func (p *shmProducer) tryWrite(payload []byte) (shouldRing bool, ok bool) {
 		return true, true
 	}
 	return false, true
+}
+
+func (p *shmProducer) armDoorbell() {
+	if p == nil || p.closed.Load() {
+		return
+	}
+	if atomic.LoadUint32(p.flagsPtr())&shmFlagClosed != 0 {
+		return
+	}
+	atomic.StoreUint32(p.waitingPtr(), 1)
 }
 
 func (p *shmProducer) close() error {

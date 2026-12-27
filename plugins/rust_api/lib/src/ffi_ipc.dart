@@ -61,8 +61,16 @@ final class _FfiIpcBindings {
   final _CloseDart close;
   final _AllocDart alloc;
   final _FreeBufDart freeBuf;
+  final int freeBufFnAddress;
 
-  _FfiIpcBindings._(this.bind, this.send, this.close, this.alloc, this.freeBuf);
+  _FfiIpcBindings._(
+    this.bind,
+    this.send,
+    this.close,
+    this.alloc,
+    this.freeBuf,
+    this.freeBufFnAddress,
+  );
 
   static _FfiIpcBindings? _cached;
   static bool _attempted = false;
@@ -85,6 +93,9 @@ final class _FfiIpcBindings {
         lib.lookupFunction<_FreeBufNative, _FreeBufDart>(
           'flclash_ipc_free_buf',
         ),
+        lib
+            .lookup<ffi.NativeFunction<_FreeBufNative>>('flclash_ipc_free_buf')
+            .address,
       );
       return _cached;
     } catch (_) {
@@ -124,14 +135,35 @@ final class _FfiIpcBindings {
   }
 }
 
+typedef FfiRawMessageHandler =
+    bool Function(int address, int length, int capacity, int freeFnAddress);
+
+const _sendScratchSize = 4096;
+
 final class FfiIpcServer {
   final _FfiIpcBindings _bindings;
   ffi.Pointer<ffi.Void> _handle;
   ffi.NativeCallable<_FfiIpcNativeCallback>? _callable;
+  ffi.Pointer<ffi.Uint8> _sendScratch = ffi.nullptr;
+  int _sendScratchCap = 0;
   final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
+  FfiRawMessageHandler? onRawMessage;
   bool _closed = false;
 
   FfiIpcServer._(this._bindings, this._handle, this._callable);
+
+  int get freeBufFnAddress => _bindings.freeBufFnAddress;
+
+  void freeBuffer(int address, int length, int capacity) {
+    if (address == 0 || capacity <= 0) {
+      return;
+    }
+    _bindings.freeBuf(
+      ffi.Pointer<ffi.Uint8>.fromAddress(address),
+      length,
+      capacity,
+    );
+  }
 
   static bool get isAvailable =>
       !Platform.isAndroid && _FfiIpcBindings.load() != null;
@@ -160,6 +192,20 @@ final class FfiIpcServer {
       int len,
       int cap,
     ) {
+      final server = instance;
+      if (server == null || server._closed) {
+        if (ptr != ffi.nullptr && cap > 0) {
+          bindings.freeBuf(ptr, len, cap);
+        }
+        return;
+      }
+      if (kind == 1 && ptr != ffi.nullptr && len > 0) {
+        final rawHandler = server.onRawMessage;
+        if (rawHandler != null &&
+            rawHandler(ptr.address, len, cap, bindings.freeBufFnAddress)) {
+          return;
+        }
+      }
       Uint8List bytes;
       if (ptr != ffi.nullptr && len > 0) {
         bytes = Uint8List.fromList(ptr.asTypedList(len));
@@ -169,7 +215,7 @@ final class FfiIpcServer {
       if (ptr != ffi.nullptr && cap > 0) {
         bindings.freeBuf(ptr, len, cap);
       }
-      instance?._onEvent(kind, pid, bytes);
+      server._onEvent(kind, pid, bytes);
     });
 
     final handle = bindings.bind(
@@ -232,7 +278,21 @@ final class FfiIpcServer {
       throw StateError('IPC peer is not connected');
     }
     final len = message.length;
-    final ptr = len == 0 ? ffi.nullptr : _bindings.alloc(len);
+    final useScratch = len > 0 && len <= _sendScratchSize;
+    final ffi.Pointer<ffi.Uint8> ptr;
+    if (len == 0) {
+      ptr = ffi.nullptr;
+    } else if (useScratch) {
+      if (_sendScratch == ffi.nullptr) {
+        _sendScratch = _bindings.alloc(_sendScratchSize);
+        if (_sendScratch != ffi.nullptr) {
+          _sendScratchCap = _sendScratchSize;
+        }
+      }
+      ptr = _sendScratch;
+    } else {
+      ptr = _bindings.alloc(len);
+    }
     if (len > 0 && ptr == ffi.nullptr) {
       throw StateError('Failed to allocate IPC send buffer');
     }
@@ -240,7 +300,7 @@ final class FfiIpcServer {
       ptr.asTypedList(len).setAll(0, message);
     }
     final code = _bindings.send(_handle, ptr, len);
-    if (len > 0) {
+    if (!useScratch && len > 0) {
       _bindings.freeBuf(ptr, 0, len);
     }
     if (code == 1) {
@@ -259,6 +319,7 @@ final class FfiIpcServer {
       return;
     }
     _closed = true;
+    onRawMessage = null;
     final handle = _handle;
     _handle = ffi.nullptr;
     if (handle != ffi.nullptr) {
@@ -266,6 +327,11 @@ final class FfiIpcServer {
     }
     _callable?.close();
     _callable = null;
+    if (_sendScratch != ffi.nullptr && _sendScratchCap > 0) {
+      _bindings.freeBuf(_sendScratch, 0, _sendScratchCap);
+      _sendScratch = ffi.nullptr;
+      _sendScratchCap = 0;
+    }
     if (!_events.isClosed) {
       await _events.close();
     }

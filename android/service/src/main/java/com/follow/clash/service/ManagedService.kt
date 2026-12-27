@@ -11,6 +11,7 @@ import com.follow.clash.core.Core
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TRIM_GC_MIN_INTERVAL_MS = 30_000L
+private const val SEVERE_TRIM_GC_MIN_INTERVAL_MS = 5_000L
 private val lastTrimGcAtMs = AtomicLong(0L)
 
 interface ManagedService {
@@ -39,15 +40,14 @@ internal fun trimCoreMemory(level: Int) {
     if (!severe && !backgroundFallback) {
         return
     }
-    if (!severe) {
-        val now = SystemClock.elapsedRealtime()
-        val last = lastTrimGcAtMs.get()
-        if (last != 0L && now - last < TRIM_GC_MIN_INTERVAL_MS) {
-            return
-        }
-        if (!lastTrimGcAtMs.compareAndSet(last, now)) {
-            return
-        }
+    val minInterval = if (severe) SEVERE_TRIM_GC_MIN_INTERVAL_MS else TRIM_GC_MIN_INTERVAL_MS
+    val now = SystemClock.elapsedRealtime()
+    val last = lastTrimGcAtMs.get()
+    if (last != 0L && now - last < minInterval) {
+        return
+    }
+    if (!lastTrimGcAtMs.compareAndSet(last, now)) {
+        return
     }
     Core.forceGC()
 }

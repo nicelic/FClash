@@ -17,7 +17,7 @@ func mapShmFile(path string) ([]byte, func() error, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	if !info.Mode().IsRegular() {
+	if !info.Mode().IsRegular() || info.Mode().Perm()&0o077 != 0 {
 		return nil, nil, errInvalidShmPath
 	}
 	size := info.Size()

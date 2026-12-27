@@ -25,6 +25,10 @@ func mapShmFile(path string) ([]byte, func() error, error) {
 		return nil, nil, err
 	}
 	defer func() { _ = f.Close() }()
+	openedInfo, err := f.Stat()
+	if err != nil || !os.SameFile(info, openedInfo) || !openedInfo.Mode().IsRegular() {
+		return nil, nil, errInvalidShmPath
+	}
 	handle, err := syscall.CreateFileMapping(
 		syscall.Handle(f.Fd()),
 		nil,

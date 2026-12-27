@@ -68,6 +68,9 @@ func TestParseDnsLogIgnoresOtherLogs(t *testing.T) {
 	if _, ok := parseDnsLog("[DNS] unrecognized payload", time.Now()); ok {
 		t.Fatal("unrecognized DNS log was parsed")
 	}
+	if _, ok := parseDnsLog("[DNS] cache hit example.com --> 1.2.3.4", time.Now()); ok {
+		t.Fatal("malformed cache hit log without expire clause was parsed")
+	}
 	if !hasLoopLogMessage("REJECT Loopback Connection to: 127.0.0.1:7890") {
 		t.Fatal("case-insensitive loop message was not detected")
 	}

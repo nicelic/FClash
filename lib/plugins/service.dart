@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/android_ffi.dart';
@@ -36,6 +37,7 @@ class Service {
   final FrameDecodeWorker _decodeWorker = FrameDecodeWorker();
 
   int _commandRevision = 0;
+  int _eventDecodeInFlight = 0;
   bool _startRequested = false;
 
   factory Service() {
@@ -144,6 +146,56 @@ class Service {
     return _decodeWorker.decode(data, kind: kind);
   }
 
+  Future<Object?> _decodeNativeResponse(
+    AndroidRawBuffer raw,
+    AndroidCoreFfi ffiBridge,
+    CoreMethod method, {
+    ProxiesGroupsDecodeParams? groupsParams,
+  }) async {
+    final decodeKind = groupsParams != null
+        ? FrameDecodeKind.proxiesGroups
+        : method == CoreMethod.getConnectionsDelta
+        ? FrameDecodeKind.connectionsDelta
+        : FrameDecodeKind.raw;
+    if (groupsParams != null || raw.length >= backgroundDecodeThresholdBytes) {
+      return _decodeWorker.decodeNativeBuffer(
+        address: raw.address,
+        length: raw.length,
+        freeFnAddress: raw.freeFnAddress,
+        isSizedFree: false,
+        kind: decodeKind,
+        groupsParams: groupsParams,
+      );
+    }
+    try {
+      final view = ffi.Pointer<ffi.Uint8>.fromAddress(
+        raw.address,
+      ).asTypedList(raw.length);
+      if (isBinaryCoreFrame(view)) {
+        final kind = binaryFrameKind(view);
+        if (kind == binKindTrafficPair) {
+          return decodeBinaryTrafficPairFrame(view);
+        }
+        if (kind == binKindConnDelta) {
+          return {
+            'id': '${binaryFrameReqId(view)}',
+            'result': decodeBinaryConnectionsDeltaPayload(
+              view,
+              binFrameHeaderSize,
+              _utf8JsonDecoder,
+            ),
+          };
+        }
+        return _utf8JsonDecoder.convert(
+          Uint8List.sublistView(view, binFrameHeaderSize),
+        );
+      }
+      return _utf8JsonDecoder.convert(view);
+    } finally {
+      ffiBridge.freeBuffer(raw.address);
+    }
+  }
+
   Future<CoreMethodResponse?> invokeMethod(
     CoreMethodCall call, {
     ProxiesGroupsDecodeParams? groupsParams,
@@ -153,44 +205,39 @@ class Service {
         ? encoded
         : Uint8List.fromList(encoded);
     final ffiBridge = AndroidCoreFfi.instance;
-    final data = ffiBridge != null
-        ? await ffiBridge.invoke(payload)
-        : await methodChannel.invokeMethod<Uint8List>('invokeMethod', payload);
-    if (data == null || data.isEmpty) {
-      return null;
+    final Object? dataJson;
+    if (ffiBridge != null) {
+      final raw = await ffiBridge.invokeRaw(payload);
+      if (raw == null || raw.length <= 0) {
+        if (raw != null) {
+          ffiBridge.freeBuffer(raw.address);
+        }
+        return null;
+      }
+      dataJson = await _decodeNativeResponse(
+        raw,
+        ffiBridge,
+        call.method,
+        groupsParams: groupsParams,
+      );
+    } else {
+      final data = await methodChannel.invokeMethod<Uint8List>(
+        'invokeMethod',
+        payload,
+      );
+      if (data == null || data.isEmpty) {
+        return null;
+      }
+      dataJson = await _decodeResponse(
+        data,
+        call.method,
+        groupsParams: groupsParams,
+      );
     }
-    final dataJson = await _decodeResponse(
-      data,
-      call.method,
-      groupsParams: groupsParams,
-    );
     return CoreMethodResponse.fromJson(dataJson as Map<String, dynamic>);
   }
 
-  Future<void> _handleEventBytes(Uint8List raw) async {
-    if (raw.isEmpty) {
-      return;
-    }
-    List<CoreEvent> events;
-    if (raw.length >= backgroundDecodeThresholdBytes) {
-      final decoded = await _decodeWorker.decode(
-        raw,
-        kind: FrameDecodeKind.eventBatch,
-      );
-      events = decoded is List<CoreEvent> ? decoded : const [];
-    } else {
-      final slice = isBinaryCoreFrame(raw)
-          ? Uint8List.sublistView(raw, binFrameHeaderSize)
-          : raw;
-      final decoded = _utf8JsonDecoder.convert(slice);
-      if (decoded is! Map) {
-        return;
-      }
-      final map = decoded is Map<String, Object?>
-          ? decoded
-          : Map<String, Object?>.from(decoded);
-      events = coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
-    }
+  void _dispatchDecodedEvents(List<CoreEvent> events) {
     if (events.isEmpty) {
       return;
     }
@@ -198,6 +245,100 @@ class Service {
       'Core event batch',
       (listener) => listener.onServiceEvents(events),
     );
+  }
+
+  List<CoreEvent> _parseInlineEvents(Uint8List raw) {
+    final slice = isBinaryCoreFrame(raw)
+        ? Uint8List.sublistView(raw, binFrameHeaderSize)
+        : raw;
+    final decoded = _utf8JsonDecoder.convert(slice);
+    if (decoded is! Map) {
+      return const [];
+    }
+    final map = decoded is Map<String, Object?>
+        ? decoded
+        : Map<String, Object?>.from(decoded);
+    return coreEventsFromData(CoreMethodCall.fromJson(map).arguments);
+  }
+
+  Future<void> _handleRawEvent(
+    int address,
+    int length,
+    int freeFnAddress,
+  ) async {
+    final ffiBridge = AndroidCoreFfi.instance;
+    if (address == 0 || length <= 0 || ffiBridge == null) {
+      if (address != 0) {
+        ffiBridge?.freeBuffer(address);
+      }
+      return;
+    }
+    try {
+      if (length < backgroundDecodeThresholdBytes &&
+          _eventDecodeInFlight == 0) {
+        final List<CoreEvent> events;
+        try {
+          final view = ffi.Pointer<ffi.Uint8>.fromAddress(
+            address,
+          ).asTypedList(length);
+          events = _parseInlineEvents(view);
+        } finally {
+          ffiBridge.freeBuffer(address);
+        }
+        _dispatchDecodedEvents(events);
+        return;
+      }
+      _eventDecodeInFlight++;
+      try {
+        final decoded = await _decodeWorker.decodeNativeBuffer(
+          address: address,
+          length: length,
+          freeFnAddress: freeFnAddress,
+          isSizedFree: false,
+          kind: FrameDecodeKind.eventBatch,
+        );
+        _dispatchDecodedEvents(
+          decoded is List<CoreEvent> ? decoded : const [],
+        );
+      } finally {
+        _eventDecodeInFlight--;
+      }
+    } catch (error) {
+      commonPrint.log(
+        'Failed to parse Android event batch: $error',
+        logLevel: LogLevel.error,
+      );
+    }
+  }
+
+  Future<void> _handleEventBytes(Uint8List raw) async {
+    if (raw.isEmpty) {
+      return;
+    }
+    try {
+      if (raw.length >= backgroundDecodeThresholdBytes ||
+          _eventDecodeInFlight > 0) {
+        _eventDecodeInFlight++;
+        try {
+          final decoded = await _decodeWorker.decode(
+            raw,
+            kind: FrameDecodeKind.eventBatch,
+          );
+          _dispatchDecodedEvents(
+            decoded is List<CoreEvent> ? decoded : const [],
+          );
+        } finally {
+          _eventDecodeInFlight--;
+        }
+        return;
+      }
+      _dispatchDecodedEvents(_parseInlineEvents(raw));
+    } catch (error) {
+      commonPrint.log(
+        'Failed to parse Android event batch: $error',
+        logLevel: LogLevel.error,
+      );
+    }
   }
 
   void _dispatch(String label, void Function(ServiceListener) deliver) {
@@ -234,8 +375,8 @@ class Service {
         await methodChannel.invokeMethod<String>('init', ffiBridge != null) ??
         '';
     if (error.isEmpty && ffiBridge != null) {
-      ffiBridge.setEventListener((bytes) {
-        unawaited(_handleEventBytes(bytes));
+      ffiBridge.setRawEventListener((address, length, freeFnAddress) {
+        unawaited(_handleRawEvent(address, length, freeFnAddress));
       });
     }
     return error;

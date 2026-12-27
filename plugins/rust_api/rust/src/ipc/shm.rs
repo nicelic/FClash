@@ -68,6 +68,9 @@ impl ShmConsumer {
             header[0..4].copy_from_slice(&SHM_MAGIC.to_le_bytes());
             header[4..8].copy_from_slice(&SHM_VERSION.to_le_bytes());
             header[8..12].copy_from_slice(&(capacity as u32).to_le_bytes());
+            // Start armed so the first record rings a doorbell even before receive drains.
+            header[SHM_WAITING_OFFSET..SHM_WAITING_OFFSET + 4]
+                .copy_from_slice(&1u32.to_le_bytes());
         }
         Ok(Self {
             mapping,
@@ -223,6 +226,19 @@ fn create_shm_file(path: &Path, total_len: usize) -> io::Result<std::fs::File> {
         .create_new(true)
         .mode(0o600)
         .open(path)?;
+    #[cfg(target_os = "linux")]
+    {
+        use std::os::unix::io::AsRawFd;
+        let rc = unsafe { libc::posix_fallocate(file.as_raw_fd(), 0, total_len as libc::off_t) };
+        if rc != 0 {
+            if rc == libc::EOPNOTSUPP || rc == libc::EINVAL {
+                file.set_len(total_len as u64)?;
+            } else {
+                return Err(io::Error::from_raw_os_error(rc));
+            }
+        }
+    }
+    #[cfg(not(target_os = "linux"))]
     file.set_len(total_len as u64)?;
     Ok(file)
 }

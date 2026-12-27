@@ -71,16 +71,18 @@ func proxyGroupNameList(
 }
 
 func proxyProviders() map[string]cp.ProxyProvider {
-	providers := make(map[string]cp.ProxyProvider, len(tunnel.Providers()))
-	for name, proxyProvider := range tunnel.Providers() {
+	source := tunnel.Providers()
+	providers := make(map[string]cp.ProxyProvider, len(source))
+	for name, proxyProvider := range source {
 		providers[name] = proxyProvider
 	}
 	return providers
 }
 
 func ruleProviders() map[string]cp.RuleProvider {
-	providers := make(map[string]cp.RuleProvider, len(tunnel.RuleProviders()))
-	for name, ruleProvider := range tunnel.RuleProviders() {
+	source := tunnel.RuleProviders()
+	providers := make(map[string]cp.RuleProvider, len(source))
+	for name, ruleProvider := range source {
 		providers[name] = ruleProvider
 	}
 	return providers

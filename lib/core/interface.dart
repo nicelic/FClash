@@ -407,8 +407,11 @@ abstract class CoreHandlerInterface with CoreInterface {
     return data
             ?.whereType<Map>()
             .map(
-              (item) =>
-                  ExternalProvider.fromJson(Map<String, Object?>.from(item)),
+              (item) => ExternalProvider.fromJson(
+                item is Map<String, Object?>
+                    ? item
+                    : Map<String, Object?>.from(item),
+              ),
             )
             .toList() ??
         [];
@@ -530,7 +533,11 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   @override
   Future<int> getConnectionCount() async {
-    return await _invokeMethod<int>(method: CoreMethod.getConnectionCount) ?? 0;
+    return await _invokeMethod<int>(
+          method: CoreMethod.getConnectionCount,
+          timeout: _pollTimeout,
+        ) ??
+        0;
   }
 
   @override

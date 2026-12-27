@@ -1,5 +1,7 @@
 package com.follow.clash.plugins
 
+import android.os.Handler
+import android.os.Looper
 import com.follow.clash.ServiceController
 import com.follow.clash.ServiceState
 import com.follow.clash.common.Components
@@ -24,6 +26,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var scope: CoroutineScope
     private lateinit var invokeExecutor: ExecutorService
     private val gson = Gson()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private var commandRevision = 0
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -37,6 +40,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        mainHandler.removeCallbacksAndMessages(null)
         invokeExecutor.shutdownNow()
         scope.cancel()
         ServiceController.setEventListener(null)
@@ -135,7 +139,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     // Read on the platform thread, where start and stop arrive: revision and intent are one instant.
     fun notifyStopped() {
-        scope.launch(Dispatchers.Main) {
+        mainHandler.post {
             if (!ServiceState.isRunRequested) {
                 channel.invokeMethod("stopped", commandRevision)
             }
@@ -143,7 +147,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun sendEvent(value: ByteArray?) {
-        scope.launch(Dispatchers.Main) {
+        mainHandler.post {
             channel.invokeMethod("event", value)
         }
     }

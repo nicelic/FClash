@@ -110,7 +110,11 @@ func ShouldBlockConnection() bool {
 	if lastProbeBlocked.Load() {
 		window = fdPressureBlockedWindow
 	}
-	if last := lastProbeAt.Load(); last != 0 && now-last < int64(window) {
+	last := lastProbeAt.Load()
+	if last != 0 && now-last < int64(window) {
+		return lastProbeBlocked.Load()
+	}
+	if !lastProbeAt.CompareAndSwap(last, now) {
 		return lastProbeBlocked.Load()
 	}
 

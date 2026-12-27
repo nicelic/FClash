@@ -42,6 +42,8 @@ class TrackerSpeedRanker {
 
   final _entries = <String, _TrackedEntry>{};
   final _activeSpeedIds = <String>{};
+  final _touchedIds = <String>{};
+  final _idleSpeedIds = <String>[];
   List<TrackerInfo>? _lastList;
   ConnectionSortOrder? _lastSortOrder;
   DateTime? _lastDeltaAt;
@@ -54,6 +56,8 @@ class TrackerSpeedRanker {
   void clear() {
     _entries.clear();
     _activeSpeedIds.clear();
+    _touchedIds.clear();
+    _idleSpeedIds.clear();
     _lastList = null;
     _lastSortOrder = null;
     _lastDeltaAt = null;
@@ -114,9 +118,10 @@ class TrackerSpeedRanker {
 
     var changed = false;
     final trackTouched =
-        _activeSpeedIds.isNotEmpty &&
-        (delta.added.isNotEmpty || delta.updates.isNotEmpty);
-    final touchedIds = trackTouched ? <String>{} : null;
+        _activeSpeedIds.isNotEmpty && delta.updates.isNotEmpty;
+    if (trackTouched) {
+      _touchedIds.clear();
+    }
 
     for (final id in delta.closed) {
       if (_entries.remove(id) != null) {
@@ -126,7 +131,6 @@ class TrackerSpeedRanker {
     }
 
     for (final trackerInfo in delta.added) {
-      touchedIds?.add(trackerInfo.id);
       final normalized =
           (trackerInfo.uploadSpeed == 0 && trackerInfo.downloadSpeed == 0)
           ? trackerInfo
@@ -149,20 +153,23 @@ class TrackerSpeedRanker {
       if (entry == null) {
         continue;
       }
-      touchedIds?.add(update.id);
+      if (trackTouched) {
+        _touchedIds.add(update.id);
+      }
       if (_applyCounters(entry, update.upload, update.download, sampleAt)) {
         changed = true;
       }
     }
 
     if (_activeSpeedIds.isNotEmpty) {
-      for (final id in _activeSpeedIds.toList(growable: false)) {
-        if (touchedIds != null && touchedIds.contains(id)) {
+      _idleSpeedIds.clear();
+      for (final id in _activeSpeedIds) {
+        if (trackTouched && _touchedIds.contains(id)) {
           continue;
         }
         final entry = _entries[id];
         if (entry == null) {
-          _activeSpeedIds.remove(id);
+          _idleSpeedIds.add(id);
           continue;
         }
         if (sampleAt.difference(entry.at) < _minSampleGap) {
@@ -173,9 +180,16 @@ class TrackerSpeedRanker {
           ..downloadSpeed = 0
           ..at = sampleAt
           ..info = entry.info.copyWith(uploadSpeed: 0, downloadSpeed: 0);
-        _activeSpeedIds.remove(id);
+        _idleSpeedIds.add(id);
         changed = true;
       }
+      if (_idleSpeedIds.isNotEmpty) {
+        _activeSpeedIds.removeAll(_idleSpeedIds);
+        _idleSpeedIds.clear();
+      }
+    }
+    if (trackTouched) {
+      _touchedIds.clear();
     }
 
     if (!changed && _lastSortOrder == sortOrder && _lastList != null) {
@@ -305,8 +319,10 @@ class TrackerSpeedRanker {
   }
 
   ConnectionRankUpdate _publish(ConnectionSortOrder sortOrder) {
-    final ranked = [for (final entry in _entries.values) entry.info]
-      ..sort((a, b) => _compare(a, b, sortOrder));
+    final ranked = [for (final entry in _entries.values) entry.info];
+    if (!_isSorted(ranked, sortOrder)) {
+      ranked.sort((a, b) => _compare(a, b, sortOrder));
+    }
     final previous = _lastList;
     _lastSortOrder = sortOrder;
     if (previous != null && _sameItems(previous, ranked)) {
@@ -315,6 +331,15 @@ class TrackerSpeedRanker {
     final next = List<TrackerInfo>.unmodifiable(ranked);
     _lastList = next;
     return ConnectionRankUpdate(trackerInfos: next, changed: true);
+  }
+
+  bool _isSorted(List<TrackerInfo> items, ConnectionSortOrder sortOrder) {
+    for (var i = 1; i < items.length; i++) {
+      if (_compare(items[i - 1], items[i], sortOrder) > 0) {
+        return false;
+      }
+    }
+    return true;
   }
 
   bool _sameItems(List<TrackerInfo> a, List<TrackerInfo> b) {

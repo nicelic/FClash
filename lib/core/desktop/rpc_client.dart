@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
@@ -34,6 +35,11 @@ const _nonExtendingMethods = {
 final _requestEncoder = JsonUtf8Encoder();
 final _frameDecoder = utf8.decoder.fuse(json.decoder);
 
+typedef _SizedFreeNative =
+    ffi.Void Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len, ffi.Size cap);
+typedef _SizedFreeDart =
+    void Function(ffi.Pointer<ffi.Uint8> ptr, int len, int cap);
+
 abstract interface class CoreRpcChannel {
   Future<T?> invoke<T>({
     required CoreMethod method,
@@ -56,6 +62,8 @@ final class CoreRpcClient implements CoreRpcChannel {
   int _methodCallId = 0;
   Future<void>? _closeOperation;
   FrameDecodeWorker? _decodeWorker;
+  int _cachedFreeFnAddress = 0;
+  _SizedFreeDart? _cachedFreeFn;
 
   /// Time since Core last answered any request. A method timeout is a liveness
   /// guard for a stalled link (a restart mid-flight, a stream that stopped
@@ -68,6 +76,10 @@ final class CoreRpcClient implements CoreRpcChannel {
     this.transport, {
     @visibleForTesting this.extensionGrace = _maxExtensionGrace,
   }) {
+    final activeTransport = transport;
+    if (activeTransport is NativeFrameTransport) {
+      activeTransport.setRawFrameHandler(_handleRawNativeFrame);
+    }
     _frameSubscription = transport.frames.listen(
       _handleFrame,
       onError: _handleFrameError,
@@ -223,37 +235,130 @@ final class CoreRpcClient implements CoreRpcChannel {
     }
   }
 
+  void _releaseSizedBuffer(
+    int address,
+    int length,
+    int capacity,
+    int freeFnAddress,
+  ) {
+    if (address == 0 || capacity <= 0 || freeFnAddress == 0) {
+      return;
+    }
+    final freeFn =
+        _cachedFreeFnAddress == freeFnAddress && _cachedFreeFn != null
+        ? _cachedFreeFn!
+        : (_cachedFreeFn =
+              ffi.Pointer<ffi.NativeFunction<_SizedFreeNative>>.fromAddress(
+                _cachedFreeFnAddress = freeFnAddress,
+              ).asFunction<_SizedFreeDart>());
+    freeFn(ffi.Pointer<ffi.Uint8>.fromAddress(address), length, capacity);
+  }
+
+  void _failBinaryFrame(String id, Object error) {
+    commonPrint.log(
+      'Failed to parse transport data: $error',
+      logLevel: LogLevel.error,
+    );
+    _deltaDecodeIds.remove(id);
+    _groupsDecodeParams.remove(id);
+    final completer = _pending.remove(id);
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(
+        CoreMethodException(
+          code: 'protocol_error',
+          message: 'Failed to decode binary response: $error',
+        ),
+      );
+    }
+  }
+
+  bool _handleRawNativeFrame(
+    int address,
+    int length,
+    int capacity,
+    int freeFnAddress,
+  ) {
+    if (_closeOperation != null || address == 0 || length <= 0) {
+      _releaseSizedBuffer(address, length, capacity, freeFnAddress);
+      return true;
+    }
+    final view = ffi.Pointer<ffi.Uint8>.fromAddress(
+      address,
+    ).asTypedList(length);
+    var handedToWorker = false;
+    try {
+      handedToWorker = _processFrameView(
+        view,
+        enqueueWorker: (kind, groupsParams) {
+          final nextWorker =
+              _decodeWorker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+          _decodeWorker = nextWorker;
+          nextWorker.enqueueNativeBuffer(
+            address: address,
+            length: length,
+            capacity: capacity,
+            freeFnAddress: freeFnAddress,
+            isSizedFree: true,
+            kind: kind,
+            groupsParams: groupsParams,
+          );
+        },
+      );
+    } finally {
+      if (!handedToWorker) {
+        _releaseSizedBuffer(address, length, capacity, freeFnAddress);
+      }
+    }
+    return true;
+  }
+
   void _handleFrame(Uint8List frame) {
+    _processFrameView(
+      frame,
+      enqueueWorker: (kind, groupsParams) {
+        final nextWorker =
+            _decodeWorker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+        _decodeWorker = nextWorker;
+        nextWorker.enqueue(frame, kind: kind, groupsParams: groupsParams);
+      },
+    );
+  }
+
+  bool _processFrameView(
+    Uint8List frame, {
+    required void Function(
+      FrameDecodeKind kind,
+      ProxiesGroupsDecodeParams? groupsParams,
+    )
+    enqueueWorker,
+  }) {
     final worker = _decodeWorker;
     if (isBinaryCoreFrame(frame)) {
       final kind = binaryFrameKind(frame);
       if (kind == binKindControl) {
-        return;
+        return false;
       }
       if (kind == binKindTrafficPair) {
+        final reqId = '${binaryFrameReqId(frame)}';
         if (frame.length < binFrameHeaderSize + 16) {
-          commonPrint.log(
-            'Failed to parse transport data: Truncated binary traffic frame',
-            logLevel: LogLevel.error,
-          );
-          return;
+          _failBinaryFrame(reqId, 'Truncated binary traffic frame');
+          return false;
         }
         final data = ByteData.sublistView(frame);
-        final reqId = data.getUint32(4, Endian.little);
         final up = data.getInt64(8, Endian.little);
         final down = data.getInt64(16, Endian.little);
         _handleResponse(
           CoreMethodResponse(
-            id: '$reqId',
+            id: reqId,
             result: Traffic(up: up, down: down),
           ),
         );
-        return;
+        return false;
       }
       if (kind == binKindConnDelta) {
+        final reqId = binaryFrameReqId(frame);
         if (frame.length < backgroundDecodeThresholdBytes) {
           try {
-            final reqId = binaryFrameReqId(frame);
             final delta = decodeBinaryConnectionsDeltaPayload(
               frame,
               binFrameHeaderSize,
@@ -261,18 +366,12 @@ final class CoreRpcClient implements CoreRpcChannel {
             );
             _handleResponse(CoreMethodResponse(id: '$reqId', result: delta));
           } catch (error) {
-            commonPrint.log(
-              'Failed to parse transport data: $error',
-              logLevel: LogLevel.error,
-            );
+            _failBinaryFrame('$reqId', error);
           }
-          return;
+          return false;
         }
-        final nextWorker =
-            worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
-        _decodeWorker = nextWorker;
-        nextWorker.enqueue(frame, kind: FrameDecodeKind.connectionsDelta);
-        return;
+        enqueueWorker(FrameDecodeKind.connectionsDelta, null);
+        return true;
       }
       final responseId = kind == binKindResponseJson
           ? '${binaryFrameReqId(frame)}'
@@ -292,11 +391,8 @@ final class CoreRpcClient implements CoreRpcChannel {
           frame.length >= backgroundDecodeThresholdBytes ||
           (worker != null && worker.hasInFlight && responseId == null);
       if (shouldDecodeInBackground) {
-        final nextWorker =
-            worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
-        _decodeWorker = nextWorker;
-        nextWorker.enqueue(frame, kind: decodeKind, groupsParams: groupsParams);
-        return;
+        enqueueWorker(decodeKind, groupsParams);
+        return true;
       }
       try {
         final slice = Uint8List.sublistView(frame, binFrameHeaderSize);
@@ -307,7 +403,7 @@ final class CoreRpcClient implements CoreRpcChannel {
           logLevel: LogLevel.error,
         );
       }
-      return;
+      return false;
     }
 
     final responseId = peekRpcResponseId(frame);
@@ -324,11 +420,8 @@ final class CoreRpcClient implements CoreRpcChannel {
         frame.length >= backgroundDecodeThresholdBytes ||
         (worker != null && worker.hasInFlight && responseId == null);
     if (shouldDecodeInBackground) {
-      final nextWorker =
-          worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
-      _decodeWorker = nextWorker;
-      nextWorker.enqueue(frame, kind: decodeKind, groupsParams: groupsParams);
-      return;
+      enqueueWorker(decodeKind, groupsParams);
+      return true;
     }
     try {
       _dispatchDecodedFrame(_frameDecoder.convert(frame));
@@ -338,6 +431,7 @@ final class CoreRpcClient implements CoreRpcChannel {
         logLevel: LogLevel.error,
       );
     }
+    return false;
   }
 
   void _handleDecodedFrame(Object? decoded, Object? error) {
@@ -468,6 +562,10 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   Future<void> _close() async {
+    final activeTransport = transport;
+    if (activeTransport is NativeFrameTransport) {
+      activeTransport.setRawFrameHandler(null);
+    }
     _decodeWorker?.close();
     _decodeWorker = null;
     _failPending(

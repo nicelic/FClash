@@ -113,6 +113,9 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
   _requireBytes(frame, pos, 4);
   final updatesCount = data.getUint32(pos, Endian.little);
   pos += 4;
+  if (updatesCount > (frame.length - pos) ~/ 18) {
+    throw const FormatException('Truncated binary connections delta frame');
+  }
   final updates = updatesCount == 0
       ? const <ConnectionCounterDelta>[]
       : List<ConnectionCounterDelta>.generate(updatesCount, (_) {
@@ -137,6 +140,9 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
   _requireBytes(frame, pos, 4);
   final closedCount = data.getUint32(pos, Endian.little);
   pos += 4;
+  if (closedCount > (frame.length - pos) ~/ 2) {
+    throw const FormatException('Truncated binary connections delta frame');
+  }
   final closed = closedCount == 0
       ? const <String>[]
       : List<String>.generate(closedCount, (_) {

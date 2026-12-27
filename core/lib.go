@@ -34,32 +34,55 @@ type RawUidResolver interface {
 	ResolveUidRaw(protocol int, source, target net.Addr) int
 }
 
-const maxUIDPackageCacheEntries = 1024
+const (
+	maxUIDPackageCacheEntries = 1024
+	maxUIDMissingCacheEntries = 256
+	uidMissingCacheTTL        = int64(30 * time.Second)
+)
 
 var (
 	eventListenerPtr   atomic.Pointer[func([]byte)]
 	uidPackageCacheMu  sync.RWMutex
 	uidPackageCacheMap = make(map[int]string, 64)
+	uidMissingCacheMap = make(map[int]int64, 32)
 )
 
 func InvalidatePackageCache() {
 	uidPackageCacheMu.Lock()
 	clear(uidPackageCacheMap)
+	clear(uidMissingCacheMap)
 	uidPackageCacheMu.Unlock()
 }
 
 func lookupCachedPackage(uid int) (string, bool) {
+	now := time.Now().UnixNano()
 	uidPackageCacheMu.RLock()
-	pkg, ok := uidPackageCacheMap[uid]
+	if pkg, ok := uidPackageCacheMap[uid]; ok {
+		uidPackageCacheMu.RUnlock()
+		return pkg, true
+	}
+	if expiresAt, ok := uidMissingCacheMap[uid]; ok && now < expiresAt {
+		uidPackageCacheMu.RUnlock()
+		return "", true
+	}
 	uidPackageCacheMu.RUnlock()
-	return pkg, ok
+	return "", false
 }
 
 func storeCachedPackage(uid int, pkg string) {
-	if uid < 0 || pkg == "" {
+	if uid < 0 {
 		return
 	}
 	uidPackageCacheMu.Lock()
+	if pkg == "" {
+		if len(uidMissingCacheMap) >= maxUIDMissingCacheEntries {
+			clear(uidMissingCacheMap)
+		}
+		uidMissingCacheMap[uid] = time.Now().UnixNano() + uidMissingCacheTTL
+		uidPackageCacheMu.Unlock()
+		return
+	}
+	delete(uidMissingCacheMap, uid)
 	if len(uidPackageCacheMap) >= maxUIDPackageCacheEntries {
 		clear(uidPackageCacheMap)
 	}
@@ -161,6 +184,7 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 	}
 	packageName := cb.ResolvePackage(uid)
 	if packageName == "" {
+		storeCachedPackage(uid, "")
 		WarnProcessResolve("resolvePackage", fmt.Errorf("empty package for uid %d", uid))
 	} else {
 		storeCachedPackage(uid, packageName)
@@ -463,11 +487,7 @@ func marshalResult(value any) string {
 }
 
 func deliverEvent(data []byte) {
-	fn := eventListenerPtr.Load()
-	if fn == nil {
-		return
-	}
-	(*fn)(data)
+	deliverEventWithClass(data, false)
 }
 
 func deliverEventWithClass(data []byte, isState bool) {

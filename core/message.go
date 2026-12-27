@@ -129,9 +129,9 @@ func runMessageBatcher(
 			}
 		}
 		deadline = nil
-		current := batch
-		batch = make([]Message, 0, messageBatchSize)
-		send(current)
+		send(batch)
+		clear(batch)
+		batch = batch[:0]
 	}
 	// A closed queue is set to nil so it never wins a select again.
 	take := func(queue *<-chan Message, message Message, open bool) bool {

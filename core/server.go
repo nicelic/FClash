@@ -190,13 +190,17 @@ func send(data []byte) {
 		logDeliveryError("send conn nil")
 		return
 	}
-	if p := activeShm.Load(); p != nil {
-		if shouldRing, ok := p.tryWrite(data); ok {
-			deliveryFailureReported.Store(false)
-			if !shouldRing {
-				return
+	var doorbellProducer *shmProducer
+	if !isBinaryControlFrame(data) {
+		if p := activeShm.Load(); p != nil {
+			if shouldRing, ok := p.tryWrite(data); ok {
+				deliveryFailureReported.Store(false)
+				if !shouldRing {
+					return
+				}
+				doorbellProducer = p
+				data = binDoorbellFrame
 			}
-			data = binDoorbellFrame
 		}
 	}
 	if err := c.SetWriteDeadline(time.Now().Add(ipcWriteTimeout)); err != nil {
@@ -208,6 +212,9 @@ func send(data []byte) {
 		return
 	}
 	if written == 0 {
+		if doorbellProducer != nil {
+			doorbellProducer.armDoorbell()
+		}
 		logDeliveryError("server write error, dropped one frame: %v", err)
 		return
 	}

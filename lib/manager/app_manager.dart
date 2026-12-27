@@ -27,6 +27,7 @@ class AppStateManager extends ConsumerStatefulWidget {
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
   AppLifecycleState? _lifecycleState;
+  bool? _lastSyncedHostActive;
 
   @override
   void initState() {
@@ -72,8 +73,10 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       }
     });
     ref.listenManual(coreStatusProvider, (prev, next) {
-      if (next == CoreStatus.connected && prev != CoreStatus.connected) {
-        _syncHostActive(ref.read(appVisibleProvider));
+      if (next != CoreStatus.connected) {
+        _lastSyncedHostActive = null;
+      } else if (prev != CoreStatus.connected) {
+        _syncHostActive(ref.read(appVisibleProvider), force: true);
       }
     });
     final systemDns = systemDnsCoordinator;
@@ -91,9 +94,16 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     super.dispose();
   }
 
-  void _syncHostActive(bool visible) {
+  void _syncHostActive(bool visible, {bool force = false}) {
+    if (!force && _lastSyncedHostActive == visible) {
+      return;
+    }
     debouncer.call(FunctionTag.syncHostActive, () {
       if (mounted && ref.read(coreStatusProvider) == CoreStatus.connected) {
+        if (!force && _lastSyncedHostActive == visible) {
+          return;
+        }
+        _lastSyncedHostActive = visible;
         unawaited(
           ref
               .read(coreHandlerProvider)

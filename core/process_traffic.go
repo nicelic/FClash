@@ -70,6 +70,8 @@ type processTrafficTracker struct {
 	cycleStartMillis int64
 	dirty            bool
 	flushTimer       *time.Timer
+	lastBackupPath   string
+	lastBackupAt     time.Time
 
 	osName     string
 	flushDelay time.Duration
@@ -253,6 +255,14 @@ func backupValidProcessTraffic(path string) {
 }
 
 func writeProcessTrafficFileAtomic(path string, data []byte) error {
+	return writeProcessTrafficFileAtomicMode(path, data, true)
+}
+
+func writeProcessTrafficFileAtomicNoBackup(path string, data []byte) error {
+	return writeProcessTrafficFileAtomicMode(path, data, false)
+}
+
+func writeProcessTrafficFileAtomicMode(path string, data []byte, allowBackup bool) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
@@ -261,7 +271,9 @@ func writeProcessTrafficFileAtomic(path string, data []byte) error {
 	if err := writeSyncedTemp(tempPath, data); err != nil {
 		return err
 	}
-	backupValidProcessTraffic(path)
+	if allowBackup {
+		backupValidProcessTraffic(path)
+	}
 	if err := os.Rename(tempPath, path); err != nil {
 		_ = os.Remove(tempPath)
 		return err
@@ -392,7 +404,25 @@ func (t *processTrafficTracker) cancelFlushTimerLocked() {
 	}
 }
 
-// Fixed-window throttle instead of debounce so continuous downloads still flush every 3s.
+func (t *processTrafficTracker) shouldSkipBackup(path string) bool {
+	t.mu.Lock()
+	elapsed := t.now().Sub(t.lastBackupAt)
+	skip := t.lastBackupPath == path &&
+		!t.lastBackupAt.IsZero() &&
+		elapsed >= 0 &&
+		elapsed < processTrafficBackupDelay
+	t.mu.Unlock()
+	return skip
+}
+
+func (t *processTrafficTracker) recordBackupVerified(path string) {
+	t.mu.Lock()
+	t.lastBackupPath = path
+	t.lastBackupAt = t.now()
+	t.mu.Unlock()
+}
+
+// Fixed-window throttle instead of debounce so continuous downloads still flush every 30s.
 func (t *processTrafficTracker) markDirtyLocked() {
 	if t.dirty {
 		return
@@ -427,11 +457,7 @@ func (t *processTrafficTracker) observeCached(
 	nowMillis int64,
 	classifyCache map[string]trafficKind,
 ) {
-	if id == "" || info == nil {
-		return
-	}
-	key := processTrafficKey(info.Metadata, t.osName)
-	if key == "" {
+	if id == "" || info == nil || info.Metadata == nil || info.Metadata.Type == constant.INNER {
 		return
 	}
 	up := clampUint64(info.UploadTotal.Load())
@@ -440,6 +466,17 @@ func (t *processTrafficTracker) observeCached(
 	t.mu.Lock()
 	t.loadLocked(nowMillis)
 	cur, exists := t.cursors[id]
+	key := cur.key
+	if !exists || key == "" {
+		t.mu.Unlock()
+		key = processTrafficKey(info.Metadata, t.osName)
+		if key == "" {
+			return
+		}
+		t.mu.Lock()
+		t.loadLocked(nowMillis)
+		cur, exists = t.cursors[id]
+	}
 	var kind trafficKind
 	needsClassify := !exists || !cur.classified
 	if needsClassify && len(info.Chain) > 0 {
@@ -559,7 +596,16 @@ func (t *processTrafficTracker) writeSnapshot(statePath string, data []byte) boo
 		return true
 	}
 	t.writeMu.Lock()
-	err := writeProcessTrafficFileAtomic(statePath, data)
+	skipBackup := t.shouldSkipBackup(statePath)
+	var err error
+	if skipBackup {
+		err = writeProcessTrafficFileAtomicNoBackup(statePath, data)
+	} else {
+		err = writeProcessTrafficFileAtomic(statePath, data)
+		if err == nil {
+			t.recordBackupVerified(statePath)
+		}
+	}
 	t.writeMu.Unlock()
 	if err != nil {
 		logError("save process traffic failed: %v", err)
@@ -699,6 +745,8 @@ func (t *processTrafficTracker) resetMemory() {
 	t.resetDays = 0
 	t.cycleStartMillis = 0
 	t.pollStamp = 0
+	t.lastBackupPath = ""
+	t.lastBackupAt = time.Time{}
 	clear(t.totals)
 	clear(t.cursors)
 }

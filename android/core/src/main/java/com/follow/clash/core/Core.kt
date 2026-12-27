@@ -8,9 +8,25 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
+@Volatile
+internal var coreNativeLoaded = false
+
+private val packageCacheGeneration = AtomicLong(0L)
+
+fun currentPackageCacheGeneration(): Long = packageCacheGeneration.get()
+
+fun invalidatePackageCacheIfLoaded() {
+    if (coreNativeLoaded) {
+        Core.invalidatePackageCache()
+    } else {
+        packageCacheGeneration.incrementAndGet()
+    }
+}
+
 object Core {
     init {
         System.loadLibrary("clash")
+        coreNativeLoaded = true
     }
 
     private val memoryBudgetApplied = AtomicBoolean(false)
@@ -162,7 +178,10 @@ object Core {
 
     fun resetNetwork() = nativeResetNetwork()
 
-    fun invalidatePackageCache() = nativeInvalidatePackageCache()
+    fun invalidatePackageCache() {
+        packageCacheGeneration.incrementAndGet()
+        nativeInvalidatePackageCache()
+    }
 
     fun setMemoryBudget(limitBytes: Long) = nativeSetMemoryBudget(limitBytes)
 

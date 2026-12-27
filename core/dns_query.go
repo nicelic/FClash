@@ -94,6 +94,7 @@ func parseDnsLog(payload string, now time.Time) (DnsQuery, bool) {
 					Time:    now,
 				}, true
 			}
+			return DnsQuery{}, false
 		}
 		if domain, right, ok := cutArrow(rest); ok && domain != "" && right != "" {
 			if answersRaw, upstream, hasFrom := cutFromClause(right); hasFrom && answersRaw != "" && upstream != "" {
@@ -196,9 +197,6 @@ func splitDnsAnswers(value string) []string {
 		if part != "" {
 			answers = append(answers, trimDnsName(part))
 		}
-	}
-	if answers == nil {
-		return []string{}
 	}
 	return answers
 }

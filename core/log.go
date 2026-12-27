@@ -41,7 +41,7 @@ var (
 
 func (pump *logPump) run() {
 	for event := range pump.subscription {
-		if pump.stopped.Load() {
+		if pump.stopped.Load() || !hasEventListener() {
 			continue
 		}
 		if isDnsLogCandidate(event.Payload) {
