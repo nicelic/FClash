@@ -167,6 +167,7 @@ void main() {
         final container = scriptsContainer(profile, setupAction);
         final action = container.read(scriptsActionProvider.notifier);
 
+        await pumpEventQueue();
         action.putScript(script(2));
         await pumpEventQueue();
         expect(setupAction.applyCount, 0);
