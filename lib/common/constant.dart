@@ -197,8 +197,9 @@ const defaultPrimaryColor = 0XFFD8C0C3;
 
 const maxLogsLength = 1500;
 const maxRequestsLength = 800;
-const pausedMaxLogsLength = maxLogsLength * 2;
-const pausedMaxRequestsLength = maxRequestsLength * 2;
+const pausedMaxLogsLength = maxLogsLength;
+const pausedMaxRequestsLength = maxRequestsLength;
+const backgroundTrimmedHistoryLength = 150;
 
 const trafficSampleLength = 30;
 

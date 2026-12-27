@@ -164,3 +164,28 @@ func TestConnectionDeltaHubLifecycle(t *testing.T) {
 		t.Fatalf("unexpected stateless snapshot: %+v", stateless)
 	}
 }
+
+func TestConnectionDeltaHubExpiresIdleSessionsAndCompactsKnownMap(t *testing.T) {
+	now := time.Unix(1_700_000_000, 0)
+	hub := newConnectionDeltaHub()
+	hub.now = func() time.Time { return now }
+	hub.iterate = func(func(statistic.Tracker) bool) {}
+
+	hub.snapshot(ConnectionsDeltaParams{SessionID: "stale", Full: true})
+	now = now.Add(connectionDeltaSessionTTL + time.Second)
+	hub.snapshot(ConnectionsDeltaParams{SessionID: "fresh", Full: true})
+	if _, ok := hub.sessions["stale"]; ok {
+		t.Fatal("expected idle session past TTL to be evicted")
+	}
+
+	session := hub.sessions["fresh"]
+	for i := 0; i < connectionDeltaShrinkMinLen; i++ {
+		session.known[string(rune(i+1))] = connectionDeltaEntry{}
+	}
+	session.maybeShrinkKnown()
+	clear(session.known)
+	session.maybeShrinkKnown()
+	if session.peakKnown != 0 {
+		t.Fatalf("peakKnown = %d, want 0 after compaction", session.peakKnown)
+	}
+}

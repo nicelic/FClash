@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	bolt "github.com/metacubex/bbolt"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
@@ -23,8 +24,10 @@ import (
 const (
 	processEndpointsFileName    = "process_endpoints.json"
 	processEndpointsSchemaVer   = 1
-	processEndpointsFlushDelay  = 30 * time.Second
+	processEndpointsFlushDelay  = 3 * time.Second
 	processEndpointsBackupDelay = 5 * time.Minute
+	processEndpointsDirtyLimit  = 512
+	processEndpointsActiveMin   = 256
 	// Each process/app retains up to 65535 IPs and 65535 domains (65535 * 2 total).
 	processEndpointsMaxPerBucket = 65535
 	processEndpointsMaxProcesses = 2000
@@ -41,11 +44,6 @@ const (
 	endpointMatchProcessName = "processName"
 )
 
-type endpointEntry struct {
-	count    uint64
-	lastSeen int64
-}
-
 type endpointCursor struct {
 	key       string
 	stamp     uint64
@@ -56,22 +54,6 @@ type endpointCursor struct {
 type endpointLiveSample struct {
 	id  string
 	key string
-}
-
-type processEndpointBucket struct {
-	ips                map[string]endpointEntry
-	domains            map[string]endpointEntry
-	ipLimitReached     bool
-	domainLimitReached bool
-	lastSeenMillis     int64
-	rev                uint64
-}
-
-func newProcessEndpointBucket() *processEndpointBucket {
-	return &processEndpointBucket{
-		ips:     make(map[string]endpointEntry),
-		domains: make(map[string]endpointEntry),
-	}
 }
 
 type endpointDiskTuple struct {
@@ -122,21 +104,26 @@ type processEndpointsTracker struct {
 	mu      sync.Mutex
 	writeMu sync.Mutex
 
-	loaded         bool
-	path           string
-	byProcess      map[string]*processEndpointBucket
-	activeIDs      map[string]endpointCursor
-	pollStamp      uint64
-	epoch          uint64
-	dirty          bool
-	hasActive      atomic.Bool
-	flushTimer     *time.Timer
-	lastBackupPath string
-	lastBackupAt   time.Time
+	loaded           bool
+	path             string
+	dbPath           string
+	db               *bolt.DB
+	hasCommittedData bool
+	dirtyBatch       map[endpointDirtyKey]endpointDirtyDelta
+	activeIDs        map[string]endpointCursor
+	peakActiveIDs    int
+	pollStamp        uint64
+	epoch            uint64
+	dirty            bool
+	hasActive        atomic.Bool
+	flushTimer       *time.Timer
+	lastBackupPath   string
+	lastBackupAt     time.Time
 
 	osName      string
 	maxPerKind  int
 	maxProcess  int
+	dirtyLimit  int
 	flushDelay  time.Duration
 	backupDelay time.Duration
 	now         func() time.Time
@@ -154,11 +141,12 @@ func defaultProcessEndpointsPath() string {
 
 func newProcessEndpointsTracker() *processEndpointsTracker {
 	return &processEndpointsTracker{
-		byProcess:   make(map[string]*processEndpointBucket),
+		dirtyBatch:  make(map[endpointDirtyKey]endpointDirtyDelta),
 		activeIDs:   make(map[string]endpointCursor),
 		osName:      runtime.GOOS,
 		maxPerKind:  processEndpointsMaxPerBucket,
 		maxProcess:  processEndpointsMaxProcesses,
+		dirtyLimit:  processEndpointsDirtyLimit,
 		flushDelay:  processEndpointsFlushDelay,
 		backupDelay: processEndpointsBackupDelay,
 		now:         time.Now,
@@ -293,14 +281,6 @@ func decodeProcessEndpointsDisk(raw []byte) (processEndpointsDisk, bool) {
 	return disk, true
 }
 
-func hasProcessEndpointsDiskData(raw []byte) (bool, bool) {
-	disk, ok := decodeProcessEndpointsDisk(raw)
-	if !ok {
-		return false, false
-	}
-	return true, len(disk.Data) > 0
-}
-
 func loadProcessEndpointsDiskFile(path string) (processEndpointsDisk, bool, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -332,159 +312,81 @@ func (t *processEndpointsTracker) effectiveMaxProcesses() int {
 	return t.maxProcess
 }
 
+func (t *processEndpointsTracker) effectiveDirtyLimit() int {
+	if t.dirtyLimit <= 0 {
+		return processEndpointsDirtyLimit
+	}
+	return t.dirtyLimit
+}
+
+func (t *processEndpointsTracker) closeDBLocked() {
+	if t.db != nil {
+		_ = t.db.Close()
+		t.db = nil
+	}
+	t.hasCommittedData = false
+}
+
 func (t *processEndpointsTracker) loadLocked(nowMillis int64) {
 	statePath := t.pathFn()
 	if t.loaded && t.path == statePath {
 		return
 	}
+	t.closeDBLocked()
 	t.loaded = true
 	t.path = statePath
-	t.byProcess = make(map[string]*processEndpointBucket)
+	t.dbPath = endpointDBPath(statePath)
 	t.epoch = t.nextRevSeed(nowMillis)
-	if statePath == "" {
+	if t.dbPath == "" {
 		return
 	}
 	_ = os.Remove(statePath + ".tmp")
 	_ = os.Remove(statePath + ".bak.tmp")
+	_ = os.Remove(t.dbPath + ".bak.tmp")
 
-	disk, ok, err := loadProcessEndpointsDiskFile(statePath)
-	if err != nil || !ok {
-		if err == nil && !ok {
-			logError("process endpoints state corrupted; trying backup: %s", statePath)
-		}
-		bakDisk, bakOK, bakErr := loadProcessEndpointsDiskFile(statePath + ".bak")
-		if bakErr == nil && bakOK {
-			disk = bakDisk
-			ok = true
-		} else {
-			return
-		}
-	}
-
-	limit := t.effectiveLimit()
-	for key, saved := range disk.Data {
-		if key == "" {
-			continue
-		}
-		bucket := newProcessEndpointBucket()
-		bucket.ipLimitReached = saved.IPLimitReached
-		bucket.domainLimitReached = saved.DomainLimitReached
-		bucket.rev = 1
-		for _, item := range saved.IPs {
-			if item.Value == "" || item.Count == 0 {
-				continue
-			}
-			t.upsertEntryLocked(bucket.ips, &bucket.ipLimitReached, item.Value, item.Count, item.LastSeen, limit)
-			if item.LastSeen > bucket.lastSeenMillis {
-				bucket.lastSeenMillis = item.LastSeen
-			}
-		}
-		for _, item := range saved.Domains {
-			if item.Value == "" || item.Count == 0 {
-				continue
-			}
-			t.upsertEntryLocked(bucket.domains, &bucket.domainLimitReached, item.Value, item.Count, item.LastSeen, limit)
-			if item.LastSeen > bucket.lastSeenMillis {
-				bucket.lastSeenMillis = item.LastSeen
-			}
-		}
-		if len(bucket.ips) >= limit {
-			bucket.ipLimitReached = true
-		}
-		if len(bucket.domains) >= limit {
-			bucket.domainLimitReached = true
-		}
-		if len(bucket.ips) == 0 && len(bucket.domains) == 0 && !bucket.ipLimitReached && !bucket.domainLimitReached {
-			continue
-		}
-		t.byProcess[key] = bucket
-	}
-	t.evictOldestProcessesIfFullLocked(0)
-}
-
-func evictColdestEndpoint(bucket map[string]endpointEntry) {
-	var victim string
-	var victimEntry endpointEntry
-	first := true
-	for value, entry := range bucket {
-		if first ||
-			entry.count < victimEntry.count ||
-			(entry.count == victimEntry.count && entry.lastSeen < victimEntry.lastSeen) ||
-			(entry.count == victimEntry.count && entry.lastSeen == victimEntry.lastSeen && value < victim) {
-			first = false
-			victim = value
-			victimEntry = entry
-		}
-	}
-	if victim != "" {
-		delete(bucket, victim)
-	}
-}
-
-func (t *processEndpointsTracker) upsertEntryLocked(
-	bucket map[string]endpointEntry,
-	limitReached *bool,
-	value string,
-	count uint64,
-	lastSeen int64,
-	limit int,
-) {
-	if existing, ok := bucket[value]; ok {
-		existing.count += count
-		if lastSeen > existing.lastSeen {
-			existing.lastSeen = lastSeen
-		}
-		bucket[value] = existing
+	db, existed, err := openEndpointDBWithRecovery(t.dbPath)
+	if err != nil {
+		logError("open process endpoints db failed: %v", err)
 		return
 	}
-	for len(bucket) >= limit {
-		*limitReached = true
-		evictColdestEndpoint(bucket)
-	}
-	bucket[value] = endpointEntry{count: count, lastSeen: lastSeen}
-	if len(bucket) >= limit {
-		*limitReached = true
+	t.db = db
+
+	migrated := false
+	_ = db.Update(func(tx *bolt.Tx) error {
+		if savedEpoch := readEpochTx(tx); savedEpoch != 0 {
+			t.epoch = savedEpoch
+		} else {
+			_ = setEpochTx(tx, t.epoch)
+		}
+		hasData := tx.Bucket(bucketProcMeta).Stats().KeyN > 0
+		if !existed && !hasData {
+			migrated = migrateLegacyJSONTx(tx, statePath, t.effectiveLimit(), t.effectiveMaxProcesses())
+			hasData = tx.Bucket(bucketProcMeta).Stats().KeyN > 0
+		}
+		t.hasCommittedData = hasData
+		return nil
+	})
+	if migrated {
+		_ = os.Rename(statePath, statePath+".migrated")
 	}
 }
 
-func (t *processEndpointsTracker) evictOldestProcessesIfFullLocked(reserve int) {
-	maxProc := t.effectiveMaxProcesses()
-	for len(t.byProcess)+reserve > maxProc {
-		var victim string
-		var oldest int64
-		first := true
-		for key, bucket := range t.byProcess {
-			if first || bucket.lastSeenMillis < oldest || (bucket.lastSeenMillis == oldest && key < victim) {
-				first = false
-				victim = key
-				oldest = bucket.lastSeenMillis
-			}
-		}
-		if victim == "" {
-			return
-		}
-		delete(t.byProcess, victim)
+func (t *processEndpointsTracker) enqueueDirtyDeltaLocked(key string, kind byte, value string, nowMillis int64) {
+	if value == "" {
+		return
 	}
+	dk := endpointDirtyKey{processKey: key, kind: kind, value: value}
+	entry := t.dirtyBatch[dk]
+	entry.count++
+	if nowMillis > entry.lastSeen {
+		entry.lastSeen = nowMillis
+	}
+	t.dirtyBatch[dk] = entry
 }
 
 func (t *processEndpointsTracker) recordLocked(key string, ip string, domain string, nowMillis int64) {
-	bucket := t.byProcess[key]
-	if bucket == nil {
-		t.evictOldestProcessesIfFullLocked(1)
-		bucket = newProcessEndpointBucket()
-		t.byProcess[key] = bucket
-	}
-	limit := t.effectiveLimit()
-	if ip != "" {
-		t.upsertEntryLocked(bucket.ips, &bucket.ipLimitReached, ip, 1, nowMillis, limit)
-	}
-	if domain != "" {
-		t.upsertEntryLocked(bucket.domains, &bucket.domainLimitReached, domain, 1, nowMillis, limit)
-	}
-	if nowMillis > bucket.lastSeenMillis {
-		bucket.lastSeenMillis = nowMillis
-	}
-	bucket.rev++
+	t.enqueueDirtyDeltaLocked(key, endpointKindIP, ip, nowMillis)
+	t.enqueueDirtyDeltaLocked(key, endpointKindDomain, domain, nowMillis)
 	t.markDirtyLocked()
 }
 
@@ -495,25 +397,7 @@ func (t *processEndpointsTracker) cancelFlushTimerLocked() {
 	}
 }
 
-func (t *processEndpointsTracker) shouldSkipBackup(path string) bool {
-	t.mu.Lock()
-	elapsed := t.now().Sub(t.lastBackupAt)
-	skip := t.lastBackupPath == path &&
-		!t.lastBackupAt.IsZero() &&
-		elapsed >= 0 &&
-		elapsed < t.backupDelay
-	t.mu.Unlock()
-	return skip
-}
-
-func (t *processEndpointsTracker) recordBackupVerified(path string) {
-	t.mu.Lock()
-	t.lastBackupPath = path
-	t.lastBackupAt = t.now()
-	t.mu.Unlock()
-}
-
-// Fixed-window throttle so continuous traffic still flushes every 30s.
+// Fixed-window throttle so continuous traffic batches into one disk transaction.
 func (t *processEndpointsTracker) markDirtyLocked() {
 	if t.dirty {
 		return
@@ -522,10 +406,141 @@ func (t *processEndpointsTracker) markDirtyLocked() {
 	t.flushTimer = time.AfterFunc(t.flushDelay, t.flushIfDirty)
 }
 
-func (t *processEndpointsTracker) requeueDirty() {
-	t.mu.Lock()
-	t.markDirtyLocked()
-	t.mu.Unlock()
+func (t *processEndpointsTracker) maybeBackupLocked(now time.Time) {
+	if t.db == nil || t.dbPath == "" || !t.hasCommittedData {
+		return
+	}
+	if t.lastBackupPath == t.dbPath && !t.lastBackupAt.IsZero() && now.Sub(t.lastBackupAt) < t.backupDelay {
+		return
+	}
+	bakPath := t.dbPath + ".bak"
+	bakTmp := bakPath + ".tmp"
+	err := t.db.View(func(tx *bolt.Tx) error {
+		return tx.CopyFile(bakTmp, 0o600)
+	})
+	if err != nil {
+		_ = os.Remove(bakTmp)
+		logError("backup process endpoints db failed: %v", err)
+		return
+	}
+	if err := os.Rename(bakTmp, bakPath); err != nil {
+		_ = os.Remove(bakTmp)
+		logError("rotate process endpoints backup failed: %v", err)
+		return
+	}
+	t.lastBackupPath = t.dbPath
+	t.lastBackupAt = now
+}
+
+func (t *processEndpointsTracker) flushBatchLocked(now time.Time) bool {
+	if len(t.dirtyBatch) == 0 {
+		t.dirty = false
+		return true
+	}
+	if t.db == nil {
+		t.loadLocked(now.UnixMilli())
+		if t.db == nil {
+			return false
+		}
+	}
+
+	batch := t.dirtyBatch
+	t.dirtyBatch = make(map[endpointDirtyKey]endpointDirtyDelta)
+	t.dirty = false
+
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
+
+	t.maybeBackupLocked(now)
+
+	type groupedUpdates struct {
+		key     string
+		updates []struct {
+			kind  byte
+			value string
+			delta endpointDirtyDelta
+		}
+	}
+	grouped := make(map[string]*groupedUpdates)
+	for dk, delta := range batch {
+		g := grouped[dk.processKey]
+		if g == nil {
+			g = &groupedUpdates{key: dk.processKey}
+			grouped[dk.processKey] = g
+		}
+		g.updates = append(g.updates, struct {
+			kind  byte
+			value string
+			delta endpointDirtyDelta
+		}{kind: dk.kind, value: dk.value, delta: delta})
+	}
+	procKeys := make([]string, 0, len(grouped))
+	for k := range grouped {
+		procKeys = append(procKeys, k)
+	}
+	slices.Sort(procKeys)
+
+	limit := t.effectiveLimit()
+	maxProc := t.effectiveMaxProcesses()
+	err := t.db.Update(func(tx *bolt.Tx) error {
+		metaBucket := tx.Bucket(bucketProcMeta)
+		for _, procKey := range procKeys {
+			meta, err := getOrCreateProcMetaTx(tx, procKey, maxProc)
+			if err != nil {
+				return err
+			}
+			updates := grouped[procKey].updates
+			slices.SortFunc(updates, func(a, b struct {
+				kind  byte
+				value string
+				delta endpointDirtyDelta
+			}) int {
+				if c := cmp.Compare(a.delta.lastSeen, b.delta.lastSeen); c != 0 {
+					return c
+				}
+				if c := cmp.Compare(b.delta.count, a.delta.count); c != 0 {
+					return c
+				}
+				if c := cmp.Compare(a.kind, b.kind); c != 0 {
+					return c
+				}
+				return cmp.Compare(a.value, b.value)
+			})
+			for _, u := range updates {
+				if err := upsertEntryTx(tx, &meta, u.kind, u.value, u.delta.count, u.delta.lastSeen, limit); err != nil {
+					return err
+				}
+				if u.delta.lastSeen > meta.lastSeenMillis {
+					meta.lastSeenMillis = u.delta.lastSeen
+				}
+			}
+			meta.rev++
+			if err := metaBucket.Put(encodeUint64BE(meta.procID), encodeProcMeta(meta)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		logError("flush process endpoints failed: %v", err)
+		for dk, delta := range batch {
+			existing := t.dirtyBatch[dk]
+			existing.count += delta.count
+			if delta.lastSeen > existing.lastSeen {
+				existing.lastSeen = delta.lastSeen
+			}
+			t.dirtyBatch[dk] = existing
+		}
+		t.markDirtyLocked()
+		return false
+	}
+	if !t.hasCommittedData {
+		t.hasCommittedData = true
+		t.lastBackupPath = t.dbPath
+		t.lastBackupAt = now
+	}
+	scheduleReclaimOwnership()
+	return true
 }
 
 func (t *processEndpointsTracker) pruneActiveLocked(stamp uint64) {
@@ -534,14 +549,26 @@ func (t *processEndpointsTracker) pruneActiveLocked(stamp uint64) {
 			delete(t.activeIDs, id)
 		}
 	}
-	t.hasActive.Store(len(t.activeIDs) > 0)
+	n := len(t.activeIDs)
+	if n > t.peakActiveIDs {
+		t.peakActiveIDs = n
+	} else if t.peakActiveIDs >= processEndpointsActiveMin && n*4 <= t.peakActiveIDs {
+		compacted := make(map[string]endpointCursor, n)
+		for id, cur := range t.activeIDs {
+			compacted[id] = cur
+		}
+		t.activeIDs = compacted
+		t.peakActiveIDs = n
+	}
+	t.hasActive.Store(n > 0)
 }
 
 func (t *processEndpointsTracker) poll(samples []processTrafficSample) {
 	if len(samples) == 0 && !t.hasActive.Load() {
 		return
 	}
-	nowMillis := t.now().UnixMilli()
+	now := t.now()
+	nowMillis := now.UnixMilli()
 	t.mu.Lock()
 	t.loadLocked(nowMillis)
 	t.pollStamp++
@@ -585,6 +612,10 @@ func (t *processEndpointsTracker) poll(samples []processTrafficSample) {
 		}
 	}
 	t.pruneActiveLocked(stamp)
+	if len(t.dirtyBatch) >= t.effectiveDirtyLimit() {
+		t.cancelFlushTimerLocked()
+		t.flushBatchLocked(now)
+	}
 	t.mu.Unlock()
 }
 
@@ -638,7 +669,7 @@ func compareEndpointRecords(a, b endpointRecord, sortOrder string) int {
 		}
 		return cmp.Compare(b.lastSeen, a.lastSeen)
 	case endpointSortNameDesc:
-		if c := cmp.Compare(b.value, a.value); c != 0 {
+		if c := cmp.Compare(a.value, b.value); c != 0 {
 			return c
 		}
 		if c := cmp.Compare(b.count, a.count); c != 0 {
@@ -743,58 +774,7 @@ func layoutEndpointLines(value string, count uint64, maxChars int) ([]string, bo
 	return lines, cur+suffixLen > maxChars
 }
 
-func packEndpointPages(records []endpointRecord, layout EndpointLayoutMetrics) [][2]int {
-	if len(records) == 0 {
-		return nil
-	}
-	ranges := make([][2]int, 0, max(1, len(records)/12))
-	start := 0
-	used := 0.0
-	for i := range records {
-		rec := records[i]
-		lineCount := countEndpointLines(rec.value, rec.count, layout.MaxCharsPerLine)
-		h := layout.BubbleVerticalChrome + layout.FirstLineHeight + float64(lineCount-1)*layout.LineAdvance
-		if i > start && used+layout.ItemGap+h > layout.BodyHeight {
-			ranges = append(ranges, [2]int{start, i})
-			start = i
-			used = h
-		} else {
-			if i > start {
-				used += layout.ItemGap
-			}
-			used += h
-		}
-	}
-	ranges = append(ranges, [2]int{start, len(records)})
-	return ranges
-}
-
-func buildEndpointPageItems(
-	records []endpointRecord,
-	ranges [][2]int,
-	page int,
-	maxChars int,
-) []ProcessEndpointItem {
-	idx := page - 1
-	if idx < 0 || idx >= len(ranges) {
-		return nil
-	}
-	span := ranges[idx]
-	out := make([]ProcessEndpointItem, 0, span[1]-span[0])
-	for _, rec := range records[span[0]:span[1]] {
-		lines, suffixOnNewLine := layoutEndpointLines(rec.value, rec.count, maxChars)
-		out = append(out, ProcessEndpointItem{
-			Value:           rec.value,
-			Count:           rec.count,
-			LastSeenMillis:  rec.lastSeen,
-			Lines:           lines,
-			SuffixOnNewLine: suffixOnNewLine,
-		})
-	}
-	return out
-}
-
-func (t *processEndpointsTracker) computeMatchedRevLocked(matchedKeys []string) uint64 {
+func computeMatchedMetaRev(epoch uint64, procs []endpointProcMeta) uint64 {
 	hasher := fnv.New64a()
 	var buf [8]byte
 	putUint64 := func(v uint64) {
@@ -808,11 +788,11 @@ func (t *processEndpointsTracker) computeMatchedRevLocked(matchedKeys []string) 
 		buf[7] = byte(v >> 56)
 		_, _ = hasher.Write(buf[:])
 	}
-	putUint64(t.epoch)
-	for _, key := range matchedKeys {
-		_, _ = hasher.Write([]byte(key))
+	putUint64(epoch)
+	for _, proc := range procs {
+		_, _ = hasher.Write([]byte(proc.key))
 		_, _ = hasher.Write([]byte{0})
-		putUint64(t.byProcess[key].rev)
+		putUint64(proc.rev)
 	}
 	sum := hasher.Sum64()
 	if sum == 0 {
@@ -844,216 +824,130 @@ func (t *processEndpointsTracker) snapshot(params ProcessEndpointsRequest) Proce
 	query := truncateUTF8Bytes(strings.ToLower(strings.TrimSpace(params.Query)), processEndpointsMaxQueryLen)
 	sortOrder := normalizeEndpointSort(params.Sort)
 	layout := clampLayoutMetrics(params.Layout)
+	requestedPage := params.Page
+	if requestedPage < 1 {
+		requestedPage = 1
+	}
 
-	nowMillis := t.now().UnixMilli()
+	now := t.now()
 	t.mu.Lock()
-	t.loadLocked(nowMillis)
-	var matchedKeys []string
-	for key := range t.byProcess {
-		if matchesEndpointProcessKey(key, targetKey, params.MatchType, params.IsWindows) {
-			matchedKeys = append(matchedKeys, key)
-		}
+	defer t.mu.Unlock()
+	t.loadLocked(now.UnixMilli())
+	if len(t.dirtyBatch) > 0 {
+		t.cancelFlushTimerLocked()
+		t.flushBatchLocked(now)
 	}
-	slices.Sort(matchedKeys)
-	rev := t.computeMatchedRevLocked(matchedKeys)
-	if params.SinceRev != 0 && params.SinceRev == rev {
-		t.mu.Unlock()
+	if t.db == nil {
 		return ProcessEndpointsSnapshot{
-			Rev:       rev,
-			Unchanged: true,
+			Rev:        max(uint64(1), t.epoch),
+			Page:       1,
+			TotalPages: 1,
 		}
 	}
 
-	var ipMap map[string]endpointEntry
-	var domainMap map[string]endpointEntry
-	ipLimitReached := false
-	domainLimitReached := false
-	hasAnyData := false
-
-	mergeMap := func(dst *map[string]endpointEntry, src map[string]endpointEntry) {
-		if len(src) == 0 {
-			return
-		}
-		if *dst == nil {
-			*dst = make(map[string]endpointEntry, len(src))
-		}
-		for value, entry := range src {
-			if existing, ok := (*dst)[value]; ok {
-				existing.count += entry.count
-				if entry.lastSeen > existing.lastSeen {
-					existing.lastSeen = entry.lastSeen
-				}
-				(*dst)[value] = existing
-			} else {
-				(*dst)[value] = entry
+	var result ProcessEndpointsSnapshot
+	err := t.db.View(func(tx *bolt.Tx) error {
+		metaBucket := tx.Bucket(bucketProcMeta)
+		var matchedProcs []endpointProcMeta
+		_ = metaBucket.ForEach(func(k, v []byte) error {
+			m, ok := decodeProcMeta(k, v)
+			if !ok {
+				return nil
 			}
-		}
-	}
-
-	for _, key := range matchedKeys {
-		bucket := t.byProcess[key]
-		if bucket.ipLimitReached {
-			ipLimitReached = true
-		}
-		if bucket.domainLimitReached {
-			domainLimitReached = true
-		}
-		if len(bucket.ips) > 0 || len(bucket.domains) > 0 {
-			hasAnyData = true
-		}
-		mergeMap(&ipMap, bucket.ips)
-		mergeMap(&domainMap, bucket.domains)
-	}
-	t.mu.Unlock()
-
-	filterAndSort := func(src map[string]endpointEntry) []endpointRecord {
-		if len(src) == 0 {
+			if matchesEndpointProcessKey(m.key, targetKey, params.MatchType, params.IsWindows) {
+				matchedProcs = append(matchedProcs, m)
+			}
+			return nil
+		})
+		slices.SortFunc(matchedProcs, func(a, b endpointProcMeta) int {
+			return cmp.Compare(a.key, b.key)
+		})
+		rev := computeMatchedMetaRev(t.epoch, matchedProcs)
+		if params.SinceRev != 0 && params.SinceRev == rev {
+			result = ProcessEndpointsSnapshot{
+				Rev:       rev,
+				Unchanged: true,
+			}
 			return nil
 		}
-		out := make([]endpointRecord, 0, len(src))
-		for value, entry := range src {
-			if query != "" && !strings.Contains(value, query) {
-				continue
+
+		ipLimitReached := false
+		domainLimitReached := false
+		hasAnyData := false
+		for _, proc := range matchedProcs {
+			if proc.ipLimitReached {
+				ipLimitReached = true
 			}
-			out = append(out, endpointRecord{
-				value:    value,
-				count:    entry.count,
-				lastSeen: entry.lastSeen,
-			})
-		}
-		slices.SortFunc(out, func(a, b endpointRecord) int {
-			return compareEndpointRecords(a, b, sortOrder)
-		})
-		return out
-	}
-
-	ips := filterAndSort(ipMap)
-	domains := filterAndSort(domainMap)
-	ipRanges := packEndpointPages(ips, layout)
-	domainRanges := packEndpointPages(domains, layout)
-
-	totalPages := max(1, max(len(ipRanges), len(domainRanges)))
-	page := params.Page
-	if page < 1 {
-		page = 1
-	} else if page > totalPages {
-		page = totalPages
-	}
-
-	return ProcessEndpointsSnapshot{
-		Rev:                rev,
-		Page:               page,
-		TotalPages:         totalPages,
-		IPTotal:            len(ips),
-		DomainTotal:        len(domains),
-		HasAnyData:         hasAnyData,
-		IPLimitReached:     ipLimitReached,
-		DomainLimitReached: domainLimitReached,
-		IPs:                buildEndpointPageItems(ips, ipRanges, page, layout.MaxCharsPerLine),
-		Domains:            buildEndpointPageItems(domains, domainRanges, page, layout.MaxCharsPerLine),
-	}
-}
-
-func (t *processEndpointsTracker) marshalLocked() (string, []byte) {
-	if t.path == "" {
-		return "", nil
-	}
-	data := make(map[string]processEndpointBucketDisk, len(t.byProcess))
-	for key, bucket := range t.byProcess {
-		if len(bucket.ips) == 0 && len(bucket.domains) == 0 && !bucket.ipLimitReached && !bucket.domainLimitReached {
-			continue
-		}
-		diskBucket := processEndpointBucketDisk{
-			IPLimitReached:     bucket.ipLimitReached,
-			DomainLimitReached: bucket.domainLimitReached,
-		}
-		if len(bucket.ips) > 0 {
-			diskBucket.IPs = make([]endpointDiskTuple, 0, len(bucket.ips))
-			for value, entry := range bucket.ips {
-				diskBucket.IPs = append(diskBucket.IPs, endpointDiskTuple{
-					Value:    value,
-					Count:    entry.count,
-					LastSeen: entry.lastSeen,
-				})
+			if proc.domainLimitReached {
+				domainLimitReached = true
+			}
+			if proc.ipCount > 0 || proc.domainCount > 0 {
+				hasAnyData = true
 			}
 		}
-		if len(bucket.domains) > 0 {
-			diskBucket.Domains = make([]endpointDiskTuple, 0, len(bucket.domains))
-			for value, entry := range bucket.domains {
-				diskBucket.Domains = append(diskBucket.Domains, endpointDiskTuple{
-					Value:    value,
-					Count:    entry.count,
-					LastSeen: entry.lastSeen,
-				})
+
+		ipRecords, ipPages, ipTotal := queryEndpointKindPageTx(tx, matchedProcs, endpointKindIP, sortOrder, query, layout, requestedPage)
+		domRecords, domPages, domTotal := queryEndpointKindPageTx(tx, matchedProcs, endpointKindDomain, sortOrder, query, layout, requestedPage)
+
+		totalPages := max(1, max(ipPages, domPages))
+		page := requestedPage
+		if page > totalPages {
+			page = totalPages
+			if ipPages < totalPages {
+				ipRecords = nil
+			}
+			if domPages < totalPages {
+				domRecords = nil
 			}
 		}
-		data[key] = diskBucket
-	}
-	payload, err := json.Marshal(processEndpointsDisk{
-		Version: processEndpointsSchemaVer,
-		Data:    data,
+
+		result = ProcessEndpointsSnapshot{
+			Rev:                rev,
+			Page:               page,
+			TotalPages:         totalPages,
+			IPTotal:            ipTotal,
+			DomainTotal:        domTotal,
+			HasAnyData:         hasAnyData,
+			IPLimitReached:     ipLimitReached,
+			DomainLimitReached: domainLimitReached,
+			IPs:                materializePageItems(ipRecords, layout.MaxCharsPerLine),
+			Domains:            materializePageItems(domRecords, layout.MaxCharsPerLine),
+		}
+		return nil
 	})
 	if err != nil {
-		logError("encode process endpoints failed: %v", err)
-		return "", nil
-	}
-	return t.path, payload
-}
-
-func (t *processEndpointsTracker) writeSnapshot(statePath string, data []byte) bool {
-	if statePath == "" || len(data) == 0 {
-		return true
-	}
-	t.writeMu.Lock()
-	skipBackup := t.shouldSkipBackup(statePath)
-	var err error
-	if skipBackup {
-		_, err = writeFileAtomicMode(statePath, data, false, t.backupDelay, hasProcessEndpointsDiskData)
-	} else {
-		var backupVerified bool
-		backupVerified, err = writeFileAtomicMode(statePath, data, true, t.backupDelay, hasProcessEndpointsDiskData)
-		if err == nil && backupVerified {
-			t.recordBackupVerified(statePath)
+		logError("query process endpoints failed: %v", err)
+		return ProcessEndpointsSnapshot{
+			Rev:        max(uint64(1), t.epoch),
+			Page:       1,
+			TotalPages: 1,
 		}
 	}
-	t.writeMu.Unlock()
-	if err != nil {
-		logError("save process endpoints failed: %v", err)
-		return false
-	}
-	scheduleReclaimOwnership()
-	return true
+	return result
 }
 
 func (t *processEndpointsTracker) flushIfDirty() {
+	now := t.now()
 	t.mu.Lock()
-	if !t.dirty {
-		t.flushTimer = nil
+	t.flushTimer = nil
+	if !t.dirty && len(t.dirtyBatch) == 0 {
 		t.mu.Unlock()
 		return
 	}
-	t.dirty = false
-	t.flushTimer = nil
-	statePath, data := t.marshalLocked()
+	t.flushBatchLocked(now)
 	t.mu.Unlock()
-	if !t.writeSnapshot(statePath, data) {
-		t.requeueDirty()
-	}
 }
 
 func (t *processEndpointsTracker) flushSync() {
+	now := t.now()
 	t.mu.Lock()
 	t.cancelFlushTimerLocked()
-	if !t.dirty {
+	if !t.dirty && len(t.dirtyBatch) == 0 {
 		t.mu.Unlock()
 		return
 	}
-	t.dirty = false
-	statePath, data := t.marshalLocked()
+	t.flushBatchLocked(now)
 	t.mu.Unlock()
-	if !t.writeSnapshot(statePath, data) {
-		t.requeueDirty()
-	}
 }
 
 func (t *processEndpointsTracker) reset(params ResetProcessEndpointsParams) {
@@ -1080,18 +974,20 @@ func (t *processEndpointsTracker) reset(params ResetProcessEndpointsParams) {
 			return true
 		})
 	}
-	nowMillis := t.now().UnixMilli()
+	now := t.now()
 	t.mu.Lock()
-	t.loadLocked(nowMillis)
+	defer t.mu.Unlock()
+	t.loadLocked(now.UnixMilli())
 	t.cancelFlushTimerLocked()
 	t.dirty = false
+
 	if resetAll {
-		clear(t.byProcess)
+		t.dirtyBatch = make(map[endpointDirtyKey]endpointDirtyDelta)
 		clear(t.activeIDs)
 	} else {
-		for key := range t.byProcess {
-			if matchesEndpointProcessKey(key, targetKey, params.MatchType, params.IsWindows) {
-				delete(t.byProcess, key)
+		for dk := range t.dirtyBatch {
+			if matchesEndpointProcessKey(dk.processKey, targetKey, params.MatchType, params.IsWindows) {
+				delete(t.dirtyBatch, dk)
 			}
 		}
 		for id, cur := range t.activeIDs {
@@ -1100,7 +996,6 @@ func (t *processEndpointsTracker) reset(params ResetProcessEndpointsParams) {
 			}
 		}
 	}
-	// Re-baseline live connections so the next poll counts only new connections after reset.
 	for _, item := range live {
 		t.activeIDs[item.id] = endpointCursor{
 			key:       item.key,
@@ -1109,15 +1004,60 @@ func (t *processEndpointsTracker) reset(params ResetProcessEndpointsParams) {
 			hasDomain: true,
 		}
 	}
+	t.peakActiveIDs = len(t.activeIDs)
 	t.hasActive.Store(len(t.activeIDs) > 0)
 	t.epoch++
 	if t.epoch == 0 {
 		t.epoch = 1
 	}
-	statePath, data := t.marshalLocked()
-	t.mu.Unlock()
-	if !t.writeSnapshot(statePath, data) {
-		t.requeueDirty()
+
+	if t.db == nil {
+		return
+	}
+	t.writeMu.Lock()
+	defer t.writeMu.Unlock()
+	err := t.db.Update(func(tx *bolt.Tx) error {
+		if resetAll {
+			for _, name := range [][]byte{
+				bucketProcByKey,
+				bucketProcMeta,
+				bucketEntries,
+				bucketIdxCountDesc,
+				bucketIdxCountAsc,
+				bucketIdxRecentDesc,
+				bucketIdxRecentAsc,
+			} {
+				if err := tx.DeleteBucket(name); err != nil && err != bolt.ErrBucketNotFound {
+					return err
+				}
+				if _, err := tx.CreateBucket(name); err != nil {
+					return err
+				}
+			}
+		} else {
+			metaBucket := tx.Bucket(bucketProcMeta)
+			var victims []endpointProcMeta
+			_ = metaBucket.ForEach(func(k, v []byte) error {
+				m, ok := decodeProcMeta(k, v)
+				if !ok {
+					return nil
+				}
+				if matchesEndpointProcessKey(m.key, targetKey, params.MatchType, params.IsWindows) {
+					victims = append(victims, m)
+				}
+				return nil
+			})
+			for _, victim := range victims {
+				if err := deleteProcessTx(tx, victim); err != nil {
+					return err
+				}
+			}
+		}
+		t.hasCommittedData = tx.Bucket(bucketProcMeta).Stats().KeyN > 0
+		return setEpochTx(tx, t.epoch)
+	})
+	if err != nil {
+		logError("reset process endpoints failed: %v", err)
 	}
 }
 
@@ -1125,14 +1065,17 @@ func (t *processEndpointsTracker) resetMemory() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.cancelFlushTimerLocked()
+	t.closeDBLocked()
 	t.dirty = false
 	t.loaded = false
 	t.path = ""
+	t.dbPath = ""
 	t.epoch = 0
 	t.pollStamp = 0
+	t.peakActiveIDs = 0
 	t.lastBackupPath = ""
 	t.lastBackupAt = time.Time{}
-	clear(t.byProcess)
-	clear(t.activeIDs)
+	t.dirtyBatch = make(map[endpointDirtyKey]endpointDirtyDelta)
+	t.activeIDs = make(map[string]endpointCursor)
 	t.hasActive.Store(false)
 }

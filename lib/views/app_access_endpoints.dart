@@ -16,6 +16,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _pollInterval = Duration(seconds: 1);
+const _inactivePollInterval = Duration(seconds: 2);
 const _resizeDebounce = Duration(milliseconds: 100);
 const _longPressCopyDuration = Duration(seconds: 2);
 const _copyPopupAutoDismiss = Duration(seconds: 3);
@@ -184,11 +185,14 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
 
   void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    final remaining = _pollInterval - elapsed;
+    final interval = isWindowFocused(WidgetsBinding.instance.lifecycleState)
+        ? _pollInterval
+        : _inactivePollInterval;
+    final remaining = interval - elapsed;
     final delay = remaining < const Duration(milliseconds: 50)
         ? const Duration(milliseconds: 50)
-        : remaining > _pollInterval
-        ? _pollInterval
+        : remaining > interval
+        ? interval
         : remaining;
     _pollTimer = Timer(delay, () {
       _pollTimer = null;

@@ -19,6 +19,14 @@ void main(List<String> args) {
   runZonedGuarded(
     () async {
       WidgetsFlutterBinding.ensureInitialized();
+      final imageCache = PaintingBinding.instance.imageCache;
+      if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+        imageCache.maximumSizeBytes = 32 << 20;
+        imageCache.maximumSize = 300;
+      } else {
+        imageCache.maximumSizeBytes = 20 << 20;
+        imageCache.maximumSize = 200;
+      }
       if (Platform.isWindows || Platform.isLinux) {
         SharedPreferencesStorePlatform.instance = AtomicFilePreferencesStore(
           appPath.sharedPreferencesPath,

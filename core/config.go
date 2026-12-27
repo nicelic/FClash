@@ -10,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/inbound"
@@ -27,6 +28,7 @@ import (
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/log"
 	"github.com/metacubex/mihomo/tunnel"
+	"go.yaml.in/yaml/v3"
 )
 
 var (
@@ -151,15 +153,61 @@ func loadConfig(path string) (*config.Config, error) {
 	return cfg, err
 }
 
+type proxyGroupOrderDoc struct {
+	ProxyGroups []struct {
+		Name string `yaml:"name"`
+	} `yaml:"proxy-groups"`
+}
+
+func proxyGroupNamesFromBytes(buf []byte) ([]string, error) {
+	var doc proxyGroupOrderDoc
+	if err := yaml.Unmarshal(buf, &doc); err != nil {
+		return nil, err
+	}
+	names := make([]string, 0, len(doc.ProxyGroups))
+	seen := make(map[string]struct{}, len(doc.ProxyGroups))
+	for _, group := range doc.ProxyGroups {
+		if group.Name == "" {
+			continue
+		}
+		if _, exists := seen[group.Name]; exists {
+			continue
+		}
+		seen[group.Name] = struct{}{}
+		names = append(names, group.Name)
+	}
+	return names, nil
+}
+
+func snapshotRuntimeConfig(cfg *config.Config) *config.Config {
+	if cfg == nil {
+		return nil
+	}
+	return &config.Config{
+		General:    cfg.General,
+		Controller: cfg.Controller,
+		TLS:        cfg.TLS,
+		Users:      cfg.Users,
+		Listeners:  cfg.Listeners,
+		Tunnels:    cfg.Tunnels,
+	}
+}
+
 func loadConfigWithOrder(path string) (*config.Config, []string, error) {
+	start := time.Now()
 	buf, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
 	}
-	rawCfg, err := unmarshalRawConfig(buf)
-	if err != nil {
-		return nil, nil, err
+	names, orderErr := proxyGroupNamesFromBytes(buf)
+	if orderErr != nil {
+		rawCfg, rawErr := unmarshalRawConfig(buf)
+		if rawErr != nil {
+			return nil, nil, rawErr
+		}
+		names = proxyGroupNamesFromRawConfig(rawCfg)
 	}
+	orderDone := time.Now()
 	cfg, err := executor.ParseWithBytes(buf)
 	if err != nil {
 		return nil, nil, err
@@ -168,7 +216,13 @@ func loadConfigWithOrder(path string) (*config.Config, []string, error) {
 		log.Warnln("ntp write-to-system ignored: Android does not let apps set the system time")
 		cfg.NTP.WriteToSystem = false
 	}
-	return cfg, proxyGroupNamesFromRawConfig(rawCfg), nil
+	log.Debugln(
+		"config loaded: bytes=%d order=%s parse=%s",
+		len(buf),
+		orderDone.Sub(start),
+		time.Since(orderDone),
+	)
+	return cfg, names, nil
 }
 
 func proxyGroupNamesFromRawConfig(rawCfg *config.RawConfig) []string {
@@ -195,7 +249,7 @@ func configuredProxyGroupOrder() []string {
 }
 
 func applyConfig(params *SetupParams) error {
-	runtime.GC()
+	start := time.Now()
 	configMu.Lock()
 	defer configMu.Unlock()
 
@@ -203,6 +257,7 @@ func applyConfig(params *SetupParams) error {
 	cfg, groupNames, err := loadConfigWithOrder(
 		filepath.Join(constant.Path.HomeDir(), "config.yaml"),
 	)
+	loadDone := time.Now()
 	if err != nil {
 		// The fallback is what keeps the listeners serving while the host
 		// reports the error, but it applies a config with no proxies in it.
@@ -222,12 +277,19 @@ func applyConfig(params *SetupParams) error {
 
 	savedSkipAuthPrefixes = nil
 	configuredProxyGroupNames = groupNames
-	currentConfig = cfg
+	currentConfig = snapshotRuntimeConfig(cfg)
 	applyEffectiveConfig(cfg, isRunning.Load())
+	applyDone := time.Now()
 	patchSelectGroup(params.SelectedMap)
 	bumpRouteEpoch()
 	reconcileGeoUpdater()
 	scheduleLoadMemoryRelease()
+	log.Debugln(
+		"config applied: load=%s apply=%s total=%s",
+		loadDone.Sub(start),
+		applyDone.Sub(loadDone),
+		time.Since(start),
+	)
 	return err
 }
 

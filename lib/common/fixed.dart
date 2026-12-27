@@ -118,6 +118,19 @@ class FixedList<T> {
     return FixedList._(maxLength, _buffer.copy(), 0);
   }
 
+  FixedList<T> retainLast(int count) {
+    if (_buffer.length <= count) {
+      return this;
+    }
+    final keep = math.max(0, count);
+    final start = _buffer.length - keep;
+    final next = _RingBuffer<T>(maxLength);
+    for (var i = start; i < _buffer.length; i++) {
+      next.add(_buffer[i]);
+    }
+    return FixedList._(maxLength, next, _revision + 1);
+  }
+
   @override
   bool operator ==(Object other) =>
       other is FixedList<T> &&

@@ -874,6 +874,7 @@ class SetupAction extends _$SetupAction {
     final testUrlOverride = _testUrlOverride;
     SetupState? setupState;
     List<ProtocolParamOverride> protocolOverrides = const [];
+    final setupWatch = Stopwatch()..start();
     final realProfile = await globalState.safeRun(() async {
       final state = await ref.read(setupStateProvider(profile?.id).future);
       setupState = state;
@@ -888,6 +889,7 @@ class SetupAction extends _$SetupAction {
         protocolParamOverrides: protocolOverrides,
       );
     }, title: 'build profile');
+    final buildMs = setupWatch.elapsedMilliseconds;
     final profileFailed = realProfile == null;
     if (!profileFailed) {
       _notifyAppAccessFallback(
@@ -949,10 +951,18 @@ class SetupAction extends _$SetupAction {
           if (profileId != null) {
             await appPath.ensureProviderDirs(profileId);
           }
+          final coreWatch = Stopwatch()..start();
           final message = await _core.setupConfig(
             params: _setupParams,
             preloadInvoke: preloadInvoke,
           );
+          final totalMs = setupWatch.elapsedMilliseconds;
+          if (totalMs >= 300) {
+            commonPrint.log(
+              'setupConfig slow: build=${buildMs}ms core=${coreWatch.elapsedMilliseconds}ms total=${totalMs}ms',
+              logLevel: LogLevel.info,
+            );
+          }
           if (message.isNotEmpty) {
             await globalState.safeRun(() => onUpdated?.call());
             throw MessageException(message);

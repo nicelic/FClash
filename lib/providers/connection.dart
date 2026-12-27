@@ -55,6 +55,7 @@ String _nextDeltaSessionId() {
 class ConnectionStore extends Notifier<ConnectionStoreState>
     with WidgetsBindingObserver {
   static const _pollInterval = Duration(seconds: 1);
+  static const _inactivePollInterval = Duration(seconds: 2);
   static const _minPollDelay = Duration(milliseconds: 50);
 
   final _ranker = TrackerSpeedRanker();
@@ -225,11 +226,12 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
 
   void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    final remaining = _pollInterval - elapsed;
+    final interval = _isFocused ? _pollInterval : _inactivePollInterval;
+    final remaining = interval - elapsed;
     final delay = remaining < _minPollDelay
         ? _minPollDelay
-        : remaining > _pollInterval
-        ? _pollInterval
+        : remaining > interval
+        ? interval
         : remaining;
     _pollTimer = Timer(delay, () {
       _pollTimer = null;

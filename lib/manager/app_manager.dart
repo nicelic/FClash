@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/auto_update.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/system_dns.dart';
+import 'package:fl_clash/core/desktop/memory_trim.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
@@ -26,8 +27,13 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
+  static const _backgroundReclaimDelay = Duration(seconds: 60);
+  static const _backgroundCoreGcCooldown = Duration(minutes: 10);
+
   AppLifecycleState? _lifecycleState;
   bool? _lastSyncedHostActive;
+  Timer? _backgroundReclaimTimer;
+  DateTime? _lastBackgroundCoreGcAt;
 
   @override
   void initState() {
@@ -89,9 +95,59 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
 
   @override
   void dispose() {
+    _cancelBackgroundReclaim();
     debouncer.cancel(FunctionTag.syncHostActive);
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _scheduleBackgroundReclaim() {
+    if (_backgroundReclaimTimer != null) {
+      return;
+    }
+    _backgroundReclaimTimer = Timer(
+      _backgroundReclaimDelay,
+      _runBackgroundReclaim,
+    );
+  }
+
+  void _cancelBackgroundReclaim() {
+    _backgroundReclaimTimer?.cancel();
+    _backgroundReclaimTimer = null;
+  }
+
+  void _runBackgroundReclaim() {
+    _backgroundReclaimTimer = null;
+    if (!mounted || ref.read(appVisibleProvider)) {
+      return;
+    }
+    ref
+        .read(logsProvider.notifier)
+        .trimToRecent(backgroundTrimmedHistoryLength);
+    ref
+        .read(requestsProvider.notifier)
+        .trimToRecent(backgroundTrimmedHistoryLength);
+    clearIconMemoryCaches();
+    final imageCache = PaintingBinding.instance.imageCache;
+    imageCache.clear();
+    imageCache.clearLiveImages();
+
+    final now = DateTime.now();
+    if (ref.read(coreStatusProvider) == CoreStatus.connected &&
+        (_lastBackgroundCoreGcAt == null ||
+            now.difference(_lastBackgroundCoreGcAt!) >=
+                _backgroundCoreGcCooldown)) {
+      _lastBackgroundCoreGcAt = now;
+      unawaited(
+        ref
+            .read(coreHandlerProvider)
+            .requestGc()
+            .then<void>((_) {}, onError: (_) {}),
+      );
+    }
+    if (system.isWindows) {
+      trimWindowsWorkingSet(now: now);
+    }
   }
 
   void _syncHostActive(bool visible, {bool force = false}) {
@@ -132,6 +188,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
           desktopVisible && allowsLivePolling(_lifecycleState, isWindows: true),
         );
     _syncHostActive(visible);
+    if (visible) {
+      _cancelBackgroundReclaim();
+    } else {
+      _scheduleBackgroundReclaim();
+    }
   }
 
   @override

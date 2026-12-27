@@ -45,6 +45,16 @@ class Logs extends _$Logs with AutoDisposeNotifierMixin {
     this.value = state.appendAll(items);
   }
 
+  void trimToRecent(int count) {
+    if (!ref.mounted) {
+      return;
+    }
+    final trimmed = state.retainLast(count);
+    if (!identical(trimmed, state)) {
+      value = trimmed;
+    }
+  }
+
   Future<bool> exportLogs() async {
     final logString = await encodeLogsTask(value.list);
     final tempFilePath = await appPath.tempFilePath;
@@ -75,6 +85,16 @@ class Requests extends _$Requests with AutoDisposeNotifierMixin {
       return;
     }
     this.value = state.appendAll(items);
+  }
+
+  void trimToRecent(int count) {
+    if (!ref.mounted) {
+      return;
+    }
+    final trimmed = state.retainLast(count);
+    if (!identical(trimmed, state)) {
+      value = trimmed;
+    }
   }
 }
 

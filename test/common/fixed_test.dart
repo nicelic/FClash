@@ -101,6 +101,17 @@ void main() {
       list.add(99);
       expect(list.list, [99]);
     });
+
+    test('retainLast keeps only the tail and increments revision', () {
+      final list = FixedList<int>(5, list: [1, 2, 3, 4, 5]);
+      expect(identical(list.retainLast(5), list), isTrue);
+      final trimmed = list.retainLast(2);
+      expect(trimmed.list, [4, 5]);
+      expect(trimmed.maxLength, 5);
+      expect(trimmed.revision, list.revision + 1);
+      expect(trimmed == list, isFalse);
+      expect(list.retainLast(0).list, isEmpty);
+    });
   });
 
   group('retainTrimmedHead', () {

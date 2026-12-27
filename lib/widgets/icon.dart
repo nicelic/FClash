@@ -12,7 +12,7 @@ import 'package:flutter_svg/svg.dart';
 import 'route_motion_hold.dart';
 import 'text.dart';
 
-final int _maxCachedIconBytes = system.isAndroid ? 6 << 20 : 12 << 20;
+final int _maxCachedIconBytes = system.isAndroid ? 2 << 20 : 4 << 20;
 
 // The precache and the widget must resolve equal providers to share one
 // ImageCache entry; 192 physical pixels cover a 48 dp icon box at 4x.
@@ -56,13 +56,29 @@ class _IconBytesCache {
     }
   }
 
+  int get currentBytes => _bytes;
+
   void remove(String key) {
     _bytes -= _entries.remove(key)?.lengthInBytes ?? 0;
+  }
+
+  void clear() {
+    _entries.clear();
+    _bytes = 0;
   }
 }
 
 final _decodedIcons = _IconBytesCache(_maxCachedIconBytes);
 final _remoteIcons = _IconBytesCache(_maxCachedIconBytes);
+
+int cachedIconMemoryBytes() {
+  return _decodedIcons.currentBytes + _remoteIcons.currentBytes;
+}
+
+void clearIconMemoryCaches() {
+  _decodedIcons.clear();
+  _remoteIcons.clear();
+}
 
 Uint8List? _decodeIcon(String src) {
   if (!src.contains('base64,')) {
@@ -195,8 +211,14 @@ class _BytesImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final size = IconTheme.of(context).size ?? 24;
     return isSvg
-        ? SvgPicture.memory(bytes, errorBuilder: (_, _, _) => _buildFallback())
+        ? SvgPicture.memory(
+            bytes,
+            width: size,
+            height: size,
+            errorBuilder: (_, _, _) => _buildFallback(),
+          )
         : Image(
             image: _iconImage(bytes),
             gaplessPlayback: true,

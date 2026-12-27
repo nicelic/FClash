@@ -17,6 +17,7 @@ import (
 
 	"github.com/metacubex/mihomo/adapter/inbound"
 	"github.com/metacubex/mihomo/adapter/provider"
+	"github.com/metacubex/mihomo/component/auth"
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
@@ -1074,5 +1075,48 @@ proxy-providers:
 	}
 	if _, exists := vmess["up"]; exists {
 		t.Errorf("vmess mapping should remain untouched: %#v", vmess)
+	}
+}
+
+func TestProxyGroupNamesFromBytesAndSnapshotRuntimeConfig(t *testing.T) {
+	yamlDoc := []byte(`
+proxies:
+  - name: p1
+    type: vless
+    reality-opts:
+      short-id: 0123
+proxy-groups:
+  - name: Auto
+    type: url-test
+  - name: Proxy
+    type: select
+  - name: Auto
+    type: fallback
+  - name: ""
+    type: select
+  - name: 中文组
+    type: select
+`)
+	names, err := proxyGroupNamesFromBytes(yamlDoc)
+	if err != nil {
+		t.Fatalf("proxyGroupNamesFromBytes: %v", err)
+	}
+	want := []string{"Auto", "Proxy", "中文组"}
+	if !slices.Equal(names, want) {
+		t.Fatalf("names = %v, want %v", names, want)
+	}
+
+	snap := snapshotRuntimeConfig(&config.Config{
+		General:    &config.General{MixedPort: 7890},
+		Controller: &config.Controller{Secret: "abc"},
+		TLS:        &config.TLS{Certificate: "cert"},
+		Users:      []auth.AuthUser{{User: "u", Pass: "p"}},
+		Proxies:    map[string]constant.Proxy{},
+	})
+	if snap.General == nil || snap.General.MixedPort != 7890 || snap.Controller.Secret != "abc" || snap.TLS.Certificate != "cert" || len(snap.Users) != 1 {
+		t.Fatalf("snapshot lost runtime fields: %+v", snap)
+	}
+	if snap.Proxies != nil {
+		t.Fatalf("snapshot retained Proxies map")
 	}
 }

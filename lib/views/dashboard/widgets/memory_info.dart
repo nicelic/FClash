@@ -18,18 +18,37 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 @immutable
+class AppMemoryBreakdown {
+  const AppMemoryBreakdown({
+    this.imageBytes = 0,
+    this.imageCount = 0,
+    this.iconBytes = 0,
+    this.logCount = 0,
+    this.requestCount = 0,
+  });
+
+  final int imageBytes;
+  final int imageCount;
+  final int iconBytes;
+  final int logCount;
+  final int requestCount;
+}
+
+@immutable
 class MemorySnapshot {
   const MemorySnapshot({
     this.app = 0,
     this.coreTotal = 0,
     this.core,
     this.coreInProcess = false,
+    this.breakdown,
   });
 
   final int app;
   final int coreTotal;
   final CoreMemoryStats? core;
   final bool coreInProcess;
+  final AppMemoryBreakdown? breakdown;
 
   int get total => app + coreTotal;
 
@@ -41,9 +60,14 @@ class MemorySnapshot {
     required int rss,
     required CoreMemoryStats? core,
     required bool coreInProcess,
+    AppMemoryBreakdown? breakdown,
   }) {
     if (core == null) {
-      return MemorySnapshot(app: rss, coreInProcess: coreInProcess);
+      return MemorySnapshot(
+        app: rss,
+        coreInProcess: coreInProcess,
+        breakdown: breakdown,
+      );
     }
     if (coreInProcess) {
       final runtime = core.runtimeTotal;
@@ -52,9 +76,15 @@ class MemorySnapshot {
         coreTotal: runtime,
         core: core,
         coreInProcess: true,
+        breakdown: breakdown,
       );
     }
-    return MemorySnapshot(app: rss, coreTotal: core.rss, core: core);
+    return MemorySnapshot(
+      app: rss,
+      coreTotal: core.rss,
+      core: core,
+      breakdown: breakdown,
+    );
   }
 }
 
@@ -133,8 +163,20 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     }
   }
 
+  AppMemoryBreakdown _readBreakdown() {
+    final imageCache = PaintingBinding.instance.imageCache;
+    return AppMemoryBreakdown(
+      imageBytes: imageCache.currentSizeBytes,
+      imageCount: imageCache.currentSize,
+      iconBytes: cachedIconMemoryBytes(),
+      logCount: ref.read(logsProvider).length,
+      requestCount: ref.read(requestsProvider).length,
+    );
+  }
+
   Future<MemorySnapshot> _readSnapshot() async {
     final rss = ProcessInfo.currentRss;
+    final breakdown = _detailOpen ? _readBreakdown() : null;
     final coreConnected = ref.read(coreStatusProvider) == CoreStatus.connected;
     if (!coreConnected) {
       _lastCoreStats = null;
@@ -143,6 +185,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
         rss: rss,
         core: null,
         coreInProcess: system.isAndroid,
+        breakdown: breakdown,
       );
     }
     final now = DateTime.now();
@@ -161,6 +204,7 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
       rss: rss,
       core: _lastCoreStats,
       coreInProcess: system.isAndroid,
+      breakdown: breakdown,
     );
   }
 
@@ -312,12 +356,31 @@ class _MemoryDetailSheetState extends State<MemoryDetailSheet> {
     AppLocalizations appLocalizations,
     MemorySnapshot snapshot,
   ) {
+    final breakdown = snapshot.breakdown;
     return [
       _MemoryRow(
         label: appLocalizations.memoryAppResident,
         bytes: snapshot.app,
         total: snapshot.app,
       ),
+      if (breakdown != null) ...[
+        _MemoryValueRow(
+          label: '${appLocalizations.cache} (${breakdown.imageCount})',
+          value: breakdown.imageBytes.traffic.show,
+        ),
+        _MemoryValueRow(
+          label: appLocalizations.icon,
+          value: breakdown.iconBytes.traffic.show,
+        ),
+        _MemoryValueRow(
+          label: appLocalizations.logs,
+          value: '${breakdown.logCount}',
+        ),
+        _MemoryValueRow(
+          label: appLocalizations.requests,
+          value: '${breakdown.requestCount}',
+        ),
+      ],
     ];
   }
 
@@ -590,6 +653,32 @@ class _MemoryRow extends StatelessWidget {
           Flexible(child: Text(label)),
           Text(
             '${percent.fixed(decimals: 1)}%',
+            style: context.textTheme.bodyMedium?.copyWith(
+              color: context.colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MemoryValueRow extends StatelessWidget {
+  const _MemoryValueRow({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListItem(
+      title: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        spacing: 20,
+        children: [
+          Flexible(child: Text(label)),
+          Text(
+            value,
             style: context.textTheme.bodyMedium?.copyWith(
               color: context.colorScheme.onSurfaceVariant,
             ),

@@ -22,7 +22,11 @@ func handleResetTraffic() {
 	statistic.DefaultManager.ResetStatistic()
 }
 
-const maxConnectionDeltaSessions = 4
+const (
+	maxConnectionDeltaSessions  = 4
+	connectionDeltaSessionTTL   = 60 * time.Second
+	connectionDeltaShrinkMinLen = 256
+)
 
 type connectionDeltaEntry struct {
 	upload   int64
@@ -31,18 +35,20 @@ type connectionDeltaEntry struct {
 }
 
 type connectionDeltaSession struct {
-	epoch    uint64
-	stamp    uint64
-	lastUsed time.Time
-	known    map[string]connectionDeltaEntry
+	epoch     uint64
+	stamp     uint64
+	peakKnown int
+	lastUsed  time.Time
+	known     map[string]connectionDeltaEntry
 }
 
 type connectionDeltaHub struct {
-	mu        sync.Mutex
-	nextEpoch uint64
-	sessions  map[string]*connectionDeltaSession
-	now       func() time.Time
-	iterate   func(func(statistic.Tracker) bool)
+	mu         sync.Mutex
+	nextEpoch  uint64
+	sessionTTL time.Duration
+	sessions   map[string]*connectionDeltaSession
+	now        func() time.Time
+	iterate    func(func(statistic.Tracker) bool)
 }
 
 func newConnectionDeltaHub() *connectionDeltaHub {
@@ -51,9 +57,10 @@ func newConnectionDeltaHub() *connectionDeltaHub {
 		seed = 1
 	}
 	return &connectionDeltaHub{
-		nextEpoch: seed,
-		sessions:  make(map[string]*connectionDeltaSession),
-		now:       time.Now,
+		nextEpoch:  seed,
+		sessionTTL: connectionDeltaSessionTTL,
+		sessions:   make(map[string]*connectionDeltaSession),
+		now:        time.Now,
 		iterate: func(fn func(statistic.Tracker) bool) {
 			statistic.DefaultManager.Range(fn)
 		},
@@ -61,6 +68,33 @@ func newConnectionDeltaHub() *connectionDeltaHub {
 }
 
 var defaultConnectionDeltaHub = newConnectionDeltaHub()
+
+func (h *connectionDeltaHub) evictExpiredLocked(now time.Time, keepID string) {
+	if h.sessionTTL <= 0 {
+		return
+	}
+	for id, session := range h.sessions {
+		if id != keepID && now.Sub(session.lastUsed) > h.sessionTTL {
+			delete(h.sessions, id)
+		}
+	}
+}
+
+func (s *connectionDeltaSession) maybeShrinkKnown() {
+	n := len(s.known)
+	if n > s.peakKnown {
+		s.peakKnown = n
+		return
+	}
+	if s.peakKnown >= connectionDeltaShrinkMinLen && n*4 <= s.peakKnown {
+		compacted := make(map[string]connectionDeltaEntry, n)
+		for id, entry := range s.known {
+			compacted[id] = entry
+		}
+		s.known = compacted
+		s.peakKnown = n
+	}
+}
 
 func (h *connectionDeltaHub) evictIfFullLocked(keepID string) {
 	if _, exists := h.sessions[keepID]; exists || len(h.sessions) < maxConnectionDeltaSessions {
@@ -106,6 +140,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 	now := h.now()
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	h.evictExpiredLocked(now, params.SessionID)
 
 	session, exists := h.sessions[params.SessionID]
 	full := !exists || params.Full || params.Epoch == 0 || params.Epoch != session.epoch
@@ -199,6 +234,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 			delete(session.known, id)
 		}
 	}
+	session.maybeShrinkKnown()
 	return &ConnectionsDelta{
 		Epoch:     session.epoch,
 		Full:      false,

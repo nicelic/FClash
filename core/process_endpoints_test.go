@@ -363,8 +363,9 @@ func TestProcessEndpointsPersistsRecoversBackupAndResets(t *testing.T) {
 		makeEndpointSample("k3", &constant.Metadata{ProcessPath: "/bin/a", Host: "a2.test"}),
 	})
 	tracker.flushSync()
+	tracker.resetMemory()
 
-	if err := os.WriteFile(statePath, []byte("{corrupted"), 0o644); err != nil {
+	if err := os.WriteFile(endpointDBPath(statePath), []byte("{corrupted"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -411,5 +412,42 @@ func TestProcessEndpointsPersistsRecoversBackupAndResets(t *testing.T) {
 	})
 	if afterAll.DomainTotal != 0 || afterAll.HasAnyData {
 		t.Fatalf("global reset unexpected: %+v", afterAll)
+	}
+}
+
+func TestProcessEndpointsMigratesLegacyJSONAndFlushesDirtyBatch(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, processEndpointsFileName)
+	legacy := `{"v":1,"p":{"/bin/legacy":{"i":[["1.1.1.1",3,1700000000000]],"d":[["legacy.test",2,1700000001000]],"il":false,"dl":false}}}`
+	if err := os.WriteFile(statePath, []byte(legacy), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	now := time.Unix(1_700_000_002, 0)
+	tracker := newTestEndpointTracker(t, "linux", statePath, &now)
+	defer tracker.resetMemory()
+
+	snap := tracker.snapshot(ProcessEndpointsRequest{
+		Key:    "/bin/legacy",
+		Layout: EndpointLayoutMetrics{MaxCharsPerLine: 40, FirstLineHeight: 16, LineAdvance: 16, BubbleVerticalChrome: 10, ItemGap: 6, BodyHeight: 300},
+	})
+	if snap.IPTotal != 1 || snap.DomainTotal != 1 || snap.Domains[0].Value != "legacy.test" || snap.IPs[0].Count != 3 {
+		t.Fatalf("legacy migration failed: %+v", snap)
+	}
+	if _, err := os.Stat(statePath + ".migrated"); err != nil {
+		t.Fatalf("expected legacy json renamed to .migrated: %v", err)
+	}
+
+	tracker.dirtyLimit = 4
+	samples := []processTrafficSample{
+		makeEndpointSample("d1", &constant.Metadata{ProcessPath: "/bin/burst", Host: "h1.test", DstIP: netip.MustParseAddr("1.0.0.1")}),
+		makeEndpointSample("d2", &constant.Metadata{ProcessPath: "/bin/burst", Host: "h2.test", DstIP: netip.MustParseAddr("1.0.0.2")}),
+	}
+	tracker.poll(samples)
+	tracker.mu.Lock()
+	remaining := len(tracker.dirtyBatch)
+	tracker.mu.Unlock()
+	if remaining != 0 {
+		t.Fatalf("expected dirtyBatch flushed at limit, remaining = %d", remaining)
 	}
 }
