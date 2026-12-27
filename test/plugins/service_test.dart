@@ -351,6 +351,33 @@ void main() {
       },
     );
 
+    test('decodes a binary json response frame inline and in worker', () async {
+      Uint8List buildFrame(Object result) {
+        final body = utf8.encode(
+          json.encode(CoreMethodResponse(id: '5', result: result).toJson()),
+        );
+        final frame = Uint8List(binFrameHeaderSize + body.length);
+        frame[0] = binFrameMagic;
+        frame[1] = binFrameVersion;
+        frame[2] = binKindResponseJson;
+        frame.setRange(binFrameHeaderSize, frame.length, body);
+        return frame;
+      }
+
+      mockChannel((_) async => buildFrame({'ok': true}));
+      final small = await Service().invokeMethod(
+        const CoreMethodCall(id: '5', method: CoreMethod.getConfig),
+      );
+      expect(small!.result, {'ok': true});
+
+      final largeText = 'x' * 17000;
+      mockChannel((_) async => buildFrame(largeText));
+      final large = await Service().invokeMethod(
+        const CoreMethodCall(id: '5', method: CoreMethod.getConfig),
+      );
+      expect(large!.result, largeText);
+    });
+
     test('decodes a binary traffic pair response frame', () async {
       final frame = Uint8List(binFrameHeaderSize + 16);
       frame[0] = binFrameMagic;
@@ -796,6 +823,44 @@ void main() {
         expect(batch.logs.single.payload.length, 17000);
         expect(batch.delays.single.value, 18);
         expect(batch.otherEvents.single.data, 'provider-z');
+      },
+    );
+
+    test(
+      'drops empty large binary event batch and malformed large payload',
+      () async {
+        final listener = _DecodedBatchListener();
+        Service().addListener(listener);
+        addTearDown(() => Service().removeListener(listener));
+
+        Future<void> sendBytes(Uint8List bytes) async {
+          final messenger =
+              TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+          await messenger.handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('event', bytes)),
+            null,
+          );
+        }
+
+        final emptyJson = json.encode(
+          const CoreMethodCall(
+            method: CoreMethod.message,
+            arguments: [],
+          ).toJson(),
+        );
+        final emptyBody = utf8.encode('$emptyJson${' ' * 17000}');
+        final emptyFrame = Uint8List(binFrameHeaderSize + emptyBody.length);
+        emptyFrame[0] = binFrameMagic;
+        emptyFrame[1] = binFrameVersion;
+        emptyFrame[2] = binKindEventBatchJson;
+        emptyFrame.setRange(binFrameHeaderSize, emptyFrame.length, emptyBody);
+
+        await sendBytes(emptyFrame);
+        await sendBytes(
+          Uint8List.fromList(utf8.encode('{broken${' ' * 17000}')),
+        );
+        expect(listener.batches, isEmpty);
       },
     );
   });
