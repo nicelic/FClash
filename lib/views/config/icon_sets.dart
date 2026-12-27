@@ -265,6 +265,12 @@ class _IconSetPreviewView extends ConsumerStatefulWidget {
 class _IconSetPreviewViewState extends ConsumerState<_IconSetPreviewView> {
   var _query = SearchQuery('');
 
+  void _handleSearch(String query) {
+    setState(() {
+      _query = SearchQuery(query);
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final iconSet = ref.watch(
@@ -279,13 +285,7 @@ class _IconSetPreviewViewState extends ConsumerState<_IconSetPreviewView> {
         .toList();
     return CommonScaffold(
       title: iconSet?.name ?? context.appLocalizations.iconSets,
-      searchState: AppBarSearchState(
-        onSearch: (query) {
-          setState(() {
-            _query = SearchQuery(query);
-          });
-        },
-      ),
+      searchState: AppBarSearchState(onSearch: _handleSearch),
       body: NullStatusSwitcher(
         isEmpty: icons.isEmpty,
         isSearching: _query.isNotEmpty,

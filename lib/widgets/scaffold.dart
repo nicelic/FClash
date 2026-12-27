@@ -239,8 +239,15 @@ class CommonScaffoldState extends State<CommonScaffold> {
       );
     }
     if (oldWidget.searchState != widget.searchState) {
+      var nextSearchState = widget.searchState;
+      final currentQuery = _appBarState.value.searchState?.query;
+      if (nextSearchState != null &&
+          nextSearchState.query == null &&
+          currentQuery != null) {
+        nextSearchState = nextSearchState.copyWith(query: currentQuery);
+      }
       _appBarState.value = _appBarState.value.copyWith(
-        searchState: widget.searchState,
+        searchState: nextSearchState,
       );
     }
     if (oldWidget.isLoading != widget.isLoading) {

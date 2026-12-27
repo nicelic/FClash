@@ -138,4 +138,51 @@ void main() {
     expect(find.text('page action'), findsNothing);
     expect(find.byTooltip('search action'), findsOneWidget);
   });
+
+  testWidgets('replacing searchState with a new callback keeps search open', (
+    tester,
+  ) async {
+    final firstQueries = <String>[];
+    final secondQueries = <String>[];
+
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: _page(onSearch: firstQueries.add),
+      ),
+    );
+    await tester.tap(find.byGlyph(AppGlyphs.search));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'edge');
+    await tester.pump();
+
+    await tester.pumpWidget(
+      TestApp(
+        wrapInProviderScope: true,
+        child: _page(onSearch: secondQueries.add),
+      ),
+    );
+    await tester.pump();
+
+    final field = tester.widget<TextField>(find.byType(TextField));
+    expect(field.controller!.text, 'edge');
+
+    await tester.enterText(find.byType(TextField), 'edge2');
+    await tester.pump();
+    expect(firstQueries, ['edge']);
+    expect(secondQueries, ['edge2']);
+  });
+
+  testWidgets('clearing searchState exits search', (tester) async {
+    await tester.pumpWidget(
+      TestApp(wrapInProviderScope: true, child: _page(onSearch: (_) {})),
+    );
+    await tester.tap(find.byGlyph(AppGlyphs.search));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsOneWidget);
+
+    await tester.pumpWidget(TestApp(wrapInProviderScope: true, child: _page()));
+    await tester.pump();
+    expect(find.byType(TextField), findsNothing);
+  });
 }

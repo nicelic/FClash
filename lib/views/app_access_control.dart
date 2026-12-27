@@ -154,6 +154,12 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     }
   }
 
+  void _handleSearch(String value) {
+    setState(() {
+      _searchQuery = value;
+    });
+  }
+
   void _toggleEnable(bool enable) {
     ref
         .read(appAccessControlSettingProvider.notifier)
@@ -933,11 +939,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     return CommonScaffold(
       isLoading: _isAndroid && _loadingAndroidApps,
       title: appLocalizations.accessControl,
-      searchState: AppBarSearchState(
-        onSearch: (value) => setState(() {
-          _searchQuery = value;
-        }),
-      ),
+      searchState: AppBarSearchState(onSearch: _handleSearch),
       iconActions: [
         if (!_isAndroid)
           IconButtonData(
