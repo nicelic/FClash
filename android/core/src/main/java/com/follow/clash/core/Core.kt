@@ -24,6 +24,12 @@ fun invalidatePackageCacheIfLoaded() {
     }
 }
 
+fun clearEventListenerIfLoaded() {
+    if (coreNativeLoaded) {
+        Core.updateEventListener(null)
+    }
+}
+
 object Core {
     init {
         System.loadLibrary("clash")

@@ -69,54 +69,68 @@ func handleMethodCallBinary(call *MethodCall) (data []byte) {
 	return handleMethodCallMode(call, true)
 }
 
-func wrapBinaryJSON(call *MethodCall, raw []byte) []byte {
+func encodeBinaryMethodResponse(call *MethodCall, response MethodResponse) []byte {
 	reqID, ok := parseUint32ID(call.ID)
 	if !ok {
-		return raw
+		return encodeResponse(response)
 	}
-	return encodeBinaryJSONResponse(reqID, raw)
+	data, err := encodeBinaryJSONWithHeader(binKindResponseJSON, 0, reqID, response)
+	if err == nil {
+		return data
+	}
+	logError("MethodResponse marshal error: id=%s err=%v", response.ID, err)
+	data, _ = encodeBinaryJSONWithHeader(
+		binKindResponseJSON,
+		0,
+		reqID,
+		MethodResponse{ID: response.ID, Error: &MethodError{
+			Code:    "internal_error",
+			Message: "encode response: " + err.Error(),
+		}},
+	)
+	return data
 }
 
 func handleMethodCallMode(call *MethodCall, binaryMode bool) (data []byte) {
 	defer func() {
 		if r := recover(); r != nil {
 			logError("panic in %s: %v\n%s", call.Method, r, stackTrace())
-			raw := encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
+			resp := MethodResponse{ID: call.ID, Error: &MethodError{
 				Code:    "internal_error",
 				Message: fmt.Sprintf("internal panic: %v", r),
-			}})
+			}}
 			if binaryMode {
-				data = wrapBinaryJSON(call, raw)
+				data = encodeBinaryMethodResponse(call, resp)
 			} else {
-				data = raw
+				data = encodeResponse(resp)
 			}
 		}
 	}()
 
 	handler, exists := methodHandlers[call.Method]
 	if !exists {
-		raw := encodeResponse(MethodResponse{ID: call.ID, Error: &MethodError{
+		resp := MethodResponse{ID: call.ID, Error: &MethodError{
 			Code:    "not_implemented",
 			Message: fmt.Sprintf("unknown method: %s", call.Method),
-		}})
+		}}
 		if binaryMode {
-			return wrapBinaryJSON(call, raw)
+			return encodeBinaryMethodResponse(call, resp)
 		}
-		return raw
+		return encodeResponse(resp)
 	}
 	result, err := handler(call)
 	if err != nil {
-		raw := encodeResponse(MethodResponse{ID: call.ID, Error: asMethodError(err)})
+		resp := MethodResponse{ID: call.ID, Error: asMethodError(err)}
 		if binaryMode {
-			return wrapBinaryJSON(call, raw)
+			return encodeBinaryMethodResponse(call, resp)
 		}
-		return raw
+		return encodeResponse(resp)
 	}
 	if binaryMode {
 		if packed, ok := encodeBinaryResult(call, result); ok {
 			return packed
 		}
-		return wrapBinaryJSON(call, encodeResponse(MethodResponse{ID: call.ID, Result: result}))
+		return encodeBinaryMethodResponse(call, MethodResponse{ID: call.ID, Result: result})
 	}
 	return encodeResponse(MethodResponse{ID: call.ID, Result: result})
 }

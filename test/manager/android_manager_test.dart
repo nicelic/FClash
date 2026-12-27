@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/android_manager.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
@@ -24,6 +26,17 @@ class _RecordingSetupAction extends SetupAction {
     requests.add(running);
     return true;
   }
+}
+
+class _CountingEventListener with CoreEventListener {
+  final loaded = <String>[];
+  final logs = <Log>[];
+
+  @override
+  void onLoaded(String providerName) => loaded.add(providerName);
+
+  @override
+  void onLogBatch(List<Log> batch) => logs.addAll(batch);
 }
 
 void main() {
@@ -125,6 +138,38 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(store.getString('sharedState'), isNull);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('forwards service event batches exactly once', (tester) async {
+    final eventListener = _CountingEventListener();
+    coreEventManager.addListener(eventListener);
+    addTearDown(() => coreEventManager.removeListener(eventListener));
+
+    await pumpAndroidManager(tester);
+    final listener =
+        tester.state(find.byType(AndroidManager)) as ServiceListener;
+
+    listener.onServiceEvents(const [
+      CoreEvent(type: CoreEventType.loaded, data: 'provider-a'),
+      CoreEvent(type: CoreEventType.loaded, data: 'provider-b'),
+    ]);
+    listener.onServiceDecodedBatch(
+      const DecodedCoreEventBatch(
+        logs: [
+          Log(
+            logLevel: LogLevel.info,
+            payload: 'once',
+            dateTime: '2026-01-01 00:00:00',
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    expect(eventListener.loaded, ['provider-a', 'provider-b']);
+    expect(eventListener.logs.map((log) => log.payload), ['once']);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

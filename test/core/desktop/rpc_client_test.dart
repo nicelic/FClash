@@ -884,6 +884,81 @@ void main() {
       await expectation;
     },
   );
+
+  test(
+    'fails pending request immediately on malformed small binary json reply',
+    () async {
+      final transport = FakeDesktopCoreTransport.connected();
+      final client = CoreRpcClient(transport);
+      addTearDown(client.close);
+
+      final call = client.invoke<bool>(
+        method: CoreMethod.getIsInit,
+        timeout: const Duration(seconds: 5),
+      );
+      final expectation = expectLater(
+        call,
+        throwsA(
+          isA<CoreMethodException>().having(
+            (error) => error.code,
+            'code',
+            'protocol_error',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      final req = jsonDecode(transport.sentMessages.single) as Map;
+      final reqId = int.parse(req['id'] as String);
+      final body = utf8.encode('{broken');
+      final frame = Uint8List(binFrameHeaderSize + body.length);
+      frame[0] = binFrameMagic;
+      frame[1] = binFrameVersion;
+      frame[2] = binKindResponseJson;
+      ByteData.sublistView(frame).setUint32(4, reqId, Endian.little);
+      frame.setRange(binFrameHeaderSize, frame.length, body);
+      transport.addFrame(frame);
+
+      await expectation;
+    },
+  );
+
+  test('decodes large binary event batch as typed payload in worker', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final listener = _BatchEventListener();
+    coreEventManager.addListener(listener);
+    addTearDown(() {
+      coreEventManager.removeListener(listener);
+      return client.close();
+    });
+
+    final body = utf8.encode(
+      jsonEncode({
+        'method': CoreMethod.message.name,
+        'arguments': [
+          {
+            'type': 'log',
+            'data': {'LogLevel': 'info', 'Payload': 'x' * 17000},
+          },
+          {
+            'type': 'delay',
+            'data': {'name': 'N1', 'url': 'http://1.1.1.1', 'value': 25},
+          },
+          {'type': 'loaded', 'data': 'p1'},
+        ],
+      }),
+    );
+    final frame = Uint8List(binFrameHeaderSize + body.length);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindEventBatchJson;
+    frame.setRange(binFrameHeaderSize, frame.length, body);
+    transport.addFrame(frame);
+
+    expect(await listener.loaded.future, 'p1');
+    expect(listener.logs.single.payload.length, 17000);
+    expect(listener.delays.single.value, 25);
+  });
 }
 
 int? _lookupLibcFree() {
@@ -946,5 +1021,28 @@ final class _LoadedListener with CoreEventListener {
   @override
   void onLoaded(String providerName) {
     loaded.complete(providerName);
+  }
+}
+
+final class _BatchEventListener with CoreEventListener {
+  final Completer<String> loaded = Completer<String>();
+  final List<Log> logs = [];
+  final List<Delay> delays = [];
+
+  @override
+  void onLoaded(String providerName) {
+    if (!loaded.isCompleted) {
+      loaded.complete(providerName);
+    }
+  }
+
+  @override
+  void onLogBatch(List<Log> batch) {
+    logs.addAll(batch);
+  }
+
+  @override
+  void onDelay(Delay delay) {
+    delays.add(delay);
   }
 }

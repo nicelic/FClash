@@ -87,3 +87,29 @@ func TestSpliceProxyGroupFields(t *testing.T) {
 		t.Fatal("expected splice to fall back when name key already exists")
 	}
 }
+
+func TestEncodeBinaryJSONWithHeader(t *testing.T) {
+	payload := map[string]any{"ok": true, "msg": "a<b>&c"}
+	frame, err := encodeBinaryJSONWithHeader(
+		binKindEventBatchJSON,
+		binFlagStateEvent,
+		11,
+		payload,
+	)
+	if err != nil {
+		t.Fatalf("encodeBinaryJSONWithHeader error: %v", err)
+	}
+	if !isBinaryFrame(frame) || frame[2] != binKindEventBatchJSON || frame[3] != binFlagStateEvent {
+		t.Fatalf("unexpected header: %v", frame[:binFrameHeaderSize])
+	}
+	if got := binary.LittleEndian.Uint32(frame[4:8]); got != 11 {
+		t.Fatalf("reqID = %d, want 11", got)
+	}
+	want, err := json.Marshal(payload)
+	if err != nil {
+		t.Fatalf("json.Marshal error: %v", err)
+	}
+	if string(frame[binFrameHeaderSize:]) != string(want) {
+		t.Fatalf("body = %q, want %q", frame[binFrameHeaderSize:], want)
+	}
+}

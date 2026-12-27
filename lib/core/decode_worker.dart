@@ -10,6 +10,7 @@ import 'package:fl_clash/models/models.dart';
 
 import 'binary_proto.dart';
 import 'connection_delta.dart';
+import 'event.dart';
 import 'method.dart';
 
 const backgroundDecodeThresholdBytes = 16 * 1024;
@@ -695,14 +696,18 @@ Object? _decodeFramePayload(
     }
   } else if (kind == FrameDecodeKind.eventBatch && decoded['method'] != null) {
     final call = CoreMethodCall.fromJson(decoded);
-    return _decodeCoreEvents(call.arguments);
+    return _decodeCoreEventBatch(call.arguments);
   }
   return decoded;
 }
 
-List<CoreEvent> _decodeCoreEvents(Object? data) {
+DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
   final items = data is List ? data : [data];
-  final events = <CoreEvent>[];
+  final logs = <Log>[];
+  final requests = <TrackerInfo>[];
+  final dnsQueries = <DnsQuery>[];
+  final delays = <Delay>[];
+  final otherEvents = <CoreEvent>[];
   for (final item in items) {
     if (item is! Map) {
       continue;
@@ -711,8 +716,26 @@ List<CoreEvent> _decodeCoreEvents(Object? data) {
       final map = item is Map<String, Object?>
           ? item
           : Map<String, Object?>.from(item);
-      events.add(CoreEvent.fromJson(map));
+      final event = CoreEvent.fromJson(map);
+      switch (event.type) {
+        case CoreEventType.log:
+          logs.add(Log.fromJson(event.data));
+        case CoreEventType.request:
+          requests.add(TrackerInfo.fromJson(event.data));
+        case CoreEventType.dns:
+          dnsQueries.add(DnsQuery.fromJson(event.data));
+        case CoreEventType.delay:
+          delays.add(Delay.fromJson(event.data));
+        default:
+          otherEvents.add(event);
+      }
     } catch (_) {}
   }
-  return events;
+  return DecodedCoreEventBatch(
+    logs: logs,
+    requests: requests,
+    dnsQueries: dnsQueries,
+    delays: delays,
+    otherEvents: otherEvents,
+  );
 }

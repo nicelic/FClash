@@ -9,10 +9,10 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/constant"
-	"github.com/metacubex/mihomo/tunnel"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
@@ -69,6 +69,7 @@ type processTrafficTracker struct {
 	resetDays        int
 	cycleStartMillis int64
 	dirty            bool
+	hasCursors       atomic.Bool
 	flushTimer       *time.Timer
 	lastBackupPath   string
 	lastBackupAt     time.Time
@@ -90,9 +91,6 @@ func defaultProcessTrafficPath() string {
 }
 
 func defaultLookupAdapterType(name string) (constant.AdapterType, bool) {
-	if proxy := tunnel.Proxies()[name]; proxy != nil {
-		return proxy.Type(), true
-	}
 	if proxy := lookupProxy(name); proxy != nil {
 		return proxy.Type(), true
 	}
@@ -501,6 +499,7 @@ func (t *processTrafficTracker) applySampleLocked(
 		cur.download = down
 	}
 	t.cursors[id] = cur
+	t.hasCursors.Store(true)
 	if (du == 0 && dd == 0) || cur.kind == trafficKindIgnore {
 		return
 	}
@@ -689,6 +688,7 @@ func (t *processTrafficTracker) observeCached(
 		cur.download = down
 	}
 	t.cursors[id] = cur
+	t.hasCursors.Store(true)
 	if (du == 0 && dd == 0) || cur.kind == trafficKindIgnore {
 		return
 	}
@@ -698,14 +698,129 @@ func (t *processTrafficTracker) observeCached(
 	t.markDirtyLocked()
 }
 
-func (t *processTrafficTracker) endPoll(stamp uint64) {
-	t.mu.Lock()
+func (t *processTrafficTracker) pruneCursorsLocked(stamp uint64) {
 	for id, cur := range t.cursors {
 		if cur.stamp != stamp {
 			delete(t.cursors, id)
 		}
 	}
+	t.hasCursors.Store(len(t.cursors) > 0)
+}
+
+func (t *processTrafficTracker) endPoll(stamp uint64) {
+	t.mu.Lock()
+	t.pruneCursorsLocked(stamp)
 	t.mu.Unlock()
+}
+
+func (t *processTrafficTracker) poll(
+	samples []processTrafficSample,
+	classifyCache map[string]trafficKind,
+) {
+	if len(samples) == 0 && !t.hasCursors.Load() {
+		return
+	}
+	nowMillis := t.now().UnixMilli()
+	var unresolved []unresolvedTrafficSample
+	t.mu.Lock()
+	t.loadLocked(nowMillis)
+	t.pollStamp++
+	stamp := t.pollStamp
+	for i := range samples {
+		sample := samples[i]
+		info := sample.info
+		if sample.id == "" || info == nil || info.Metadata == nil || info.Metadata.Type == constant.INNER {
+			continue
+		}
+		up := clampUint64(info.UploadTotal.Load())
+		down := clampUint64(info.DownloadTotal.Load())
+		cur, exists := t.cursors[sample.id]
+		if !exists || cur.key == "" {
+			unresolved = append(unresolved, unresolvedTrafficSample{
+				id:   sample.id,
+				up:   up,
+				down: down,
+				key:  cur.key,
+				kind: cur.kind,
+				info: info,
+			})
+			continue
+		}
+		kind := cur.kind
+		if !cur.classified && len(info.Chain) > 0 {
+			exitName := info.Chain[0]
+			if classifyCache != nil {
+				if cached, ok := classifyCache[exitName]; ok {
+					kind = cached
+				} else {
+					unresolved = append(unresolved, unresolvedTrafficSample{
+						id:   sample.id,
+						up:   up,
+						down: down,
+						key:  cur.key,
+						info: info,
+					})
+					continue
+				}
+			} else {
+				unresolved = append(unresolved, unresolvedTrafficSample{
+					id:   sample.id,
+					up:   up,
+					down: down,
+					key:  cur.key,
+					info: info,
+				})
+				continue
+			}
+		}
+		t.applySampleLocked(sample.id, info, up, down, cur.key, kind, stamp, nowMillis)
+	}
+	if len(unresolved) == 0 {
+		t.pruneCursorsLocked(stamp)
+		t.mu.Unlock()
+		return
+	}
+	t.mu.Unlock()
+	kept := t.resolveTrafficSamples(unresolved, classifyCache)
+	t.mu.Lock()
+	t.loadLocked(nowMillis)
+	for i := range kept {
+		item := kept[i]
+		t.applySampleLocked(item.id, item.info, item.up, item.down, item.key, item.kind, stamp, nowMillis)
+	}
+	t.pruneCursorsLocked(stamp)
+	t.mu.Unlock()
+}
+
+func (t *processTrafficTracker) resolveTrafficSamples(
+	unresolved []unresolvedTrafficSample,
+	classifyCache map[string]trafficKind,
+) []unresolvedTrafficSample {
+	kept := unresolved[:0]
+	for i := range unresolved {
+		item := unresolved[i]
+		if item.key == "" {
+			item.key = processTrafficKey(item.info.Metadata, t.osName)
+			if item.key == "" {
+				continue
+			}
+		}
+		if len(item.info.Chain) > 0 {
+			exitName := item.info.Chain[0]
+			if classifyCache != nil {
+				if cached, ok := classifyCache[exitName]; ok {
+					item.kind = cached
+				} else {
+					item.kind = classifyTrafficChain(item.info.Chain, t.lookupType)
+					classifyCache[exitName] = item.kind
+				}
+			} else {
+				item.kind = classifyTrafficChain(item.info.Chain, t.lookupType)
+			}
+		}
+		kept = append(kept, item)
+	}
+	return kept
 }
 
 func (t *processTrafficTracker) marshalLocked() (string, []byte) {
@@ -855,6 +970,7 @@ func (t *processTrafficTracker) reset() ProcessTrafficSnapshot {
 	t.dirty = false
 	clear(t.totals)
 	clear(t.cursors)
+	t.hasCursors.Store(false)
 	// Re-baseline live connections at their current counters so the next poll counts only new bytes.
 	for _, item := range live {
 		t.cursors[item.id] = processTrafficCursor{
@@ -862,6 +978,9 @@ func (t *processTrafficTracker) reset() ProcessTrafficSnapshot {
 			download: item.download,
 			stamp:    t.pollStamp,
 		}
+	}
+	if len(live) > 0 {
+		t.hasCursors.Store(true)
 	}
 	t.cycleStartMillis = nowMillis
 	t.rev++
@@ -915,4 +1034,5 @@ func (t *processTrafficTracker) resetMemory() {
 	t.lastBackupAt = time.Time{}
 	clear(t.totals)
 	clear(t.cursors)
+	t.hasCursors.Store(false)
 }

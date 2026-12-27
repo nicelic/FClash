@@ -392,11 +392,14 @@ std::optional<LRESULT> WindowController::HandleWindowMessage(
       return std::nullopt;
     }
     const LRESULT hit = ::DefWindowProcW(hwnd, message, wparam, lparam);
+    if (hit != HTCLIENT) {
+      return hit;
+    }
     const POINT point{static_cast<short>(LOWORD(lparam)),
                       static_cast<short>(HIWORD(lparam))};
     RECT window{};
     ::GetWindowRect(hwnd, &window);
-    if (hit != HTCLIENT || point.y >= window.top + border) {
+    if (point.y >= window.top + border) {
       return hit;
     }
     RECT frame{};

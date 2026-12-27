@@ -235,8 +235,9 @@ func readPicks() (map[string]string, map[providerKey]uint32) {
 }
 
 func readPicksWith(ruleProvidersMap map[string]cp.RuleProvider) (map[string]string, map[providerKey]uint32) {
-	picks := map[string]string{}
-	for name, proxy := range tunnel.Proxies() {
+	proxies := tunnel.Proxies()
+	picks := make(map[string]string, len(proxies))
+	for name, proxy := range proxies {
 		if group, ok := adapterAs[pickableGroup](proxy); ok {
 			picks[name] = group.Now()
 		}

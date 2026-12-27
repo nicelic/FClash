@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/binary"
 	"encoding/json"
 	"strconv"
@@ -83,6 +84,21 @@ func encodeBinaryJSONResponse(reqID uint32, responseJSON []byte) []byte {
 	encodeBinaryHeader(out[:binFrameHeaderSize], binKindResponseJSON, 0, reqID)
 	copy(out[binFrameHeaderSize:], responseJSON)
 	return out
+}
+
+func encodeBinaryJSONWithHeader(kind, flags byte, reqID uint32, value any) ([]byte, error) {
+	var buf bytes.Buffer
+	var header [binFrameHeaderSize]byte
+	encodeBinaryHeader(header[:], kind, flags, reqID)
+	buf.Write(header[:])
+	if err := json.NewEncoder(&buf).Encode(value); err != nil {
+		return nil, err
+	}
+	out := buf.Bytes()
+	if len(out) > binFrameHeaderSize && out[len(out)-1] == '\n' {
+		out = out[:len(out)-1]
+	}
+	return out, nil
 }
 
 func encodeBinaryConnectionsDelta(reqID uint32, delta *ConnectionsDelta) ([]byte, error) {

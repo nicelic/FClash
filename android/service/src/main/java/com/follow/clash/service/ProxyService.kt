@@ -20,7 +20,7 @@ class ProxyService : Service(), ManagedService {
     }
 
     override fun onLowMemory() {
-        Core.forceGC()
+        Core.forceGcIfLoaded()
         super.onLowMemory()
     }
 

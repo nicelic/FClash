@@ -254,6 +254,41 @@ func TestProcessTrafficObservePollBatchesUpdates(t *testing.T) {
 	tracker.resetMemory()
 }
 
+func TestProcessTrafficPollUnifiedPath(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, processTrafficFileName)
+	now := time.Unix(1_700_000_000, 0)
+	tracker := newProcessTrafficTracker()
+	tracker.osName = "linux"
+	tracker.now = func() time.Time { return now }
+	tracker.pathFn = func() string { return statePath }
+	tracker.flushDelay = 10 * time.Second
+	tracker.lookupType = func(string) (constant.AdapterType, bool) {
+		return constant.Direct, true
+	}
+
+	classifyCache := make(map[string]trafficKind, 4)
+	info := newTestTrafficInfo(&constant.Metadata{Process: "wget"}, []string{"DIRECT"}, 100, 250)
+	tracker.poll([]processTrafficSample{{id: "p1", info: info}}, classifyCache)
+	if !tracker.hasCursors.Load() {
+		t.Fatal("expected hasCursors to be true after active sample")
+	}
+
+	info.UploadTotal.Add(25)
+	tracker.poll([]processTrafficSample{{id: "p1", info: info}}, classifyCache)
+
+	tracker.poll(nil, classifyCache)
+	if tracker.hasCursors.Load() {
+		t.Fatal("expected hasCursors to be false after empty poll prunes stale cursors")
+	}
+
+	snap := tracker.snapshot(ProcessTrafficRequest{})
+	if len(snap.Items) != 1 || snap.Items[0].Key != "wget" || snap.Items[0].DirectUp != 25 {
+		t.Fatalf("unexpected snapshot items: %+v", snap.Items)
+	}
+	tracker.resetMemory()
+}
+
 type fakeLiveTracker struct {
 	statistic.Tracker
 	id   string

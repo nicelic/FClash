@@ -126,7 +126,6 @@ func pollRequestsWithBuffers(
 	clear(classifyCache)
 	samples = samples[:0]
 	hasListener := hasEventListener()
-	stamp, nowMillis := defaultProcessTraffic.beginPoll()
 	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
 		info := tracker.Info()
 		if info == nil {
@@ -143,8 +142,7 @@ func pollRequestsWithBuffers(
 		}
 		return true
 	})
-	defaultProcessTraffic.observePoll(samples, stamp, nowMillis, classifyCache)
+	defaultProcessTraffic.poll(samples, classifyCache)
 	clear(samples)
-	defaultProcessTraffic.endPoll(stamp)
 	return current, samples[:0]
 }

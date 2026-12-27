@@ -5,6 +5,7 @@ import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/decode_worker.dart';
+import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -17,6 +18,15 @@ class _RecordingListener with ServiceListener {
 
   @override
   void onServiceEvent(CoreEvent event) => events.add(event);
+}
+
+class _DecodedBatchListener with ServiceListener {
+  final batches = <DecodedCoreEventBatch>[];
+
+  @override
+  void onServiceDecodedBatch(DecodedCoreEventBatch batch) {
+    batches.add(batch);
+  }
 }
 
 class _RecordingStopListener with ServiceListener {
@@ -742,6 +752,50 @@ void main() {
       await sendBytes(Uint8List.fromList(utf8.encode('[1,2,3]')));
       await sendBytes(Uint8List.fromList(utf8.encode('{broken')));
       expect(listener.events, isEmpty);
+    });
+
+    test(
+      'delivers large binary event batch to onServiceDecodedBatch',
+      () async {
+      final listener = _DecodedBatchListener();
+      Service().addListener(listener);
+      addTearDown(() => Service().removeListener(listener));
+
+      final body = utf8.encode(
+        json.encode(
+          CoreMethodCall(
+            method: CoreMethod.message,
+            arguments: [
+              {
+                'type': CoreEventType.log.name,
+                'data': {'LogLevel': 'info', 'Payload': 'l' * 17000},
+              },
+              {
+                'type': CoreEventType.delay.name,
+                'data': {'name': 'D1', 'url': 'http://1.1.1.1', 'value': 18},
+              },
+              {'type': CoreEventType.loaded.name, 'data': 'provider-z'},
+            ],
+          ).toJson(),
+        ),
+      );
+      final frame = Uint8List(binFrameHeaderSize + body.length);
+      frame[0] = binFrameMagic;
+      frame[1] = binFrameVersion;
+      frame[2] = binKindEventBatchJson;
+      frame.setRange(binFrameHeaderSize, frame.length, body);
+
+      await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .handlePlatformMessage(
+            channelName,
+            codec.encodeMethodCall(MethodCall('event', frame)),
+            null,
+          );
+
+      final batch = listener.batches.single;
+      expect(batch.logs.single.payload.length, 17000);
+      expect(batch.delays.single.value, 18);
+      expect(batch.otherEvents.single.data, 'provider-z');
     });
   });
 }

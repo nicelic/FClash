@@ -156,6 +156,7 @@ final class FfiIpcServer {
   ffi.Pointer<ffi.Uint8> _sendScratch = ffi.nullptr;
   int _sendScratchCap = 0;
   final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
+  Completer<void>? _drainCompleter;
   FfiRawMessageHandler? onRawMessage;
   bool _closed = false;
 
@@ -204,6 +205,13 @@ final class FfiIpcServer {
       int cap,
     ) {
       final server = instance;
+      if (kind == 4) {
+        final drain = server?._drainCompleter;
+        if (drain != null && !drain.isCompleted) {
+          drain.complete();
+        }
+        return;
+      }
       if (server == null || server._closed) {
         if (ptr != ffi.nullptr && cap > 0) {
           bindings.freeBuf(ptr, len, cap);
@@ -309,12 +317,16 @@ final class FfiIpcServer {
     if (len > 0 && ptr == ffi.nullptr) {
       throw StateError('Failed to allocate IPC send buffer');
     }
-    if (len > 0) {
-      ptr.asTypedList(len).setAll(0, message);
-    }
-    final code = _bindings.send(_handle, ptr, len);
-    if (!useScratch && len > 0) {
-      _bindings.freeBuf(ptr, 0, allocCap);
+    final int code;
+    try {
+      if (len > 0) {
+        ptr.asTypedList(len).setAll(0, message);
+      }
+      code = _bindings.send(_handle, ptr, len);
+    } finally {
+      if (!useScratch && len > 0) {
+        _bindings.freeBuf(ptr, 0, allocCap);
+      }
     }
     if (code == 1) {
       throw StateError('IPC peer is not connected');
@@ -336,9 +348,15 @@ final class FfiIpcServer {
     final handle = _handle;
     _handle = ffi.nullptr;
     if (handle != ffi.nullptr) {
+      final drain = Completer<void>();
+      _drainCompleter = drain;
       _bindings.close(handle);
+      await drain.future.timeout(
+        const Duration(milliseconds: 250),
+        onTimeout: () {},
+      );
+      _drainCompleter = null;
     }
-    await Future<void>.delayed(Duration.zero);
     _callable?.close();
     _callable = null;
     if (_sendScratch != ffi.nullptr && _sendScratchCap > 0) {

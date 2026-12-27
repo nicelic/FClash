@@ -25,6 +25,12 @@ abstract mixin class ServiceListener {
     }
   }
 
+  void onServiceDecodedBatch(DecodedCoreEventBatch batch) {
+    if (batch.otherEvents.isNotEmpty) {
+      onServiceEvents(batch.otherEvents);
+    }
+  }
+
   void onServiceStopped() {}
 }
 
@@ -257,6 +263,22 @@ class Service {
     );
   }
 
+  void _dispatchDecodedEventResult(Object? decoded) {
+    if (decoded is DecodedCoreEventBatch) {
+      if (decoded.isEmpty) {
+        return;
+      }
+      _dispatch(
+        'Core event batch',
+        (listener) => listener.onServiceDecodedBatch(decoded),
+      );
+      return;
+    }
+    if (decoded is List<CoreEvent>) {
+      _dispatchDecodedEvents(decoded);
+    }
+  }
+
   List<CoreEvent> _parseInlineEvents(Uint8List raw) {
     final slice = isBinaryCoreFrame(raw)
         ? Uint8List.sublistView(raw, binFrameHeaderSize)
@@ -307,7 +329,7 @@ class Service {
           isSizedFree: false,
           kind: FrameDecodeKind.eventBatch,
         );
-        _dispatchDecodedEvents(decoded is List<CoreEvent> ? decoded : const []);
+        _dispatchDecodedEventResult(decoded);
       } finally {
         _eventDecodeInFlight--;
       }
@@ -332,9 +354,7 @@ class Service {
             raw,
             kind: FrameDecodeKind.eventBatch,
           );
-          _dispatchDecodedEvents(
-            decoded is List<CoreEvent> ? decoded : const [],
-          );
+          _dispatchDecodedEventResult(decoded);
         } finally {
           _eventDecodeInFlight--;
         }

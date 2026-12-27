@@ -256,10 +256,10 @@ static jboolean JNICALL native_start_tun(
 
     int32_t ok = goStartTun(
         (int32_t)fd,
-        (char*)stack,
-        (char*)address,
-        (char*)dns,
-        (char*)options
+        stack != NULL ? (char*)stack : "",
+        address != NULL ? (char*)address : "",
+        dns != NULL ? (char*)dns : "",
+        options != NULL ? (char*)options : ""
     );
 
     if (jstack != NULL && stack != NULL) {
@@ -316,7 +316,7 @@ static void JNICALL native_force_gc(JNIEnv* env, jclass clazz) {
 static void JNICALL native_update_dns(JNIEnv* env, jclass clazz, jstring jvalue) {
     (void)clazz;
     const char* value = jvalue != NULL ? (*env)->GetStringUTFChars(env, jvalue, NULL) : "";
-    goUpdateDns((char*)value);
+    goUpdateDns(value != NULL ? (char*)value : "");
     if (jvalue != NULL && value != NULL) {
         (*env)->ReleaseStringUTFChars(env, jvalue, value);
     }
@@ -396,7 +396,11 @@ static void JNICALL native_quick_setup(
     (void)clazz;
     const char* init_str = jinit != NULL ? (*env)->GetStringUTFChars(env, jinit, NULL) : "";
     const char* setup_str = jsetup != NULL ? (*env)->GetStringUTFChars(env, jsetup, NULL) : "";
-    goQuickSetup((int64_t)req_id, (char*)init_str, (char*)setup_str);
+    goQuickSetup(
+        (int64_t)req_id,
+        init_str != NULL ? (char*)init_str : "",
+        setup_str != NULL ? (char*)setup_str : ""
+    );
     if (jinit != NULL && init_str != NULL) {
         (*env)->ReleaseStringUTFChars(env, jinit, init_str);
     }

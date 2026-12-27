@@ -81,7 +81,11 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   @override
   void onServiceEvents(List<CoreEvent> events) {
     coreEventManager.sendEvents(events);
-    super.onServiceEvents(events);
+  }
+
+  @override
+  void onServiceDecodedBatch(DecodedCoreEventBatch batch) {
+    coreEventManager.sendDecodedBatch(batch);
   }
 
   @override

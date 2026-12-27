@@ -10,6 +10,7 @@ import android.os.Looper
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.intent
 import com.follow.clash.core.Core
+import com.follow.clash.core.clearEventListenerIfLoaded
 import com.follow.clash.service.ManagedService
 import com.follow.clash.service.ProxyService
 import com.follow.clash.service.ServiceConfig
@@ -71,7 +72,11 @@ object ServiceController {
     }
 
     fun setEventListener(callback: ((ByteArray?) -> Unit)?): Result<Unit> = runCatching {
-        Core.updateEventListener(callback)
+        if (callback == null) {
+            clearEventListenerIfLoaded()
+        } else {
+            Core.updateEventListener(callback)
+        }
     }
 
     suspend fun start(options: VpnOptions): Boolean = lock.withLock {

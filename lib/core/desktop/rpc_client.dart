@@ -30,6 +30,7 @@ const _nonExtendingMethods = {
   CoreMethod.getProcessTraffic,
   CoreMethod.getTraffic,
   CoreMethod.getTotalTraffic,
+  CoreMethod.setHostActive,
 };
 
 final _requestEncoder = JsonUtf8Encoder();
@@ -412,10 +413,14 @@ final class CoreRpcClient implements CoreRpcChannel {
         final slice = Uint8List.sublistView(frame, binFrameHeaderSize);
         _dispatchDecodedFrame(_frameDecoder.convert(slice));
       } catch (error) {
-        commonPrint.log(
-          'Failed to parse transport data: $error',
-          logLevel: LogLevel.error,
-        );
+        if (responseId != null) {
+          _failBinaryFrame(responseId, error);
+        } else {
+          commonPrint.log(
+            'Failed to parse transport data: $error',
+            logLevel: LogLevel.error,
+          );
+        }
       }
       return false;
     }
@@ -440,10 +445,14 @@ final class CoreRpcClient implements CoreRpcChannel {
     try {
       _dispatchDecodedFrame(_frameDecoder.convert(frame));
     } catch (error) {
-      commonPrint.log(
-        'Failed to parse transport data: $error',
-        logLevel: LogLevel.error,
-      );
+      if (responseId != null) {
+        _failBinaryFrame(responseId, error);
+      } else {
+        commonPrint.log(
+          'Failed to parse transport data: $error',
+          logLevel: LogLevel.error,
+        );
+      }
     }
     return false;
   }
@@ -467,6 +476,12 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 
   void _dispatchDecodedFrame(Object? decoded) {
+    if (decoded is DecodedCoreEventBatch) {
+      if (!decoded.isEmpty) {
+        coreEventManager.sendDecodedBatch(decoded);
+      }
+      return;
+    }
     if (decoded is List<CoreEvent>) {
       if (decoded.isNotEmpty) {
         coreEventManager.sendEvents(decoded);

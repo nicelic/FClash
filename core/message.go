@@ -203,20 +203,34 @@ type messageBatchCall struct {
 }
 
 func sendMessageBatch(messages []Message) {
-	data, err := json.Marshal(messageBatchCall{
-		Method:    messageMethod,
-		Arguments: messages,
-	})
-	if err != nil {
-		logError("Message batch marshal error: %v", err)
-		return
-	}
 	hasState := false
 	for i := range messages {
 		if classOfMessage(messages[i]) == stateMessageClass {
 			hasState = true
 			break
 		}
+	}
+	payload := messageBatchCall{
+		Method:    messageMethod,
+		Arguments: messages,
+	}
+	if eventBatchUsesBinary() {
+		var flags byte
+		if hasState {
+			flags = binFlagStateEvent
+		}
+		data, err := encodeBinaryJSONWithHeader(binKindEventBatchJSON, flags, 0, payload)
+		if err != nil {
+			logError("Message batch marshal error: %v", err)
+			return
+		}
+		deliverFramedEventWithClass(data, hasState)
+		return
+	}
+	data, err := json.Marshal(payload)
+	if err != nil {
+		logError("Message batch marshal error: %v", err)
+		return
 	}
 	deliverEventWithClass(data, hasState)
 }

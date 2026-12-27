@@ -115,7 +115,9 @@ class CoreMethodResponse {
     return CoreMethodResponse(
       id: json['id'] as String?,
       result: json['result'],
-      error: error is Map
+      error: error is Map<String, Object?>
+          ? CoreMethodError.fromJson(error)
+          : error is Map
           ? CoreMethodError.fromJson(Map<String, Object?>.from(error))
           : null,
     );

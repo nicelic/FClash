@@ -8,6 +8,8 @@ pub type FfiIpcCallback =
 pub struct FfiIpcServer {
     server: Server,
     alive: Arc<AtomicBool>,
+    cb: FfiIpcCallback,
+    ctx: i64,
 }
 
 fn leak_bytes(mut bytes: Vec<u8>) -> (*mut u8, usize, usize) {
@@ -57,7 +59,12 @@ pub unsafe extern "C" fn flclash_ipc_bind(
         cb(ctx, kind, pid, ptr, len, cap);
         event_alive.load(Ordering::Acquire)
     }));
-    Box::into_raw(Box::new(FfiIpcServer { server, alive }))
+    Box::into_raw(Box::new(FfiIpcServer {
+        server,
+        alive,
+        cb,
+        ctx,
+    }))
 }
 
 #[no_mangle]
@@ -95,6 +102,7 @@ pub unsafe extern "C" fn flclash_ipc_close(server: *mut FfiIpcServer) {
     let handle = Box::from_raw(server);
     handle.alive.store(false, Ordering::Release);
     handle.server.close();
+    (handle.cb)(handle.ctx, 4, 0, std::ptr::null_mut(), 0, 0);
 }
 
 #[no_mangle]

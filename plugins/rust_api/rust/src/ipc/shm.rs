@@ -6,7 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 
-pub const SHM_DEFAULT_CAPACITY: usize = 1024 * 1024;
+pub const SHM_DEFAULT_CAPACITY: usize = 2 * 1024 * 1024;
 const SHM_MAGIC: u32 = 0x4643_5348;
 const SHM_VERSION: u32 = 1;
 const SHM_HEADER_SIZE: usize = 256;
@@ -47,7 +47,7 @@ impl ShmConsumer {
             ));
         }
         let total_len = SHM_HEADER_SIZE + capacity;
-        let path = unique_shm_path();
+        let path = unique_shm_path()?;
         let path_utf8 = path
             .to_str()
             .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "non-utf8 shm path"))?
@@ -144,12 +144,16 @@ impl ShmConsumer {
                     self.corrupted = true;
                     return true;
                 }
-                let payload = unsafe {
+                let raw_slice = unsafe {
                     std::slice::from_raw_parts(
                         self.mapping.ptr.add(SHM_HEADER_SIZE + offset + 4),
                         len_usize,
                     )
-                    .to_vec()
+                };
+                let payload = if is_control_frame(raw_slice) {
+                    None
+                } else {
+                    Some(raw_slice.to_vec())
                 };
                 rp += rec_size as u64;
                 if rp - published_rp >= publish_threshold {
@@ -158,13 +162,15 @@ impl ShmConsumer {
                     }
                     published_rp = rp;
                 }
-                if !is_control_frame(&payload) && !emit(Event::Message(payload)) {
-                    if rp != published_rp {
-                        unsafe {
-                            self.read_pos().store(rp, Ordering::Release);
+                if let Some(payload) = payload {
+                    if !emit(Event::Message(payload)) {
+                        if rp != published_rp {
+                            unsafe {
+                                self.read_pos().store(rp, Ordering::Release);
+                            }
                         }
+                        return false;
                     }
-                    return false;
                 }
             }
             if rp != published_rp {
@@ -221,7 +227,7 @@ pub(super) fn is_control_frame(payload: &[u8]) -> bool {
 }
 
 #[cfg(target_os = "linux")]
-fn shm_base_dir() -> PathBuf {
+fn shm_base_dir() -> io::Result<PathBuf> {
     use std::os::unix::fs::{DirBuilderExt, MetadataExt};
     let uid = unsafe { libc::geteuid() };
     let mut candidates = Vec::with_capacity(3);
@@ -238,19 +244,25 @@ fn shm_base_dir() -> PathBuf {
         let _ = builder.create(&dir);
         if let Ok(meta) = fs::symlink_metadata(&dir) {
             if meta.is_dir() && meta.uid() == uid && (meta.mode() & 0o077) == 0 {
-                return dir;
+                return Ok(dir);
             }
         }
     }
-    std::env::temp_dir()
+    if uid == 0 {
+        return Ok(std::env::temp_dir());
+    }
+    Err(io::Error::new(
+        io::ErrorKind::PermissionDenied,
+        "no private shm directory available",
+    ))
 }
 
 #[cfg(not(target_os = "linux"))]
-fn shm_base_dir() -> PathBuf {
-    std::env::temp_dir()
+fn shm_base_dir() -> io::Result<PathBuf> {
+    Ok(std::env::temp_dir())
 }
 
-fn unique_shm_path() -> PathBuf {
+fn unique_shm_path() -> io::Result<PathBuf> {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let hi = RandomState::new().build_hasher().finish();
     let lo = RandomState::new().build_hasher().finish();
@@ -259,7 +271,7 @@ fn unique_shm_path() -> PathBuf {
         "flclash-shm-{}-{seq}-{hi:016x}{lo:016x}.ring",
         std::process::id()
     );
-    shm_base_dir().join(name)
+    Ok(shm_base_dir()?.join(name))
 }
 
 #[cfg(unix)]

@@ -91,8 +91,11 @@ final class ProcessTrafficSnapshot {
     final rawItems = json['items'];
     final items = <ProcessTrafficItem>[
       if (rawItems is List)
-        for (final item in rawItems.whereType<Map>())
-          ProcessTrafficItem.fromJson(Map<String, Object?>.from(item)),
+        for (final item in rawItems)
+          if (item is Map<String, Object?>)
+            ProcessTrafficItem.fromJson(item)
+          else if (item is Map)
+            ProcessTrafficItem.fromJson(Map<String, Object?>.from(item)),
     ];
     return ProcessTrafficSnapshot(
       rev: (json['rev'] as num?)?.toInt() ?? 0,

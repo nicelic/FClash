@@ -499,6 +499,10 @@ func deliverEvent(data []byte) {
 	deliverEventWithClass(data, false)
 }
 
+func eventBatchUsesBinary() bool {
+	return eventListenerBinary.Load()
+}
+
 func deliverEventWithClass(data []byte, isState bool) {
 	fn := eventListenerPtr.Load()
 	if fn == nil {
@@ -506,6 +510,14 @@ func deliverEventWithClass(data []byte, isState bool) {
 	}
 	if eventListenerBinary.Load() {
 		data = encodeBinaryEventBatch(data, isState)
+	}
+	(*fn)(data)
+}
+
+func deliverFramedEventWithClass(data []byte, isState bool) {
+	fn := eventListenerPtr.Load()
+	if fn == nil {
+		return
 	}
 	(*fn)(data)
 }

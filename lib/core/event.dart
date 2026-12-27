@@ -5,6 +5,29 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 
+final class DecodedCoreEventBatch {
+  final List<Log> logs;
+  final List<TrackerInfo> requests;
+  final List<DnsQuery> dnsQueries;
+  final List<Delay> delays;
+  final List<CoreEvent> otherEvents;
+
+  const DecodedCoreEventBatch({
+    this.logs = const [],
+    this.requests = const [],
+    this.dnsQueries = const [],
+    this.delays = const [],
+    this.otherEvents = const [],
+  });
+
+  bool get isEmpty =>
+      logs.isEmpty &&
+      requests.isEmpty &&
+      dnsQueries.isEmpty &&
+      delays.isEmpty &&
+      otherEvents.isEmpty;
+}
+
 List<CoreEvent> coreEventsFromData(Object? data) {
   final items = data is List ? data : [data];
   final events = <CoreEvent>[];
@@ -78,7 +101,9 @@ class CoreEventManager {
   }
 
   void _onQueued(Object item) {
-    if (item is List<CoreEvent>) {
+    if (item is DecodedCoreEventBatch) {
+      _dispatchDecodedBatch(item);
+    } else if (item is List<CoreEvent>) {
       _dispatchBatch(item);
     } else if (item is CoreEvent) {
       _dispatchEvent(item);
@@ -191,6 +216,76 @@ class CoreEventManager {
     _controller.add(events);
   }
 
+  void sendDecodedBatch(DecodedCoreEventBatch batch) {
+    if (batch.isEmpty || _listeners.isEmpty) {
+      return;
+    }
+    _controller.add(batch);
+  }
+
+  void _fanOutBatch(
+    List<CoreEventListener>? listeners,
+    CoreEventListener? singleListener,
+    CoreEventType type,
+    void Function(CoreEventListener listener) deliver,
+  ) {
+    if (singleListener != null) {
+      _deliverTo(deliver, singleListener, type);
+      return;
+    }
+    for (final listener in listeners!) {
+      _deliverTo(deliver, listener, type);
+    }
+  }
+
+  void _dispatchDecodedBatch(DecodedCoreEventBatch batch) {
+    if (_listeners.isEmpty) {
+      return;
+    }
+    final listeners = _listeners.length == 1
+        ? null
+        : List<CoreEventListener>.of(_listeners);
+    final singleListener = listeners == null ? _listeners.first : null;
+    for (final event in batch.otherEvents) {
+      final deliver = _parseDeliverer(event);
+      if (deliver != null) {
+        _fanOutBatch(listeners, singleListener, event.type, deliver);
+      }
+    }
+    for (final delay in batch.delays) {
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.delay,
+        (listener) => listener.onDelay(delay),
+      );
+    }
+    if (batch.logs.isNotEmpty) {
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.log,
+        (listener) => listener.onLogBatch(batch.logs),
+      );
+    }
+    if (batch.requests.isNotEmpty) {
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.request,
+        (listener) => listener.onRequestBatch(batch.requests),
+      );
+    }
+    if (batch.dnsQueries.isNotEmpty) {
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.dns,
+        (listener) => listener.onDnsBatch(batch.dnsQueries),
+      );
+    }
+  }
+
   void _dispatchBatch(List<CoreEvent> events) {
     if (_listeners.isEmpty) {
       return;
@@ -202,18 +297,6 @@ class CoreEventManager {
         ? null
         : List<CoreEventListener>.of(_listeners);
     final singleListener = listeners == null ? _listeners.first : null;
-    void fanOut(
-      CoreEventType type,
-      void Function(CoreEventListener listener) deliver,
-    ) {
-      if (singleListener != null) {
-        _deliverTo(deliver, singleListener, type);
-        return;
-      }
-      for (final listener in listeners!) {
-        _deliverTo(deliver, listener, type);
-      }
-    }
 
     for (final event in events) {
       try {
@@ -227,7 +310,7 @@ class CoreEventManager {
           default:
             final deliver = _parseDeliverer(event);
             if (deliver != null) {
-              fanOut(event.type, deliver);
+              _fanOutBatch(listeners, singleListener, event.type, deliver);
             }
         }
       } catch (error) {
@@ -238,16 +321,28 @@ class CoreEventManager {
       }
     }
     if (logs.isNotEmpty) {
-      fanOut(CoreEventType.log, (listener) => listener.onLogBatch(logs));
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.log,
+        (listener) => listener.onLogBatch(logs),
+      );
     }
     if (requests.isNotEmpty) {
-      fanOut(
+      _fanOutBatch(
+        listeners,
+        singleListener,
         CoreEventType.request,
         (listener) => listener.onRequestBatch(requests),
       );
     }
     if (dnsQueries.isNotEmpty) {
-      fanOut(CoreEventType.dns, (listener) => listener.onDnsBatch(dnsQueries));
+      _fanOutBatch(
+        listeners,
+        singleListener,
+        CoreEventType.dns,
+        (listener) => listener.onDnsBatch(dnsQueries),
+      );
     }
   }
 

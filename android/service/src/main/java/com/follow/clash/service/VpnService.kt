@@ -127,9 +127,15 @@ class VpnService : SystemVpnService(), ManagedService {
         val manager = connectivity ?: return -1
         val isV4Pair = source.address is Inet4Address && target.address is Inet4Address
         if (isV4Pair && preferMappedIpv6) {
-            val mapped = alternateSocketPair(source, target)
-            if (mapped != null) {
-                val mappedUid = queryConnectionOwnerUid(manager, protocol, mapped.first, mapped.second)
+            val mappedSource = toMappedIpv6(source)
+            val mappedTarget = toMappedIpv6(target)
+            if (mappedSource != null && mappedTarget != null) {
+                val mappedUid = queryConnectionOwnerUid(
+                    manager,
+                    protocol,
+                    mappedSource,
+                    mappedTarget,
+                )
                 if (mappedUid >= 0) {
                     return mappedUid
                 }
@@ -199,7 +205,7 @@ class VpnService : SystemVpnService(), ManagedService {
         }
 
     override fun onLowMemory() {
-        Core.forceGC()
+        Core.forceGcIfLoaded()
         super.onLowMemory()
     }
 

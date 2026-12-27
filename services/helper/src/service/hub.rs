@@ -120,9 +120,12 @@ struct ManagedCore {
 }
 
 impl ManagedCore {
-    fn adopt(session_id: String, child: Child) -> Result<Self, Error> {
+    fn adopt(session_id: String, child: Child) -> Result<Self, (Error, Child)> {
         #[cfg(windows)]
-        let job = CoreJob::bind(&child)?;
+        let job = match CoreJob::bind(&child) {
+            Ok(job) => job,
+            Err(error) => return Err((error, child)),
+        };
         Ok(Self {
             session_id,
             child,
@@ -291,7 +294,7 @@ fn open_core(path: &Path) -> Result<File, Error> {
 
 fn sha256_file(file: &mut File) -> Result<String, Error> {
     let mut hasher = Sha256::new();
-    let mut buffer = [0; 4096];
+    let mut buffer = vec![0u8; 256 * 1024];
 
     loop {
         let bytes_read = file.read(&mut buffer)?;
@@ -501,7 +504,9 @@ fn launch(start_params: StartParams) -> warp::reply::Response {
             }
             *managed = match ManagedCore::adopt(start_params.session_id.clone(), child) {
                 Ok(core) => Some(core),
-                Err(error) => {
+                Err((error, mut child)) => {
+                    let _ = child.kill();
+                    let _ = child.wait();
                     log_message(format!("Helper could not confine the Core: {error}"));
                     return error_response(
                         "internalError",
@@ -585,11 +590,18 @@ pub(super) fn log_message(message: String) {
 
 fn get_logs() -> impl Reply {
     let log_buffer = lock_surviving_poison(&LOGS);
-    let value = log_buffer
+    let capacity = log_buffer
         .iter()
-        .cloned()
-        .collect::<Vec<String>>()
-        .join("\n");
+        .map(String::len)
+        .sum::<usize>()
+        .saturating_add(log_buffer.len());
+    let mut value = String::with_capacity(capacity);
+    for (idx, line) in log_buffer.iter().enumerate() {
+        if idx > 0 {
+            value.push('\n');
+        }
+        value.push_str(line);
+    }
     warp::reply::with_header(
         warp::reply::with_header(value, "Content-Type", "text/plain; charset=utf-8"),
         "Cache-Control",

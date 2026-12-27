@@ -55,10 +55,18 @@ func deliverEvent(data []byte) {
 	deliverEventWithClass(data, false)
 }
 
+func eventBatchUsesBinary() bool {
+	return ipcBinaryMode.Load()
+}
+
 func deliverEventWithClass(data []byte, isState bool) {
 	if ipcBinaryMode.Load() {
 		data = encodeBinaryEventBatch(data, isState)
 	}
+	deliverFramedEventWithClass(data, isState)
+}
+
+func deliverFramedEventWithClass(data []byte, isState bool) {
 	if writer := activeWriter.Load(); writer != nil {
 		if isState {
 			writer.enqueueStateEvent(data)
