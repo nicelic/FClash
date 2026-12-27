@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:fl_clash/core/binary_proto.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -113,5 +114,56 @@ void main() {
       ),
       throwsFormatException,
     );
+  });
+
+  test('decodes full binary connections delta with added tracker', () {
+    final addedJson = utf8.encode(
+      jsonEncode([
+        TrackerInfo(
+          id: 'a1',
+          upload: 10,
+          download: 20,
+          start: DateTime.utc(2026),
+          metadata: const Metadata(host: 'example.com'),
+          chains: const ['DIRECT'],
+          rule: 'MATCH',
+          rulePayload: '',
+        ).toJson(),
+      ]),
+    );
+    final totalLen =
+        binFrameHeaderSize + 8 + 1 + 4 + 8 + 4 + addedJson.length + 4 + 4;
+    final frame = Uint8List(totalLen);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindConnDelta;
+    final view = ByteData.sublistView(frame);
+    var pos = 4;
+    view.setUint32(pos, 5, Endian.little);
+    pos += 4;
+    view.setUint64(pos, 8, Endian.little);
+    pos += 8;
+    frame[pos++] = binFlagDeltaFull;
+    view.setUint32(pos, 1, Endian.little);
+    pos += 4;
+    view.setInt64(pos, 0, Endian.little);
+    pos += 8;
+    view.setUint32(pos, addedJson.length, Endian.little);
+    pos += 4;
+    frame.setRange(pos, pos + addedJson.length, addedJson);
+    pos += addedJson.length;
+    view.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    view.setUint32(pos, 0, Endian.little);
+
+    final delta = decodeBinaryConnectionsDeltaPayload(
+      frame,
+      binFrameHeaderSize,
+      decoder,
+    );
+    expect(delta.full, isTrue);
+    expect(delta.epoch, 8);
+    expect(delta.added.single.id, 'a1');
+    expect(delta.added.single.metadata.host, 'example.com');
   });
 }

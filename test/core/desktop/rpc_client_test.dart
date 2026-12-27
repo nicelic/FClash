@@ -2,11 +2,14 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/desktop/rpc_client.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
@@ -408,6 +411,230 @@ void main() {
     expect(peekRpcResponseId(response), '42');
     expect(looksLikeRpcResponse(event), isFalse);
     expect(peekRpcResponseId(event), isNull);
+
+    final binResp = Uint8List(binFrameHeaderSize);
+    binResp[0] = binFrameMagic;
+    binResp[1] = binFrameVersion;
+    binResp[2] = binKindResponseJson;
+    ByteData.sublistView(binResp).setUint32(4, 99, Endian.little);
+    expect(looksLikeRpcResponse(binResp), isTrue);
+    expect(peekRpcResponseId(binResp), '99');
+
+    final binEvent = Uint8List(binFrameHeaderSize);
+    binEvent[0] = binFrameMagic;
+    binEvent[1] = binFrameVersion;
+    binEvent[2] = binKindEventBatchJson;
+    expect(looksLikeRpcResponse(binEvent), isFalse);
+    expect(peekRpcResponseId(binEvent), isNull);
+  });
+
+  test('decodes binary traffic pair and ignores truncated frame', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final invocation = client.invoke<Traffic>(method: CoreMethod.getTraffic);
+    final request = await _sentRequest(transport);
+    final reqId = int.parse(request['id'] as String);
+
+    final truncated = Uint8List(binFrameHeaderSize + 4);
+    truncated[0] = binFrameMagic;
+    truncated[1] = binFrameVersion;
+    truncated[2] = binKindTrafficPair;
+    transport.addFrame(truncated);
+
+    final frame = Uint8List(binFrameHeaderSize + 16);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindTrafficPair;
+    final view = ByteData.sublistView(frame);
+    view.setUint32(4, reqId, Endian.little);
+    view.setInt64(8, 2048, Endian.little);
+    view.setInt64(16, 4096, Endian.little);
+    transport.addFrame(frame);
+
+    expect(await invocation, const Traffic(up: 2048, down: 4096));
+    await client.close();
+    await transport.close();
+  });
+
+  test('decodes binary delta, json response, and control frames', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final deltaCall = client.invoke<Object?>(
+      method: CoreMethod.getConnectionsDelta,
+    );
+    await pumpEventQueue();
+    final firstReq = jsonDecode(transport.sentMessages.first) as Map;
+    final deltaReqId = int.parse(firstReq['id'] as String);
+
+    transport.addFrame(encodeBinaryControlFrame(binCtrlShmReady));
+
+    final idBytes = utf8.encode('c1');
+    final deltaFrame = Uint8List(
+      binFrameHeaderSize + 8 + 1 + 4 + 8 + 4 + 4 + 2 + idBytes.length + 16 + 4,
+    );
+    deltaFrame[0] = binFrameMagic;
+    deltaFrame[1] = binFrameVersion;
+    deltaFrame[2] = binKindConnDelta;
+    final dv = ByteData.sublistView(deltaFrame);
+    var pos = 4;
+    dv.setUint32(pos, deltaReqId, Endian.little);
+    pos += 4;
+    dv.setUint64(pos, 5, Endian.little);
+    pos += 8;
+    deltaFrame[pos++] = 0;
+    dv.setUint32(pos, 1, Endian.little);
+    pos += 4;
+    dv.setInt64(pos, 500000, Endian.little);
+    pos += 8;
+    dv.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    dv.setUint32(pos, 1, Endian.little);
+    pos += 4;
+    dv.setUint16(pos, idBytes.length, Endian.little);
+    pos += 2;
+    deltaFrame.setRange(pos, pos + idBytes.length, idBytes);
+    pos += idBytes.length;
+    dv.setInt64(pos, 10, Endian.little);
+    pos += 8;
+    dv.setInt64(pos, 20, Endian.little);
+    pos += 8;
+    dv.setUint32(pos, 0, Endian.little);
+    transport.addFrame(deltaFrame);
+
+    final delta = await deltaCall as ConnectionsDelta;
+    expect(delta.epoch, 5);
+    expect(delta.updates.single.id, 'c1');
+
+    final boolCall = client.invoke<bool>(method: CoreMethod.getIsInit);
+    await pumpEventQueue();
+    final secondReq = jsonDecode(transport.sentMessages.last) as Map;
+    final boolReqId = int.parse(secondReq['id'] as String);
+    final body = utf8.encode(jsonEncode({'id': '$boolReqId', 'result': true}));
+    final respFrame = Uint8List(binFrameHeaderSize + body.length);
+    respFrame[0] = binFrameMagic;
+    respFrame[1] = binFrameVersion;
+    respFrame[2] = binKindResponseJson;
+    ByteData.sublistView(respFrame).setUint32(4, boolReqId, Endian.little);
+    respFrame.setRange(binFrameHeaderSize, respFrame.length, body);
+    transport.addFrame(respFrame);
+
+    expect(await boolCall, isTrue);
+    await client.close();
+    await transport.close();
+  });
+
+  test('decodes large binary event batch through worker', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final listener = _LoadedListener();
+    coreEventManager.addListener(listener);
+    addTearDown(() => coreEventManager.removeListener(listener));
+
+    final filler = 'p' * 17000;
+    final body = utf8.encode(
+      jsonEncode({
+        'method': CoreMethod.message.name,
+        'arguments': [
+          {'type': CoreEventType.loaded.name, 'data': filler},
+        ],
+      }),
+    );
+    final frame = Uint8List(binFrameHeaderSize + body.length);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindEventBatchJson;
+    frame.setRange(binFrameHeaderSize, frame.length, body);
+    transport.addFrame(frame);
+
+    expect(
+      await listener.loaded.future.timeout(const Duration(seconds: 5)),
+      filler,
+    );
+    await client.close();
+    await transport.close();
+  });
+
+  test('decodes large binary connections delta through worker', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final call = client.invoke<Object?>(method: CoreMethod.getConnectionsDelta);
+    final request = await _sentRequest(transport);
+    final reqId = int.parse(request['id'] as String);
+    final ids = List.generate(1500, (index) => utf8.encode('conn-$index'));
+    final closedBytes = ids.fold<int>(0, (sum, item) => sum + 2 + item.length);
+    final frame = Uint8List(
+      binFrameHeaderSize + 8 + 1 + 4 + 8 + 4 + 4 + 4 + closedBytes,
+    );
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindConnDelta;
+    final view = ByteData.sublistView(frame);
+    var pos = 4;
+    view.setUint32(pos, reqId, Endian.little);
+    pos += 4;
+    view.setUint64(pos, 11, Endian.little);
+    pos += 8;
+    frame[pos++] = 0;
+    view.setUint32(pos, ids.length, Endian.little);
+    pos += 4;
+    view.setInt64(pos, 750000, Endian.little);
+    pos += 8;
+    view.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    view.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    view.setUint32(pos, ids.length, Endian.little);
+    pos += 4;
+    for (final id in ids) {
+      view.setUint16(pos, id.length, Endian.little);
+      pos += 2;
+      frame.setRange(pos, pos + id.length, id);
+      pos += id.length;
+    }
+    transport.addFrame(frame);
+
+    final delta = await call as ConnectionsDelta;
+    expect(delta.epoch, 11);
+    expect(delta.elapsedUs, 750000);
+    expect(delta.closed.length, ids.length);
+    await client.close();
+    await transport.close();
+  });
+
+  test('invokeGroups decodes proxies response in worker', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final call = client.invokeGroups(
+      const ProxiesGroupsDecodeParams(
+        sortType: ProxiesSortType.none,
+        delayMap: {},
+        selectedMap: {},
+        defaultTestUrl: 'http://1.1.1.1',
+      ),
+    );
+    final request = await _sentRequest(transport);
+    transport.addJson({
+      'id': request['id'],
+      'result': {
+        'all': ['Proxy'],
+        'proxies': {
+          'Proxy': {
+            'name': 'Proxy',
+            'type': 'Selector',
+            'now': 'HK',
+            'all': ['HK'],
+          },
+          'HK': {'name': 'HK', 'type': 'ss'},
+        },
+      },
+    });
+
+    final groups = await call;
+    expect(groups, isNotNull);
+    expect(groups!.single.name, 'Proxy');
+    expect(groups.single.all.single.name, 'HK');
+    await client.close();
+    await transport.close();
   });
 }
 
