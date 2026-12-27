@@ -244,9 +244,12 @@ func goQuickSetup(reqID C.int64_t, initParams, setupParams *C.char) {
 	initStr := C.GoString(initParams)
 	setupStr := C.GoString(setupParams)
 	core.QuickSetup(initStr, setupStr, func(msg string) {
-		cmsg := C.CString(msg)
-		C.clash_jni_on_quick_setup_result(reqID, cmsg)
-		C.free(unsafe.Pointer(cmsg))
+		if msg == "" {
+			C.clash_jni_on_quick_setup_result(reqID, nil, 0)
+			return
+		}
+		raw := []byte(msg)
+		C.clash_jni_on_quick_setup_result(reqID, (*C.uint8_t)(unsafe.Pointer(&raw[0])), C.int32_t(len(raw)))
 	})
 }
 

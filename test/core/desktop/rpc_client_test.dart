@@ -847,6 +847,43 @@ void main() {
     expect(nextNative.rawHandler, isNull);
     await binding.close();
   });
+
+  test(
+    'fails pending request when large binary delta fails in worker',
+    () async {
+      final transport = FakeDesktopCoreTransport.connected();
+      final client = CoreRpcClient(transport);
+      addTearDown(client.close);
+
+      final call = client.invoke<Object?>(
+        method: CoreMethod.getConnectionsDelta,
+        timeout: const Duration(seconds: 5),
+      );
+      final expectation = expectLater(
+        call,
+        throwsA(
+          isA<CoreMethodException>().having(
+            (error) => error.code,
+            'code',
+            'protocol_error',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      final req = jsonDecode(transport.sentMessages.single) as Map;
+      final reqId = int.parse(req['id'] as String);
+      final frame = Uint8List(backgroundDecodeThresholdBytes + 32);
+      frame[0] = binFrameMagic;
+      frame[1] = binFrameVersion;
+      frame[2] = binKindConnDelta;
+      final view = ByteData.sublistView(frame);
+      view.setUint32(4, reqId, Endian.little);
+      view.setUint32(binFrameHeaderSize + 25, 0xFFFFFFFF, Endian.little);
+      transport.addFrame(frame);
+
+      await expectation;
+    },
+  );
 }
 
 int? _lookupLibcFree() {

@@ -55,17 +55,16 @@ func InvalidatePackageCache() {
 }
 
 func lookupCachedPackage(uid int) (string, bool) {
-	now := time.Now().UnixNano()
 	uidPackageCacheMu.RLock()
 	if pkg, ok := uidPackageCacheMap[uid]; ok {
 		uidPackageCacheMu.RUnlock()
 		return pkg, true
 	}
-	if expiresAt, ok := uidMissingCacheMap[uid]; ok && now < expiresAt {
-		uidPackageCacheMu.RUnlock()
+	expiresAt, hasMissing := uidMissingCacheMap[uid]
+	uidPackageCacheMu.RUnlock()
+	if hasMissing && time.Now().UnixNano() < expiresAt {
 		return "", true
 	}
-	uidPackageCacheMu.RUnlock()
 	return "", false
 }
 
@@ -176,7 +175,7 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 		uid = cb.ResolveUid(protocol, source.String(), target.String())
 	}
 	if uid < 0 {
-		WarnProcessResolve("resolveUid", fmt.Errorf("invalid uid for %s -> %s", source.String(), target.String()))
+		warnProcessResolvef("resolveUid", "invalid uid for %s -> %s", source.String(), target.String())
 		return -1, ""
 	}
 	if cached, ok := lookupCachedPackage(uid); ok {
@@ -185,7 +184,7 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 	packageName := cb.ResolvePackage(uid)
 	if packageName == "" {
 		storeCachedPackage(uid, "")
-		WarnProcessResolve("resolvePackage", fmt.Errorf("empty package for uid %d", uid))
+		warnProcessResolvef("resolvePackage", "empty package for uid %d", uid)
 	} else {
 		storeCachedPackage(uid, packageName)
 	}
@@ -202,13 +201,23 @@ const processResolveWarnInterval = int64(30 * time.Second)
 
 // WarnProcessResolve rate-limits Android attribution failures so they surface in logs without packet spam.
 func WarnProcessResolve(stage string, err error) {
+	if allowProcessResolveWarn() {
+		log.Warnln("[Process] %s failed: %v", stage, err)
+	}
+}
+
+func allowProcessResolveWarn() bool {
 	now := time.Now().UnixNano()
 	last := lastProcessResolveWarn.Load()
 	if last != 0 && now-last < processResolveWarnInterval {
-		return
+		return false
 	}
-	if lastProcessResolveWarn.CompareAndSwap(last, now) {
-		log.Warnln("[Process] %s failed: %v", stage, err)
+	return lastProcessResolveWarn.CompareAndSwap(last, now)
+}
+
+func warnProcessResolvef(stage, format string, args ...any) {
+	if allowProcessResolveWarn() {
+		log.Warnln("[Process] %s failed: %s", stage, fmt.Sprintf(format, args...))
 	}
 }
 

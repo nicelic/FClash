@@ -159,25 +159,30 @@ int32_t clash_jni_resolve_package(int32_t uid, char* out_buf, int32_t out_cap) {
     return written;
 }
 
-void clash_jni_on_quick_setup_result(int64_t req_id, const char* msg) {
+void clash_jni_on_quick_setup_result(int64_t req_id, const uint8_t* data, int32_t len) {
     JNIEnv* env = acquire_env();
     if (env == NULL || g_m_on_quick_setup_result == NULL) {
         return;
     }
-    jstring jmsg = (*env)->NewStringUTF(env, msg != NULL ? msg : "");
-    if (jmsg == NULL) {
-        clear_pending_exception(env);
+    jbyteArray jbytes = NULL;
+    if (len > 0 && data != NULL) {
+        jbytes = (*env)->NewByteArray(env, (jsize)len);
+        if (jbytes != NULL) {
+            (*env)->SetByteArrayRegion(env, jbytes, 0, (jsize)len, (const jbyte*)data);
+        } else {
+            clear_pending_exception(env);
+        }
     }
     (*env)->CallStaticVoidMethod(
         env,
         g_core_class,
         g_m_on_quick_setup_result,
         (jlong)req_id,
-        jmsg
+        jbytes
     );
     clear_pending_exception(env);
-    if (jmsg != NULL) {
-        (*env)->DeleteLocalRef(env, jmsg);
+    if (jbytes != NULL) {
+        (*env)->DeleteLocalRef(env, jbytes);
     }
 }
 
@@ -462,7 +467,7 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void* reserved) {
     g_m_on_protect = (*env)->GetStaticMethodID(env, g_core_class, "onProtect", "(I)Z");
     g_m_on_resolve_uid_raw = (*env)->GetStaticMethodID(env, g_core_class, "onResolveUidRaw", "(IJJIIJJII)I");
     g_m_on_resolve_package = (*env)->GetStaticMethodID(env, g_core_class, "onResolvePackage", "(I)Ljava/lang/String;");
-    g_m_on_quick_setup_result = (*env)->GetStaticMethodID(env, g_core_class, "onQuickSetupResult", "(JLjava/lang/String;)V");
+    g_m_on_quick_setup_result = (*env)->GetStaticMethodID(env, g_core_class, "onQuickSetupResult", "(J[B)V");
     g_m_on_invoke_result = (*env)->GetStaticMethodID(env, g_core_class, "onInvokeResult", "(J[B)V");
     g_m_on_event = (*env)->GetStaticMethodID(env, g_core_class, "onEvent", "([B)V");
     if (g_m_on_protect == NULL ||

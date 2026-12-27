@@ -55,7 +55,9 @@ class _SeenProcessesFileStore {
       return (
         entries: [
           for (final item in decoded)
-            if (item is Map)
+            if (item is Map<String, Object?>)
+              SeenProcessEntry.fromJson(item)
+            else if (item is Map)
               SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
         ],
         exists: true,

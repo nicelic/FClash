@@ -8,11 +8,17 @@ import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.sendBroadcast
 import com.follow.clash.core.Core
+import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
 private const val TRIM_GC_MIN_INTERVAL_MS = 30_000L
 private const val SEVERE_TRIM_GC_MIN_INTERVAL_MS = 5_000L
 private val lastTrimGcAtMs = AtomicLong(0L)
+private val trimGcExecutor by lazy {
+    Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "fclash-trim-gc").apply { isDaemon = true }
+    }
+}
 
 interface ManagedService {
     fun start()
@@ -49,5 +55,7 @@ internal fun trimCoreMemory(level: Int) {
     if (!lastTrimGcAtMs.compareAndSet(last, now)) {
         return
     }
-    Core.forceGC()
+    trimGcExecutor.execute {
+        runCatching { Core.forceGcIfLoaded() }
+    }
 }

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:rust_api/rust_api.dart';
 
@@ -304,6 +305,11 @@ final class IpcCoreTransport
     );
     _connection = connection;
     _state = DesktopTransportState.connected;
+    if (_customBind == null) {
+      try {
+        send(encodeBinaryControlFrame(binCtrlEnableBinary));
+      } catch (_) {}
+    }
     _eventController.add(connection);
   }
 

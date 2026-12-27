@@ -199,6 +199,7 @@ class Service {
   Future<CoreMethodResponse?> invokeMethod(
     CoreMethodCall call, {
     ProxiesGroupsDecodeParams? groupsParams,
+    Duration? timeout,
   }) async {
     final encoded = _requestEncoder.convert(call);
     final payload = encoded is Uint8List
@@ -207,7 +208,16 @@ class Service {
     final ffiBridge = AndroidCoreFfi.instance;
     final Object? dataJson;
     if (ffiBridge != null) {
-      final raw = await ffiBridge.invokeRaw(payload);
+      final callHandle = ffiBridge.invokeRawCancellable(payload);
+      final raw = timeout == null
+          ? await callHandle.future
+          : await callHandle.future.timeout(
+              timeout,
+              onTimeout: () {
+                ffiBridge.cancelRaw(callHandle.reqId);
+                return null;
+              },
+            );
       if (raw == null || raw.length <= 0) {
         if (raw != null) {
           ffiBridge.freeBuffer(raw.address);

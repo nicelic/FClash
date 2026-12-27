@@ -75,6 +75,16 @@ void _requireBytes(Uint8List frame, int pos, int need) {
   }
 }
 
+String _decodeAsciiOrUtf8(Uint8List frame, int start, int length) {
+  final end = start + length;
+  for (var i = start; i < end; i++) {
+    if (frame[i] >= 0x80) {
+      return utf8.decode(Uint8List.sublistView(frame, start, end));
+    }
+  }
+  return String.fromCharCodes(frame, start, end);
+}
+
 ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
   Uint8List frame,
   int offset,
@@ -123,9 +133,7 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
           final idLen = data.getUint16(pos, Endian.little);
           pos += 2;
           _requireBytes(frame, pos, idLen + 16);
-          final id = utf8.decode(
-            Uint8List.sublistView(frame, pos, pos + idLen),
-          );
+          final id = _decodeAsciiOrUtf8(frame, pos, idLen);
           pos += idLen;
           final upload = data.getInt64(pos, Endian.little);
           pos += 8;
@@ -150,9 +158,7 @@ ConnectionsDelta decodeBinaryConnectionsDeltaPayload(
           final idLen = data.getUint16(pos, Endian.little);
           pos += 2;
           _requireBytes(frame, pos, idLen);
-          final id = utf8.decode(
-            Uint8List.sublistView(frame, pos, pos + idLen),
-          );
+          final id = _decodeAsciiOrUtf8(frame, pos, idLen);
           pos += idLen;
           return id;
         }, growable: false);

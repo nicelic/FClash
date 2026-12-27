@@ -62,16 +62,21 @@ class CoreController {
     final homePath = await appPath.homeDirPath;
     const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
     try {
-      for (final geoFileName in geoFileNameList) {
-        final geoFile = File(join(homePath, geoFileName));
-        final isExists = await geoFile.exists();
-        if (isExists) {
-          continue;
-        }
-        final data = await rootBundle.load('assets/data/$geoFileName');
-        final List<int> bytes = data.buffer.asUint8List();
-        await geoFile.writeAsBytes(bytes, flush: true);
-      }
+      await Future.wait([
+        for (final geoFileName in geoFileNameList)
+          () async {
+            final geoFile = File(join(homePath, geoFileName));
+            if (await geoFile.exists()) {
+              return;
+            }
+            final data = await rootBundle.load('assets/data/$geoFileName');
+            final bytes = data.buffer.asUint8List(
+              data.offsetInBytes,
+              data.lengthInBytes,
+            );
+            await geoFile.writeAsBytes(bytes, flush: true);
+          }(),
+      ]);
     } catch (e) {
       commonPrint.log(
         'Failed to initialize geo data: $e',

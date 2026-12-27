@@ -89,19 +89,20 @@ impl ShmConsumer {
         if self.corrupted {
             return true;
         }
+        let publish_threshold = (self.capacity / 8) as u64;
         loop {
             unsafe {
                 self.waiting().store(0, Ordering::Release);
             }
+            let mut rp = unsafe { self.read_pos().load(Ordering::Relaxed) };
+            let mut published_rp = rp;
+            let mut wp = unsafe { self.write_pos().load(Ordering::Acquire) };
             loop {
-                let (wp, rp) = unsafe {
-                    (
-                        self.write_pos().load(Ordering::Acquire),
-                        self.read_pos().load(Ordering::Relaxed),
-                    )
-                };
                 if rp == wp {
-                    break;
+                    wp = unsafe { self.write_pos().load(Ordering::Acquire) };
+                    if rp == wp {
+                        break;
+                    }
                 }
                 if wp < rp || wp - rp > self.capacity as u64 {
                     self.mark_closed();
@@ -120,9 +121,12 @@ impl ShmConsumer {
                 let len =
                     u32::from_le_bytes([len_bytes[0], len_bytes[1], len_bytes[2], len_bytes[3]]);
                 if len == SHM_WRAP_MARKER {
-                    let next_rp = rp + (self.capacity - offset) as u64;
-                    unsafe {
-                        self.read_pos().store(next_rp, Ordering::Release);
+                    rp += (self.capacity - offset) as u64;
+                    if rp - published_rp >= publish_threshold {
+                        unsafe {
+                            self.read_pos().store(rp, Ordering::Release);
+                        }
+                        published_rp = rp;
                     }
                     continue;
                 }
@@ -147,18 +151,30 @@ impl ShmConsumer {
                     )
                     .to_vec()
                 };
-                let next_rp = rp + rec_size as u64;
-                unsafe {
-                    self.read_pos().store(next_rp, Ordering::Release);
+                rp += rec_size as u64;
+                if rp - published_rp >= publish_threshold {
+                    unsafe {
+                        self.read_pos().store(rp, Ordering::Release);
+                    }
+                    published_rp = rp;
                 }
                 if !is_control_frame(&payload) && !emit(Event::Message(payload)) {
+                    if rp != published_rp {
+                        unsafe {
+                            self.read_pos().store(rp, Ordering::Release);
+                        }
+                    }
                     return false;
+                }
+            }
+            if rp != published_rp {
+                unsafe {
+                    self.read_pos().store(rp, Ordering::Release);
                 }
             }
             unsafe {
                 self.waiting().store(1, Ordering::SeqCst);
                 let wp = self.write_pos().load(Ordering::SeqCst);
-                let rp = self.read_pos().load(Ordering::Relaxed);
                 if wp == rp {
                     return true;
                 }
@@ -204,6 +220,36 @@ pub(super) fn is_control_frame(payload: &[u8]) -> bool {
         && payload[2] == BIN_KIND_CONTROL
 }
 
+#[cfg(target_os = "linux")]
+fn shm_base_dir() -> PathBuf {
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+    let uid = unsafe { libc::geteuid() };
+    let mut candidates = Vec::with_capacity(3);
+    if let Some(runtime_dir) = std::env::var_os("XDG_RUNTIME_DIR") {
+        if !runtime_dir.is_empty() {
+            candidates.push(PathBuf::from(runtime_dir).join("flclash-shm"));
+        }
+    }
+    candidates.push(PathBuf::from(format!("/dev/shm/flclash-shm-{uid}")));
+    candidates.push(std::env::temp_dir().join(format!("flclash-shm-{uid}")));
+    for dir in candidates {
+        let mut builder = fs::DirBuilder::new();
+        builder.mode(0o700).recursive(false);
+        let _ = builder.create(&dir);
+        if let Ok(meta) = fs::symlink_metadata(&dir) {
+            if meta.is_dir() && meta.uid() == uid && (meta.mode() & 0o077) == 0 {
+                return dir;
+            }
+        }
+    }
+    std::env::temp_dir()
+}
+
+#[cfg(not(target_os = "linux"))]
+fn shm_base_dir() -> PathBuf {
+    std::env::temp_dir()
+}
+
 fn unique_shm_path() -> PathBuf {
     static NEXT: AtomicUsize = AtomicUsize::new(0);
     let hi = RandomState::new().build_hasher().finish();
@@ -213,7 +259,7 @@ fn unique_shm_path() -> PathBuf {
         "flclash-shm-{}-{seq}-{hi:016x}{lo:016x}.ring",
         std::process::id()
     );
-    std::env::temp_dir().join(name)
+    shm_base_dir().join(name)
 }
 
 #[cfg(unix)]

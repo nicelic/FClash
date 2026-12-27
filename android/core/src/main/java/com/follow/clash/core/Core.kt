@@ -4,6 +4,7 @@ import android.app.ActivityManager
 import android.content.Context
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.UnknownHostException
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -135,8 +136,8 @@ object Core {
     fun onResolvePackage(uid: Int): String = resolvePackageCallback?.invoke(uid).orEmpty()
 
     @JvmStatic
-    fun onQuickSetupResult(requestId: Long, result: String) {
-        quickSetupCallbacks.remove(requestId)?.invoke(result)
+    fun onQuickSetupResult(requestId: Long, result: ByteArray?) {
+        quickSetupCallbacks.remove(requestId)?.invoke(result?.decodeToString().orEmpty())
     }
 
     @JvmStatic
@@ -167,12 +168,20 @@ object Core {
             }
             else -> return null
         }
-        return runCatching {
+        return try {
             InetSocketAddress(InetAddress.getByAddress(bytes), port)
-        }.getOrNull()
+        } catch (_: UnknownHostException) {
+            null
+        }
     }
 
     fun forceGC() = nativeForceGC()
+
+    fun forceGcIfLoaded() {
+        if (coreNativeLoaded) {
+            nativeForceGC()
+        }
+    }
 
     fun updateDNS(dns: String) = nativeUpdateDns(dns)
 

@@ -53,12 +53,12 @@ class VpnService : SystemVpnService(), ManagedService {
     @Volatile
     private var preferMappedIpv6 = false
 
-    private fun logResolveFailure(message: String) {
+    private fun logResolveFailure(message: () -> String) {
         val now = System.currentTimeMillis()
         val last = lastResolveWarnAt.get()
         if (last != 0L && now - last < RESOLVE_WARN_INTERVAL_MS) return
         if (lastResolveWarnAt.compareAndSet(last, now)) {
-            GlobalState.log(message)
+            GlobalState.log(message())
         }
     }
 
@@ -70,7 +70,7 @@ class VpnService : SystemVpnService(), ManagedService {
     ): Int = runCatching {
         manager.getConnectionOwnerUid(protocol, source, target)
     }.getOrElse { error ->
-        logResolveFailure("getConnectionOwnerUid failed: $error")
+        logResolveFailure { "getConnectionOwnerUid failed: $error" }
         -1
     }
 
@@ -168,7 +168,7 @@ class VpnService : SystemVpnService(), ManagedService {
                 ?.takeIf { it.isNotEmpty() }
                 .orEmpty()
         }.getOrElse { error ->
-            logResolveFailure("getPackagesForUid($uid) failed: $error")
+            logResolveFailure { "getPackagesForUid($uid) failed: $error" }
             ""
         }
         if (packageName.isEmpty()) return ""

@@ -87,8 +87,10 @@ String? peekRpcResponseId(Uint8List frame) {
 
 final class FrameDecodeWorker {
   final void Function(Object? decoded, Object? error)? _onResult;
+  final void Function(String reqId, Object error)? _onRequestError;
   final Duration idleTimeout;
   final Map<int, Completer<Object?>?> _waiters = {};
+  final Map<int, String> _tokenReqIds = {};
   final Set<int> _nativeTokens = {};
   ReceivePort? _receivePort;
   ReceivePort? _exitPort;
@@ -103,8 +105,10 @@ final class FrameDecodeWorker {
 
   FrameDecodeWorker({
     void Function(Object? decoded, Object? error)? onResult,
+    void Function(String reqId, Object error)? onRequestError,
     this.idleTimeout = _defaultIdleTimeout,
-  }) : _onResult = onResult;
+  }) : _onResult = onResult,
+       _onRequestError = onRequestError;
 
   bool get hasInFlight => _waiters.isNotEmpty;
 
@@ -112,11 +116,18 @@ final class FrameDecodeWorker {
     Uint8List frame, {
     FrameDecodeKind kind = FrameDecodeKind.raw,
     ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
   }) {
     if (_closed) {
       return;
     }
-    _submit(frame, kind: kind, completer: null, groupsParams: groupsParams);
+    _submit(
+      frame,
+      kind: kind,
+      completer: null,
+      groupsParams: groupsParams,
+      reqId: reqId,
+    );
   }
 
   Future<Object?> decode(
@@ -145,6 +156,7 @@ final class FrameDecodeWorker {
     bool isSizedFree = false,
     FrameDecodeKind kind = FrameDecodeKind.raw,
     ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
   }) {
     final spec = _NativeBufferSpec(
       address: address,
@@ -162,6 +174,7 @@ final class FrameDecodeWorker {
       kind: kind,
       completer: null,
       groupsParams: groupsParams,
+      reqId: reqId,
     );
   }
 
@@ -200,11 +213,15 @@ final class FrameDecodeWorker {
     required FrameDecodeKind kind,
     required Completer<Object?>? completer,
     ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
   }) {
     _idleTimer?.cancel();
     _idleTimer = null;
     final token = ++_nextToken;
     _waiters[token] = completer;
+    if (reqId != null) {
+      _tokenReqIds[token] = reqId;
+    }
     final sendPortFuture = _ensureStarted();
     final generation = _isolateGeneration;
     unawaited(
@@ -215,6 +232,7 @@ final class FrameDecodeWorker {
         transferable: TransferableTypedData.fromList([frame]),
         kind: kind,
         groupsParams: groupsParams,
+        reqId: reqId,
       ),
     );
   }
@@ -224,11 +242,15 @@ final class FrameDecodeWorker {
     required FrameDecodeKind kind,
     required Completer<Object?>? completer,
     ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
   }) {
     _idleTimer?.cancel();
     _idleTimer = null;
     final token = ++_nextToken;
     _waiters[token] = completer;
+    if (reqId != null) {
+      _tokenReqIds[token] = reqId;
+    }
     _nativeTokens.add(token);
     final sendPortFuture = _ensureStarted();
     final generation = _isolateGeneration;
@@ -240,6 +262,7 @@ final class FrameDecodeWorker {
         native: native,
         kind: kind,
         groupsParams: groupsParams,
+        reqId: reqId,
       ),
     );
   }
@@ -295,6 +318,7 @@ final class FrameDecodeWorker {
     _NativeBufferSpec? native,
     required FrameDecodeKind kind,
     ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
   }) async {
     var sent = false;
     try {
@@ -313,6 +337,7 @@ final class FrameDecodeWorker {
           native: native,
           kind: kind,
           groupsParams: groupsParams,
+          reqId: reqId,
         ),
       );
       sent = true;
@@ -337,6 +362,7 @@ final class FrameDecodeWorker {
     }
     if (message is _FrameDecodeOutcome) {
       _nativeTokens.remove(message.token);
+      final reqId = _tokenReqIds.remove(message.token) ?? message.reqId;
       final completer = _waiters.remove(message.token);
       final error = message.error;
       if (completer != null) {
@@ -345,6 +371,8 @@ final class FrameDecodeWorker {
         } else {
           completer.complete(message.decoded);
         }
+      } else if (error != null && reqId != null && _onRequestError != null) {
+        _onRequestError(reqId, FormatException(error));
       } else {
         _onResult?.call(message.decoded, error);
       }
@@ -354,6 +382,7 @@ final class FrameDecodeWorker {
 
   void _failWaiter(int token, Object error) {
     _nativeTokens.remove(token);
+    final reqId = _tokenReqIds.remove(token);
     final hasWaiter = _waiters.containsKey(token);
     if (!hasWaiter) {
       return;
@@ -364,7 +393,11 @@ final class FrameDecodeWorker {
         completer.completeError(error);
       }
     } else if (!_closed) {
-      _onResult?.call(null, error);
+      if (reqId != null && _onRequestError != null) {
+        _onRequestError(reqId, error);
+      } else {
+        _onResult?.call(null, error);
+      }
     }
     _scheduleIdleStop();
   }
@@ -450,6 +483,7 @@ final class FrameDecodeWorker {
     _closed = true;
     final hasNativeInFlight = _nativeTokens.isNotEmpty;
     _nativeTokens.clear();
+    _tokenReqIds.clear();
     final pending = _waiters.values.toList(growable: false);
     _waiters.clear();
     _stopIsolate(immediate: !hasNativeInFlight);
@@ -529,6 +563,7 @@ final class _WorkerTask {
   final _NativeBufferSpec? native;
   final FrameDecodeKind kind;
   final ProxiesGroupsDecodeParams? groupsParams;
+  final String? reqId;
 
   const _WorkerTask({
     required this.token,
@@ -536,6 +571,7 @@ final class _WorkerTask {
     this.native,
     required this.kind,
     this.groupsParams,
+    this.reqId,
   });
 }
 
@@ -543,8 +579,14 @@ final class _FrameDecodeOutcome {
   final int token;
   final Object? decoded;
   final String? error;
+  final String? reqId;
 
-  const _FrameDecodeOutcome({required this.token, this.decoded, this.error});
+  const _FrameDecodeOutcome({
+    required this.token,
+    this.decoded,
+    this.error,
+    this.reqId,
+  });
 }
 
 void _frameDecodeWorkerEntry(SendPort mainPort) {
@@ -577,11 +619,19 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
         message.groupsParams,
       );
       mainPort.send(
-        _FrameDecodeOutcome(token: message.token, decoded: decoded),
+        _FrameDecodeOutcome(
+          token: message.token,
+          decoded: decoded,
+          reqId: message.reqId,
+        ),
       );
     } catch (error) {
       mainPort.send(
-        _FrameDecodeOutcome(token: message.token, error: error.toString()),
+        _FrameDecodeOutcome(
+          token: message.token,
+          error: error.toString(),
+          reqId: message.reqId,
+        ),
       );
     } finally {
       if (native != null) {

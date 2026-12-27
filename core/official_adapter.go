@@ -19,9 +19,12 @@ import (
 func allProxies() map[string]constant.Proxy {
 	baseProxies := tunnel.Proxies()
 	providers := tunnel.Providers()
+	providerLists := make([][]constant.Proxy, 0, len(providers))
 	capacity := len(baseProxies)
 	for _, proxyProvider := range providers {
-		capacity += len(proxyProvider.Proxies())
+		list := proxyProvider.Proxies()
+		providerLists = append(providerLists, list)
+		capacity += len(list)
 	}
 	proxies := make(map[string]constant.Proxy, capacity)
 	for name, proxy := range baseProxies {
@@ -29,8 +32,8 @@ func allProxies() map[string]constant.Proxy {
 			proxies[name] = proxy
 		}
 	}
-	for _, proxyProvider := range providers {
-		for _, proxy := range proxyProvider.Proxies() {
+	for _, list := range providerLists {
+		for _, proxy := range list {
 			if proxy != nil {
 				if _, exists := proxies[proxy.Name()]; !exists {
 					proxies[proxy.Name()] = proxy

@@ -203,8 +203,13 @@ func routeStamp() (epoch, picksVersion uint64) {
 }
 
 func readProviderVersions() map[providerKey]uint32 {
-	providers := proxyProviders()
-	ruleProvidersMap := ruleProviders()
+	return readProviderVersionsWith(proxyProviders(), ruleProviders())
+}
+
+func readProviderVersionsWith(
+	providers map[string]cp.ProxyProvider,
+	ruleProvidersMap map[string]cp.RuleProvider,
+) map[providerKey]uint32 {
 	versions := make(map[providerKey]uint32, len(providers)+len(ruleProvidersMap))
 	for name, p := range providers {
 		versions[providerKey{kind: "proxy", name: name}] = providerVersion(p)
@@ -226,19 +231,22 @@ func providerVersion(provider any) uint32 {
 }
 
 func readPicks() (map[string]string, map[providerKey]uint32) {
+	return readPicksWith(ruleProviders())
+}
+
+func readPicksWith(ruleProvidersMap map[string]cp.RuleProvider) (map[string]string, map[providerKey]uint32) {
 	picks := map[string]string{}
-	for name, proxy := range allProxies() {
+	for name, proxy := range tunnel.Proxies() {
 		if group, ok := adapterAs[pickableGroup](proxy); ok {
 			picks[name] = group.Now()
 		}
 	}
-	return picks, readProviderVersions()
+	return picks, readProviderVersionsWith(proxyProviders(), ruleProvidersMap)
 }
 
 // mihomo swaps in a new strategy each time a rule set, manually or on its
 // interval, loads new content.
-func readRuleSets() map[string]any {
-	providers := ruleProviders()
+func readRuleSetsWith(providers map[string]cp.RuleProvider) map[string]any {
 	ruleSets := make(map[string]any, len(providers))
 	for name, p := range providers {
 		ruleSets[name] = p.Strategy()
@@ -249,8 +257,9 @@ func readRuleSets() map[string]any {
 // A provider that swapped its list is a structural change: the names may
 // survive while the servers behind them do not. The caller holds selectMu.
 func refreshRouteLocked(structural bool) {
-	picks, versions := readPicks()
-	ruleSets := readRuleSets()
+	ruleMap := ruleProviders()
+	picks, versions := readPicksWith(ruleMap)
+	ruleSets := readRuleSetsWith(ruleMap)
 
 	currentRoute.mu.Lock()
 	previousVersions := currentRoute.providerVersions
@@ -364,7 +373,7 @@ func pollRoute(ctx context.Context) {
 		case <-ctx.Done():
 			return
 		case <-ticker.C:
-			if isRunning.Load() {
+			if isRunning.Load() && hasEventListener() && isHostActive() {
 				refreshRoute()
 			}
 		}

@@ -123,8 +123,7 @@ func (p *shmProducer) tryWrite(payload []byte) (shouldRing bool, ok bool) {
 	binary.LittleEndian.PutUint32(data[dataOff:dataOff+4], uint32(len(payload)))
 	copy(data[dataOff+4:dataOff+4+uint64(len(payload))], payload)
 	atomic.StoreUint64(p.writePosPtr(), wp+pad+recSize)
-	// CAS guarantees at most one doorbell frame is emitted per consumer sleep cycle.
-	if atomic.LoadUint32(p.waitingPtr()) == 1 && atomic.CompareAndSwapUint32(p.waitingPtr(), 1, 0) {
+	if atomic.CompareAndSwapUint32(p.waitingPtr(), 1, 0) { // StoreLoad fence on amd64 TSO
 		return true, true
 	}
 	return false, true

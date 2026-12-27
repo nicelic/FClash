@@ -47,8 +47,15 @@ typedef _SendDart =
 typedef _CloseNative = ffi.Void Function(ffi.Pointer<ffi.Void> server);
 typedef _CloseDart = void Function(ffi.Pointer<ffi.Void> server);
 
-typedef _AllocNative = ffi.Pointer<ffi.Uint8> Function(ffi.Size len);
-typedef _AllocDart = ffi.Pointer<ffi.Uint8> Function(int len);
+final class _FfiAlloc extends ffi.Struct {
+  external ffi.Pointer<ffi.Uint8> ptr;
+
+  @ffi.Size()
+  external int cap;
+}
+
+typedef _AllocBufNative = _FfiAlloc Function(ffi.Size len);
+typedef _AllocBufDart = _FfiAlloc Function(int len);
 
 typedef _FreeBufNative =
     ffi.Void Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len, ffi.Size cap);
@@ -59,7 +66,7 @@ final class _FfiIpcBindings {
   final _BindDart bind;
   final _SendDart send;
   final _CloseDart close;
-  final _AllocDart alloc;
+  final _AllocBufDart allocBuf;
   final _FreeBufDart freeBuf;
   final int freeBufFnAddress;
 
@@ -67,7 +74,7 @@ final class _FfiIpcBindings {
     this.bind,
     this.send,
     this.close,
-    this.alloc,
+    this.allocBuf,
     this.freeBuf,
     this.freeBufFnAddress,
   );
@@ -89,7 +96,9 @@ final class _FfiIpcBindings {
         lib.lookupFunction<_BindNative, _BindDart>('flclash_ipc_bind'),
         lib.lookupFunction<_SendNative, _SendDart>('flclash_ipc_send'),
         lib.lookupFunction<_CloseNative, _CloseDart>('flclash_ipc_close'),
-        lib.lookupFunction<_AllocNative, _AllocDart>('flclash_ipc_alloc'),
+        lib.lookupFunction<_AllocBufNative, _AllocBufDart>(
+          'flclash_ipc_alloc_buf',
+        ),
         lib.lookupFunction<_FreeBufNative, _FreeBufDart>(
           'flclash_ipc_free_buf',
         ),
@@ -177,7 +186,9 @@ final class FfiIpcServer {
       return null;
     }
     final addrBytes = utf8.encode(address);
-    final addrPtr = bindings.alloc(addrBytes.length);
+    final addrAlloc = bindings.allocBuf(addrBytes.length);
+    final addrPtr = addrAlloc.ptr;
+    final addrCap = addrAlloc.cap;
     if (addrPtr == ffi.nullptr) {
       return null;
     }
@@ -224,7 +235,7 @@ final class FfiIpcServer {
       callable.nativeFunction,
       0,
     );
-    bindings.freeBuf(addrPtr, 0, addrBytes.length);
+    bindings.freeBuf(addrPtr, 0, addrCap);
     if (handle == ffi.nullptr) {
       callable.close();
       return null;
@@ -280,18 +291,20 @@ final class FfiIpcServer {
     final len = message.length;
     final useScratch = len > 0 && len <= _sendScratchSize;
     final ffi.Pointer<ffi.Uint8> ptr;
+    var allocCap = 0;
     if (len == 0) {
       ptr = ffi.nullptr;
     } else if (useScratch) {
       if (_sendScratch == ffi.nullptr) {
-        _sendScratch = _bindings.alloc(_sendScratchSize);
-        if (_sendScratch != ffi.nullptr) {
-          _sendScratchCap = _sendScratchSize;
-        }
+        final alloc = _bindings.allocBuf(_sendScratchSize);
+        _sendScratch = alloc.ptr;
+        _sendScratchCap = alloc.cap;
       }
       ptr = _sendScratch;
     } else {
-      ptr = _bindings.alloc(len);
+      final alloc = _bindings.allocBuf(len);
+      ptr = alloc.ptr;
+      allocCap = alloc.cap;
     }
     if (len > 0 && ptr == ffi.nullptr) {
       throw StateError('Failed to allocate IPC send buffer');
@@ -301,7 +314,7 @@ final class FfiIpcServer {
     }
     final code = _bindings.send(_handle, ptr, len);
     if (!useScratch && len > 0) {
-      _bindings.freeBuf(ptr, 0, len);
+      _bindings.freeBuf(ptr, 0, allocCap);
     }
     if (code == 1) {
       throw StateError('IPC peer is not connected');
@@ -325,6 +338,7 @@ final class FfiIpcServer {
     if (handle != ffi.nullptr) {
       _bindings.close(handle);
     }
+    await Future<void>.delayed(Duration.zero);
     _callable?.close();
     _callable = null;
     if (_sendScratch != ffi.nullptr && _sendScratchCap > 0) {

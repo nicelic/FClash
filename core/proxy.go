@@ -1,6 +1,7 @@
 package core
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"maps"
@@ -14,6 +15,7 @@ import (
 	"github.com/metacubex/mihomo/common/convert"
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/log"
+	"github.com/metacubex/mihomo/tunnel"
 )
 
 const globalProxyName = "GLOBAL"
@@ -34,7 +36,17 @@ type pickableGroup interface {
 }
 
 func lookupProxy(name string) constant.Proxy {
-	return allProxies()[name]
+	if proxy := tunnel.Proxies()[name]; proxy != nil {
+		return proxy
+	}
+	for _, proxyProvider := range tunnel.Providers() {
+		for _, proxy := range proxyProvider.Proxies() {
+			if proxy != nil && proxy.Name() == name {
+				return proxy
+			}
+		}
+	}
+	return nil
 }
 
 func adapterAs[T any](proxy constant.Proxy) (group T, ok bool) {
@@ -127,6 +139,10 @@ func spliceProxyGroupFields(data []byte, name string, hidden bool) (json.RawMess
 		start++
 	}
 	if end-start < 2 || data[start] != '{' || data[end-1] != '}' {
+		return nil, false
+	}
+	body := data[start:end]
+	if bytes.Contains(body, []byte(`"name":`)) || (hidden && bytes.Contains(body, []byte(`"hidden":`))) {
 		return nil, false
 	}
 	encodedName, err := json.Marshal(name)

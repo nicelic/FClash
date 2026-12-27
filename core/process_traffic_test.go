@@ -195,6 +195,65 @@ func TestProcessTrafficResetRebaselinesLiveConnections(t *testing.T) {
 	tracker.resetMemory()
 }
 
+func TestProcessTrafficObservePollBatchesUpdates(t *testing.T) {
+	dir := t.TempDir()
+	statePath := filepath.Join(dir, processTrafficFileName)
+	now := time.Unix(1_700_000_000, 0)
+	tracker := newProcessTrafficTracker()
+	tracker.osName = "linux"
+	tracker.now = func() time.Time { return now }
+	tracker.pathFn = func() string { return statePath }
+	tracker.flushDelay = 10 * time.Second
+	lookups := 0
+	tracker.lookupType = func(name string) (constant.AdapterType, bool) {
+		lookups++
+		return constant.Vless, true
+	}
+
+	c1 := newTestTrafficInfo(&constant.Metadata{Process: "firefox"}, nil, 100, 200)
+	c2 := newTestTrafficInfo(&constant.Metadata{Process: "curl"}, []string{"HK-01"}, 50, 150)
+	inner := newTestTrafficInfo(&constant.Metadata{Type: constant.INNER, Process: "core"}, []string{"DIRECT"}, 999, 999)
+	empty := newTestTrafficInfo(&constant.Metadata{}, []string{"DIRECT"}, 10, 20)
+	classifyCache := make(map[string]trafficKind, 4)
+
+	stamp, ts := tracker.beginPoll()
+	tracker.observePoll([]processTrafficSample{
+		{id: "c1", info: c1},
+		{id: "c2", info: c2},
+		{id: "inner", info: inner},
+		{id: "empty", info: empty},
+	}, stamp, ts, classifyCache)
+	tracker.endPoll(stamp)
+	if lookups != 1 {
+		t.Fatalf("lookups = %d, want 1", lookups)
+	}
+
+	c1.Chain = []string{"HK-01"}
+	c1.UploadTotal.Add(40)
+	c2.DownloadTotal.Add(60)
+	stamp, ts = tracker.beginPoll()
+	tracker.observePoll([]processTrafficSample{
+		{id: "c1", info: c1},
+		{id: "c2", info: c2},
+	}, stamp, ts, classifyCache)
+	tracker.endPoll(stamp)
+	if lookups != 1 {
+		t.Fatalf("expected classifyCache hit, got lookups=%d", lookups)
+	}
+
+	snap := tracker.snapshot(ProcessTrafficRequest{})
+	if len(snap.Items) != 2 {
+		t.Fatalf("items = %+v, want 2", snap.Items)
+	}
+	if snap.Items[0].Key != "curl" || snap.Items[0].ProxyUp != 50 || snap.Items[0].ProxyDown != 210 {
+		t.Fatalf("unexpected curl item: %+v", snap.Items[0])
+	}
+	if snap.Items[1].Key != "firefox" || snap.Items[1].ProxyUp != 40 || snap.Items[1].ProxyDown != 0 {
+		t.Fatalf("unexpected firefox item: %+v", snap.Items[1])
+	}
+	tracker.resetMemory()
+}
+
 type fakeLiveTracker struct {
 	statistic.Tracker
 	id   string

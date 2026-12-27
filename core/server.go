@@ -194,7 +194,9 @@ func send(data []byte) {
 	if !isBinaryControlFrame(data) {
 		if p := activeShm.Load(); p != nil {
 			if shouldRing, ok := p.tryWrite(data); ok {
-				deliveryFailureReported.Store(false)
+				if deliveryFailureReported.Load() {
+					deliveryFailureReported.Store(false)
+				}
 				if !shouldRing {
 					return
 				}
@@ -208,7 +210,9 @@ func send(data []byte) {
 	}
 	written, err := writeFrameWithBuffer(&resumingWriter{conn: c}, data, &writeBuf)
 	if err == nil {
-		deliveryFailureReported.Store(false)
+		if deliveryFailureReported.Load() {
+			deliveryFailureReported.Store(false)
+		}
 		return
 	}
 	if written == 0 {
@@ -398,6 +402,8 @@ func serve(dialed ipcConn) {
 						if p, err := attachShm(string(data[binFrameHeaderSize:])); err == nil {
 							setActiveShm(p)
 							writer.enqueueReply(encodeBinaryControl(binCtrlShmReady, 0, nil))
+						} else {
+							logError("attach shm failed: %v", err)
 						}
 					}
 				}

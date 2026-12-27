@@ -452,6 +452,165 @@ func (t *processTrafficTracker) beginPoll() (uint64, int64) {
 	return t.pollStamp, nowMillis
 }
 
+type processTrafficSample struct {
+	id   string
+	info *statistic.TrackerInfo
+}
+
+type unresolvedTrafficSample struct {
+	id   string
+	up   uint64
+	down uint64
+	key  string
+	kind trafficKind
+	info *statistic.TrackerInfo
+}
+
+func (t *processTrafficTracker) applySampleLocked(
+	id string,
+	info *statistic.TrackerInfo,
+	up, down uint64,
+	key string,
+	kind trafficKind,
+	stamp uint64,
+	nowMillis int64,
+) {
+	cur, exists := t.cursors[id]
+	if !exists {
+		cur = processTrafficCursor{
+			key:        key,
+			kind:       kind,
+			classified: len(info.Chain) > 0,
+			stamp:      stamp,
+		}
+	} else {
+		cur.key = key
+		cur.stamp = stamp
+		if !cur.classified && len(info.Chain) > 0 {
+			cur.kind = kind
+			cur.classified = true
+		}
+	}
+	var du, dd uint64
+	if up > cur.upload {
+		du = up - cur.upload
+		cur.upload = up
+	}
+	if down > cur.download {
+		dd = down - cur.download
+		cur.download = down
+	}
+	t.cursors[id] = cur
+	if (du == 0 && dd == 0) || cur.kind == trafficKindIgnore {
+		return
+	}
+	t.ensureCycleLocked(nowMillis)
+	t.addDeltaLocked(key, cur.kind, du, dd)
+	t.rev++
+	t.markDirtyLocked()
+}
+
+func (t *processTrafficTracker) observePoll(
+	samples []processTrafficSample,
+	stamp uint64,
+	nowMillis int64,
+	classifyCache map[string]trafficKind,
+) {
+	if len(samples) == 0 {
+		return
+	}
+	var unresolved []unresolvedTrafficSample
+	t.mu.Lock()
+	t.loadLocked(nowMillis)
+	for i := range samples {
+		sample := samples[i]
+		info := sample.info
+		if sample.id == "" || info == nil || info.Metadata == nil || info.Metadata.Type == constant.INNER {
+			continue
+		}
+		up := clampUint64(info.UploadTotal.Load())
+		down := clampUint64(info.DownloadTotal.Load())
+		cur, exists := t.cursors[sample.id]
+		if !exists || cur.key == "" {
+			unresolved = append(unresolved, unresolvedTrafficSample{
+				id:   sample.id,
+				up:   up,
+				down: down,
+				key:  cur.key,
+				kind: cur.kind,
+				info: info,
+			})
+			continue
+		}
+		kind := cur.kind
+		if !cur.classified && len(info.Chain) > 0 {
+			exitName := info.Chain[0]
+			if classifyCache != nil {
+				if cached, ok := classifyCache[exitName]; ok {
+					kind = cached
+				} else {
+					unresolved = append(unresolved, unresolvedTrafficSample{
+						id:   sample.id,
+						up:   up,
+						down: down,
+						key:  cur.key,
+						info: info,
+					})
+					continue
+				}
+			} else {
+				unresolved = append(unresolved, unresolvedTrafficSample{
+					id:   sample.id,
+					up:   up,
+					down: down,
+					key:  cur.key,
+					info: info,
+				})
+				continue
+			}
+		}
+		t.applySampleLocked(sample.id, info, up, down, cur.key, kind, stamp, nowMillis)
+	}
+	t.mu.Unlock()
+	if len(unresolved) == 0 {
+		return
+	}
+	kept := unresolved[:0]
+	for i := range unresolved {
+		item := unresolved[i]
+		if item.key == "" {
+			item.key = processTrafficKey(item.info.Metadata, t.osName)
+			if item.key == "" {
+				continue
+			}
+		}
+		if len(item.info.Chain) > 0 {
+			exitName := item.info.Chain[0]
+			if classifyCache != nil {
+				if cached, ok := classifyCache[exitName]; ok {
+					item.kind = cached
+				} else {
+					item.kind = classifyTrafficChain(item.info.Chain, t.lookupType)
+					classifyCache[exitName] = item.kind
+				}
+			} else {
+				item.kind = classifyTrafficChain(item.info.Chain, t.lookupType)
+			}
+		}
+		kept = append(kept, item)
+	}
+	if len(kept) == 0 {
+		return
+	}
+	t.mu.Lock()
+	t.loadLocked(nowMillis)
+	for i := range kept {
+		item := kept[i]
+		t.applySampleLocked(item.id, item.info, item.up, item.down, item.key, item.kind, stamp, nowMillis)
+	}
+	t.mu.Unlock()
+}
+
 func (t *processTrafficTracker) observe(id string, info *statistic.TrackerInfo, stamp uint64, nowMillis int64) {
 	t.observeCached(id, info, stamp, nowMillis, nil)
 }

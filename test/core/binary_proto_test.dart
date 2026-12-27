@@ -204,4 +204,39 @@ void main() {
       throwsFormatException,
     );
   });
+
+  test('decodes non-ASCII UTF-8 connection ids in binary delta', () {
+    final id = utf8.encode('conn-αβ');
+    final frame = Uint8List(binFrameHeaderSize + 25 + 4 + 4 + 2 + id.length);
+    frame[0] = binFrameMagic;
+    frame[1] = binFrameVersion;
+    frame[2] = binKindConnDelta;
+    final view = ByteData.sublistView(frame);
+    var pos = 4;
+    view.setUint32(pos, 5, Endian.little);
+    pos += 4;
+    view.setUint64(pos, 11, Endian.little);
+    pos += 8;
+    frame[pos++] = 0;
+    view.setUint32(pos, 1, Endian.little);
+    pos += 4;
+    view.setInt64(pos, 500000, Endian.little);
+    pos += 8;
+    view.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    view.setUint32(pos, 0, Endian.little);
+    pos += 4;
+    view.setUint32(pos, 1, Endian.little);
+    pos += 4;
+    view.setUint16(pos, id.length, Endian.little);
+    pos += 2;
+    frame.setRange(pos, pos + id.length, id);
+
+    final delta = decodeBinaryConnectionsDeltaPayload(
+      frame,
+      binFrameHeaderSize,
+      decoder,
+    );
+    expect(delta.closed, ['conn-αβ']);
+  });
 }

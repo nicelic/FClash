@@ -138,6 +138,13 @@ final class AndroidCoreFfi {
       ));
       return;
     }
+    final completer = _pending.remove(reqId);
+    if (completer == null || completer.isCompleted) {
+      if (data != ffi.nullptr) {
+        _free(data.cast<ffi.Void>());
+      }
+      return;
+    }
     Uint8List? bytes;
     if (data != ffi.nullptr && len > 0) {
       bytes = Uint8List.fromList(data.asTypedList(len));
@@ -145,10 +152,7 @@ final class AndroidCoreFfi {
     if (data != ffi.nullptr) {
       _free(data.cast<ffi.Void>());
     }
-    final completer = _pending.remove(reqId);
-    if (completer != null && !completer.isCompleted) {
-      completer.complete(bytes);
-    }
+    completer.complete(bytes);
   }
 
   void _handleEvent(int ctx, ffi.Pointer<ffi.Uint8> data, int len) {
@@ -208,7 +212,9 @@ final class AndroidCoreFfi {
     }
   }
 
-  Future<AndroidRawBuffer?> invokeRaw(Uint8List payload) {
+  ({int reqId, Future<AndroidRawBuffer?> future}) invokeRawCancellable(
+    Uint8List payload,
+  ) {
     final reqId = _nextReqId++;
     final completer = Completer<AndroidRawBuffer?>();
     _pendingRaw[reqId] = completer;
@@ -220,7 +226,18 @@ final class AndroidCoreFfi {
         completer.completeError(error);
       }
     }
-    return completer.future;
+    return (reqId: reqId, future: completer.future);
+  }
+
+  void cancelRaw(int reqId) {
+    final completer = _pendingRaw.remove(reqId);
+    if (completer != null && !completer.isCompleted) {
+      completer.complete(null);
+    }
+  }
+
+  Future<AndroidRawBuffer?> invokeRaw(Uint8List payload) {
+    return invokeRawCancellable(payload).future;
   }
 
   Future<Uint8List?> invoke(Uint8List payload) {

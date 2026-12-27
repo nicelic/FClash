@@ -80,4 +80,10 @@ func TestSpliceProxyGroupFields(t *testing.T) {
 	if string(empty) != `{"name":"Empty"}` {
 		t.Fatalf("got %s", empty)
 	}
+	if _, ok := spliceProxyGroupFields([]byte(`{"type":"Selector","hidden":false}`), "GLOBAL", true); ok {
+		t.Fatal("expected splice to fall back when hidden key already exists")
+	}
+	if _, ok := spliceProxyGroupFields([]byte(`{"name":"Old","type":"Selector"}`), "New", false); ok {
+		t.Fatal("expected splice to fall back when name key already exists")
+	}
 }

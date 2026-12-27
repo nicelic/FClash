@@ -78,7 +78,7 @@ class CoreService extends CoreHandlerInterface implements ProxiesGroupsFetcher {
         ),
       );
     });
-    if (transport != null) {
+    if (transport != null && transport is! NativeFrameTransport) {
       _transportEventSubscription = transport.events.listen((event) {
         if (event is TransportConnected) {
           try {

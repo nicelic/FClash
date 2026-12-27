@@ -288,9 +288,13 @@ final class CoreRpcClient implements CoreRpcChannel {
     try {
       handedToWorker = _processFrameView(
         view,
-        enqueueWorker: (kind, groupsParams) {
+        enqueueWorker: (kind, groupsParams, reqId) {
           final nextWorker =
-              _decodeWorker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+              _decodeWorker ??
+              FrameDecodeWorker(
+                onResult: _handleDecodedFrame,
+                onRequestError: _failBinaryFrame,
+              );
           _decodeWorker = nextWorker;
           nextWorker.enqueueNativeBuffer(
             address: address,
@@ -300,6 +304,7 @@ final class CoreRpcClient implements CoreRpcChannel {
             isSizedFree: true,
             kind: kind,
             groupsParams: groupsParams,
+            reqId: reqId,
           );
         },
       );
@@ -314,11 +319,20 @@ final class CoreRpcClient implements CoreRpcChannel {
   void _handleFrame(Uint8List frame) {
     _processFrameView(
       frame,
-      enqueueWorker: (kind, groupsParams) {
+      enqueueWorker: (kind, groupsParams, reqId) {
         final nextWorker =
-            _decodeWorker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
+            _decodeWorker ??
+            FrameDecodeWorker(
+              onResult: _handleDecodedFrame,
+              onRequestError: _failBinaryFrame,
+            );
         _decodeWorker = nextWorker;
-        nextWorker.enqueue(frame, kind: kind, groupsParams: groupsParams);
+        nextWorker.enqueue(
+          frame,
+          kind: kind,
+          groupsParams: groupsParams,
+          reqId: reqId,
+        );
       },
     );
   }
@@ -328,6 +342,7 @@ final class CoreRpcClient implements CoreRpcChannel {
     required void Function(
       FrameDecodeKind kind,
       ProxiesGroupsDecodeParams? groupsParams,
+      String? reqId,
     )
     enqueueWorker,
   }) {
@@ -369,7 +384,7 @@ final class CoreRpcClient implements CoreRpcChannel {
           }
           return false;
         }
-        enqueueWorker(FrameDecodeKind.connectionsDelta, null);
+        enqueueWorker(FrameDecodeKind.connectionsDelta, null, '$reqId');
         return true;
       }
       final responseId = kind == binKindResponseJson
@@ -390,7 +405,7 @@ final class CoreRpcClient implements CoreRpcChannel {
           frame.length >= backgroundDecodeThresholdBytes ||
           (worker != null && worker.hasInFlight && responseId == null);
       if (shouldDecodeInBackground) {
-        enqueueWorker(decodeKind, groupsParams);
+        enqueueWorker(decodeKind, groupsParams, responseId);
         return true;
       }
       try {
@@ -419,7 +434,7 @@ final class CoreRpcClient implements CoreRpcChannel {
         frame.length >= backgroundDecodeThresholdBytes ||
         (worker != null && worker.hasInFlight && responseId == null);
     if (shouldDecodeInBackground) {
-      enqueueWorker(decodeKind, groupsParams);
+      enqueueWorker(decodeKind, groupsParams, responseId);
       return true;
     }
     try {

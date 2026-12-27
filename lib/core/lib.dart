@@ -136,10 +136,12 @@ class CoreLib extends CoreHandlerInterface implements ProxiesGroupsFetcher {
     Object? arguments,
     Duration? timeout,
   }) {
-    return _invokeMethod<T>(method: method, arguments: arguments).withTimeout(
-      timeout: timeout ?? _defaultInvokeTimeout,
-      onTimeout: () => null,
-    );
+    final effectiveTimeout = timeout ?? _defaultInvokeTimeout;
+    return _invokeMethod<T>(
+      method: method,
+      arguments: arguments,
+      timeout: effectiveTimeout,
+    ).withTimeout(timeout: effectiveTimeout, onTimeout: () => null);
   }
 
   @override
@@ -152,6 +154,7 @@ class CoreLib extends CoreHandlerInterface implements ProxiesGroupsFetcher {
   }) async {
     return _invokeMethod<List<Group>>(
       method: CoreMethod.getProxies,
+      timeout: _defaultInvokeTimeout,
       groupsParams: ProxiesGroupsDecodeParams(
         sortType: sortType,
         delayMap: delayMap,
@@ -165,6 +168,7 @@ class CoreLib extends CoreHandlerInterface implements ProxiesGroupsFetcher {
   Future<T?> _invokeMethod<T>({
     required CoreMethod method,
     Object? arguments,
+    Duration? timeout,
     ProxiesGroupsDecodeParams? groupsParams,
   }) async {
     try {
@@ -180,6 +184,7 @@ class CoreLib extends CoreHandlerInterface implements ProxiesGroupsFetcher {
     final response = await _service?.invokeMethod(
       CoreMethodCall(id: id, method: method, arguments: arguments),
       groupsParams: groupsParams,
+      timeout: timeout,
     );
     if (response == null) {
       return null;

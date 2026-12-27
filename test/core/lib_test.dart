@@ -61,6 +61,7 @@ class _FakeService implements Service {
   Future<CoreMethodResponse?> invokeMethod(
     CoreMethodCall call, {
     ProxiesGroupsDecodeParams? groupsParams,
+    Duration? timeout,
   }) async {
     calls.add('invokeMethod:${call.method.name}');
     invokedCalls.add(call);

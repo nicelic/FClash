@@ -64,6 +64,7 @@ func startRequestPoller() {
 		seen := make(map[string]struct{})
 		current := make(map[string]struct{})
 		classifyCache := make(map[string]trafficKind, 16)
+		var samples []processTrafficSample
 		for {
 			select {
 			case <-ctx.Done():
@@ -75,7 +76,8 @@ func startRequestPoller() {
 					ticker.Reset(interval)
 				}
 				if hostActive.Load() && hasEventListener() {
-					seen, current = pollRequestsWithCache(seen, current, classifyCache), seen
+					nextSeen, nextSamples := pollRequestsWithBuffers(seen, current, classifyCache, samples)
+					seen, current, samples = nextSeen, seen, nextSamples
 				}
 			case <-ticker.C:
 				next := currentRequestPollInterval()
@@ -83,7 +85,8 @@ func startRequestPoller() {
 					interval = next
 					ticker.Reset(interval)
 				}
-				seen, current = pollRequestsWithCache(seen, current, classifyCache), seen
+				nextSeen, nextSamples := pollRequestsWithBuffers(seen, current, classifyCache, samples)
+				seen, current, samples = nextSeen, seen, nextSamples
 			}
 		}
 	})
@@ -110,8 +113,18 @@ func pollRequestsWithCache(
 	seen, current map[string]struct{},
 	classifyCache map[string]trafficKind,
 ) map[string]struct{} {
+	next, _ := pollRequestsWithBuffers(seen, current, classifyCache, nil)
+	return next
+}
+
+func pollRequestsWithBuffers(
+	seen, current map[string]struct{},
+	classifyCache map[string]trafficKind,
+	samples []processTrafficSample,
+) (map[string]struct{}, []processTrafficSample) {
 	clear(current)
 	clear(classifyCache)
+	samples = samples[:0]
 	hasListener := hasEventListener()
 	stamp, nowMillis := defaultProcessTraffic.beginPoll()
 	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
@@ -121,7 +134,7 @@ func pollRequestsWithCache(
 		}
 		id := tracker.ID()
 		current[id] = struct{}{}
-		defaultProcessTraffic.observeCached(id, info, stamp, nowMillis, classifyCache)
+		samples = append(samples, processTrafficSample{id: id, info: info})
 		if _, existed := seen[id]; !existed {
 			notifyProbeRoute(tracker)
 			if hasListener {
@@ -130,6 +143,8 @@ func pollRequestsWithCache(
 		}
 		return true
 	})
+	defaultProcessTraffic.observePoll(samples, stamp, nowMillis, classifyCache)
+	clear(samples)
 	defaultProcessTraffic.endPoll(stamp)
-	return current
+	return current, samples[:0]
 }
