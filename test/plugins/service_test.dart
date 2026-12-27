@@ -911,4 +911,48 @@ void main() {
       ]);
     });
   });
+
+  group('getTrafficHistory', () {
+    test('returns null when platform returns null', () async {
+      mockChannel((_) async => null);
+
+      expect(await Service().getTrafficHistory(), isNull);
+      expect(calls.single.method, 'getTrafficHistory');
+    });
+
+    test('decodes samples and baseline from Int64List', () async {
+      final response = <String, Object?>{
+        'samples': Int64List.fromList([10, 20, 30, 40]),
+        'lastTotalUp': 1000,
+        'lastTotalDown': 2000,
+        'ageMillis': 350,
+      };
+      mockChannel((_) async => response);
+
+      final snapshot = await Service().getTrafficHistory();
+
+      expect(snapshot!.samples, const [
+        Traffic(up: 10, down: 20),
+        Traffic(up: 30, down: 40),
+      ]);
+      expect(snapshot.lastTotal, const Traffic(up: 1000, down: 2000));
+      expect(snapshot.age, const Duration(milliseconds: 350));
+    });
+
+    test('omits baseline when age or totals are negative', () async {
+      final response = <String, Object?>{
+        'samples': [100, 200, 300],
+        'lastTotalUp': -1,
+        'lastTotalDown': -1,
+        'ageMillis': -1,
+      };
+      mockChannel((_) async => response);
+
+      final snapshot = await Service().getTrafficHistory();
+
+      expect(snapshot!.samples, const [Traffic(up: 100, down: 200)]);
+      expect(snapshot.lastTotal, isNull);
+      expect(snapshot.age, isNull);
+    });
+  });
 }
