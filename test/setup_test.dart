@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:path/path.dart' as p;
 import 'package:test/test.dart';
 
 import '../setup.dart' as setup;
@@ -23,6 +26,26 @@ void main() {
 
     test('Flutter build environment does not depend on Core SHA256', () {
       expect(setup.createBuildEnvironment('dev'), {'APP_ENV': 'dev'});
+    });
+
+    test('includes MIHOMO_VERSION when provided', () {
+      final env = setup.createBuildEnvironment(
+        'dev',
+        mihomoVersion: 'v1.19.36',
+      );
+
+      expect(env, {'APP_ENV': 'dev', 'MIHOMO_VERSION': 'v1.19.36'});
+    });
+
+    test('reads and validates mihomo-version.txt', () {
+      final dir = Directory.systemTemp.createTempSync('flclash-setup-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
+      final file = File(p.join(dir.path, 'mihomo-version.txt'));
+      file.writeAsStringSync('  \n');
+      expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
+      file.writeAsStringSync('v1.19.36\n');
+      expect(setup.readMihomoVersion(dir.path), 'v1.19.36');
     });
 
     test('omits verbose from flutter build args by default', () {

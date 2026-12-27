@@ -124,8 +124,26 @@ List<String> createFlutterBuildArgs({
   return flutterBuildArgs;
 }
 
-Map<String, String> createBuildEnvironment(String env) {
-  return {'APP_ENV': env};
+Map<String, String> createBuildEnvironment(
+  String env, {
+  String mihomoVersion = '',
+}) {
+  return {
+    'APP_ENV': env,
+    if (mihomoVersion.isNotEmpty) 'MIHOMO_VERSION': mihomoVersion,
+  };
+}
+
+String readMihomoVersion(String rootDir) {
+  final file = File(p.join(rootDir, 'mihomo-version.txt'));
+  if (!file.existsSync()) {
+    throw StateError('mihomo-version.txt is required to package the app');
+  }
+  final version = file.readAsStringSync().trim();
+  if (version.isEmpty) {
+    throw StateError('mihomo-version.txt must not be empty');
+  }
+  return version;
 }
 
 /// Packages whose build hook `pubspec.yaml` turns into a no-op.
@@ -164,7 +182,11 @@ Future<int> _package(
   required bool verbose,
 }) async {
   final file = File(p.join(rootDir, 'env.json'));
-  await file.writeAsString(jsonEncode(createBuildEnvironment(env)));
+  final buildEnv = createBuildEnvironment(
+    env,
+    mihomoVersion: readMihomoVersion(rootDir),
+  );
+  await file.writeAsString(jsonEncode(buildEnv));
 
   final flutterBuildArgs = createFlutterBuildArgs(
     platform: platform,

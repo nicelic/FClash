@@ -47,6 +47,7 @@ const sheetAppBarHeight = 68.0;
 const watchExecution = false;
 
 const safeModeBuild = bool.fromEnvironment('SAFE_MODE');
+const mihomoVersion = String.fromEnvironment('MIHOMO_VERSION');
 
 const disclaimerVersion = 1;
 

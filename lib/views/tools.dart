@@ -10,6 +10,7 @@ import 'package:fl_clash/views/backup_and_restore.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/hotkey.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -40,6 +41,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return generateSection(
       title: context.appLocalizations.other,
       items: [
+        const _CoreVersionItem(),
         const _DisclaimerItem(),
         if (enableDeveloperMode) const _DeveloperItem(),
         const _InfoItem(),
@@ -228,6 +230,27 @@ class _CustomResourcesItem extends StatelessWidget {
       title: Text(context.appLocalizations.customProfileResources),
       subtitle: Text(context.appLocalizations.customProfileResourcesDesc),
       widget: const CustomResourcesView(),
+    );
+  }
+}
+
+class _CoreVersionItem extends StatelessWidget {
+  const _CoreVersionItem();
+
+  Future<void> _copy(BuildContext context) async {
+    await Clipboard.setData(const ClipboardData(text: mihomoVersion));
+    if (!context.mounted) return;
+    context.showNotifier(context.appLocalizations.copySuccess);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final label = mihomoVersion.isEmpty ? '—' : 'mihomo $mihomoVersion';
+    return ListItem(
+      leading: const GlyphIcon(AppGlyphs.layers),
+      title: Text(context.appLocalizations.core),
+      subtitle: Text(label),
+      onTap: mihomoVersion.isEmpty ? null : () => _copy(context),
     );
   }
 }
