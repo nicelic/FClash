@@ -460,6 +460,13 @@ class SetupAction extends _$SetupAction {
     }, args: [silence]);
   }
 
+  Future<bool> applyProfileNow({bool silence = true, bool force = false}) {
+    debouncer.cancel(FunctionTag.applyProfile);
+    final effectiveForce = force || _pendingForceApply;
+    _pendingForceApply = false;
+    return applyProfile(silence: silence, force: effectiveForce);
+  }
+
   void changeMode(Mode mode) {
     ref
         .read(patchClashConfigProvider.notifier)

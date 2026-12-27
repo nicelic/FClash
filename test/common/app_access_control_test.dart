@@ -927,5 +927,103 @@ void main() {
         'app.exe',
       );
     });
+
+    test('effectiveAppAccessMatchType falls back on empty path', () {
+      const noPathRule = AppAccessRule(
+        id: 'curl.exe',
+        action: AppAccessAction.reject,
+        matchType: AppAccessMatchType.processPath,
+        processName: 'curl.exe',
+      );
+      expect(
+        effectiveAppAccessMatchType(noPathRule),
+        AppAccessMatchType.processName,
+      );
+      expect(
+        resolveAppAccessCloseTarget(noPathRule, isWindows: true),
+        (
+          matchType: AppAccessMatchType.processName,
+          targetKey: 'curl.exe',
+          isWindows: true,
+        ),
+      );
+      expect(
+        resolveAppAccessCloseTarget(
+          const AppAccessRule(id: 'empty', action: AppAccessAction.reject),
+          isWindows: true,
+        ),
+        isNull,
+      );
+    });
+
+    test('buildAppAccessControlRules uses basename for processName', () {
+      const config = AppAccessControlConfig(
+        enable: true,
+        rulesByPlatform: {
+          'windows': [
+            AppAccessRule(
+              id: 'app.exe',
+              action: AppAccessAction.reject,
+              matchType: AppAccessMatchType.processName,
+              processPath: r'C:\Tools\App.exe',
+            ),
+          ],
+        },
+      );
+      final built = buildAppAccessControlRules(
+        config: config,
+        platformKey: 'windows',
+        effectiveRules: const ['MATCH,DIRECT'],
+        existingSubRules: const {},
+        proxyGroupDefs: const [],
+        proxyNames: const [],
+      );
+      expect(built.prependRules, ['PROCESS-NAME,App.exe,REJECT']);
+    });
+
+    test('selectMatchingConnectionIds deduplicates and skips empty ids', () {
+      final now = DateTime.utc(2026);
+      TrackerInfo conn(String id, {String process = '', String path = ''}) =>
+          TrackerInfo(
+            id: id,
+            start: now,
+            metadata: Metadata(process: process, processPath: path),
+            chains: const ['DIRECT'],
+            rule: 'MATCH',
+            rulePayload: '',
+          );
+      final connections = [
+        conn('', process: 'app.exe', path: r'C:\Tools\App.exe'),
+        conn('c1', process: 'App.EXE', path: r'C:\Tools\App.EXE'),
+        conn('c2', process: '', path: r'C:\Other\app.exe'),
+        conn('c3', process: 'other.exe', path: r'C:\Other\other.exe'),
+        conn('c4', process: '', path: r'C:\Tools\app.exe'),
+      ];
+      final targets = [
+        resolveAppAccessCloseTarget(
+          const AppAccessRule(
+            id: r'c:\tools\app.exe',
+            action: AppAccessAction.reject,
+            matchType: AppAccessMatchType.processPath,
+            processName: 'App.exe',
+            processPath: r'C:\Tools\App.exe',
+          ),
+          isWindows: true,
+        )!,
+        resolveAppAccessCloseTarget(
+          const AppAccessRule(
+            id: 'app.exe',
+            action: AppAccessAction.direct,
+            matchType: AppAccessMatchType.processName,
+            processName: 'app.exe',
+          ),
+          isWindows: true,
+        )!,
+      ];
+      expect(
+        selectMatchingConnectionIds(connections, targets),
+        ['c1', 'c2', 'c4'],
+      );
+    });
   });
 }

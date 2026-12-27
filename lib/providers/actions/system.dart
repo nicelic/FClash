@@ -84,7 +84,7 @@ class SystemAction extends _$SystemAction {
         );
       }
     }
-    await preferences.saveConfig(ref.read(configProvider));
+    await ref.read(storeActionProvider.notifier).savePreferencesNow();
   }
 
   @protected

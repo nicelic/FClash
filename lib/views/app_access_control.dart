@@ -176,8 +176,11 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     );
   }
 
-  Future<void> _handleResetRules(AppAccessControlConfig config) async {
-    final count = config.rulesFor(_platformKey).length;
+  Future<void> _handleResetRules() async {
+    final count = ref
+        .read(appAccessControlSettingProvider)
+        .rulesFor(_platformKey)
+        .length;
     if (count == 0) {
       return;
     }
@@ -767,9 +770,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         glyph: AppGlyphs.delete,
         label: appLocalizations.accessControlResetRules,
         danger: true,
-        onPressed: config.hasRulesFor(_platformKey)
-            ? () => _handleResetRules(config)
-            : null,
+        onPressed: config.hasRulesFor(_platformKey) ? _handleResetRules : null,
       ),
     ];
   }

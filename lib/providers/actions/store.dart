@@ -3,6 +3,8 @@ part of '../action.dart';
 @Riverpod(keepAlive: true)
 class StoreAction extends _$StoreAction {
   CoreController get _core => ref.read(coreHandlerProvider);
+  Future<void> _configSaveChain = Future.value();
+  var _saveGeneration = 0;
 
   @override
   void build() {}
@@ -43,13 +45,43 @@ class StoreAction extends _$StoreAction {
   }
 
   void savePreferencesDebounce() {
+    final generation = _saveGeneration;
     debouncer.call(FunctionTag.savePreferences, () async {
-      await preferences.saveConfig(ref.read(configProvider));
+      if (generation != _saveGeneration) {
+        return;
+      }
+      await savePreferencesNow();
     });
   }
 
-  Future handleClear() async {
+  Future<void> savePreferencesNow() {
     debouncer.cancel(FunctionTag.savePreferences);
+    final generation = _saveGeneration;
+    final snapshot = ref.read(configProvider);
+    final completer = Completer<void>();
+    _configSaveChain = _configSaveChain.then((_) async {
+      if (generation != _saveGeneration) {
+        completer.complete();
+        return;
+      }
+      try {
+        await preferences.saveConfig(snapshot);
+      } catch (error) {
+        commonPrint.log(
+          'saveConfig failed: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+      } finally {
+        completer.complete();
+      }
+    });
+    return completer.future;
+  }
+
+  Future handleClear() async {
+    _saveGeneration++;
+    debouncer.cancel(FunctionTag.savePreferences);
+    await _configSaveChain;
     final profileIds = ref
         .read(profilesProvider)
         .map((item) => item.id)

@@ -242,6 +242,12 @@ String normalizeProcessKey({
   return isWindows ? raw.toLowerCase() : raw;
 }
 
+typedef AppAccessCloseTarget = ({
+  AppAccessMatchType matchType,
+  String targetKey,
+  bool isWindows,
+});
+
 String processKeyForRuleMatching({
   required String process,
   required String processPath,
@@ -261,6 +267,78 @@ String processKeyForRuleMatching({
     return '';
   }
   return isWindows ? raw.toLowerCase() : raw;
+}
+
+AppAccessMatchType effectiveAppAccessMatchType(AppAccessRule rule) {
+  return rule.matchType == AppAccessMatchType.processPath &&
+          rule.processPath.trim().isNotEmpty
+      ? AppAccessMatchType.processPath
+      : AppAccessMatchType.processName;
+}
+
+String _resolveRuleProcessValue(
+  AppAccessRule rule,
+  AppAccessMatchType matchType,
+) {
+  if (matchType == AppAccessMatchType.processPath) {
+    return rule.processPath.trim();
+  }
+  final name = rule.processName.trim();
+  if (name.isNotEmpty) {
+    return name;
+  }
+  final path = rule.processPath.trim();
+  return path.isNotEmpty ? extractProcessBasename(path) : '';
+}
+
+AppAccessCloseTarget? resolveAppAccessCloseTarget(
+  AppAccessRule rule, {
+  required bool isWindows,
+}) {
+  final matchType = effectiveAppAccessMatchType(rule);
+  final rawValue = _resolveRuleProcessValue(rule, matchType);
+  if (rawValue.isEmpty) {
+    return null;
+  }
+  return (
+    matchType: matchType,
+    targetKey: isWindows ? rawValue.toLowerCase() : rawValue,
+    isWindows: isWindows,
+  );
+}
+
+List<String> selectMatchingConnectionIds(
+  Iterable<TrackerInfo> connections,
+  Iterable<AppAccessCloseTarget> targets,
+) {
+  final byMatchBucket = <(AppAccessMatchType, bool), Set<String>>{};
+  for (final target in targets) {
+    if (target.targetKey.isEmpty) continue;
+    byMatchBucket
+        .putIfAbsent((target.matchType, target.isWindows), () => <String>{})
+        .add(target.targetKey);
+  }
+  if (byMatchBucket.isEmpty) {
+    return const [];
+  }
+  final idsToClose = <String>{};
+  for (final info in connections) {
+    if (info.id.isEmpty) continue;
+    for (final entry in byMatchBucket.entries) {
+      final (matchType, isWindows) = entry.key;
+      final candidateKey = processKeyForRuleMatching(
+        process: info.metadata.process,
+        processPath: info.metadata.processPath,
+        matchType: matchType,
+        isWindows: isWindows,
+      );
+      if (candidateKey.isNotEmpty && entry.value.contains(candidateKey)) {
+        idsToClose.add(info.id);
+        break;
+      }
+    }
+  }
+  return idsToClose.toList(growable: false);
 }
 
 String extractProcessBasename(String path) => _basenameOf(path);
@@ -1795,14 +1873,9 @@ String _escapeRegexPattern(String input) {
 }
 
 String _buildProcessMatcherForTopLevel(AppAccessRule rule, String target) {
-  final isPath =
-      rule.matchType == AppAccessMatchType.processPath &&
-      rule.processPath.trim().isNotEmpty;
-  final value = isPath
-      ? rule.processPath.trim()
-      : rule.processName.trim().isNotEmpty
-      ? rule.processName.trim()
-      : rule.processPath.trim();
+  final matchType = effectiveAppAccessMatchType(rule);
+  final isPath = matchType == AppAccessMatchType.processPath;
+  final value = _resolveRuleProcessValue(rule, matchType);
   if (value.isEmpty) {
     return '';
   }
@@ -1815,14 +1888,9 @@ String _buildProcessMatcherForTopLevel(AppAccessRule rule, String target) {
 }
 
 String _buildProcessSubRuleRule(AppAccessRule rule, String subRuleName) {
-  final isPath =
-      rule.matchType == AppAccessMatchType.processPath &&
-      rule.processPath.trim().isNotEmpty;
-  final value = isPath
-      ? rule.processPath.trim()
-      : rule.processName.trim().isNotEmpty
-      ? rule.processName.trim()
-      : rule.processPath.trim();
+  final matchType = effectiveAppAccessMatchType(rule);
+  final isPath = matchType == AppAccessMatchType.processPath;
+  final value = _resolveRuleProcessValue(rule, matchType);
   if (value.isEmpty) {
     return '';
   }
