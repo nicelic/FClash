@@ -14,19 +14,19 @@ import 'package:material_ui/material_ui.dart';
 void showProtocolParamsSheet(BuildContext context) {
   showSheet<void>(
     context: context,
-    builder: (_) => const _ProtocolParamsView(),
+    builder: (_) => const ProtocolParamsView(),
   );
 }
 
-class _ProtocolParamsView extends ConsumerStatefulWidget {
-  const _ProtocolParamsView();
+class ProtocolParamsView extends ConsumerStatefulWidget {
+  const ProtocolParamsView({super.key});
 
   @override
-  ConsumerState<_ProtocolParamsView> createState() =>
+  ConsumerState<ProtocolParamsView> createState() =>
       _ProtocolParamsViewState();
 }
 
-class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
+class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
   ProtocolParamType? _expandedProtocol;
   final Map<ProtocolParamType, ProtocolParamOverride> _drafts = {};
   (int, int, int)? _cacheCountKey;

@@ -626,6 +626,7 @@ enum PageLabel {
   requests,
   resources,
   proxyChains,
+  protocolParams,
   connections,
 }
 

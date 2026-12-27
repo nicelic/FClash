@@ -18,6 +18,7 @@ extension PageLabelL10n on PageLabel {
       PageLabel.requests => appLocalizations.recentRequests,
       PageLabel.resources => appLocalizations.resources,
       PageLabel.proxyChains => appLocalizations.proxyChains,
+      PageLabel.protocolParams => appLocalizations.protocolParams,
       PageLabel.connections => appLocalizations.liveConnections,
     };
   }
