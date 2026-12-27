@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
+import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -400,6 +401,137 @@ void main() {
       expect(response.error!.code, 'unavailable');
       expect(response.error!.message, 'core down');
     });
+
+    test('decodes small and large binary connections delta frames', () async {
+      Uint8List buildDelta(int reqId, List<String> closed) {
+        final encoded = [for (final id in closed) utf8.encode(id)];
+        final closedBytes = encoded.fold<int>(
+          0,
+          (sum, item) => sum + 2 + item.length,
+        );
+        final frame = Uint8List(
+          binFrameHeaderSize + 8 + 1 + 4 + 8 + 4 + 4 + 4 + closedBytes,
+        );
+        frame[0] = binFrameMagic;
+        frame[1] = binFrameVersion;
+        frame[2] = binKindConnDelta;
+        final view = ByteData.sublistView(frame);
+        var pos = 4;
+        view.setUint32(pos, reqId, Endian.little);
+        pos += 4;
+        view.setUint64(pos, 6, Endian.little);
+        pos += 8;
+        frame[pos++] = 0;
+        view.setUint32(pos, closed.length, Endian.little);
+        pos += 4;
+        view.setInt64(pos, 500000, Endian.little);
+        pos += 8;
+        view.setUint32(pos, 0, Endian.little);
+        pos += 4;
+        view.setUint32(pos, 0, Endian.little);
+        pos += 4;
+        view.setUint32(pos, encoded.length, Endian.little);
+        pos += 4;
+        for (final id in encoded) {
+          view.setUint16(pos, id.length, Endian.little);
+          pos += 2;
+          frame.setRange(pos, pos + id.length, id);
+          pos += id.length;
+        }
+        return frame;
+      }
+
+      mockChannel((_) async => buildDelta(5, ['c1']));
+      final small = await Service().invokeMethod(
+        const CoreMethodCall(id: '5', method: CoreMethod.getConnectionsDelta),
+      );
+      expect((small!.result as ConnectionsDelta).closed, ['c1']);
+
+      final many = List.generate(1800, (index) => 'conn-$index');
+      mockChannel((_) async => buildDelta(6, many));
+      final large = await Service().invokeMethod(
+        const CoreMethodCall(id: '6', method: CoreMethod.getConnectionsDelta),
+      );
+      expect((large!.result as ConnectionsDelta).closed.length, many.length);
+    });
+
+    test('decodes binary and JSON responses with groupsParams', () async {
+      final body = utf8.encode(
+        json.encode({
+          'id': '21',
+          'result': {
+            'all': ['Proxy'],
+            'proxies': {
+              'Proxy': {
+                'name': 'Proxy',
+                'type': 'Selector',
+                'now': 'HK',
+                'all': ['HK'],
+              },
+              'HK': {'name': 'HK', 'type': 'ss'},
+            },
+          },
+        }),
+      );
+      final binFrame = Uint8List(binFrameHeaderSize + body.length);
+      binFrame[0] = binFrameMagic;
+      binFrame[1] = binFrameVersion;
+      binFrame[2] = binKindResponseJson;
+      ByteData.sublistView(binFrame).setUint32(4, 21, Endian.little);
+      binFrame.setRange(binFrameHeaderSize, binFrame.length, body);
+
+      const params = ProxiesGroupsDecodeParams(
+        sortType: ProxiesSortType.none,
+        delayMap: {},
+        selectedMap: {},
+        defaultTestUrl: 'http://1.1.1.1',
+      );
+      mockChannel((_) async => binFrame);
+      final binResult = await Service().invokeMethod(
+        const CoreMethodCall(id: '21', method: CoreMethod.getProxies),
+        groupsParams: params,
+      );
+      expect((binResult!.result as List<Group>).single.name, 'Proxy');
+
+      mockChannel((_) async => body);
+      final jsonResult = await Service().invokeMethod(
+        const CoreMethodCall(id: '21', method: CoreMethod.getProxies),
+        groupsParams: params,
+      );
+      expect((jsonResult!.result as List<Group>).single.name, 'Proxy');
+
+      final smallResp = utf8.encode(
+        json.encode(const CoreMethodResponse(id: '22', result: true).toJson()),
+      );
+      final smallBin = Uint8List(binFrameHeaderSize + smallResp.length);
+      smallBin[0] = binFrameMagic;
+      smallBin[1] = binFrameVersion;
+      smallBin[2] = binKindResponseJson;
+      ByteData.sublistView(smallBin).setUint32(4, 22, Endian.little);
+      smallBin.setRange(binFrameHeaderSize, smallBin.length, smallResp);
+      mockChannel((_) async => smallBin);
+      final boolResult = await Service().invokeMethod(
+        const CoreMethodCall(id: '22', method: CoreMethod.getIsInit),
+      );
+      expect(boolResult!.result, isTrue);
+
+      final largePayload = CoreMethodResponse(
+        id: '23',
+        result: 'x' * 17000,
+      ).toJson();
+      final largeResp = utf8.encode(json.encode(largePayload));
+      final largeBin = Uint8List(binFrameHeaderSize + largeResp.length);
+      largeBin[0] = binFrameMagic;
+      largeBin[1] = binFrameVersion;
+      largeBin[2] = binKindResponseJson;
+      ByteData.sublistView(largeBin).setUint32(4, 23, Endian.little);
+      largeBin.setRange(binFrameHeaderSize, largeBin.length, largeResp);
+      mockChannel((_) async => largeBin);
+      final largeResult = await Service().invokeMethod(
+        const CoreMethodCall(id: '23', method: CoreMethod.getIsInit),
+      );
+      expect((largeResult!.result as String).length, 17000);
+    });
   });
 
   group('event dispatch', () {
@@ -589,6 +721,27 @@ void main() {
       expect(listener.events.length, 2);
       expect((listener.events[0].data as String).length, 17000);
       expect(listener.events[1].data, 'tail');
+    });
+
+    test('ignores empty, non-map, and invalid byte event payloads', () async {
+      final listener = _RecordingListener();
+      Service().addListener(listener);
+      addTearDown(() => Service().removeListener(listener));
+
+      Future<void> sendBytes(Uint8List bytes) async {
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        await messenger.handlePlatformMessage(
+          channelName,
+          codec.encodeMethodCall(MethodCall('event', bytes)),
+          null,
+        );
+      }
+
+      await sendBytes(Uint8List(0));
+      await sendBytes(Uint8List.fromList(utf8.encode('[1,2,3]')));
+      await sendBytes(Uint8List.fromList(utf8.encode('{broken')));
+      expect(listener.events, isEmpty);
     });
   });
 }

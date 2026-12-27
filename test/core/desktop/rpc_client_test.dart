@@ -1,11 +1,15 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:ffi' as ffi;
+import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:ffi/ffi.dart';
 import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/desktop/rpc_client.dart';
+import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -695,6 +699,208 @@ void main() {
       await transport.close();
     },
   );
+
+  test('decodes native buffers through FrameDecodeWorker', () async {
+    final freeAddr = _lookupLibcFree();
+    if (freeAddr == null) {
+      return;
+    }
+    final decodedCompleter = Completer<Object?>();
+    final worker = FrameDecodeWorker(
+      onResult: (decoded, error) {
+        if (error != null) {
+          decodedCompleter.completeError(error);
+        } else {
+          decodedCompleter.complete(decoded);
+        }
+      },
+    );
+
+    final jsonBytes = utf8.encode(jsonEncode({'id': '1', 'result': 'ok'}));
+    final ptr1 = malloc<ffi.Uint8>(jsonBytes.length);
+    ptr1.asTypedList(jsonBytes.length).setAll(0, jsonBytes);
+    final res = await worker.decodeNativeBuffer(
+      address: ptr1.address,
+      length: jsonBytes.length,
+      freeFnAddress: freeAddr,
+    );
+    expect(res, {'id': '1', 'result': 'ok'});
+
+    final ptr2 = malloc<ffi.Uint8>(jsonBytes.length);
+    ptr2.asTypedList(jsonBytes.length).setAll(0, jsonBytes);
+    worker.enqueueNativeBuffer(
+      address: ptr2.address,
+      length: jsonBytes.length,
+      freeFnAddress: freeAddr,
+    );
+    expect(await decodedCompleter.future, {'id': '1', 'result': 'ok'});
+
+    worker.close();
+
+    final ptr3 = malloc<ffi.Uint8>(jsonBytes.length);
+    ptr3.asTypedList(jsonBytes.length).setAll(0, jsonBytes);
+    await expectLater(
+      worker.decodeNativeBuffer(
+        address: ptr3.address,
+        length: jsonBytes.length,
+        freeFnAddress: freeAddr,
+      ),
+      throwsStateError,
+    );
+
+    final ptr4 = malloc<ffi.Uint8>(jsonBytes.length);
+    ptr4.asTypedList(jsonBytes.length).setAll(0, jsonBytes);
+    worker.enqueueNativeBuffer(
+      address: ptr4.address,
+      length: jsonBytes.length,
+      freeFnAddress: freeAddr,
+    );
+  });
+
+  test('handles inline raw native frames via NativeFrameTransport', () async {
+    final inner = FakeDesktopCoreTransport.connected();
+    final native = _FakeNativeTransport(inner);
+    final binding = DesktopCoreTransportBinding(native);
+    final client = CoreRpcClient(binding);
+    expect(native.rawHandler, isNotNull);
+
+    void deliverInline(Uint8List frame) {
+      final ptr = malloc<ffi.Uint8>(frame.length);
+      try {
+        ptr.asTypedList(frame.length).setAll(0, frame);
+        expect(native.rawHandler!(ptr.address, frame.length, 0, 0), isTrue);
+      } finally {
+        malloc.free(ptr);
+      }
+    }
+
+    deliverInline(encodeBinaryControlFrame(binCtrlShmReady));
+
+    final trafficCall = client.invoke<Traffic>(method: CoreMethod.getTraffic);
+    await pumpEventQueue();
+    final trafficReq = jsonDecode(inner.sentMessages.last) as Map;
+    final trafficReqId = int.parse(trafficReq['id'] as String);
+    final trafficFrame = Uint8List(binFrameHeaderSize + 16);
+    trafficFrame[0] = binFrameMagic;
+    trafficFrame[1] = binFrameVersion;
+    trafficFrame[2] = binKindTrafficPair;
+    final tv = ByteData.sublistView(trafficFrame);
+    tv.setUint32(4, trafficReqId, Endian.little);
+    tv.setInt64(8, 300, Endian.little);
+    tv.setInt64(16, 600, Endian.little);
+    deliverInline(trafficFrame);
+    expect(await trafficCall, const Traffic(up: 300, down: 600));
+
+    final boolCall = client.invoke<bool>(method: CoreMethod.getIsInit);
+    await pumpEventQueue();
+    final boolReq = jsonDecode(inner.sentMessages.last) as Map;
+    final boolReqId = int.parse(boolReq['id'] as String);
+    final boolBody = utf8.encode(
+      jsonEncode({'id': '$boolReqId', 'result': true}),
+    );
+    final boolFrame = Uint8List(binFrameHeaderSize + boolBody.length);
+    boolFrame[0] = binFrameMagic;
+    boolFrame[1] = binFrameVersion;
+    boolFrame[2] = binKindResponseJson;
+    ByteData.sublistView(boolFrame).setUint32(4, boolReqId, Endian.little);
+    boolFrame.setRange(binFrameHeaderSize, boolFrame.length, boolBody);
+    deliverInline(boolFrame);
+    expect(await boolCall, isTrue);
+
+    final jsonCall = client.invoke<bool>(method: CoreMethod.getIsInit);
+    await pumpEventQueue();
+    final jsonReq = jsonDecode(inner.sentMessages.last) as Map;
+    deliverInline(
+      Uint8List.fromList(
+        utf8.encode(jsonEncode({'id': jsonReq['id'], 'result': false})),
+      ),
+    );
+    expect(await jsonCall, isFalse);
+
+    final deltaCall = client.invoke<Object?>(
+      method: CoreMethod.getConnectionsDelta,
+    );
+    await pumpEventQueue();
+    final deltaReq = jsonDecode(inner.sentMessages.last) as Map;
+    final deltaReqId = int.parse(deltaReq['id'] as String);
+    final deltaFrame = Uint8List(binFrameHeaderSize + 25 + 8);
+    deltaFrame[0] = binFrameMagic;
+    deltaFrame[1] = binFrameVersion;
+    deltaFrame[2] = binKindConnDelta;
+    final dv = ByteData.sublistView(deltaFrame);
+    dv.setUint32(4, deltaReqId, Endian.little);
+    dv.setUint64(8, 9, Endian.little);
+    deltaFrame[16] = 0;
+    dv.setUint32(17, 0, Endian.little);
+    dv.setInt64(21, 100000, Endian.little);
+    deliverInline(deltaFrame);
+    final delta = await deltaCall as ConnectionsDelta;
+    expect(delta.epoch, 9);
+
+    final nextInner = FakeDesktopCoreTransport.connected();
+    final nextNative = _FakeNativeTransport(nextInner);
+    await binding.replace(nextNative);
+    expect(native.rawHandler, isNull);
+    expect(nextNative.rawHandler, isNotNull);
+
+    await client.close();
+    expect(nextNative.rawHandler, isNull);
+    await binding.close();
+  });
+}
+
+int? _lookupLibcFree() {
+  if (!Platform.isLinux && !Platform.isMacOS) {
+    return null;
+  }
+  try {
+    return ffi.DynamicLibrary.process()
+        .lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+          'free',
+        )
+        .address;
+  } catch (_) {
+    return null;
+  }
+}
+
+final class _FakeNativeTransport
+    implements DesktopCoreTransport, NativeFrameTransport {
+  _FakeNativeTransport(this._inner);
+
+  final FakeDesktopCoreTransport _inner;
+  RawNativeFrameHandler? rawHandler;
+
+  @override
+  void setRawFrameHandler(RawNativeFrameHandler? handler) {
+    rawHandler = handler;
+  }
+
+  @override
+  String get address => _inner.address;
+
+  @override
+  DesktopTransportState get state => _inner.state;
+
+  @override
+  Stream<DesktopTransportEvent> get events => _inner.events;
+
+  @override
+  Stream<Uint8List> get frames => _inner.frames;
+
+  @override
+  Future<void> open() => _inner.open();
+
+  @override
+  Future<TransportConnected> waitUntilConnected(Duration timeout) {
+    return _inner.waitUntilConnected(timeout);
+  }
+
+  @override
+  void send(List<int> frame) => _inner.send(frame);
+
+  @override
+  Future<void> close() => _inner.close();
 }
 
 final class _LoadedListener with CoreEventListener {
