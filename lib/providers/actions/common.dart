@@ -18,6 +18,12 @@ class TrafficSpeedSampler {
     _lastTimestampMicros = null;
   }
 
+  void seedBaseline(Traffic total, {Duration age = Duration.zero}) {
+    final now = _nowMicros();
+    final ageMicros = age.isNegative ? 0 : age.inMicroseconds;
+    _storeBaseline(total, now - ageMicros);
+  }
+
   Traffic? sample(Traffic total) {
     final now = _nowMicros();
     final prev = _lastTotal;
@@ -59,7 +65,11 @@ class CommonAction extends _$CommonAction {
   late final TrafficSpeedSampler _speedSampler = TrafficSpeedSampler(
     nowMicros: readTrafficClockMicros,
   );
+  final FixedList<Traffic> _backgroundTraffics = FixedList(trafficSampleLength);
   bool _isUpdatingTraffic = false;
+  bool _backgroundSamplingActive = false;
+  bool _backgroundDirty = false;
+  Traffic? _pendingBackgroundTotal;
   int _trafficGeneration = 0;
 
   @override
@@ -71,6 +81,58 @@ class CommonAction extends _$CommonAction {
   void resetTrafficSampler() {
     _trafficGeneration++;
     _speedSampler.reset();
+  }
+
+  void beginBackgroundTrafficSampling() {
+    _backgroundTraffics.clear();
+    for (final traffic in ref.read(trafficsProvider).list) {
+      _backgroundTraffics.add(traffic);
+    }
+    _backgroundDirty = false;
+    _pendingBackgroundTotal = null;
+    _backgroundSamplingActive = true;
+  }
+
+  void flushBackgroundTraffics() {
+    _backgroundSamplingActive = false;
+    final pendingTotal = _pendingBackgroundTotal;
+    _pendingBackgroundTotal = null;
+    if (pendingTotal != null && ref.mounted) {
+      ref.read(totalTrafficProvider.notifier).value = pendingTotal;
+    }
+    if (_backgroundDirty && ref.mounted) {
+      ref.read(trafficsProvider.notifier).replaceAll(_backgroundTraffics.list);
+    }
+    _backgroundDirty = false;
+    _backgroundTraffics.clear();
+  }
+
+  void clearBackgroundTraffics() {
+    _backgroundSamplingActive = false;
+    _backgroundDirty = false;
+    _pendingBackgroundTotal = null;
+    _backgroundTraffics.clear();
+  }
+
+  bool applyTrafficHistorySnapshot(TrafficHistorySnapshot snapshot) {
+    if (!ref.mounted || snapshot.samples.isEmpty) {
+      return false;
+    }
+    final age = snapshot.age;
+    if (age != null &&
+        age.inMicroseconds > TrafficSpeedSampler.maxSampleGapMicros) {
+      return false;
+    }
+    _trafficGeneration++;
+    ref.read(trafficsProvider.notifier).replaceAll(snapshot.samples);
+    final lastTotal = snapshot.lastTotal;
+    if (lastTotal != null && age != null) {
+      ref.read(totalTrafficProvider.notifier).value = lastTotal;
+      _speedSampler.seedBaseline(lastTotal, age: age);
+    } else {
+      _speedSampler.reset();
+    }
+    return true;
   }
 
   void toggleRunning() {
@@ -102,7 +164,11 @@ class CommonAction extends _$CommonAction {
     });
   }
 
-  Future<void> updateTraffic() async {
+  Future<void> updateTraffic() => _updateTraffic(publishToUi: true);
+
+  Future<void> sampleBackgroundTraffic() => _updateTraffic(publishToUi: false);
+
+  Future<void> _updateTraffic({required bool publishToUi}) async {
     if (_isUpdatingTraffic) {
       return;
     }
@@ -118,6 +184,14 @@ class CommonAction extends _$CommonAction {
         return;
       }
       final speed = _speedSampler.sample(totalTraffic);
+      if (!publishToUi || _backgroundSamplingActive) {
+        _pendingBackgroundTotal = totalTraffic;
+        if (speed != null) {
+          _backgroundTraffics.add(speed);
+          _backgroundDirty = true;
+        }
+        return;
+      }
       ref.read(totalTrafficProvider.notifier).value = totalTraffic;
       if (speed != null) {
         ref.read(trafficsProvider.notifier).addTraffic(speed);

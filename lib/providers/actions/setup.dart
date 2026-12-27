@@ -2,6 +2,8 @@ part of '../action.dart';
 
 enum _SetupTaskResult { completed, handoffToCoreRestart, failed }
 
+enum _TrafficTickerMode { stopped, background, foreground }
+
 typedef _SetupInputs = (
   SetupState,
   PatchClashConfig,
@@ -27,6 +29,9 @@ class SetupAction extends _$SetupAction {
   CoreController get _core => ref.read(coreHandlerProvider);
 
   Timer? _runtimeTimer;
+  _TrafficTickerMode _trafficTickerModeActive = _TrafficTickerMode.stopped;
+  int _trafficSyncId = 0;
+  bool _nativeSyncInFlight = false;
   final _dashboardClients = <Object, bool>{};
   final _setupScheduler = SerialTaskScheduler();
   final _listenerScheduler = SerialTaskScheduler();
@@ -85,9 +90,30 @@ class SetupAction extends _$SetupAction {
       ? _dashboardClients.values.any((active) => active)
       : ref.read(currentPageLabelProvider) == PageLabel.dashboard;
 
-  bool get _isTrafficShown =>
-      _macOsTrayTitleShown ||
-      (ref.read(appForegroundVisibleProvider) && _isDashboardShown);
+  @protected
+  bool get usesNativeTrafficHistory => system.isAndroid;
+
+  @protected
+  bool get supportsBackgroundTrafficSampling => system.isDesktop;
+
+  @protected
+  Future<TrafficHistorySnapshot?> readNativeTrafficHistory() async {
+    return service?.getTrafficHistory();
+  }
+
+  _TrafficTickerMode get _trafficTickerMode {
+    if (_startTime == null) {
+      return _TrafficTickerMode.stopped;
+    }
+    if (_macOsTrayTitleShown ||
+        (ref.read(appForegroundVisibleProvider) && _isDashboardShown)) {
+      return _TrafficTickerMode.foreground;
+    }
+    if (supportsBackgroundTrafficSampling) {
+      return _TrafficTickerMode.background;
+    }
+    return _TrafficTickerMode.stopped;
+  }
 
   SetupParams get _setupParams {
     final selectedMap = ref.read(selectedMapProvider);
@@ -135,14 +161,87 @@ class SetupAction extends _$SetupAction {
   }
 
   void _syncRuntimeTicker() {
-    if (_startTime == null || !_isTrafficShown) {
+    final nextMode = _trafficTickerMode;
+    if (nextMode == _TrafficTickerMode.stopped) {
       _stopRuntimeTicker();
       return;
+    }
+    final previousMode = _trafficTickerModeActive;
+    if (previousMode == nextMode &&
+        (_runtimeTimer != null || _nativeSyncInFlight)) {
+      return;
+    }
+    final commonAction = ref.read(commonActionProvider.notifier);
+    _trafficTickerModeActive = nextMode;
+    if (nextMode == _TrafficTickerMode.background) {
+      commonAction.beginBackgroundTrafficSampling();
+      _ensureRuntimeTicker(
+        immediate: previousMode == _TrafficTickerMode.stopped,
+      );
+      return;
+    }
+    if (previousMode == _TrafficTickerMode.background) {
+      commonAction.flushBackgroundTraffics();
+      _updateRunTime();
+      _ensureRuntimeTicker(immediate: false);
+      return;
+    }
+    if (usesNativeTrafficHistory) {
+      _syncNativeHistoryThenStartTicker();
+      return;
+    }
+    _ensureRuntimeTicker(immediate: true);
+  }
+
+  void _ensureRuntimeTicker({required bool immediate}) {
+    if (immediate) {
+      _refreshRunningState();
     }
     if (_runtimeTimer != null) {
       return;
     }
-    _refreshRunningState();
+    _runtimeTimer = Timer.periodic(
+      const Duration(seconds: 1),
+      (_) => _refreshRunningState(),
+    );
+  }
+
+  void _syncNativeHistoryThenStartTicker() {
+    final syncId = ++_trafficSyncId;
+    _nativeSyncInFlight = true;
+    _runtimeTimer?.cancel();
+    _runtimeTimer = null;
+    _updateRunTime();
+    unawaited(_restoreNativeHistoryAndResume(syncId));
+  }
+
+  Future<void> _restoreNativeHistoryAndResume(int syncId) async {
+    TrafficHistorySnapshot? snapshot;
+    try {
+      snapshot = await readNativeTrafficHistory();
+    } catch (error) {
+      commonPrint.log(
+        'readNativeTrafficHistory error: $error',
+        logLevel: coreFailureLogLevel(error),
+      );
+    }
+    if (!ref.mounted ||
+        syncId != _trafficSyncId ||
+        _trafficTickerModeActive != _TrafficTickerMode.foreground) {
+      return;
+    }
+    _nativeSyncInFlight = false;
+    final applied =
+        snapshot != null &&
+        ref
+            .read(commonActionProvider.notifier)
+            .applyTrafficHistorySnapshot(snapshot);
+    if (!applied) {
+      _refreshRunningState();
+    } else {
+      _updateRunTime();
+    }
+    _runtimeTimer?.cancel();
     _runtimeTimer = Timer.periodic(
       const Duration(seconds: 1),
       (_) => _refreshRunningState(),
@@ -150,14 +249,25 @@ class SetupAction extends _$SetupAction {
   }
 
   void _stopRuntimeTicker({bool resetSampler = true}) {
+    _trafficSyncId++;
+    _nativeSyncInFlight = false;
+    _trafficTickerModeActive = _TrafficTickerMode.stopped;
     _runtimeTimer?.cancel();
     _runtimeTimer = null;
     if (resetSampler && ref.mounted) {
-      ref.read(commonActionProvider.notifier).resetTrafficSampler();
+      final commonAction = ref.read(commonActionProvider.notifier);
+      commonAction.clearBackgroundTraffics();
+      commonAction.resetTrafficSampler();
     }
   }
 
   void _refreshRunningState() {
+    if (_trafficTickerModeActive == _TrafficTickerMode.background) {
+      unawaited(
+        ref.read(commonActionProvider.notifier).sampleBackgroundTraffic(),
+      );
+      return;
+    }
     _updateRunTime();
     unawaited(ref.read(commonActionProvider.notifier).updateTraffic());
   }

@@ -431,6 +431,43 @@ class Service {
     return DateTime.fromMillisecondsSinceEpoch(ms);
   }
 
+  Future<TrafficHistorySnapshot?> getTrafficHistory() async {
+    final raw = await methodChannel.invokeMethod<Map<Object?, Object?>>(
+      'getTrafficHistory',
+    );
+    if (raw == null) {
+      return null;
+    }
+    final rawSamples = raw['samples'];
+    final samples = <Traffic>[];
+    if (rawSamples is List) {
+      for (var i = 0; i + 1 < rawSamples.length; i += 2) {
+        final up = rawSamples[i];
+        final down = rawSamples[i + 1];
+        if (up is int && down is int) {
+          samples.add(Traffic(up: up, down: down));
+        }
+      }
+    }
+    final lastTotalUp = raw['lastTotalUp'];
+    final lastTotalDown = raw['lastTotalDown'];
+    final ageMillis = raw['ageMillis'];
+    final hasBaseline =
+        lastTotalUp is int &&
+        lastTotalDown is int &&
+        lastTotalUp >= 0 &&
+        lastTotalDown >= 0 &&
+        ageMillis is int &&
+        ageMillis >= 0;
+    return TrafficHistorySnapshot(
+      samples: samples,
+      lastTotal: hasBaseline
+          ? Traffic(up: lastTotalUp, down: lastTotalDown)
+          : null,
+      age: hasBaseline ? Duration(milliseconds: ageMillis) : null,
+    );
+  }
+
   bool get hasListeners {
     return _listeners.isNotEmpty;
   }
@@ -442,6 +479,18 @@ class Service {
   void removeListener(ServiceListener listener) {
     _listeners.remove(listener);
   }
+}
+
+class TrafficHistorySnapshot {
+  final List<Traffic> samples;
+  final Traffic? lastTotal;
+  final Duration? age;
+
+  const TrafficHistorySnapshot({
+    required this.samples,
+    this.lastTotal,
+    this.age,
+  });
 }
 
 Service? get service => system.isAndroid ? Service() : null;

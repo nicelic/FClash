@@ -20,6 +20,7 @@ import com.follow.clash.common.toPendingIntent
 import com.follow.clash.core.Core
 import com.follow.clash.service.R
 import com.follow.clash.service.ServiceConfig
+import com.follow.clash.service.TrafficHistory
 import com.follow.clash.service.models.NotificationParams
 import com.follow.clash.service.models.Traffic
 import com.follow.clash.service.models.TrafficSpeedTracker
@@ -75,6 +76,7 @@ internal class NotificationModule(
     private val bigTextStyle by lazy { NotificationCompat.BigTextStyle() }
 
     override fun start() {
+        TrafficHistory.reset()
         service.ensureNotificationChannel()
         update(
             params = ServiceConfig.notificationParams.value,
@@ -138,6 +140,7 @@ internal class NotificationModule(
             if (isScreenOn()) {
                 synchronized(notificationLock) {
                     speedTracker.reset()
+                    TrafficHistory.reset()
                     lastSpeedText = ""
                 }
                 return
@@ -190,8 +193,17 @@ internal class NotificationModule(
         } else {
             lastTotalText
         }
+        val sampledSpeed = totalTraffic?.let { total ->
+            val speed = speedTracker.sample(total)
+            if (speed != null) {
+                TrafficHistory.record(speed, total)
+            } else {
+                TrafficHistory.recordBaselineIfEmpty(total)
+            }
+            speed
+        }
         val speedText = if (totalTraffic != null) {
-            speedTracker.sample(totalTraffic)?.speedText?.also { lastSpeedText = it }
+            sampledSpeed?.speedText?.also { lastSpeedText = it }
                 ?: lastSpeedText.ifEmpty { ZERO_SPEED_TEXT }
         } else {
             lastSpeedText
@@ -266,6 +278,7 @@ internal class NotificationModule(
         synchronized(notificationLock) {
             stopped = true
             speedTracker.reset()
+            TrafficHistory.reset()
             lastTotalUp = -1L
             lastTotalDown = -1L
             lastTotalText = ""

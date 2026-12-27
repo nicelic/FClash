@@ -4,6 +4,7 @@ import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -276,6 +277,112 @@ void main() {
         ).called(1);
       },
     );
+
+    test(
+      'buffers background samples without touching UI providers until flush',
+      () async {
+        var nowMicros = 1000000;
+        final container = buildContainer(nowMicros: () => nowMicros);
+        final action = container.read(commonActionProvider.notifier);
+        var trafficEvents = 0;
+        container.listen(trafficsProvider, (_, _) => trafficEvents++);
+
+        when(
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
+        ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
+        await action.updateTraffic();
+
+        nowMicros += 1000000;
+        when(
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
+        ).thenAnswer((_) async => const Traffic(up: 2000, down: 4000));
+        await action.updateTraffic();
+        expect(trafficEvents, 1);
+
+        action.beginBackgroundTrafficSampling();
+        nowMicros += 1000000;
+        when(
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
+        ).thenAnswer((_) async => const Traffic(up: 5000, down: 10000));
+        await action.sampleBackgroundTraffic();
+
+        expect(trafficEvents, 1);
+        expect(container.read(trafficsProvider).list.length, 1);
+        expect(
+          container.read(totalTrafficProvider),
+          const Traffic(up: 2000, down: 4000),
+        );
+
+        action.flushBackgroundTraffics();
+        expect(trafficEvents, 2);
+        expect(container.read(trafficsProvider).list.length, 2);
+        expect(
+          container.read(trafficsProvider).list.last,
+          const Traffic(up: 3000, down: 6000),
+        );
+        expect(
+          container.read(totalTrafficProvider),
+          const Traffic(up: 5000, down: 10000),
+        );
+      },
+    );
+
+    test(
+      'applies native traffic history snapshot and continues from its baseline',
+      () async {
+        var nowMicros = 2000000;
+        final container = buildContainer(nowMicros: () => nowMicros);
+        final action = container.read(commonActionProvider.notifier);
+
+        final applied = action.applyTrafficHistorySnapshot(
+          const TrafficHistorySnapshot(
+            samples: [
+              Traffic(up: 100, down: 200),
+              Traffic(up: 300, down: 400),
+            ],
+            lastTotal: Traffic(up: 1000, down: 2000),
+            age: Duration(milliseconds: 500),
+          ),
+        );
+
+        expect(applied, isTrue);
+        expect(container.read(trafficsProvider).list, const [
+          Traffic(up: 100, down: 200),
+          Traffic(up: 300, down: 400),
+        ]);
+        expect(
+          container.read(totalTrafficProvider),
+          const Traffic(up: 1000, down: 2000),
+        );
+
+        nowMicros += 500000;
+        when(
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
+        ).thenAnswer((_) async => const Traffic(up: 2000, down: 5000));
+        await action.updateTraffic();
+
+        expect(
+          container.read(trafficsProvider).list.last,
+          const Traffic(up: 1000, down: 3000),
+        );
+      },
+    );
+
+    test('rejects stale native traffic history snapshots', () {
+      final container = buildContainer();
+      final action = container.read(commonActionProvider.notifier);
+
+      final applied = action.applyTrafficHistorySnapshot(
+        const TrafficHistorySnapshot(
+          samples: [Traffic(up: 10, down: 20)],
+          lastTotal: Traffic(up: 100, down: 200),
+          age: Duration(seconds: 15),
+        ),
+      );
+
+      expect(applied, isFalse);
+      expect(container.read(trafficsProvider).list, isEmpty);
+    });
   });
 
   group('CommonAction.autoCheckUpdate', () {

@@ -7,6 +7,7 @@ import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
@@ -70,10 +71,41 @@ class _MessageFailureSetupAction extends SetupAction {
 
 class TestCommonAction extends CommonAction {
   int trafficUpdates = 0;
+  int backgroundSamples = 0;
+  int beginBackgroundCalls = 0;
+  int flushCalls = 0;
+  int clearBackgroundCalls = 0;
+  int appliedSnapshots = 0;
 
   @override
   Future<void> updateTraffic() async {
     trafficUpdates++;
+  }
+
+  @override
+  Future<void> sampleBackgroundTraffic() async {
+    backgroundSamples++;
+  }
+
+  @override
+  void beginBackgroundTrafficSampling() {
+    beginBackgroundCalls++;
+  }
+
+  @override
+  void flushBackgroundTraffics() {
+    flushCalls++;
+  }
+
+  @override
+  void clearBackgroundTraffics() {
+    clearBackgroundCalls++;
+  }
+
+  @override
+  bool applyTrafficHistorySnapshot(TrafficHistorySnapshot snapshot) {
+    appliedSnapshots++;
+    return snapshot.samples.isNotEmpty;
   }
 }
 
@@ -87,6 +119,25 @@ class TestSetupAction extends SetupAction {
   Error? coreRunningError;
   int authorizeCalls = 0;
   AuthorizeCode authorizeResult = AuthorizeCode.none;
+  bool? overrideNativeTrafficHistory;
+  bool? overrideBackgroundTrafficSampling;
+  TrafficHistorySnapshot? nativeHistoryResult;
+  int nativeHistoryReads = 0;
+
+  @override
+  bool get usesNativeTrafficHistory =>
+      overrideNativeTrafficHistory ?? super.usesNativeTrafficHistory;
+
+  @override
+  bool get supportsBackgroundTrafficSampling =>
+      overrideBackgroundTrafficSampling ??
+      super.supportsBackgroundTrafficSampling;
+
+  @override
+  Future<TrafficHistorySnapshot?> readNativeTrafficHistory() async {
+    nativeHistoryReads++;
+    return nativeHistoryResult;
+  }
 
   @override
   Future<AuthorizeCode> authorizeCore() async {
@@ -294,11 +345,19 @@ void main() {
 
     // Built inside each test, on its fake clock: futures made there never
     // settle in the shared tearDown.
-    SetupAction buildScoped() {
+    TestSetupAction buildScoped({
+      bool? useNativeHistory,
+      bool? useBackgroundSampling,
+      TrafficHistorySnapshot? nativeHistory,
+    }) {
+      final scopedAction = TestSetupAction()
+        ..overrideNativeTrafficHistory = useNativeHistory
+        ..overrideBackgroundTrafficSampling = useBackgroundSampling
+        ..nativeHistoryResult = nativeHistory;
       scoped = ProviderContainer(
         overrides: [
           profilesProvider.overrideWith(TestProfiles.new),
-          setupActionProvider.overrideWith(TestSetupAction.new),
+          setupActionProvider.overrideWith(() => scopedAction),
           commonActionProvider.overrideWith(TestCommonAction.new),
           // Bypassing private addresses computes the routes in Isolate.run, which
           // the fake clock never lets finish.
@@ -313,51 +372,72 @@ void main() {
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(showTrayTitle: false));
       scoped.read(initProvider.notifier).value = true;
-      return scoped.read(setupActionProvider.notifier);
+      return scoped.read(setupActionProvider.notifier) as TestSetupAction;
     }
 
-    int trafficUpdates() =>
-        (scoped.read(commonActionProvider.notifier) as TestCommonAction)
-            .trafficUpdates;
+    TestCommonAction common() =>
+        scoped.read(commonActionProvider.notifier) as TestCommonAction;
+
+    int trafficUpdates() => common().trafficUpdates;
+
+    int backgroundSamples() => common().backgroundSamples;
 
     void setVisible(bool visible) =>
         scoped.read(appForegroundVisibleProvider.notifier).setVisible(visible);
 
-    testWidgets('reads traffic only while the app is visible', (tester) async {
-      final setup = buildScoped();
+    testWidgets('buffers traffic silently in background on desktop', (
+      tester,
+    ) async {
+      final setup = buildScoped(
+        useNativeHistory: false,
+        useBackgroundSampling: true,
+      );
       await setup.setRunning(true);
       expect(trafficUpdates(), 1);
+      expect(backgroundSamples(), 0);
 
       await tester.pump(const Duration(seconds: 2));
       expect(trafficUpdates(), 3);
+      expect(backgroundSamples(), 0);
 
       setVisible(false);
+      expect(common().beginBackgroundCalls, 1);
       await tester.pump(const Duration(seconds: 5));
       expect(trafficUpdates(), 3);
+      expect(backgroundSamples(), 5);
       expect(scoped.read(isStartProvider), isTrue);
 
       setVisible(true);
+      expect(common().flushCalls, 1);
       await tester.pump();
-      expect(trafficUpdates(), 4);
+      expect(trafficUpdates(), 3);
       await tester.pump(const Duration(seconds: 1));
-      expect(trafficUpdates(), 5);
+      expect(trafficUpdates(), 4);
+      expect(backgroundSamples(), 5);
 
       await setup.setRunning(false);
     });
 
-    testWidgets('a start while hidden waits for the app to be shown', (
+    testWidgets('a start while hidden buffers on desktop until shown', (
       tester,
     ) async {
-      final setup = buildScoped();
+      final setup = buildScoped(
+        useNativeHistory: false,
+        useBackgroundSampling: true,
+      );
       setVisible(false);
       await setup.setRunning(true);
       await tester.pump(const Duration(seconds: 3));
 
       expect(scoped.read(runTimeProvider), isNotNull);
       expect(trafficUpdates(), 0);
+      expect(backgroundSamples(), 4);
 
       setVisible(true);
+      expect(common().flushCalls, 1);
       await tester.pump();
+      expect(trafficUpdates(), 0);
+      await tester.pump(const Duration(seconds: 1));
       expect(trafficUpdates(), 1);
 
       await setup.setRunning(false);
@@ -366,7 +446,10 @@ void main() {
     testWidgets(
       'keeps traffic ticking when appVisible is false while foreground',
       (tester) async {
-        final setup = buildScoped();
+        final setup = buildScoped(
+          useNativeHistory: false,
+          useBackgroundSampling: true,
+        );
         scoped.read(appVisibleProvider.notifier).value = false;
         await setup.setRunning(true);
         expect(trafficUpdates(), 1);
@@ -381,41 +464,101 @@ void main() {
     testWidgets('the macOS menu bar title keeps traffic coming while hidden', (
       tester,
     ) async {
-      final setup = buildScoped();
+      final setup = buildScoped(
+        useNativeHistory: false,
+        useBackgroundSampling: true,
+      );
       setVisible(false);
       await setup.setRunning(true);
       await tester.pump(const Duration(seconds: 2));
       expect(trafficUpdates(), 0);
+      expect(backgroundSamples(), 3);
 
       scoped
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(showTrayTitle: true));
       await tester.pump(const Duration(seconds: 2));
 
-      expect(trafficUpdates(), system.isMacOS ? 3 : 0);
+      expect(trafficUpdates(), system.isMacOS ? 2 : 0);
+      expect(backgroundSamples(), system.isMacOS ? 3 : 5);
+      expect(common().flushCalls, system.isMacOS ? 1 : 0);
 
       await setup.setRunning(false);
     });
 
-    testWidgets('pauses traffic polling off dashboard outside macOS', (
+    testWidgets('buffers traffic off dashboard on desktop outside macOS', (
       tester,
     ) async {
-      final setup = buildScoped();
+      final setup = buildScoped(
+        useNativeHistory: false,
+        useBackgroundSampling: true,
+      );
       await setup.setRunning(true);
       expect(trafficUpdates(), 1);
 
       scoped.read(currentPageLabelProvider.notifier).value =
           PageLabel.connections;
+      expect(common().beginBackgroundCalls, 1);
       await tester.pump(const Duration(seconds: 3));
       expect(trafficUpdates(), 1);
+      expect(backgroundSamples(), 3);
 
       scoped.read(currentPageLabelProvider.notifier).value =
           PageLabel.dashboard;
+      expect(common().flushCalls, 1);
       await tester.pump();
+      expect(trafficUpdates(), 1);
+      await tester.pump(const Duration(seconds: 1));
       expect(trafficUpdates(), 2);
+      expect(backgroundSamples(), 3);
 
       await setup.setRunning(false);
     });
+
+    testWidgets(
+      'stops Dart polling in background on Android and restores native history',
+      (tester) async {
+        final setup = buildScoped(
+          useNativeHistory: true,
+          useBackgroundSampling: false,
+          nativeHistory: const TrafficHistorySnapshot(
+            samples: [
+              Traffic(up: 10, down: 20),
+              Traffic(up: 30, down: 40),
+            ],
+            lastTotal: Traffic(up: 100, down: 200),
+            age: Duration(milliseconds: 200),
+          ),
+        );
+        await setup.setRunning(true);
+        await tester.pump();
+        expect(setup.nativeHistoryReads, 1);
+        expect(common().appliedSnapshots, 1);
+        expect(trafficUpdates(), 0);
+        expect(backgroundSamples(), 0);
+
+        await tester.pump(const Duration(seconds: 2));
+        expect(trafficUpdates(), 2);
+        expect(backgroundSamples(), 0);
+
+        setVisible(false);
+        await tester.pump(const Duration(seconds: 5));
+        expect(trafficUpdates(), 2);
+        expect(backgroundSamples(), 0);
+        expect(common().beginBackgroundCalls, 0);
+
+        setVisible(true);
+        await tester.pump();
+        expect(setup.nativeHistoryReads, 2);
+        expect(common().appliedSnapshots, 2);
+        expect(trafficUpdates(), 2);
+        await tester.pump(const Duration(seconds: 1));
+        expect(trafficUpdates(), 3);
+        expect(backgroundSamples(), 0);
+
+        await setup.setRunning(false);
+      },
+    );
   });
 
   group('suspend', () {

@@ -8,6 +8,7 @@ import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
 import com.follow.clash.core.Core
 import com.follow.clash.models.SharedState
+import com.follow.clash.service.TrafficHistory
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
@@ -54,6 +55,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             "shutdown" -> shutdown(result)
             "invokeMethod" -> invokeMethod(call, result)
             "getRunTime" -> getRunTime(result)
+            "getTrafficHistory" -> getTrafficHistory(result)
             "syncState" -> syncState(call, result)
             "start" -> start(call, result)
             "stop" -> stop(call, result)
@@ -106,6 +108,18 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         scope.launch {
             result.success(ServiceState.awaitRunTime())
         }
+    }
+
+    private fun getTrafficHistory(result: MethodChannel.Result) {
+        val snapshot = TrafficHistory.snapshot()
+        result.success(
+            mapOf(
+                "samples" to snapshot.samples,
+                "lastTotalUp" to snapshot.lastTotalUp,
+                "lastTotalDown" to snapshot.lastTotalDown,
+                "ageMillis" to snapshot.ageMillis,
+            ),
+        )
     }
 
     private fun syncState(call: MethodCall, result: MethodChannel.Result) {

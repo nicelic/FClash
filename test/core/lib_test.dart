@@ -72,6 +72,9 @@ class _FakeService implements Service {
   Future<DateTime?> getRunTime() async => null;
 
   @override
+  Future<TrafficHistorySnapshot?> getTrafficHistory() async => null;
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 

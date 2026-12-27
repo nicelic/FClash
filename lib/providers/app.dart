@@ -167,6 +167,13 @@ class Traffics extends _$Traffics with AutoDisposeNotifierMixin {
     this.value = state.append(value);
   }
 
+  void replaceAll(List<Traffic> values) {
+    if (!ref.mounted) {
+      return;
+    }
+    value = FixedList<Traffic>(state.maxLength, list: values);
+  }
+
   void clear() {
     value = state.copyWith()..clear();
   }
