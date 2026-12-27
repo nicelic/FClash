@@ -1442,11 +1442,12 @@ String _encodeYamlFlowValue(dynamic value) {
     return '[${value.map(_encodeYamlFlowValue).join(', ')}]';
   }
   if (value is Map) {
-    final pairs = [
-      for (final entry in value.entries)
-        '${_encodeYamlFlowKey(entry.key.toString())}: '
-            '${_encodeYamlFlowValue(entry.value)}',
-    ];
+    final pairs = <String>[];
+    for (final entry in value.entries) {
+      final key = _encodeYamlFlowKey(entry.key.toString());
+      final encoded = _encodeYamlFlowValue(entry.value);
+      pairs.add('$key: $encoded');
+    }
     return '{${pairs.join(', ')}}';
   }
   return json.encode(value.toString());
