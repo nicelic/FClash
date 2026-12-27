@@ -49,6 +49,22 @@ void main() {
     core = _MockCoreHandlerInterface();
     when(() => core.validateConfig(any())).thenAnswer((_) async => '');
     when(() => core.clearEffect(any())).thenAnswer((_) async => '');
+    when(() => core.getConfig(any())).thenAnswer(
+      (_) async => {
+        'proxies': [
+          {'name': 'r1', 'type': 'ss', 'server': 'r1.example', 'port': 443},
+          {'name': 'l1', 'type': 'ss', 'server': 'l1.example', 'port': 443},
+          {'name': 'r2', 'type': 'ss', 'server': 'r2.example', 'port': 443},
+        ],
+        'proxy-groups': [
+          {
+            'name': 'ExistingGroup',
+            'type': 'select',
+            'proxies': ['r1'],
+          },
+        ],
+      },
+    );
     testDatabase = db.Database(NativeDatabase.memory());
     db.database = testDatabase;
   });
@@ -80,6 +96,15 @@ void main() {
         unfoldSet: {'Old', 'Selector'},
       );
       await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+      await testDatabase.rulesDao.putRule(
+        const Rule(
+          id: 77,
+          ruleAction: RuleAction.DOMAIN,
+          content: 'example.com',
+          ruleTarget: 'Old',
+        ),
+        profileId: 100,
+      );
       final container = buildContainer([profile]);
       final action = container.read(profilesActionProvider.notifier);
 
@@ -116,6 +141,10 @@ void main() {
       expect(renamedProfile.selectedMap['Selector'], 'Renamed');
       expect(renamedProfile.selectedMap['Renamed'], 'n1');
       expect(renamedProfile.unfoldSet, {'Renamed', 'Selector'});
+      final syncedRules = await testDatabase.rulesDao
+          .queryProfileRules(100)
+          .get();
+      expect(syncedRules.single.ruleTarget, 'Renamed');
 
       await action.deleteProxyChain(rows.first.copyWith(name: 'Renamed'));
       rows = await testDatabase.proxyChainsDao.query(100).get();
@@ -152,6 +181,8 @@ void main() {
         'GLOBAL',
         '${proxyChainDerivedPrefix}abc',
         ' Existing ',
+        'r1',
+        'ExistingGroup',
       ]) {
         await expectLater(
           action.saveProxyChain(

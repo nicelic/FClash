@@ -4,7 +4,6 @@ import 'package:fl_clash/models/proxy_chain.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app_localizations.dart';
-import 'constant.dart';
 import 'proxy_chain.dart';
 
 extension PageLabelL10n on PageLabel {

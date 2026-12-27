@@ -524,6 +524,70 @@ void main() {
     });
 
     test(
+      'syncs renamed chain references across profile and rules on restore',
+      () async {
+        final container = buildContainer();
+        final profile = _profile(1, 'Main');
+        await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+        await testDatabase.proxyChainsDao.put(
+          const ProxyChain(
+            id: 10,
+            profileId: 1,
+            name: 'ChainA',
+            relayNodes: ['r1'],
+            landingNodes: ['l1'],
+          ),
+        );
+        container
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(restoreStrategy: RestoreStrategy.compatible),
+            );
+
+        await actionOf(container).applyRestore(
+          MigrationData(
+            profiles: [
+              profile.copyWith(
+                currentGroupName: 'ChainA',
+                selectedMap: const {'Selector': 'ChainA'},
+              ),
+            ],
+            rules: const [
+              Rule(
+                id: 99,
+                profileId: 1,
+                ruleAction: RuleAction.DOMAIN,
+                content: 'example.com',
+                ruleTarget: 'ChainA',
+              ),
+            ],
+            proxyChains: const [
+              ProxyChain(
+                id: 20,
+                profileId: 1,
+                name: 'ChainA',
+                relayNodes: ['r2'],
+                landingNodes: ['l2'],
+              ),
+            ],
+          ),
+          RestoreOption.onlyProfiles,
+        );
+
+        final restoredProfile = (await testDatabase.profilesDao.query().get())
+            .single;
+        expect(restoredProfile.currentGroupName, 'ChainA (2)');
+        expect(restoredProfile.selectedMap['Selector'], 'ChainA (2)');
+        final restoredRule = (await testDatabase.rulesDao
+                .queryProfileRules(1)
+                .get())
+            .single;
+        expect(restoredRule.ruleTarget, 'ChainA (2)');
+      },
+    );
+
+    test(
       'reassigns colliding primary key ids across profiles in merge mode',
       () async {
         final container = buildContainer();

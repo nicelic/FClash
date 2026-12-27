@@ -240,7 +240,7 @@ void main() {
       },
     );
 
-    test('caps dual multi-select at 10x10 and avoids name collisions', () {
+    test('caps dual multi-select at 10x10 and reports name conflicts', () {
       final raw = {
         'proxies': [
           for (var i = 0; i < 12; i++)
@@ -256,7 +256,7 @@ void main() {
           },
         ],
       };
-      final result = applyProxyChainsToConfig(raw, [
+      final conflictResult = applyProxyChainsWithMetadata(raw, [
         ProxyChain(
           id: 9,
           profileId: 1,
@@ -265,10 +265,225 @@ void main() {
           landingNodes: [for (var i = 0; i < 12; i++) 'l$i'],
         ),
       ]);
-      final groups = (result['proxy-groups'] as List)
+      expect(conflictResult.generatedGroupNames, isEmpty);
+      expect(
+        conflictResult.conflicts.map((c) => c.reason),
+        [ProxyChainConflictReason.conflictsWithGroup],
+      );
+      final groups = (conflictResult.config['proxy-groups'] as List)
           .cast<Map<String, dynamic>>();
-      final added = groups.firstWhere((g) => g['name'] == 'dup (2)');
-      expect((added['proxies'] as List), hasLength(100));
+      expect(groups.any((g) => g['name'] == 'dup (2)'), isFalse);
+
+      final limitResult = applyProxyChainsWithMetadata(raw, [
+        ProxyChain(
+          id: 10,
+          profileId: 1,
+          name: 'too-big',
+          relayNodes: [for (var i = 0; i < 12; i++) 'r$i'],
+          landingNodes: [for (var i = 0; i < 12; i++) 'l$i'],
+        ),
+      ]);
+      expect(limitResult.generatedGroupNames, isEmpty);
+      expect(
+        limitResult.conflicts.map((c) => c.reason),
+        [ProxyChainConflictReason.sideCountLimit],
+      );
+    });
+
+    test('trims proxy and group names and keeps references valid', () {
+      final raw = {
+        'proxies': [
+          {
+            'name': ' relay-a \r\n',
+            'type': 'ss',
+            'server': 'a.example',
+            'port': 443,
+          },
+          {
+            'name': '  exit-1\n',
+            'type': 'socks5',
+            'server': 'e1.example',
+            'port': 1080,
+          },
+        ],
+        'proxy-groups': [
+          {
+            'name': ' Main Group ',
+            'type': 'select',
+            'proxies': [' relay-a \r\n'],
+          },
+        ],
+        'rules': ['DOMAIN,example.com, Main Group ,no-resolve'],
+      };
+      final applied = applyProxyChainsWithMetadata(raw, const [
+        ProxyChain(
+          id: 3,
+          profileId: 1,
+          name: 'ChainTrim',
+          relayNodes: [' relay-a '],
+          landingNodes: ['exit-1\r\n'],
+        ),
+      ]);
+      expect(applied.conflicts, isEmpty);
+      final proxies = (applied.config['proxies'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(proxies[0]['name'], 'relay-a');
+      expect(proxies[1]['name'], 'exit-1');
+      final derived = proxies.last;
+      expect(derived['dialer-proxy'], 'relay-a');
+      expect(
+        formatProxyChainDisplayName(derived['name'] as String),
+        'exit-1 <- relay-a',
+      );
+      final groups = (applied.config['proxy-groups'] as List)
+          .cast<Map<String, dynamic>>();
+      expect(groups.first['name'], 'Main Group');
+      expect(groups.first['proxies'], ['relay-a', 'ChainTrim']);
+      expect(applied.config['rules'], [
+        'DOMAIN,example.com,Main Group,no-resolve',
+      ]);
+    });
+
+    test('supports multi-hop chains and blocks relay group cycles', () {
+      final raw = {
+        'proxies': [
+          {'name': 'p1', 'type': 'ss', 'server': '1.example', 'port': 443},
+          {'name': 'p2', 'type': 'ss', 'server': '2.example', 'port': 443},
+          {'name': 'p3', 'type': 'ss', 'server': '3.example', 'port': 443},
+        ],
+        'proxy-groups': [
+          {
+            'name': 'EntryGroup',
+            'type': 'select',
+            'proxies': ['p1'],
+          },
+          {
+            'name': 'OuterGroup',
+            'type': 'select',
+            'proxies': ['EntryGroup'],
+          },
+        ],
+      };
+      final applied = applyProxyChainsWithMetadata(raw, const [
+        ProxyChain(
+          id: 7,
+          profileId: 1,
+          name: 'TriHop',
+          relayNodes: ['EntryGroup'],
+          extraRelayHops: [
+            ['p2'],
+          ],
+          landingNodes: ['p3'],
+        ),
+      ]);
+      expect(applied.conflicts, isEmpty);
+      final groups = (applied.config['proxy-groups'] as List)
+          .cast<Map<String, dynamic>>();
+      // EntryGroup is the relay hop so TriHop must not be injected back into it.
+      expect(groups.firstWhere((g) => g['name'] == 'EntryGroup')['proxies'], [
+        'p1',
+      ]);
+      expect(groups.firstWhere((g) => g['name'] == 'OuterGroup')['proxies'], [
+        'EntryGroup',
+        'TriHop',
+      ]);
+      final tri = groups.firstWhere((g) => g['name'] == 'TriHop');
+      expect(tri['type'], 'select');
+      final proxies = (applied.config['proxies'] as List)
+          .cast<Map<String, dynamic>>();
+      final exitName = (tri['proxies'] as List).single as String;
+      final exitNode = proxies.firstWhere((p) => p['name'] == exitName);
+      final midName = exitNode['dialer-proxy'] as String;
+      final midNode = proxies.firstWhere((p) => p['name'] == midName);
+      expect(midNode['dialer-proxy'], 'EntryGroup');
+      expect(formatProxyChainDisplayName(midName), 'p2 <- EntryGroup');
+      expect(formatProxyChainDisplayName(exitName), 'p3 <- p2 <- EntryGroup');
+    });
+
+    test('prunes stale derived selections without index drift', () {
+      const profile = Profile(
+        id: 1,
+        label: 'P',
+        autoUpdateDuration: Duration.zero,
+        selectedMap: {
+          'ChainA': '${proxyChainDerivedPrefix}5_exit-1 <- relay-a',
+          'Other': 'DIRECT',
+        },
+      );
+      final switchedToAuto = pruneStaleProxyChainSelections(
+        profile,
+        chainId: 5,
+        chainName: 'ChainA',
+        validDerivedNames: const {
+          '${proxyChainDerivedPrefix}5_exit-1 <- relay-a',
+          '${proxyChainDerivedPrefix}5_exit-2 <- relay-a',
+        },
+        isSelectGroup: false,
+      );
+      expect(switchedToAuto.selectedMap, {'Other': 'DIRECT'});
+
+      final editedSingle = pruneStaleProxyChainSelections(
+        profile,
+        chainId: 5,
+        chainName: 'ChainA',
+        validDerivedNames: const {
+          '${proxyChainDerivedPrefix}5_exit-2 <- relay-a',
+        },
+        isSelectGroup: true,
+      );
+      expect(editedSingle.selectedMap, {'Other': 'DIRECT'});
+    });
+
+    test('validates multi-hop bounds, groups, and derived conflicts', () {
+      final raw = {
+        'proxies': [
+          {
+            'name': '${proxyChainDerivedPrefix}99_x',
+            'type': 'ss',
+            'server': 'x',
+            'port': 443,
+          },
+          {'name': 'r1', 'type': 'ss', 'server': 'r1', 'port': 443},
+          {'name': 'l1', 'type': 'ss', 'server': 'l1', 'port': 443},
+        ],
+        'proxy-groups': [
+          {
+            'name': 'G1',
+            'type': 'select',
+            'proxies': ['r1'],
+          },
+        ],
+      };
+      expect(
+        extractAllRawProxyNames(raw),
+        contains('${proxyChainDerivedPrefix}99_x'),
+      );
+      expect(
+        validateProxyChainFields(
+          const ProxyChain(
+            id: 1,
+            profileId: 1,
+            name: 'BadGroupHop',
+            relayNodes: ['r1'],
+            extraRelayHops: [
+              ['G1'],
+            ],
+            landingNodes: ['l1'],
+          ),
+          existingChainNames: const {},
+          rawProxyAllNames: extractAllRawProxyNames(raw),
+          rawGroupNames: extractRawGroupNames(raw),
+        ),
+        ProxyChainValidationError.groupNotAllowedInHop,
+      );
+      expect(
+        canSetProxyChainHopCounts(const [5, 5, 4]),
+        isTrue,
+      );
+      expect(
+        canSetProxyChainHopCounts(const [5, 5, 5]),
+        isFalse,
+      );
     });
   });
 
@@ -446,8 +661,17 @@ void main() {
       expect(result.skippedEmptySubscription, isFalse);
       expect(result.skippedSuspiciousShrink, isTrue);
       expect(result.isSkipped, isTrue);
+      expect(result.availableNodeCount, 2);
       expect(result.keptChains, [chain]);
       expect(result.removedChains, isEmpty);
+
+      final forced = reconcileProxyChains(
+        chains: const [chain],
+        availableProxyNames: const {'new-a', 'new-b'},
+        allowTinyReplace: true,
+      );
+      expect(forced.skippedSuspiciousShrink, isFalse);
+      expect(forced.removedChains, [chain]);
     });
   });
 }

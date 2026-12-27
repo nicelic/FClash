@@ -969,7 +969,6 @@ Map<String, Map<String, dynamic>> extractRawProxyMap(
 })
 _buildChainDerivedProxies({
   required ProxyChain chain,
-  required String groupName,
   required Map<String, Map<String, dynamic>> proxyMap,
   required Set<String> availableProxyNames,
   required Set<String> availableEntryGroupNames,
@@ -1143,7 +1142,6 @@ Set<String> computeProxyChainDerivedNames(
   }
   final built = _buildChainDerivedProxies(
     chain: chain,
-    groupName: chain.name.trim(),
     proxyMap: proxyMap,
     availableProxyNames: proxyMap.keys.toSet(),
     availableEntryGroupNames: extractSelectableRelayGroupNames(normalized),
@@ -1267,7 +1265,6 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
 
     final built = _buildChainDerivedProxies(
       chain: chain,
-      groupName: groupName,
       proxyMap: proxyMap,
       availableProxyNames: availableNames,
       availableEntryGroupNames: selectableRelayGroups,

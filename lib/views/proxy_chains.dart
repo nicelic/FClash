@@ -402,7 +402,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   @override
   void didUpdateWidget(covariant _ProxyChainCard oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.chain != widget.chain) {
+    if (oldWidget.chain != widget.chain && !_saving) {
       if (!widget.expanded || !_dirty) {
         _resetFromWidget();
       } else {
