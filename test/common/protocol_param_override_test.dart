@@ -567,20 +567,23 @@ proxies: *all_nodes
           ),
         );
 
-        final updated = applyProtocolParamOverridesToProviders({
-          'proxy-providers': {
-            'single': {
-              'type': 'http',
-              'Override': {'override_expr': '.udp = true'},
-            },
-            'multi': {
-              'type': 'file',
-              'override': {
-                'override-expr': ['.name = "x"', null],
+        final updated = applyProtocolParamOverridesToProviders(
+          {
+            'proxy-providers': {
+              'single': {
+                'type': 'http',
+                'Override': {'override_expr': '.udp = true'},
+              },
+              'multi': {
+                'type': 'file',
+                'override': {
+                  'override-expr': ['.name = "x"', null],
+                },
               },
             },
           },
-        }, [hy1OnlyConn]);
+          [hy1OnlyConn],
+        );
         final providers = updated['proxy-providers'] as Map<String, dynamic>;
         final singleExprs =
             ((providers['single'] as Map)['override'] as Map)['override-expr']

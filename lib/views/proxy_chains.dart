@@ -84,8 +84,7 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
       return null;
     }
     // Guard against profile switches while save was in flight.
-    final isSameProfile =
-        ref.read(currentProfileIdProvider) == saved.profileId;
+    final isSameProfile = ref.read(currentProfileIdProvider) == saved.profileId;
     setState(() {
       if (isNew &&
           _newDraft?.profileId == saved.profileId &&
@@ -767,8 +766,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                   if (udpMismatch) ...[
                                     const SizedBox(height: 8),
                                     _HintBanner(
-                                      text: appLocalizations
-                                          .proxyChainUdpWarning,
+                                      text:
+                                          appLocalizations.proxyChainUdpWarning,
                                       isWarning: true,
                                     ),
                                   ],
@@ -791,8 +790,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                       key: ValueKey(_strategy),
                                       initialValue: _strategy,
                                       decoration: InputDecoration(
-                                        labelText: appLocalizations
-                                            .proxyChainStrategy,
+                                        labelText:
+                                            appLocalizations.proxyChainStrategy,
                                         isDense: true,
                                       ),
                                       items: [

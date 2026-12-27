@@ -3811,7 +3811,7 @@ final class RawProfileConfigProvider
   }
 }
 
-String _$rawProfileConfigHash() => r'ad9d543afb605b5702386f3b6daec1ee926785ba';
+String _$rawProfileConfigHash() => r'283b66e216b814814aaac9def59135198ade9619';
 
 final class RawProfileConfigFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<Map<String, dynamic>>, int> {

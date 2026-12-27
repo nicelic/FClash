@@ -367,7 +367,9 @@ proxies:
             ],
           },
         );
-        when(() => core.validateProxies(any())).thenAnswer((_) async => const []);
+        when(
+          () => core.validateProxies(any()),
+        ).thenAnswer((_) async => const []);
         final container = buildContainer([profile]);
         final action = container.read(profilesActionProvider.notifier);
 

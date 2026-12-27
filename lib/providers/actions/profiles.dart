@@ -815,7 +815,10 @@ class ProfilesAction extends _$ProfilesAction {
           .read(setupActionProvider.notifier)
           .applyProfileNow(silence: silence, force: true);
     }
-    final label = ref.read(profilesProvider.notifier).labeled(profile).realLabel;
+    final label = ref
+        .read(profilesProvider.notifier)
+        .labeled(profile)
+        .realLabel;
     await ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
       ProviderKind.proxy,
       {label},
@@ -1227,8 +1230,9 @@ class ProfilesAction extends _$ProfilesAction {
     if (isExists) {
       await profileFile.safeDelete(recursive: true);
     }
-    await File(await appPath.getRawProfilePath(profileId.toString()))
-        .safeDelete();
+    await File(
+      await appPath.getRawProfilePath(profileId.toString()),
+    ).safeDelete();
     ref.read(profileContentVersionProvider.notifier).remove(profileId);
     final memberDir = Directory(await appPath.getGroupMemberDirPath(profileId));
     if (await memberDir.exists()) {
@@ -1964,9 +1968,9 @@ class ProfilesAction extends _$ProfilesAction {
         if (message.isNotEmpty) {
           throw MessageException(message);
         }
-        await File(cachePath).writeAsStringAtomically(
-          await tempFile.readAsString(),
-        );
+        await File(
+          cachePath,
+        ).writeAsStringAtomically(await tempFile.readAsString());
       } finally {
         await tempFile.safeDelete();
       }
@@ -2003,7 +2007,9 @@ class ProfilesAction extends _$ProfilesAction {
       );
       return;
     }
-    final cached = File(await appPath.getGroupMemberPath(sourceGroupId, member.id));
+    final cached = File(
+      await appPath.getGroupMemberPath(sourceGroupId, member.id),
+    );
     if (!await cached.exists()) {
       throw MessageException(currentAppLocalizations.importConfigInvalid);
     }

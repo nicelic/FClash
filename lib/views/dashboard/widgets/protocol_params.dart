@@ -18,8 +18,7 @@ class ProtocolParamsCard extends ConsumerWidget {
     final profile = ref.watch(currentProfileProvider);
     // Only custom profiles are unsupported; decrypted age subscriptions and
     // plaintext group profiles share the same YAML override flow.
-    final isSupported =
-        profile != null && profile.type != ProfileType.custom;
+    final isSupported = profile != null && profile.type != ProfileType.custom;
     final rules = isSupported
         ? (ref.watch(protocolParamOverridesProvider(profile.id)).value ??
               const [])

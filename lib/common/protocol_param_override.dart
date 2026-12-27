@@ -1056,7 +1056,8 @@ ProtocolParamPatchResult patchYamlProtocolParams(
 
   for (final item in proxiesNode.nodes) {
     if (item is! YamlMap) {
-      if (item.span.end.offset >= listStart && item.span.end.offset <= listEnd) {
+      if (item.span.end.offset >= listStart &&
+          item.span.end.offset <= listEnd) {
         if (item.span.end.offset > seqCursor) {
           seqCursor = item.span.end.offset;
         }
@@ -1201,7 +1202,8 @@ Map<String, String>? _desiredEntriesForProxy(
     final parsed = _parsePlainOverrideScalar(value);
     final matchingKeys = [
       for (final existingKey in next.keys)
-        if (normalizeProtocolYamlKey(existingKey.toString()) == key) existingKey,
+        if (normalizeProtocolYamlKey(existingKey.toString()) == key)
+          existingKey,
     ];
     if (matchingKeys.isEmpty) {
       next[key] = parsed;
@@ -1310,7 +1312,10 @@ List<_YamlEntry> _findDirectEntries(YamlMap map, String canonicalKey) {
     final keyValue = rawKey is YamlNode ? rawKey.value : rawKey;
     if (keyValue != null &&
         normalizeProtocolYamlKey(keyValue.toString()) == canonicalKey) {
-      matches.add((key: rawKey is YamlNode ? rawKey : null, value: entry.value));
+      matches.add((
+        key: rawKey is YamlNode ? rawKey : null,
+        value: entry.value,
+      ));
     }
   }
   return matches;
@@ -1384,7 +1389,9 @@ dynamic _yamlNodeToPlain(YamlNode node, [Set<YamlMap>? activeMerges]) {
     return node.value;
   }
   if (node is YamlList) {
-    return [for (final item in node.nodes) _yamlNodeToPlain(item, activeMerges)];
+    return [
+      for (final item in node.nodes) _yamlNodeToPlain(item, activeMerges),
+    ];
   }
   if (node is YamlMap) {
     final seen = activeMerges ?? Set<YamlMap>.identity();

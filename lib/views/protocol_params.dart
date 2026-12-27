@@ -189,9 +189,7 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
   void _handleCancel(ProtocolParamOverride item, {required bool isNew}) {
     setState(() {
       final draft = _drafts[item.protocol];
-      if (isNew &&
-          draft?.profileId == item.profileId &&
-          draft?.id == item.id) {
+      if (isNew && draft?.profileId == item.profileId && draft?.id == item.id) {
         _drafts.remove(item.protocol);
       }
       if (ref.read(currentProfileIdProvider) == item.profileId &&
@@ -218,8 +216,7 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     if (!mounted) {
       return null;
     }
-    final isSameProfile =
-        ref.read(currentProfileIdProvider) == saved.profileId;
+    final isSameProfile = ref.read(currentProfileIdProvider) == saved.profileId;
     if (result.status == ProtocolParamSaveStatus.rolledBack) {
       final message = appLocalizations.protocolParamsSavedRolledBack(
         targetProfileLabel,
@@ -326,8 +323,7 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     final profile = ref.watch(currentProfileProvider);
     // Do not gate on profile.ageSecretKey; decrypted URL profiles and group
     // profiles store plaintext YAML and are validated against actual file bytes.
-    final isSupported =
-        profile != null && profile.type != ProfileType.custom;
+    final isSupported = profile != null && profile.type != ProfileType.custom;
     final contentVersion = isSupported
         ? ref.watch(
             profileContentVersionProvider.select(
@@ -354,8 +350,7 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     final proxyCounts = <ProtocolParamType, int>{
       for (final protocol in ProtocolParamType.values)
         protocol:
-            (baseCounts[protocol] ?? 0) +
-            (cacheResult?.counts[protocol] ?? 0),
+            (baseCounts[protocol] ?? 0) + (cacheResult?.counts[protocol] ?? 0),
     };
     final rawConfigLoading =
         isSupported &&
@@ -453,7 +448,8 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
                         children: [
                           Expanded(
                             child: Text(
-                              appLocalizations.protocolParamsRawConfigLoadFailed,
+                              appLocalizations
+                                  .protocolParamsRawConfigLoadFailed,
                               style: context.textTheme.bodySmall?.copyWith(
                                 color: context.colorScheme.onErrorContainer,
                               ),

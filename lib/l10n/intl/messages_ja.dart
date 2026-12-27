@@ -170,15 +170,15 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m68(count, matched) => "${count} 項目設定 · ${matched} ノード一致";
 
   static String m69(protocol) =>
-      "${protocol} のパラメーター変更ルールを削除しますか？現在のファイル内の値は元に戻らず、次回の購読更新時に既定値へ戻ります。";
+      "${protocol} のパラメーター変更ルールを削除しますか？自動上書きは停止しますが、現在のファイル内の値は元に戻らず、ホットリロードも行われません。";
 
   static String m70(max) => "許容範囲を超えています（最大 ${max}）";
 
-  static String m71(value) => "整数のみ（既定値 ${value}）";
+  static String m71(value) => "整数のみ（空欄・0 は未生成、参考 ${value}）";
 
-  static String m72(value) => "単位 ms（既定値 ${value}）";
+  static String m72(value) => "単位 ms（空欄・0 は未生成、参考 ${value}）";
 
-  static String m73(value) => "単位 MB（既定値 ${value}）";
+  static String m73(value) => "単位 MiB（空欄・0 は未生成、参考 ${value}）";
 
   static String m74(bytes) => "→ ${bytes} B";
 
@@ -191,59 +191,72 @@ class MessageLookup extends MessageLookupByLibrary {
   static String m78(modified, matched) =>
       "${modified} / ${matched} ノードを更新して再読み込みしました";
 
-  static String m79(matched) => "ルールを保存しました（${matched} ノード一致、変更なし）";
+  static String m79(profile, modified, matched) =>
+      "${profile}: ${modified} / ${matched} ノードを更新して再読み込みしました";
 
-  static String m80(label, profiles) =>
+  static String m80(matched) => "ルールを保存しました（${matched} ノード一致、変更なし）";
+
+  static String m81(profile, matched) =>
+      "${profile}: ルールを保存して再読み込みしました（${matched} ノード一致、変更なし）";
+
+  static String m82(profile, modified, matched) =>
+      "${profile}: ${modified} / ${matched} ノードを更新し、参照中のプロファイルへ反映しました";
+
+  static String m83(profile) => "ホットリロードに失敗したため、${profile} のファイルとルールを元に戻しました";
+
+  static String m84(count) => "+${count} 個の外部ソース未取得";
+
+  static String m85(label, profiles) =>
       "${label} は ${profiles} でまだ使用されており、削除するとそれらが正常に動作しなくなります。削除してもよろしいですか？";
 
-  static String m81(count, label) =>
+  static String m86(count, label) =>
       "${Intl.plural(count, other: 'プロキシ ${label} 件')}";
 
-  static String m82(name, count) => "${name} など${count}件のプロキシ";
+  static String m87(name, count) => "${name} など${count}件のプロキシ";
 
-  static String m83(removed) =>
+  static String m88(removed) =>
       "次のプロキシが削除されます：${removed}。名前を変えた行は新しいプロキシとして扱われ、削除されたプロキシを参照するカスタムプロファイルでは見つからないと表示されます。適用しますか？";
 
-  static String m84(removed, added) =>
+  static String m89(removed, added) =>
       "次のプロキシが削除されます：${removed}。次のプロキシが追加されます：${added}。名前を変えた行は新しいプロキシとして扱われ、削除されたプロキシを参照するカスタムプロファイルでは見つからないと表示されます。適用しますか？";
 
-  static String m85(names) => "利用可能なノードがないため自動削除しました: ${names}。";
+  static String m90(names) => "利用可能なノードがないため自動削除しました: ${names}。";
 
-  static String m86(count) => "${count} 件のチェーン";
+  static String m91(count) => "${count} 件のチェーン";
 
-  static String m87(name) => "チェーンプロキシ「${name}」を削除して選択履歴も消去しますか？";
+  static String m92(name) => "チェーンプロキシ「${name}」を削除して選択履歴も消去しますか？";
 
-  static String m88(details) => "存在しないノードを削除しました: ${details}。";
+  static String m93(details) => "存在しないノードを削除しました: ${details}。";
 
-  static String m89(count) => "${count} 件選択中";
+  static String m94(count) => "${count} 件選択中";
 
-  static String m90(label) =>
+  static String m95(label) =>
       "${label} はこのプロファイルのルール、プロキシグループ、ダイヤラープロキシ、DNS または NTP からまだ参照されており、削除するとそれらの参照は無効になります。削除してもよろしいですか？";
 
-  static String m91(count, label) =>
+  static String m96(count, label) =>
       "${Intl.plural(count, other: 'ルール ${label} 件')}";
 
-  static String m92(appName) => "${appName}（セーフモード）";
+  static String m97(appName) => "${appName}（セーフモード）";
 
-  static String m93(count) => "${count} 秒";
+  static String m98(count) => "${count} 秒";
 
-  static String m94(count) => "${count} 件が有効";
+  static String m99(count) => "${count} 件が有効";
 
-  static String m95(count) => "${count} 件選択中";
+  static String m100(count) => "${count} 件選択中";
 
-  static String m96(time) => "${time} に検査";
+  static String m101(time) => "${time} に検査";
 
-  static String m97(count) => "設定 ${count} 件";
+  static String m102(count) => "設定 ${count} 件";
 
-  static String m98(link) => "${link} からプロキシを読み取れませんでした";
+  static String m103(link) => "${link} からプロキシを読み取れませんでした";
 
-  static String m99(label) => "${label}は1項目のみ指定できます";
+  static String m104(label) => "${label}は1項目のみ指定できます";
 
-  static String m100(label) => "${label}はURLである必要があります";
+  static String m105(label) => "${label}はURLである必要があります";
 
-  static String m101(count) => "${count} 年前";
+  static String m106(count) => "${count} 年前";
 
-  static String m102(count) => "${count} 年前";
+  static String m107(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -1441,23 +1454,29 @@ class MessageLookup extends MessageLookupByLibrary {
       "負の値は使用できません",
     ),
     "protocolParamsErrorOutOfRange": m70,
+    "protocolParamsErrorTooSmall": MessageLookupByLibrary.simpleMessage(
+      "四捨五入で 0 になります（0 で未生成、または 0.05 以上を入力）",
+    ),
     "protocolParamsFileMissing": MessageLookupByLibrary.simpleMessage(
       "プロファイルファイルが存在しません",
     ),
     "protocolParamsHintIntDefault": m71,
     "protocolParamsHintMillisDefault": m72,
     "protocolParamsHintRate": MessageLookupByLibrary.simpleMessage(
-      "単位 MB/s（入力不要）",
+      "単位 MB/s（空欄・0 は未生成）",
     ),
     "protocolParamsHintWindow": MessageLookupByLibrary.simpleMessage(
-      "単位 MB（0 は既定値）",
+      "単位 MiB（空欄・0 は未生成）",
     ),
     "protocolParamsHintWindowDefault": m73,
+    "protocolParamsHysteriaSingleWindowTip": MessageLookupByLibrary.simpleMessage(
+      "注意: 無改変の mihomo 1.19.35 では recv-window が未設定または 0 の場合、recv-window-conn 単体は適用されません。",
+    ),
     "protocolParamsHysteriaWindowTip": MessageLookupByLibrary.simpleMessage(
-      "mihomo では recv-window-conn はストリーム、recv-window は接続ウィンドウです。既存の up-speed / down-speed も同期更新されます。",
+      "mihomo では recv-window-conn はストリーム、recv-window は接続ウィンドウです。既存の up-speed / down-speed（merge アンカー含む）も同期更新されます。",
     ),
     "protocolParamsLeaveBlankHint": MessageLookupByLibrary.simpleMessage(
-      "数値欄を空にすると既存の値を維持します。速度・ストリーム数・cwnd に 0 を入力した場合は未設定扱いとなり、ルールを削除してもファイルは元に戻りません。",
+      "数値欄は空欄または 0 で未生成となり既存の値を変更しません。プロトコルスイッチはルール追加後に常に強制書き込みします。削除してもファイル復元・リロードは行いません。",
     ),
     "protocolParamsNoProfile": MessageLookupByLibrary.simpleMessage(
       "先にプロファイルを選択してください",
@@ -1465,40 +1484,50 @@ class MessageLookup extends MessageLookupByLibrary {
     "protocolParamsPreviewBytes": m74,
     "protocolParamsPreviewRate": m75,
     "protocolParamsPreviewRateRounded": m76,
+    "protocolParamsRawConfigLoadFailed": MessageLookupByLibrary.simpleMessage(
+      "ノード数の読み込みに失敗しました（再試行）",
+    ),
     "protocolParamsRuleCount": m77,
     "protocolParamsSavedModified": m78,
-    "protocolParamsSavedNoChange": m79,
+    "protocolParamsSavedModifiedProfile": m79,
+    "protocolParamsSavedNoChange": m80,
+    "protocolParamsSavedNoChangeProfile": m81,
+    "protocolParamsSavedProfileUnavailable":
+        MessageLookupByLibrary.simpleMessage("プロファイルが変更または削除されたため保存しませんでした"),
+    "protocolParamsSavedProviderRefreshed": m82,
     "protocolParamsSavedReloadFailed": MessageLookupByLibrary.simpleMessage(
       "ファイルへ保存しましたが再読み込みに失敗しました。コアを再起動してください",
     ),
+    "protocolParamsSavedRolledBack": m83,
+    "protocolParamsUncachedProviders": m84,
     "protocolParamsUnsavedBadge": MessageLookupByLibrary.simpleMessage("未保存"),
     "protocolParamsYamlInvalid": MessageLookupByLibrary.simpleMessage(
       "YAML の解析に失敗したため変更しませんでした",
     ),
     "protocolParamsZeroRttTip": MessageLookupByLibrary.simpleMessage(
-      "既定でオン。一部サーバーで接続に失敗する場合はオフにしてください",
+      "ShadowQUIC ルール追加後は常に書き込みます。一部サーバーで 0-RTT に問題がある場合はオフにしてください。",
     ),
     "protocolVersion": MessageLookupByLibrary.simpleMessage("プロトコルバージョン"),
-    "providerInUse": m80,
+    "providerInUse": m85,
     "providerUrlTip": MessageLookupByLibrary.simpleMessage("リモートリソースのみ対応しています"),
     "providers": MessageLookupByLibrary.simpleMessage("外部リソース"),
     "provinceOrCity": MessageLookupByLibrary.simpleMessage("都道府県 / 市区町村"),
     "proxies": MessageLookupByLibrary.simpleMessage("プロキシ"),
-    "proxiesCount": m81,
+    "proxiesCount": m86,
     "proxiesEmpty": MessageLookupByLibrary.simpleMessage("プロキシが空です"),
-    "proxiesProfileLabel": m82,
-    "proxiesRemovedTip": m83,
-    "proxiesReplacedTip": m84,
+    "proxiesProfileLabel": m87,
+    "proxiesRemovedTip": m88,
+    "proxiesReplacedTip": m89,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("チェーンを追加"),
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "どちらか一方に 2 つ以上のノードを選ぶと、mihomo は下の設定で URL ヘルスチェックを必須で有効にします。",
     ),
-    "proxyChainAutoRemovedTip": m85,
-    "proxyChainCount": m86,
+    "proxyChainAutoRemovedTip": m90,
+    "proxyChainCount": m91,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "カスタムプロファイルでは編集画面から直接 dialer-proxy を設定してください。",
     ),
-    "proxyChainDeleteConfirm": m87,
+    "proxyChainDeleteConfirm": m92,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "両側で複数選択する場合は各最大 10 件です。追加するには反対側のノードを減らしてください。",
     ),
@@ -1532,13 +1561,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNoProfile": MessageLookupByLibrary.simpleMessage(
       "先にプロファイルを追加または選択してください",
     ),
-    "proxyChainNodesPrunedTip": m88,
+    "proxyChainNodesPrunedTip": m93,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "中継ノードと出口ノードをそれぞれ 1 つ以上選択してください",
     ),
     "proxyChainRelayNodes": MessageLookupByLibrary.simpleMessage("中継ノード"),
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage("ノードを選択"),
-    "proxyChainSelectedCount": m89,
+    "proxyChainSelectedCount": m94,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "中継と出口が各 1 ノードの場合、自動 URL チェックは行いません。",
     ),
@@ -1568,7 +1597,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChains": MessageLookupByLibrary.simpleMessage("チェーンプロキシ"),
     "proxyGroup": MessageLookupByLibrary.simpleMessage("プロキシグループ"),
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage("プロキシグループが空です"),
-    "proxyGroupInUse": m90,
+    "proxyGroupInUse": m95,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "プロキシグループ名が重複しています",
     ),
@@ -1778,10 +1807,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "ルールは対応する種類で始めてください。例：DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("ルール"),
-    "rulesCount": m91,
+    "rulesCount": m96,
     "runTime": MessageLookupByLibrary.simpleMessage("起動時間"),
     "safeMode": MessageLookupByLibrary.simpleMessage("セーフモード"),
-    "safeModeAppTitle": m92,
+    "safeModeAppTitle": m97,
     "save": MessageLookupByLibrary.simpleMessage("保存"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("変更を保存しますか？"),
     "script": MessageLookupByLibrary.simpleMessage("スクリプト"),
@@ -1791,9 +1820,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "scrollToSelected": MessageLookupByLibrary.simpleMessage("選択項目へスクロール"),
     "search": MessageLookupByLibrary.simpleMessage("検索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m93,
+    "secondsCount": m98,
     "secretKey": MessageLookupByLibrary.simpleMessage("キー"),
-    "sectionsInEffect": m94,
+    "sectionsInEffect": m99,
     "selectAll": MessageLookupByLibrary.simpleMessage("すべて選択"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("プロファイルを選択"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("プロキシを選択"),
@@ -1806,13 +1835,13 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("サブルールを選択してください"),
     "selected": MessageLookupByLibrary.simpleMessage("選択済み"),
-    "selectedCountTitle": m95,
+    "selectedCountTitle": m100,
     "server": MessageLookupByLibrary.simpleMessage("サーバー"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("利用可能"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("ブロック済み"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("検査"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("すべて検査"),
-    "serviceCheckedAt": m96,
+    "serviceCheckedAt": m101,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("近日提供予定"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage(
       "許可されていない ISP",
@@ -1827,8 +1856,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "serviceUnsupportedRegion": MessageLookupByLibrary.simpleMessage("対象外の地域"),
     "settingEntries": MessageLookupByLibrary.simpleMessage("設定項目"),
     "settings": MessageLookupByLibrary.simpleMessage("設定"),
-    "settingsCount": m97,
-    "shareLinkUnreadable": m98,
+    "settingsCount": m102,
+    "shareLinkUnreadable": m103,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage(
       "リンクからプロキシを読み取れませんでした",
     ),
@@ -1856,7 +1885,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "ここにはリンクを 1 つだけ入力してください。複数の場合は一覧のクイック編集を使ってください",
     ),
-    "singleValueTip": m99,
+    "singleValueTip": m104,
     "size": MessageLookupByLibrary.simpleMessage("サイズ"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage("証明書の検証をスキップ"),
     "skipDomain": MessageLookupByLibrary.simpleMessage("スキップするドメイン"),
@@ -1975,7 +2004,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("アップロード"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("アップロード帯域幅"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m100,
+    "urlTip": m105,
     "useHosts": MessageLookupByLibrary.simpleMessage("Hostsを使用"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("システムのHostsを使用"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("使用済みトラフィック"),
@@ -1998,8 +2027,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "システムに書き込むを有効にするとシステムクロックも設定します。Android では無視されます。",
     ),
-    "yearsAgo": m101,
-    "yearsAgoShort": m102,
+    "yearsAgo": m106,
+    "yearsAgoShort": m107,
     "yes": MessageLookupByLibrary.simpleMessage("はい"),
     "zhCN": MessageLookupByLibrary.simpleMessage("簡体字中国語"),
   };

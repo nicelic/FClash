@@ -8757,10 +8757,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Delete the parameter override rule for {protocol}? Current values in the profile file will not be reverted and will reset on the next subscription update.`
+  /// `Delete the parameter override rule for {protocol}? Automatic overrides stop, existing values in the profile file are not reverted, and no hot reload is triggered.`
   String protocolParamsDeleteConfirm(Object protocol) {
     return Intl.message(
-      'Delete the parameter override rule for $protocol? Current values in the profile file will not be reverted and will reset on the next subscription update.',
+      'Delete the parameter override rule for $protocol? Automatic overrides stop, existing values in the profile file are not reverted, and no hot reload is triggered.',
       name: 'protocolParamsDeleteConfirm',
       desc: '',
       args: [protocol],
@@ -8797,50 +8797,128 @@ class AppLocalizations {
     );
   }
 
-  /// `MB/s, digits only`
+  /// `{profile}: updated {modified} / {matched} nodes and reloaded`
+  String protocolParamsSavedModifiedProfile(
+    Object profile,
+    Object modified,
+    Object matched,
+  ) {
+    return Intl.message(
+      '$profile: updated $modified / $matched nodes and reloaded',
+      name: 'protocolParamsSavedModifiedProfile',
+      desc: '',
+      args: [profile, modified, matched],
+    );
+  }
+
+  /// `{profile}: rule saved ({matched} matched, file unchanged) and reloaded`
+  String protocolParamsSavedNoChangeProfile(Object profile, Object matched) {
+    return Intl.message(
+      '$profile: rule saved ($matched matched, file unchanged) and reloaded',
+      name: 'protocolParamsSavedNoChangeProfile',
+      desc: '',
+      args: [profile, matched],
+    );
+  }
+
+  /// `{profile}: updated {modified} / {matched} nodes and refreshed referencing profiles`
+  String protocolParamsSavedProviderRefreshed(
+    Object profile,
+    Object modified,
+    Object matched,
+  ) {
+    return Intl.message(
+      '$profile: updated $modified / $matched nodes and refreshed referencing profiles',
+      name: 'protocolParamsSavedProviderRefreshed',
+      desc: '',
+      args: [profile, modified, matched],
+    );
+  }
+
+  /// `Hot reload failed; rolled back {profile} file and rule`
+  String protocolParamsSavedRolledBack(Object profile) {
+    return Intl.message(
+      'Hot reload failed; rolled back $profile file and rule',
+      name: 'protocolParamsSavedRolledBack',
+      desc: '',
+      args: [profile],
+    );
+  }
+
+  /// `Profile changed or unavailable; changes were not saved`
+  String get protocolParamsSavedProfileUnavailable {
+    return Intl.message(
+      'Profile changed or unavailable; changes were not saved',
+      name: 'protocolParamsSavedProfileUnavailable',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `+{count} external pending`
+  String protocolParamsUncachedProviders(Object count) {
+    return Intl.message(
+      '+$count external pending',
+      name: 'protocolParamsUncachedProviders',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Failed to read node count; retry`
+  String get protocolParamsRawConfigLoadFailed {
+    return Intl.message(
+      'Failed to read node count; retry',
+      name: 'protocolParamsRawConfigLoadFailed',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `MB/s; blank or 0 omits`
   String get protocolParamsHintRate {
     return Intl.message(
-      'MB/s, digits only',
+      'MB/s; blank or 0 omits',
       name: 'protocolParamsHintRate',
       desc: '',
       args: [],
     );
   }
 
-  /// `MB, digits only (0 = default)`
+  /// `MiB; blank or 0 omits`
   String get protocolParamsHintWindow {
     return Intl.message(
-      'MB, digits only (0 = default)',
+      'MiB; blank or 0 omits',
       name: 'protocolParamsHintWindow',
       desc: '',
       args: [],
     );
   }
 
-  /// `MB, digits only (default {value})`
+  /// `MiB; blank or 0 omits (core ref {value})`
   String protocolParamsHintWindowDefault(Object value) {
     return Intl.message(
-      'MB, digits only (default $value)',
+      'MiB; blank or 0 omits (core ref $value)',
       name: 'protocolParamsHintWindowDefault',
       desc: '',
       args: [value],
     );
   }
 
-  /// `Integer only, default {value}`
+  /// `Integer; blank or 0 omits (core ref {value})`
   String protocolParamsHintIntDefault(Object value) {
     return Intl.message(
-      'Integer only, default $value',
+      'Integer; blank or 0 omits (core ref $value)',
       name: 'protocolParamsHintIntDefault',
       desc: '',
       args: [value],
     );
   }
 
-  /// `ms, digits only (default {value})`
+  /// `ms; blank or 0 omits (core ref {value})`
   String protocolParamsHintMillisDefault(Object value) {
     return Intl.message(
-      'ms, digits only (default $value)',
+      'ms; blank or 0 omits (core ref $value)',
       name: 'protocolParamsHintMillisDefault',
       desc: '',
       args: [value],
@@ -8927,30 +9005,50 @@ class AppLocalizations {
     );
   }
 
-  /// `On by default; turn off if a server rejects 0-RTT handshakes`
+  /// `Value rounds to 0 (enter 0 to omit, or at least 0.05)`
+  String get protocolParamsErrorTooSmall {
+    return Intl.message(
+      'Value rounds to 0 (enter 0 to omit, or at least 0.05)',
+      name: 'protocolParamsErrorTooSmall',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Always written once a ShadowQUIC rule is added; turn off if a server rejects 0-RTT handshakes.`
   String get protocolParamsZeroRttTip {
     return Intl.message(
-      'On by default; turn off if a server rejects 0-RTT handshakes',
+      'Always written once a ShadowQUIC rule is added; turn off if a server rejects 0-RTT handshakes.',
       name: 'protocolParamsZeroRttTip',
       desc: '',
       args: [],
     );
   }
 
-  /// `In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields are updated in sync.`
+  /// `In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields (including merge anchors) are updated in sync.`
   String get protocolParamsHysteriaWindowTip {
     return Intl.message(
-      'In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields are updated in sync.',
+      'In mihomo, recv-window-conn maps to stream window and recv-window to connection window. Existing up-speed / down-speed fields (including merge anchors) are updated in sync.',
       name: 'protocolParamsHysteriaWindowTip',
       desc: '',
       args: [],
     );
   }
 
-  /// `Leave number fields blank to keep existing values. Entering 0 for rate/streams/cwnd leaves them unset. Deleting a rule does not revert the file.`
+  /// `Note: unpatched mihomo 1.19.35 ignores recv-window-conn alone when recv-window is omitted or 0. Set recv-window too if needed.`
+  String get protocolParamsHysteriaSingleWindowTip {
+    return Intl.message(
+      'Note: unpatched mihomo 1.19.35 ignores recv-window-conn alone when recv-window is omitted or 0. Set recv-window too if needed.',
+      name: 'protocolParamsHysteriaSingleWindowTip',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Blank or 0 omits every numeric field without touching existing values. Protocol switches are always written when a rule exists. Deleting a rule neither reverts the file nor reloads.`
   String get protocolParamsLeaveBlankHint {
     return Intl.message(
-      'Leave number fields blank to keep existing values. Entering 0 for rate/streams/cwnd leaves them unset. Deleting a rule does not revert the file.',
+      'Blank or 0 omits every numeric field without touching existing values. Protocol switches are always written when a rule exists. Deleting a rule neither reverts the file nor reloads.',
       name: 'protocolParamsLeaveBlankHint',
       desc: '',
       args: [],
