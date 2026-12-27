@@ -64,6 +64,9 @@ func isLoopLogMessage(lower string) bool {
 }
 
 func hasLoopLogMessage(payload string) bool {
+	if len(payload) < len("proxy loop") {
+		return false
+	}
 	return containsFoldASCII(payload, "reject loopback connection") ||
 		containsFoldASCII(payload, "dialer loop") ||
 		containsFoldASCII(payload, "proxy loop")

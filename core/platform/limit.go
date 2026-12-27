@@ -13,8 +13,9 @@ import (
 )
 
 const (
-	fdPressureWindow = 10 * time.Millisecond
-	fallbackFdLimit  = 1024
+	fdPressureWindow        = 100 * time.Millisecond
+	fdPressureBlockedWindow = 10 * time.Millisecond
+	fallbackFdLimit         = 1024
 	// A sanity bound for RLIMIT_NOFILE. RLIM_INFINITY does not fit an int on
 	// 32-bit ABIs (armeabi-v7a), and no Android process has a real budget
 	// anywhere near this.
@@ -105,10 +106,12 @@ func ShouldBlockConnection() bool {
 	}
 
 	now := time.Now().UnixNano()
-	if !lastProbeBlocked.Load() {
-		if last := lastProbeAt.Load(); last != 0 && now-last < int64(fdPressureWindow) {
-			return false
-		}
+	window := fdPressureWindow
+	if lastProbeBlocked.Load() {
+		window = fdPressureBlockedWindow
+	}
+	if last := lastProbeAt.Load(); last != 0 && now-last < int64(window) {
+		return lastProbeBlocked.Load()
 	}
 
 	blocked := probeFdPressure()

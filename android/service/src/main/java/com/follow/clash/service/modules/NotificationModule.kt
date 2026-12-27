@@ -23,8 +23,6 @@ import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.models.NotificationParams
 import com.follow.clash.service.models.Traffic
 import com.follow.clash.service.models.TrafficSpeedTracker
-import com.follow.clash.service.models.TrafficTextCache
-import com.follow.clash.service.models.parseTraffic
 import com.follow.clash.service.models.speedText
 import com.follow.clash.service.models.totalText
 import java.util.concurrent.atomic.AtomicBoolean
@@ -63,7 +61,10 @@ internal class NotificationModule(
 ) : ServiceModule {
     private val notificationLock = Any()
     private val speedTracker = TrafficSpeedTracker()
-    private val totalCache = TrafficTextCache { it.totalText }
+    private val trafficPair = LongArray(2)
+    private var lastTotalUp = -1L
+    private var lastTotalDown = -1L
+    private var lastTotalText = ""
     private var lastSpeedText = ""
     private val notificationManager: NotificationManager? by lazy {
         service.getSystemService<NotificationManager>()
@@ -173,13 +174,22 @@ internal class NotificationModule(
     private var stopped = false
 
     private fun NotificationParams.toExtended(): ExtendedNotificationParams {
-        val rawTotal = runCatching {
-            Core.getTotalTraffic()
+        val loaded = runCatching {
+            Core.getTotalTrafficPair(trafficPair)
         }.onFailure { error ->
             GlobalState.log("Unable to read traffic: $error")
-        }.getOrNull()
-        val totalTraffic = rawTotal?.let(::parseTraffic)
-        val totalText = rawTotal?.let(totalCache::format) ?: totalCache.currentText
+        }.getOrDefault(false)
+        val totalTraffic = if (loaded) Traffic(trafficPair[0], trafficPair[1]) else null
+        val totalText = if (totalTraffic != null) {
+            if (totalTraffic.up != lastTotalUp || totalTraffic.down != lastTotalDown) {
+                lastTotalUp = totalTraffic.up
+                lastTotalDown = totalTraffic.down
+                lastTotalText = totalTraffic.totalText
+            }
+            lastTotalText
+        } else {
+            lastTotalText
+        }
         val speedText = if (totalTraffic != null) {
             speedTracker.sample(totalTraffic)?.speedText?.also { lastSpeedText = it }
                 ?: lastSpeedText.ifEmpty { ZERO_SPEED_TEXT }
@@ -256,6 +266,9 @@ internal class NotificationModule(
         synchronized(notificationLock) {
             stopped = true
             speedTracker.reset()
+            lastTotalUp = -1L
+            lastTotalDown = -1L
+            lastTotalText = ""
             lastSpeedText = ""
             lastPosted = null
             lastActionSignature = null

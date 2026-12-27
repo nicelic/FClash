@@ -38,6 +38,13 @@ class Logs extends _$Logs with AutoDisposeNotifierMixin {
     this.value = state.append(value);
   }
 
+  void addAll(List<Log> items) {
+    if (!ref.mounted || items.isEmpty) {
+      return;
+    }
+    this.value = state.appendAll(items);
+  }
+
   Future<bool> exportLogs() async {
     final logString = await encodeLogsTask(value.list);
     final tempFilePath = await appPath.tempFilePath;
@@ -62,6 +69,13 @@ class Requests extends _$Requests with AutoDisposeNotifierMixin {
     }
     this.value = state.append(value);
   }
+
+  void addRequests(List<TrackerInfo> items) {
+    if (!ref.mounted || items.isEmpty) {
+      return;
+    }
+    this.value = state.appendAll(items);
+  }
 }
 
 @Riverpod(keepAlive: true)
@@ -76,6 +90,13 @@ class DnsQueries extends _$DnsQueries with AutoDisposeNotifierMixin {
       return;
     }
     this.value = state.append(value);
+  }
+
+  void addQueries(List<DnsQuery> items) {
+    if (!ref.mounted || items.isEmpty) {
+      return;
+    }
+    this.value = state.appendAll(items);
   }
 }
 

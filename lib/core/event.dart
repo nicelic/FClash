@@ -8,9 +8,15 @@ import 'package:flutter/foundation.dart';
 List<CoreEvent> coreEventsFromData(Object? data) {
   final items = data is List ? data : [data];
   final events = <CoreEvent>[];
-  for (final item in items.whereType<Map>()) {
+  for (final item in items) {
+    if (item is! Map) {
+      continue;
+    }
     try {
-      events.add(CoreEvent.fromJson(Map<String, Object?>.from(item)));
+      final map = item is Map<String, Object?>
+          ? item
+          : Map<String, Object?>.from(item);
+      events.add(CoreEvent.fromJson(map));
     } catch (error) {
       commonPrint.log(
         'Unable to parse Core event: $error',
@@ -24,11 +30,29 @@ List<CoreEvent> coreEventsFromData(Object? data) {
 abstract mixin class CoreEventListener {
   void onLog(Log log) {}
 
+  void onLogBatch(List<Log> logs) {
+    for (final log in logs) {
+      onLog(log);
+    }
+  }
+
   void onDelay(Delay delay) {}
 
   void onRequest(TrackerInfo connection) {}
 
+  void onRequestBatch(List<TrackerInfo> requests) {
+    for (final request in requests) {
+      onRequest(request);
+    }
+  }
+
   void onDns(DnsQuery dnsQuery) {}
+
+  void onDnsBatch(List<DnsQuery> queries) {
+    for (final query in queries) {
+      onDns(query);
+    }
+  }
 
   void onLoaded(String providerName) {}
 
@@ -47,10 +71,18 @@ abstract mixin class CoreEventListener {
 }
 
 class CoreEventManager {
-  final _controller = StreamController<CoreEvent>();
+  final _controller = StreamController<Object>();
 
   CoreEventManager._() {
-    _controller.stream.listen(_dispatchEvent);
+    _controller.stream.listen(_onQueued);
+  }
+
+  void _onQueued(Object item) {
+    if (item is List<CoreEvent>) {
+      _dispatchBatch(item);
+    } else if (item is CoreEvent) {
+      _dispatchEvent(item);
+    }
   }
 
   void _dispatchEvent(CoreEvent event) {
@@ -115,8 +147,11 @@ class CoreEventManager {
           return (listener) =>
               listener.onGeoUpdate(geoType, updating, skipped, error);
         case CoreEventType.routeChanged:
+          final rawData = event.data;
           final snapshot = RouteSnapshot.fromJson(
-            Map<String, Object?>.from(event.data),
+            rawData is Map<String, Object?>
+                ? rawData
+                : Map<String, Object?>.from(rawData as Map),
           );
           return (listener) => listener.onRouteChanged(snapshot);
         case CoreEventType.dialerLoop:
@@ -143,6 +178,77 @@ class CoreEventManager {
 
   void sendEvent(CoreEvent event) {
     _controller.add(event);
+  }
+
+  void sendEvents(List<CoreEvent> events) {
+    if (events.isEmpty || _listeners.isEmpty) {
+      return;
+    }
+    if (events.length == 1) {
+      _controller.add(events.first);
+      return;
+    }
+    _controller.add(events);
+  }
+
+  void _dispatchBatch(List<CoreEvent> events) {
+    if (_listeners.isEmpty) {
+      return;
+    }
+    final logs = <Log>[];
+    final requests = <TrackerInfo>[];
+    final dnsQueries = <DnsQuery>[];
+    final listeners = _listeners.length == 1
+        ? null
+        : List<CoreEventListener>.of(_listeners);
+    final singleListener = listeners == null ? _listeners.first : null;
+    void fanOut(
+      CoreEventType type,
+      void Function(CoreEventListener listener) deliver,
+    ) {
+      if (singleListener != null) {
+        _deliverTo(deliver, singleListener, type);
+        return;
+      }
+      for (final listener in listeners!) {
+        _deliverTo(deliver, listener, type);
+      }
+    }
+
+    for (final event in events) {
+      try {
+        switch (event.type) {
+          case CoreEventType.log:
+            logs.add(Log.fromJson(event.data));
+          case CoreEventType.request:
+            requests.add(TrackerInfo.fromJson(event.data));
+          case CoreEventType.dns:
+            dnsQueries.add(DnsQuery.fromJson(event.data));
+          default:
+            final deliver = _parseDeliverer(event);
+            if (deliver != null) {
+              fanOut(event.type, deliver);
+            }
+        }
+      } catch (error) {
+        commonPrint.log(
+          'Unable to dispatch Core event ${event.type.name}: $error',
+          logLevel: LogLevel.error,
+        );
+      }
+    }
+    if (logs.isNotEmpty) {
+      fanOut(CoreEventType.log, (listener) => listener.onLogBatch(logs));
+    }
+    if (requests.isNotEmpty) {
+      fanOut(
+        CoreEventType.request,
+        (listener) => listener.onRequestBatch(requests),
+      );
+    }
+    if (dnsQueries.isNotEmpty) {
+      fanOut(CoreEventType.dns, (listener) => listener.onDnsBatch(dnsQueries));
+    }
   }
 
   void addListener(CoreEventListener listener) {

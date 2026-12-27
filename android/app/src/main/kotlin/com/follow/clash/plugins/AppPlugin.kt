@@ -30,6 +30,7 @@ import com.follow.clash.common.QuickAction
 import com.follow.clash.common.quickIntent
 import com.follow.clash.common.registerReceiverCompat
 import com.follow.clash.common.shortcutId
+import com.follow.clash.core.Core
 import com.follow.clash.getPackageIconPath
 import com.follow.clash.packages.PackageResolver
 import com.follow.clash.showToast
@@ -101,6 +102,7 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
                 return
             }
             packageResolver.invalidate()
+            runCatching { Core.invalidatePackageCache() }
             channel.invokeMethod("packagesChanged", null)
         }
     }

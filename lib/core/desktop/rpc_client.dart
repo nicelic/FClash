@@ -24,6 +24,7 @@ const _nonExtendingMethods = {
   CoreMethod.getConnectionsDelta,
   CoreMethod.getConnections,
   CoreMethod.getConnectionCount,
+  CoreMethod.getProcessTraffic,
   CoreMethod.getTraffic,
   CoreMethod.getTotalTraffic,
 };
@@ -262,8 +263,9 @@ final class CoreRpcClient implements CoreRpcChannel {
       );
       return;
     }
-    for (final event in coreEventsFromData(call.arguments)) {
-      coreEventManager.sendEvent(event);
+    final events = coreEventsFromData(call.arguments);
+    if (events.isNotEmpty) {
+      coreEventManager.sendEvents(events);
     }
   }
 

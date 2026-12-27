@@ -103,6 +103,25 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   @override
   void onLog(Log log) {
     ref.read(logsProvider.notifier).add(log);
+    _notifyIfErrorLog(log);
+    super.onLog(log);
+  }
+
+  @override
+  void onLogBatch(List<Log> logs) {
+    if (logs.isEmpty) {
+      return;
+    }
+    ref.read(logsProvider.notifier).addAll(logs);
+    for (var i = logs.length - 1; i >= 0; i--) {
+      if (logs[i].logLevel == LogLevel.error) {
+        _notifyIfErrorLog(logs[i]);
+        break;
+      }
+    }
+  }
+
+  void _notifyIfErrorLog(Log log) {
     if (log.logLevel == LogLevel.error) {
       throttler.call(
         FunctionTag.coreErrorNotifier,
@@ -111,7 +130,6 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         fire: true,
       );
     }
-    super.onLog(log);
   }
 
   @override
@@ -137,10 +155,33 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   }
 
   @override
+  void onRequestBatch(List<TrackerInfo> requests) {
+    if (requests.isEmpty) {
+      return;
+    }
+    ref.read(requestsProvider.notifier).addRequests(requests);
+    ref
+        .read(requestCountProvider.notifier)
+        .update((count) => count + requests.length);
+    ref.read(seenProcessesProvider.notifier).recordTrackerInfos(requests);
+  }
+
+  @override
   void onDns(DnsQuery dnsQuery) {
     ref.read(dnsQueriesProvider.notifier).addQuery(dnsQuery);
     ref.read(dnsQueryCountProvider.notifier).update((count) => count + 1);
     super.onDns(dnsQuery);
+  }
+
+  @override
+  void onDnsBatch(List<DnsQuery> queries) {
+    if (queries.isEmpty) {
+      return;
+    }
+    ref.read(dnsQueriesProvider.notifier).addQueries(queries);
+    ref
+        .read(dnsQueryCountProvider.notifier)
+        .update((count) => count + queries.length);
   }
 
   @override

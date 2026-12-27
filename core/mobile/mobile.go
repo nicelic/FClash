@@ -5,7 +5,10 @@
 // pending, and the next JNI call on that thread aborts the process.
 package mobile
 
-import "core"
+import (
+	"core"
+	"encoding/binary"
+)
 
 type ResultHandler interface {
 	OnResult(data []byte) error
@@ -106,4 +109,20 @@ func GetTraffic() string {
 
 func GetTotalTraffic() string {
 	return core.GetTotalTraffic()
+}
+
+func GetTotalTrafficPacked() []byte {
+	up, down := core.GetTotalTrafficPair()
+	var buf [16]byte
+	binary.LittleEndian.PutUint64(buf[:8], uint64(up))
+	binary.LittleEndian.PutUint64(buf[8:], uint64(down))
+	return buf[:]
+}
+
+func InvalidatePackageCache() {
+	core.InvalidatePackageCache()
+}
+
+func SetMemoryBudget(limitBytes int64) {
+	core.SetMemoryBudget(limitBytes)
 }

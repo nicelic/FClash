@@ -382,9 +382,15 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     });
   }
 
-  void _schedulePoll() {
+  void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    _pollTimer = Timer(_processTrafficPollInterval, () {
+    final remaining = _processTrafficPollInterval - elapsed;
+    final delay = remaining < const Duration(milliseconds: 50)
+        ? const Duration(milliseconds: 50)
+        : remaining > _processTrafficPollInterval
+        ? _processTrafficPollInterval
+        : remaining;
+    _pollTimer = Timer(delay, () {
       _pollTimer = null;
       unawaited(_runPoll());
     });
@@ -400,6 +406,7 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     }
     _pollInFlight = true;
     final generation = _pollGeneration;
+    final watch = Stopwatch()..start();
     try {
       final snapshot = await _core.getProcessTraffic(
         ProcessTrafficRequest(sinceRev: state.rev),
@@ -416,13 +423,14 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
         logLevel: coreFailureLogLevel(error),
       );
     } finally {
+      watch.stop();
       _pollInFlight = false;
       final runAgain = _refreshRequested && _shouldPoll;
       _refreshRequested = false;
       if (runAgain) {
         unawaited(_runPoll());
       } else if (_shouldPoll) {
-        _schedulePoll();
+        _schedulePoll(elapsed: watch.elapsed);
       }
     }
   }

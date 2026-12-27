@@ -98,11 +98,15 @@ func proxyView(proxy constant.Proxy) any {
 		return node
 	}
 	data, err := proxy.Adapter().MarshalJSON()
-	view := map[string]any{}
-	if err == nil {
-		err = json.Unmarshal(data, &view)
-	}
 	if err != nil {
+		log.Warnln("[APP] encode group %s: %v", node.Name, err)
+		return node
+	}
+	if raw, ok := spliceProxyGroupFields(data, node.Name, isBuiltInGlobal(proxy)); ok {
+		return raw
+	}
+	view := map[string]any{}
+	if err := json.Unmarshal(data, &view); err != nil {
 		log.Warnln("[APP] encode group %s: %v", node.Name, err)
 		return node
 	}
@@ -111,6 +115,44 @@ func proxyView(proxy constant.Proxy) any {
 		view["hidden"] = true
 	}
 	return view
+}
+
+func spliceProxyGroupFields(data []byte, name string, hidden bool) (json.RawMessage, bool) {
+	end := len(data)
+	for end > 0 && (data[end-1] == ' ' || data[end-1] == '\t' || data[end-1] == '\n' || data[end-1] == '\r') {
+		end--
+	}
+	start := 0
+	for start < end && (data[start] == ' ' || data[start] == '\t' || data[start] == '\n' || data[start] == '\r') {
+		start++
+	}
+	if end-start < 2 || data[start] != '{' || data[end-1] != '}' {
+		return nil, false
+	}
+	encodedName, err := json.Marshal(name)
+	if err != nil {
+		return nil, false
+	}
+	hasBody := false
+	for i := start + 1; i < end-1; i++ {
+		if data[i] != ' ' && data[i] != '\t' && data[i] != '\n' && data[i] != '\r' {
+			hasBody = true
+			break
+		}
+	}
+	extraLen := len(`,"name":`) + len(encodedName) + 16
+	out := make([]byte, 0, (end-start)+extraLen)
+	out = append(out, data[start:end-1]...)
+	if hasBody {
+		out = append(out, ',')
+	}
+	out = append(out, `"name":`...)
+	out = append(out, encodedName...)
+	if hidden {
+		out = append(out, `,"hidden":true`...)
+	}
+	out = append(out, '}')
+	return json.RawMessage(out), true
 }
 
 // mihomo builds its own GLOBAL over the reserved provider, which no configured

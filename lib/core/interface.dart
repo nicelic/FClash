@@ -433,6 +433,7 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   static const _connectionsTimeout = Duration(seconds: 5);
   static const _connectionsDeltaTimeout = Duration(seconds: 3);
+  static const _pollTimeout = Duration(seconds: 3);
 
   @override
   Future<List<TrackerInfo>> getConnections() async {
@@ -444,10 +445,13 @@ abstract class CoreHandlerInterface with CoreInterface {
     if (connections is! List) {
       return [];
     }
-    return connections
-        .whereType<Map>()
-        .map((item) => TrackerInfo.fromJson(Map<String, Object?>.from(item)))
-        .toList();
+    return [
+      for (final item in connections)
+        if (item is Map<String, Object?>)
+          TrackerInfo.fromJson(item)
+        else if (item is Map)
+          TrackerInfo.fromJson(Map<String, Object?>.from(item)),
+    ];
   }
 
   @override
@@ -475,6 +479,7 @@ abstract class CoreHandlerInterface with CoreInterface {
     final data = await _invokeMethod<Map<String, dynamic>>(
       method: CoreMethod.getProcessTraffic,
       arguments: request.toJson(),
+      timeout: _pollTimeout,
     );
     if (data == null) {
       return null;

@@ -94,10 +94,10 @@ object Core {
     }
 
     fun updateEventListener(
-        callback: ((result: String?) -> Unit)?,
+        callback: ((result: ByteArray?) -> Unit)?,
     ) {
         Mobile.setEventListener(
-            callback?.let { ResultHandler { result -> it(result?.decodeToString()) } },
+            callback?.let { ResultHandler { result -> it(result) } },
         )
     }
 
@@ -122,4 +122,24 @@ object Core {
     fun getTraffic(): String = Mobile.getTraffic()
 
     fun getTotalTraffic(): String = Mobile.getTotalTraffic()
+
+    fun getTotalTrafficPair(out: LongArray): Boolean {
+        val raw = Mobile.getTotalTrafficPacked() ?: return false
+        if (raw.size < 16 || out.size < 2) return false
+        out[0] = readLittleEndianLong(raw, 0)
+        out[1] = readLittleEndianLong(raw, 8)
+        return true
+    }
+
+    fun invalidatePackageCache() = Mobile.invalidatePackageCache()
+
+    fun setMemoryBudget(limitBytes: Long) = Mobile.setMemoryBudget(limitBytes)
+
+    private fun readLittleEndianLong(bytes: ByteArray, offset: Int): Long {
+        var value = 0L
+        for (i in 0 until 8) {
+            value = value or ((bytes[offset + i].toLong() and 0xffL) shl (i * 8))
+        }
+        return value
+    }
 }

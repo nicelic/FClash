@@ -79,6 +79,12 @@ class _AndroidContainerState extends ConsumerState<AndroidManager>
   }
 
   @override
+  void onServiceEvents(List<CoreEvent> events) {
+    coreEventManager.sendEvents(events);
+    super.onServiceEvents(events);
+  }
+
+  @override
   void onServiceStopped() {
     unawaited(ref.read(setupActionProvider.notifier).setRunning(false));
     super.onServiceStopped();

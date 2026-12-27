@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"runtime/debug"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -29,11 +30,42 @@ type TunCallbacks interface {
 	ResolvePackage(uid int) string
 }
 
+type RawUidResolver interface {
+	ResolveUidRaw(protocol int, source, target net.Addr) int
+}
+
+const maxUIDPackageCacheEntries = 1024
+
 var (
-	eventListenerLock sync.RWMutex
-	eventListener     func([]byte)
-	listening         atomic.Bool
+	eventListenerPtr   atomic.Pointer[func([]byte)]
+	uidPackageCacheMu  sync.RWMutex
+	uidPackageCacheMap = make(map[int]string, 64)
 )
+
+func InvalidatePackageCache() {
+	uidPackageCacheMu.Lock()
+	clear(uidPackageCacheMap)
+	uidPackageCacheMu.Unlock()
+}
+
+func lookupCachedPackage(uid int) (string, bool) {
+	uidPackageCacheMu.RLock()
+	pkg, ok := uidPackageCacheMap[uid]
+	uidPackageCacheMu.RUnlock()
+	return pkg, ok
+}
+
+func storeCachedPackage(uid int, pkg string) {
+	if uid < 0 || pkg == "" {
+		return
+	}
+	uidPackageCacheMu.Lock()
+	if len(uidPackageCacheMap) >= maxUIDPackageCacheEntries {
+		clear(uidPackageCacheMap)
+	}
+	uidPackageCacheMap[uid] = pkg
+	uidPackageCacheMu.Unlock()
+}
 
 type TunHandler struct {
 	listener  *sing_tun.Listener
@@ -88,21 +120,23 @@ func (th *TunHandler) clear() {
 // routes are gone and an unprotected socket takes the default network.
 func (th *TunHandler) handleProtect(fd int) {
 	th.mu.RLock()
-	defer th.mu.RUnlock()
-
 	if th.listener == nil || th.callbacks == nil {
+		th.mu.RUnlock()
 		return
 	}
-	th.callbacks.Protect(fd)
+	cb := th.callbacks
+	th.mu.RUnlock()
+	cb.Protect(fd)
 }
 
 func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string) {
 	th.mu.RLock()
-	defer th.mu.RUnlock()
-
 	if th.listener == nil || th.callbacks == nil {
+		th.mu.RUnlock()
 		return -1, ""
 	}
+	cb := th.callbacks
+	th.mu.RUnlock()
 	var protocol int
 	switch source.Network() {
 	case "udp", "udp4", "udp6":
@@ -113,16 +147,23 @@ func (th *TunHandler) handleResolveProcess(source, target net.Addr) (int, string
 	var uid int
 	if sdkVersion.Load() < 29 {
 		uid = platform.QuerySocketUidFromProcFs(source, target)
+	} else if raw, ok := cb.(RawUidResolver); ok {
+		uid = raw.ResolveUidRaw(protocol, source, target)
 	} else {
-		uid = th.callbacks.ResolveUid(protocol, source.String(), target.String())
+		uid = cb.ResolveUid(protocol, source.String(), target.String())
 	}
 	if uid < 0 {
 		WarnProcessResolve("resolveUid", fmt.Errorf("invalid uid for %s -> %s", source.String(), target.String()))
 		return -1, ""
 	}
-	packageName := th.callbacks.ResolvePackage(uid)
+	if cached, ok := lookupCachedPackage(uid); ok {
+		return uid, cached
+	}
+	packageName := cb.ResolvePackage(uid)
 	if packageName == "" {
 		WarnProcessResolve("resolvePackage", fmt.Errorf("empty package for uid %d", uid))
+	} else {
+		storeCachedPackage(uid, packageName)
 	}
 	return uid, packageName
 }
@@ -214,6 +255,7 @@ func stopTunLocked() {
 	}
 	tunHandler.close()
 	tunHandler = nil
+	InvalidatePackageCache()
 }
 
 func handleStartTun(callbacks TunCallbacks, fd int, stack, address, dns, options string) bool {
@@ -354,17 +396,37 @@ func QuickSetup(initParamsString, setupParamsString string, answer func(string))
 // the route watch it held, while the service and this core run on.
 func SetEventListener(listener func([]byte)) {
 	defer recoverExport("setEventListener")
-	eventListenerLock.Lock()
-	eventListener = listener
-	listening.Store(listener != nil)
-	eventListenerLock.Unlock()
 	if listener == nil {
+		eventListenerPtr.Store(nil)
 		stopRouteWatch()
+		return
 	}
+	fn := listener
+	eventListenerPtr.Store(&fn)
 }
 
 func hasEventListener() bool {
-	return listening.Load()
+	return eventListenerPtr.Load() != nil
+}
+
+func GetTotalTrafficPair() (int64, int64) {
+	defer recoverExport("getTotalTrafficPair")
+	traffic := handleGetTotalTraffic()
+	return traffic.Up, traffic.Down
+}
+
+func GetTrafficPair() (int64, int64) {
+	defer recoverExport("getTrafficPair")
+	traffic := handleGetTraffic()
+	return traffic.Up, traffic.Down
+}
+
+func SetMemoryBudget(limitBytes int64) {
+	defer recoverExport("setMemoryBudget")
+	debug.SetGCPercent(75)
+	if limitBytes > 0 {
+		debug.SetMemoryLimit(limitBytes)
+	}
 }
 
 func GetTotalTraffic() string {
@@ -387,12 +449,15 @@ func marshalResult(value any) string {
 }
 
 func deliverEvent(data []byte) {
-	eventListenerLock.RLock()
-	defer eventListenerLock.RUnlock()
-	if eventListener == nil {
+	fn := eventListenerPtr.Load()
+	if fn == nil {
 		return
 	}
-	eventListener(data)
+	(*fn)(data)
+}
+
+func deliverEventWithClass(data []byte, _ bool) {
+	deliverEvent(data)
 }
 
 func StopTun() {

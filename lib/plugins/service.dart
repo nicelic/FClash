@@ -16,6 +16,12 @@ final _utf8JsonDecoder = utf8.decoder.fuse(json.decoder);
 abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
 
+  void onServiceEvents(List<CoreEvent> events) {
+    for (final event in events) {
+      onServiceEvent(event);
+    }
+  }
+
   void onServiceStopped() {}
 }
 
@@ -40,16 +46,38 @@ class Service {
     methodChannel.setMethodCallHandler((call) async {
       switch (call.method) {
         case 'event':
-          final data = call.arguments as String? ?? '';
-          final methodCall = CoreMethodCall.fromJson(
-            Map<String, Object?>.from(json.decode(data) as Map),
-          );
-          for (final event in coreEventsFromData(methodCall.arguments)) {
-            _dispatch(
-              'Core event ${event.type.name}',
-              (listener) => listener.onServiceEvent(event),
-            );
+          final raw = call.arguments;
+          final Object? decoded;
+          if (raw is Uint8List) {
+            if (raw.isEmpty) {
+              break;
+            }
+            decoded = raw.length >= backgroundDecodeThresholdBytes
+                ? await _decodeWorker.decode(raw)
+                : _utf8JsonDecoder.convert(raw);
+          } else if (raw is String) {
+            if (raw.isEmpty) {
+              break;
+            }
+            decoded = json.decode(raw);
+          } else {
+            break;
           }
+          if (decoded is! Map) {
+            break;
+          }
+          final map = decoded is Map<String, Object?>
+              ? decoded
+              : Map<String, Object?>.from(decoded);
+          final methodCall = CoreMethodCall.fromJson(map);
+          final events = coreEventsFromData(methodCall.arguments);
+          if (events.isEmpty) {
+            break;
+          }
+          _dispatch(
+            'Core event batch',
+            (listener) => listener.onServiceEvents(events),
+          );
           break;
         case 'stopped':
           // A report stamped before the newest command no longer describes it.

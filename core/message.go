@@ -2,16 +2,31 @@ package core
 
 import (
 	"encoding/json"
+	"sync/atomic"
 	"time"
 )
 
 const (
-	messageBatchInterval = 16 * time.Millisecond
-	messageBatchSize     = 32
-	messageQueueSize     = 256
-	messagePriorityBurst = 8
-	messageEvictAttempts = 4
+	messageBatchInterval     = 16 * time.Millisecond
+	messageSlowBatchInterval = 250 * time.Millisecond
+	messageBatchSize         = 32
+	messageQueueSize         = 256
+	messagePriorityBurst     = 8
+	messageEvictAttempts     = 4
 )
+
+var eventThrottleSlow atomic.Bool
+
+func setEventThrottle(slow bool) {
+	eventThrottleSlow.Store(slow)
+}
+
+func currentMessageBatchInterval() time.Duration {
+	if eventThrottleSlow.Load() {
+		return messageSlowBatchInterval
+	}
+	return messageBatchInterval
+}
 
 var (
 	stateMessageQueue    = make(chan Message, messageQueueSize)
@@ -125,7 +140,7 @@ func runMessageBatcher(
 			return false
 		}
 		if len(batch) == 0 {
-			timer.Reset(messageBatchInterval)
+			timer.Reset(currentMessageBatchInterval())
 			deadline = timer.C
 		}
 		batch = append(batch, message)
@@ -196,5 +211,12 @@ func sendMessageBatch(messages []Message) {
 		logError("Message batch marshal error: %v", err)
 		return
 	}
-	deliverEvent(data)
+	hasState := false
+	for i := range messages {
+		if classOfMessage(messages[i]) == stateMessageClass {
+			hasState = true
+			break
+		}
+	}
+	deliverEventWithClass(data, hasState)
 }

@@ -6,7 +6,7 @@ import 'dart:typed_data';
 import 'connection_delta.dart';
 
 const backgroundDecodeThresholdBytes = 16 * 1024;
-const _defaultIdleTimeout = Duration(seconds: 60);
+const _defaultIdleTimeout = Duration(minutes: 5);
 
 const _rpcIdPrefix = [123, 34, 105, 100, 34, 58]; // {"id":
 const _maxPeekedIdLength = 64;
@@ -56,6 +56,7 @@ final class FrameDecodeWorker {
   Completer<SendPort?>? _sendPort;
   Isolate? _isolate;
   Timer? _idleTimer;
+  Timer? _killTimer;
   var _nextToken = 0;
   var _isolateGeneration = 0;
   var _closed = false;
@@ -231,17 +232,44 @@ final class FrameDecodeWorker {
     });
   }
 
-  void _stopIsolate() {
+  void _stopIsolate({bool immediate = false}) {
     _idleTimer?.cancel();
     _idleTimer = null;
+    _killTimer?.cancel();
+    _killTimer = null;
     _isolateGeneration++;
     final sendPort = _sendPort;
     _sendPort = null;
+    final isolate = _isolate;
+    _isolate = null;
     if (sendPort != null && !sendPort.isCompleted) {
       sendPort.complete(null);
+      isolate?.kill(priority: Isolate.immediate);
+    } else if (!immediate && sendPort != null && isolate != null) {
+      unawaited(
+        sendPort.future.then((port) {
+          port?.send(null);
+        }),
+      );
+      final exitPort = ReceivePort();
+      Timer? fallback;
+      fallback = Timer(const Duration(seconds: 2), () {
+        _killTimer = null;
+        exitPort.close();
+        isolate.kill(priority: Isolate.immediate);
+      });
+      _killTimer = fallback;
+      isolate.addOnExitListener(exitPort.sendPort);
+      exitPort.listen((_) {
+        fallback?.cancel();
+        if (identical(_killTimer, fallback)) {
+          _killTimer = null;
+        }
+        exitPort.close();
+      });
+    } else {
+      isolate?.kill(priority: Isolate.immediate);
     }
-    _isolate?.kill(priority: Isolate.immediate);
-    _isolate = null;
     final subscription = _subscription;
     _subscription = null;
     if (subscription != null) {
@@ -259,7 +287,7 @@ final class FrameDecodeWorker {
     _closed = true;
     final pending = _waiters.values.toList(growable: false);
     _waiters.clear();
-    _stopIsolate();
+    _stopIsolate(immediate: true);
     final error = StateError('Frame decode worker is closed');
     for (final completer in pending) {
       if (completer != null && !completer.isCompleted) {
@@ -294,6 +322,10 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
   mainPort.send(commandPort.sendPort);
   final decoder = utf8.decoder.fuse(json.decoder);
   commandPort.listen((message) {
+    if (message == null) {
+      commandPort.close();
+      return;
+    }
     if (message is! _WorkerTask) {
       return;
     }

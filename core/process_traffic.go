@@ -19,7 +19,8 @@ import (
 const (
 	processTrafficFileName      = "process_traffic.json"
 	processTrafficSchemaVersion = 1
-	processTrafficFlushDelay    = 3 * time.Second
+	processTrafficFlushDelay    = 30 * time.Second
+	processTrafficBackupDelay   = 5 * time.Minute
 	processTrafficMaxEntries    = 2000
 	processTrafficMaxResetDays  = 3650
 	millisPerDay                = int64(24 * time.Hour / time.Millisecond)
@@ -227,6 +228,9 @@ func writeSyncedTemp(tempPath string, data []byte) error {
 }
 
 func backupValidProcessTraffic(path string) {
+	if info, err := os.Stat(path + ".bak"); err == nil && time.Since(info.ModTime()) < processTrafficBackupDelay {
+		return
+	}
 	existing, err := os.ReadFile(path)
 	if err != nil || len(existing) == 0 {
 		return
@@ -408,6 +412,16 @@ func (t *processTrafficTracker) beginPoll() (uint64, int64) {
 }
 
 func (t *processTrafficTracker) observe(id string, info *statistic.TrackerInfo, stamp uint64, nowMillis int64) {
+	t.observeCached(id, info, stamp, nowMillis, nil)
+}
+
+func (t *processTrafficTracker) observeCached(
+	id string,
+	info *statistic.TrackerInfo,
+	stamp uint64,
+	nowMillis int64,
+	classifyCache map[string]trafficKind,
+) {
 	if id == "" || info == nil {
 		return
 	}
@@ -419,19 +433,30 @@ func (t *processTrafficTracker) observe(id string, info *statistic.TrackerInfo, 
 	down := clampUint64(info.DownloadTotal.Load())
 
 	t.mu.Lock()
-	cur, exists := t.cursors[id]
-	needsClassify := !exists || !cur.classified
-	t.mu.Unlock()
-
-	var kind trafficKind
-	if needsClassify {
-		kind = classifyTrafficChain(info.Chain, t.lookupType)
-	}
-
-	t.mu.Lock()
-	defer t.mu.Unlock()
 	t.loadLocked(nowMillis)
-	cur, exists = t.cursors[id]
+	cur, exists := t.cursors[id]
+	var kind trafficKind
+	needsClassify := !exists || !cur.classified
+	if needsClassify && len(info.Chain) > 0 {
+		exitName := info.Chain[0]
+		if classifyCache != nil {
+			if cached, ok := classifyCache[exitName]; ok {
+				kind = cached
+				needsClassify = false
+			}
+		}
+		if needsClassify {
+			t.mu.Unlock()
+			kind = classifyTrafficChain(info.Chain, t.lookupType)
+			if classifyCache != nil {
+				classifyCache[exitName] = kind
+			}
+			t.mu.Lock()
+			t.loadLocked(nowMillis)
+			cur, exists = t.cursors[id]
+		}
+	}
+	defer t.mu.Unlock()
 	if !exists {
 		cur = processTrafficCursor{
 			key:        key,

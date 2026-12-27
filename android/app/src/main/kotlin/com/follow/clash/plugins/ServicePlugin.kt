@@ -99,14 +99,14 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     private fun syncState(call: MethodCall, result: MethodChannel.Result) {
         val data = call.arguments as? String
-        val state = runCatching {
-            gson.fromJson(data, SharedState::class.java)
-        }.getOrNull()
-        if (state == null) {
-            result.success("Invalid shared state")
-            return
-        }
         scope.launch {
+            val state = runCatching {
+                gson.fromJson(data, SharedState::class.java)
+            }.getOrNull()
+            if (state == null) {
+                result.success("Invalid shared state")
+                return@launch
+            }
             ServiceState.syncSharedState(state)
             result.success("")
         }
@@ -133,7 +133,7 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
-    private fun sendEvent(value: String?) {
+    private fun sendEvent(value: ByteArray?) {
         scope.launch(Dispatchers.Main) {
             channel.invokeMethod("event", value)
         }

@@ -74,14 +74,18 @@ final class ConnectionsDelta {
       added: rawAdded is List
           ? [
               for (final item in rawAdded)
-                if (item is Map)
+                if (item is Map<String, Object?>)
+                  TrackerInfo.fromJson(item)
+                else if (item is Map)
                   TrackerInfo.fromJson(Map<String, Object?>.from(item)),
             ]
           : const [],
       updates: rawUpdates is List
           ? [
               for (final item in rawUpdates)
-                if (item is Map)
+                if (item is Map<String, Object?>)
+                  ConnectionCounterDelta.fromJson(item)
+                else if (item is Map)
                   ConnectionCounterDelta.fromJson(
                     Map<String, Object?>.from(item),
                   ),

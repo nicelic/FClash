@@ -3,6 +3,7 @@
 package core
 
 import (
+	"bufio"
 	"encoding/binary"
 	"encoding/json"
 	"errors"
@@ -29,9 +30,11 @@ var (
 
 const (
 	maxIPCFrameSize      = 64 * 1024 * 1024
-	maxCombinedFrameSize = 64 * 1024
+	maxCombinedFrameSize = 256 * 1024
+	ipcReadBufferSize    = 16 * 1024
 	ipcWriteTimeout      = 10 * time.Second
 	ipcWriterQueueSize   = 64
+	ipcReplyBurst        = 8
 )
 
 var deliveryFailureReported atomic.Bool
@@ -47,8 +50,16 @@ func logDeliveryError(format string, args ...any) {
 }
 
 func deliverEvent(data []byte) {
+	deliverEventWithClass(data, false)
+}
+
+func deliverEventWithClass(data []byte, isState bool) {
 	if writer := activeWriter.Load(); writer != nil {
-		writer.enqueueEvent(data)
+		if isState {
+			writer.enqueueStateEvent(data)
+		} else {
+			writer.enqueueEvent(data)
+		}
 		return
 	}
 	send(data)
@@ -197,21 +208,23 @@ func send(data []byte) {
 
 // Serializes writes on a single pipe while draining RPC replies before event batches.
 type ipcWriter struct {
-	replyCh  chan []byte
-	eventCh  chan []byte
-	stopCh   chan struct{}
-	doneCh   chan struct{}
-	stopOnce sync.Once
-	write    func([]byte)
+	replyCh      chan []byte
+	stateEventCh chan []byte
+	eventCh      chan []byte
+	stopCh       chan struct{}
+	doneCh       chan struct{}
+	stopOnce     sync.Once
+	write        func([]byte)
 }
 
 func newIPCWriter(write func([]byte)) *ipcWriter {
 	w := &ipcWriter{
-		replyCh: make(chan []byte, ipcWriterQueueSize),
-		eventCh: make(chan []byte, ipcWriterQueueSize),
-		stopCh:  make(chan struct{}),
-		doneCh:  make(chan struct{}),
-		write:   write,
+		replyCh:      make(chan []byte, ipcWriterQueueSize),
+		stateEventCh: make(chan []byte, ipcWriterQueueSize),
+		eventCh:      make(chan []byte, ipcWriterQueueSize),
+		stopCh:       make(chan struct{}),
+		doneCh:       make(chan struct{}),
+		write:        write,
 	}
 	go w.run()
 	return w
@@ -221,8 +234,24 @@ func (w *ipcWriter) enqueueReply(data []byte) {
 	w.enqueue(w.replyCh, data)
 }
 
+func (w *ipcWriter) enqueueStateEvent(data []byte) {
+	w.enqueue(w.stateEventCh, data)
+}
+
 func (w *ipcWriter) enqueueEvent(data []byte) {
-	w.enqueue(w.eventCh, data)
+	for attempt := 0; attempt < 4; attempt++ {
+		select {
+		case w.eventCh <- data:
+			return
+		case <-w.stopCh:
+			return
+		default:
+		}
+		select {
+		case <-w.eventCh:
+		default:
+		}
+	}
 }
 
 func (w *ipcWriter) enqueue(ch chan []byte, data []byte) {
@@ -234,14 +263,35 @@ func (w *ipcWriter) enqueue(ch chan []byte, data []byte) {
 
 func (w *ipcWriter) run() {
 	defer close(w.doneCh)
+	replyBurst := 0
 	for {
 		select {
 		case <-w.stopCh:
 			return
 		default:
 		}
+		if replyBurst >= ipcReplyBurst {
+			replyBurst = 0
+			select {
+			case frame := <-w.stateEventCh:
+				w.write(frame)
+				continue
+			case frame := <-w.eventCh:
+				w.write(frame)
+				continue
+			default:
+			}
+		}
 		select {
 		case frame := <-w.replyCh:
+			replyBurst++
+			w.write(frame)
+			continue
+		default:
+		}
+		select {
+		case frame := <-w.stateEventCh:
+			replyBurst = 0
 			w.write(frame)
 			continue
 		default:
@@ -250,8 +300,13 @@ func (w *ipcWriter) run() {
 		case <-w.stopCh:
 			return
 		case frame := <-w.replyCh:
+			replyBurst++
+			w.write(frame)
+		case frame := <-w.stateEventCh:
+			replyBurst = 0
 			w.write(frame)
 		case frame := <-w.eventCh:
+			replyBurst = 0
 			w.write(frame)
 		}
 	}
@@ -290,8 +345,9 @@ func serve(dialed ipcConn) {
 		writer.close()
 	}()
 
+	reader := bufio.NewReaderSize(dialed, ipcReadBufferSize)
 	for {
-		data, err := readFrame(dialed)
+		data, err := readFrame(reader)
 		if err != nil {
 			if err != io.EOF {
 				logError("server read error: %v", err)

@@ -95,6 +95,19 @@ class FixedList<T> {
     return FixedList._(maxLength, _buffer, _revision + 1);
   }
 
+  FixedList<T> appendAll(Iterable<T> items) {
+    var added = false;
+    for (final item in items) {
+      _buffer.add(item);
+      added = true;
+    }
+    if (!added) {
+      return this;
+    }
+    _snapshot = null;
+    return FixedList._(maxLength, _buffer, _revision + 1);
+  }
+
   List<T> get list => _snapshot ??= _buffer.toUnmodifiableList();
 
   int get length => _buffer.length;
