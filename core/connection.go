@@ -89,10 +89,10 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		return &ConnectionsDelta{}
 	}
 	if params.SessionID == "" {
-		added := make([]*statistic.TrackerInfo, 0)
+		added := make([]CompactTrackerInfo, 0)
 		h.iterate(func(tracker statistic.Tracker) bool {
 			if info := tracker.Info(); info != nil {
-				added = append(added, info)
+				added = append(added, CompactTrackerInfo{TrackerInfo: info})
 			}
 			return true
 		})
@@ -121,7 +121,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 			known:    make(map[string]connectionDeltaEntry),
 		}
 		h.sessions[params.SessionID] = session
-		added := make([]*statistic.TrackerInfo, 0)
+		added := make([]CompactTrackerInfo, 0)
 		session.stamp++
 		stamp := session.stamp
 		total := 0
@@ -138,7 +138,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 				download: down,
 				stamp:    stamp,
 			}
-			added = append(added, info)
+			added = append(added, CompactTrackerInfo{TrackerInfo: info})
 			total++
 			return true
 		})
@@ -150,11 +150,15 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		}
 	}
 
+	elapsedUs := now.Sub(session.lastUsed).Microseconds()
+	if elapsedUs < 0 {
+		elapsedUs = 0
+	}
 	session.lastUsed = now
 	session.stamp++
 	stamp := session.stamp
 	total := 0
-	var added []*statistic.TrackerInfo
+	var added []CompactTrackerInfo
 	var updates []ConnectionCounterDelta
 	h.iterate(func(tracker statistic.Tracker) bool {
 		info := tracker.Info()
@@ -172,7 +176,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 				download: down,
 				stamp:    stamp,
 			}
-			added = append(added, info)
+			added = append(added, CompactTrackerInfo{TrackerInfo: info})
 			return true
 		}
 		entry.stamp = stamp
@@ -196,12 +200,13 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		}
 	}
 	return &ConnectionsDelta{
-		Epoch:   session.epoch,
-		Full:    false,
-		Total:   total,
-		Added:   added,
-		Updates: updates,
-		Closed:  closed,
+		Epoch:     session.epoch,
+		Full:      false,
+		Total:     total,
+		ElapsedUs: elapsedUs,
+		Added:     added,
+		Updates:   updates,
+		Closed:    closed,
 	}
 }
 

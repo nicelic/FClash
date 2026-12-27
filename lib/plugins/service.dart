@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -9,16 +10,8 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+final _requestEncoder = JsonUtf8Encoder();
 final _utf8JsonDecoder = utf8.decoder.fuse(json.decoder);
-
-Object? _decodeUtf8Json(Uint8List data) => _utf8JsonDecoder.convert(data);
-
-Future<Object?> _decodeResponse(Uint8List data) async {
-  if (data.length < 51200) {
-    return _decodeUtf8Json(data);
-  }
-  return compute(_decodeUtf8Json, data);
-}
 
 abstract mixin class ServiceListener {
   void onServiceEvent(CoreEvent event) {}
@@ -32,6 +25,7 @@ class Service {
 
   final ObserverList<ServiceListener> _listeners =
       ObserverList<ServiceListener>();
+  final FrameDecodeWorker _decodeWorker = FrameDecodeWorker();
 
   int _commandRevision = 0;
   bool _startRequested = false;
@@ -71,15 +65,27 @@ class Service {
     });
   }
 
+  Future<Object?> _decodeResponse(Uint8List data, CoreMethod method) async {
+    if (data.length < backgroundDecodeThresholdBytes) {
+      return _utf8JsonDecoder.convert(data);
+    }
+    final kind = method == CoreMethod.getConnectionsDelta
+        ? FrameDecodeKind.connectionsDelta
+        : FrameDecodeKind.raw;
+    return _decodeWorker.decode(data, kind: kind);
+  }
+
   Future<CoreMethodResponse?> invokeMethod(CoreMethodCall call) async {
+    final encoded = _requestEncoder.convert(call);
+    final payload = encoded is Uint8List ? encoded : Uint8List.fromList(encoded);
     final data = await methodChannel.invokeMethod<Uint8List>(
       'invokeMethod',
-      json.encode(call),
+      payload,
     );
     if (data == null || data.isEmpty) {
       return null;
     }
-    final dataJson = await _decodeResponse(data);
+    final dataJson = await _decodeResponse(data, call.method);
     return CoreMethodResponse.fromJson(dataJson as Map<String, dynamic>);
   }
 

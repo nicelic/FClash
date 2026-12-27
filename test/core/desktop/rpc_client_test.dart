@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:fl_clash/core/connection_delta.dart';
+import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/desktop/rpc_client.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
@@ -337,6 +339,75 @@ void main() {
     expect(client.pendingCount, 0);
     await client.close();
     await transport.close();
+  });
+
+  test('polling request times out even when siblings reply', () async {
+    final transport = FakeDesktopCoreTransport.connected();
+    final client = CoreRpcClient(transport);
+    final stopwatch = Stopwatch()..start();
+
+    final wedged = client.invoke<Object?>(
+      method: CoreMethod.getConnectionsDelta,
+      timeout: const Duration(milliseconds: 200),
+    );
+    final chatter = Timer.periodic(
+      const Duration(milliseconds: 40),
+      (_) => transport.addJson({'id': 'other', 'result': true}),
+    );
+    addTearDown(chatter.cancel);
+
+    expect(await wedged, isNull);
+    chatter.cancel();
+    expect(stopwatch.elapsed, lessThan(const Duration(milliseconds: 450)));
+    expect(client.pendingCount, 0);
+    await client.close();
+    await transport.close();
+  });
+
+  test(
+    'decodes large getConnectionsDelta frame into ConnectionsDelta',
+    () async {
+      final transport = FakeDesktopCoreTransport.connected();
+      final client = CoreRpcClient(transport);
+      final invocation = client.invoke<Object?>(
+        method: CoreMethod.getConnectionsDelta,
+      );
+      final request = await _sentRequest(transport);
+      final closed = List.generate(2000, (index) => 'conn-$index');
+
+      transport.addJson({
+        'id': request['id'],
+        'result': {
+          'epoch': 7,
+          'full': false,
+          'total': 12,
+          'elapsedUs': 950000,
+          'closed': closed,
+        },
+      });
+
+      final result = await invocation;
+      expect(result, isA<ConnectionsDelta>());
+      final delta = result as ConnectionsDelta;
+      expect(delta.epoch, 7);
+      expect(delta.elapsedUs, 950000);
+      expect(delta.closed, closed);
+      await client.close();
+      await transport.close();
+    },
+  );
+
+  test('recognizes RPC response envelopes without full decoding', () {
+    final response = Uint8List.fromList(
+      utf8.encode('{"id":"42","result":true}'),
+    );
+    final event = Uint8List.fromList(
+      utf8.encode('{"method":"message","arguments":[]}'),
+    );
+    expect(looksLikeRpcResponse(response), isTrue);
+    expect(peekRpcResponseId(response), '42');
+    expect(looksLikeRpcResponse(event), isFalse);
+    expect(peekRpcResponseId(event), isNull);
   });
 }
 

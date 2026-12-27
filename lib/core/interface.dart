@@ -431,10 +431,14 @@ abstract class CoreHandlerInterface with CoreInterface {
     );
   }
 
+  static const _connectionsTimeout = Duration(seconds: 5);
+  static const _connectionsDeltaTimeout = Duration(seconds: 3);
+
   @override
   Future<List<TrackerInfo>> getConnections() async {
     final data = await _invokeMethod<Map<String, dynamic>>(
       method: CoreMethod.getConnections,
+      timeout: _connectionsTimeout,
     );
     final connections = data?['connections'];
     if (connections is! List) {
@@ -450,14 +454,18 @@ abstract class CoreHandlerInterface with CoreInterface {
   Future<ConnectionsDelta?> getConnectionsDelta(
     ConnectionsDeltaRequest request,
   ) async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
+    final data = await _invokeMethod<Object?>(
       method: CoreMethod.getConnectionsDelta,
       arguments: request.toJson(),
+      timeout: _connectionsDeltaTimeout,
     );
-    if (data == null) {
-      return null;
+    if (data is ConnectionsDelta) {
+      return data;
     }
-    return ConnectionsDelta.fromJson(data);
+    if (data is Map<String, dynamic>) {
+      return ConnectionsDelta.fromJson(data);
+    }
+    return null;
   }
 
   @override

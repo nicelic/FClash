@@ -44,6 +44,7 @@ class TrackerSpeedRanker {
   final _activeSpeedIds = <String>{};
   List<TrackerInfo>? _lastList;
   ConnectionSortOrder? _lastSortOrder;
+  DateTime? _lastDeltaAt;
   int _stamp = 0;
 
   List<TrackerInfo> get current => _lastList ?? const [];
@@ -55,6 +56,7 @@ class TrackerSpeedRanker {
     _activeSpeedIds.clear();
     _lastList = null;
     _lastSortOrder = null;
+    _lastDeltaAt = null;
   }
 
   List<TrackerInfo> rank(
@@ -71,6 +73,7 @@ class TrackerSpeedRanker {
     ConnectionSortOrder sortOrder = ConnectionSortOrder.timeDesc,
   }) {
     _stamp++;
+    _lastDeltaAt = now;
     final stamp = _stamp;
     var changed = false;
 
@@ -104,6 +107,11 @@ class TrackerSpeedRanker {
       return rankFull(delta.added, now, sortOrder: sortOrder);
     }
 
+    final sampleAt = delta.elapsedUs > 0 && _lastDeltaAt != null
+        ? _lastDeltaAt!.add(Duration(microseconds: delta.elapsedUs))
+        : now;
+    _lastDeltaAt = sampleAt;
+
     var changed = false;
     final touchedIds = (delta.added.isEmpty && delta.updates.isEmpty)
         ? null
@@ -126,7 +134,7 @@ class TrackerSpeedRanker {
         info: normalized,
         upload: trackerInfo.upload,
         download: trackerInfo.download,
-        at: now,
+        at: sampleAt,
         uploadSpeed: 0,
         downloadSpeed: 0,
         stamp: _stamp,
@@ -141,7 +149,7 @@ class TrackerSpeedRanker {
         continue;
       }
       touchedIds?.add(update.id);
-      if (_applyCounters(entry, update.upload, update.download, now)) {
+      if (_applyCounters(entry, update.upload, update.download, sampleAt)) {
         changed = true;
       }
     }
@@ -156,13 +164,13 @@ class TrackerSpeedRanker {
           _activeSpeedIds.remove(id);
           continue;
         }
-        if (now.difference(entry.at) < _minSampleGap) {
+        if (sampleAt.difference(entry.at) < _minSampleGap) {
           continue;
         }
         entry
           ..uploadSpeed = 0
           ..downloadSpeed = 0
-          ..at = now
+          ..at = sampleAt
           ..info = entry.info.copyWith(uploadSpeed: 0, downloadSpeed: 0);
         _activeSpeedIds.remove(id);
         changed = true;

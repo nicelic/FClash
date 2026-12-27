@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -274,7 +275,8 @@ void main() {
       );
 
       final sent =
-          json.decode(calls.single.arguments as String) as Map<String, Object?>;
+          json.decode(utf8.decode(calls.single.arguments as Uint8List))
+              as Map<String, Object?>;
       expect(calls.single.method, 'invokeMethod');
       expect(sent['id'], '7');
       expect(sent['method'], CoreMethod.getTraffic.name);
@@ -302,6 +304,42 @@ void main() {
 
       expect(response!.result, names);
     });
+
+    test(
+      'decodes a large getConnectionsDelta envelope into ConnectionsDelta',
+      () async {
+        final closed = List.generate(2000, (index) => 'conn-$index');
+        mockChannel(
+          (_) async => utf8.encode(
+            json.encode(
+              CoreMethodResponse(
+                id: '9',
+                result: {
+                  'epoch': 4,
+                  'full': false,
+                  'total': 10,
+                  'elapsedUs': 1000000,
+                  'closed': closed,
+                },
+              ).toJson(),
+            ),
+          ),
+        );
+
+        final response = await Service().invokeMethod(
+          const CoreMethodCall(
+            id: '9',
+            method: CoreMethod.getConnectionsDelta,
+          ),
+        );
+
+        expect(response!.result, isA<ConnectionsDelta>());
+        final delta = response.result as ConnectionsDelta;
+        expect(delta.epoch, 4);
+        expect(delta.elapsedUs, 1000000);
+        expect(delta.closed, closed);
+      },
+    );
 
     test('returns null when the platform sends no envelope', () async {
       mockChannel((_) async => null);

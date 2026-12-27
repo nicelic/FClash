@@ -13,21 +13,29 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.RejectedExecutionException
 
 class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     private lateinit var channel: MethodChannel
     private lateinit var scope: CoroutineScope
+    private lateinit var invokeExecutor: ExecutorService
     private val gson = Gson()
     private var commandRevision = 0
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        invokeExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "fclash-core-invoke").apply { isDaemon = true }
+        }
         channel = MethodChannel(binding.binaryMessenger, "${Components.PACKAGE_NAME}/service")
         channel.setMethodCallHandler(this)
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
+        invokeExecutor.shutdownNow()
         scope.cancel()
         ServiceController.setEventListener(null)
     }
@@ -61,18 +69,25 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun invokeMethod(call: MethodCall, result: MethodChannel.Result) {
-        val data = call.arguments as? String
-        if (data == null) {
-            result.error("INVALID_ARGUMENT", "Method call payload must be a string", null)
-            return
+        val data = when (val arguments = call.arguments) {
+            is ByteArray -> arguments
+            is String -> arguments.encodeToByteArray()
+            else -> {
+                result.error("INVALID_ARGUMENT", "Method call payload must be bytes or string", null)
+                return
+            }
         }
-        // Inline rather than a coroutine per call, which could swap two: watchRoute
-        // keeps the latest intent by the order calls reach the Core
-        // (dispatchMethodCall in core/method.go), and this only hands data over.
-        ServiceController.invokeMethod(data) { response ->
-            result.success(response)
-        }.onFailure { error ->
-            result.error("CORE_ERROR", error.message, null)
+        // Keeps arrival order for watchRoute seq while running off the main thread.
+        try {
+            invokeExecutor.execute {
+                ServiceController.invokeMethodBytes(data) { response ->
+                    result.success(response)
+                }.onFailure { error ->
+                    result.error("CORE_ERROR", error.message, null)
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            result.error("ENGINE_DETACHED", "Service plugin is detached", null)
         }
     }
 

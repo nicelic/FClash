@@ -86,6 +86,13 @@ object Core {
         Mobile.invokeMethod(data, ResultHandler { result -> cb(result) })
     }
 
+    fun invokeMethodBytes(
+        data: ByteArray,
+        cb: (result: ByteArray?) -> Unit,
+    ) {
+        Mobile.invokeMethodBytes(data, ResultHandler { result -> cb(result) })
+    }
+
     fun updateEventListener(
         callback: ((result: String?) -> Unit)?,
     ) {

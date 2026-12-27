@@ -214,6 +214,31 @@ void main() {
       expect(second.changed, isFalse);
       expect(identical(second.trackerInfos, first.trackerInfos), isTrue);
     });
+
+    test('uses Core elapsedUs for delta speed calculation', () {
+      final ranker = TrackerSpeedRanker();
+      final t0 = DateTime.utc(2026);
+      ranker.rankDelta(
+        ConnectionsDelta(
+          epoch: 1,
+          full: true,
+          total: 1,
+          added: [_tracker(id: 'a', download: 100)],
+        ),
+        t0,
+      );
+
+      final next = ranker.rankDelta(
+        const ConnectionsDelta(
+          epoch: 1,
+          total: 1,
+          elapsedUs: 2000000,
+          updates: [ConnectionCounterDelta(id: 'a', upload: 0, download: 2100)],
+        ),
+        t0.add(const Duration(seconds: 1)),
+      );
+      expect(next.trackerInfos.single.downloadSpeed, 1000);
+    });
   });
 
   group('TrackerInfoListController search cache', () {
@@ -317,6 +342,61 @@ void main() {
 
       verify(() => core.getConnectionsDelta(any())).called(1);
       verify(() => core.getConnections()).called(2);
+      store.detach(client);
+    });
+
+    test('resets delta epoch when getConnectionsDelta returns null', () async {
+      final core = _MockCoreHandlerInterface();
+      final requests = <ConnectionsDeltaRequest>[];
+      var call = 0;
+      when(() => core.getConnectionsDelta(any())).thenAnswer((
+        invocation,
+      ) async {
+        final request =
+            invocation.positionalArguments.single as ConnectionsDeltaRequest;
+        requests.add(request);
+        if (request.release) {
+          return const ConnectionsDelta();
+        }
+        call++;
+        if (call == 1) {
+          return ConnectionsDelta(
+            epoch: 5,
+            full: true,
+            total: 1,
+            added: [_tracker(id: 'a')],
+          );
+        }
+        if (call == 2) {
+          return null;
+        }
+        return ConnectionsDelta(
+          epoch: 6,
+          full: true,
+          total: 1,
+          added: [_tracker(id: 'a')],
+        );
+      });
+
+      final container = ProviderContainer(
+        overrides: [
+          coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+        ],
+      );
+      addTearDown(container.dispose);
+
+      final client = Object();
+      final store = container.read(connectionStoreProvider.notifier);
+      store.attach(client, active: true);
+      await pumpEventQueue();
+      await store.refresh();
+      await store.refresh();
+
+      expect(requests[0].full, isTrue);
+      expect(requests[1].epoch, 5);
+      expect(requests[1].full, isFalse);
+      expect(requests[2].epoch, 0);
+      expect(requests[2].full, isTrue);
       store.detach(client);
     });
   });

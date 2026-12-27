@@ -1,8 +1,10 @@
 package core
 
 import (
+	"encoding/json"
 	"io"
 	"net"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,6 +79,7 @@ func newTestTracker(t *testing.T, proxy constant.ProxyAdapter) (testTracker, net
 func TestConnectionDeltaHubLifecycle(t *testing.T) {
 	direct := adapter.NewProxy(outbound.NewDirectWithOption(outbound.DirectOption{Name: "DIRECT"}))
 	first, _ := newTestTracker(t, direct)
+	first.Info().ProviderChain = constant.Chain{"p1"}
 	second, _ := newTestTracker(t, direct)
 	active := []statistic.Tracker{first, second}
 	now := time.Unix(1000, 0)
@@ -95,6 +98,13 @@ func TestConnectionDeltaHubLifecycle(t *testing.T) {
 	if !full.Full || full.Epoch == 0 || full.Total != 2 || len(full.Added) != 2 {
 		t.Fatalf("unexpected full snapshot: %+v", full)
 	}
+	rawFull, err := json.Marshal(full)
+	if err != nil {
+		t.Fatalf("marshal full snapshot: %v", err)
+	}
+	if strings.Contains(string(rawFull), "providerChains") {
+		t.Fatalf("expected providerChains to be omitted, got %s", rawFull)
+	}
 
 	idle := hub.snapshot(ConnectionsDeltaParams{SessionID: "s1", Epoch: full.Epoch})
 	if idle.Full || idle.Total != 2 || len(idle.Added) != 0 || len(idle.Updates) != 0 || len(idle.Closed) != 0 {
@@ -106,10 +116,14 @@ func TestConnectionDeltaHubLifecycle(t *testing.T) {
 	}
 	third, _ := newTestTracker(t, direct)
 	active = []statistic.Tracker{first, third}
+	now = now.Add(1500 * time.Millisecond)
 
 	diff := hub.snapshot(ConnectionsDeltaParams{SessionID: "s1", Epoch: full.Epoch})
 	if diff.Full || diff.Total != 2 || len(diff.Added) != 1 || len(diff.Updates) != 1 || len(diff.Closed) != 1 {
 		t.Fatalf("unexpected diff delta: %+v", diff)
+	}
+	if diff.ElapsedUs != 1500000 {
+		t.Fatalf("elapsedUs = %d, want 1500000", diff.ElapsedUs)
 	}
 	if diff.Added[0].UUID.String() != third.ID() {
 		t.Fatalf("added = %s, want %s", diff.Added[0].UUID.String(), third.ID())

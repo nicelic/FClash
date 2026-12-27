@@ -50,6 +50,12 @@ func InvokeMethod(data string, handler ResultHandler) {
 	})
 }
 
+func InvokeMethodBytes(data []byte, handler ResultHandler) {
+	core.InvokeMethodBytes(data, func(result []byte) {
+		_ = handler.OnResult(result)
+	})
+}
+
 func StartTun(fd int32, handler TunHandler, stack, address, dns, options string) bool {
 	return core.StartTun(tunCallbacks{handler}, int(fd), stack, address, dns, options)
 }

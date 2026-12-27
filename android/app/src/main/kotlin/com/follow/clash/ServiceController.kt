@@ -53,6 +53,12 @@ object ServiceController {
         }
     }
 
+    fun invokeMethodBytes(data: ByteArray, callback: (ByteArray) -> Unit): Result<Unit> = runCatching {
+        Core.invokeMethodBytes(data) { result ->
+            callback(result ?: ByteArray(0))
+        }
+    }
+
     suspend fun quickSetup(
         initParams: String,
         setupParams: String,

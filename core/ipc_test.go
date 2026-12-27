@@ -857,3 +857,73 @@ func TestReleaseOnExitIsANoOpBeforeInit(t *testing.T) {
 		t.Error("release before init stopped a log pump it does not own")
 	}
 }
+
+type countingWriter struct {
+	bytes.Buffer
+	writes int
+}
+
+func (w *countingWriter) Write(p []byte) (int, error) {
+	w.writes++
+	return w.Buffer.Write(p)
+}
+
+func TestWriteFrameWithBufferUsesSingleWrite(t *testing.T) {
+	writer := &countingWriter{}
+	var scratch []byte
+	payload := []byte(`{"id":"1","result":true}`)
+
+	if _, err := writeFrameWithBuffer(writer, payload, &scratch); err != nil {
+		t.Fatalf("writeFrameWithBuffer error: %v", err)
+	}
+	if writer.writes != 1 {
+		t.Fatalf("writes = %d, want 1", writer.writes)
+	}
+	got, err := readFrame(&writer.Buffer)
+	if err != nil {
+		t.Fatalf("readFrame error: %v", err)
+	}
+	if !bytes.Equal(got, payload) {
+		t.Fatalf("payload = %q, want %q", got, payload)
+	}
+}
+
+func TestIPCWriterDrainsRepliesBeforeEvents(t *testing.T) {
+	started := make(chan struct{})
+	gate := make(chan struct{})
+	written := make(chan string, 8)
+	first := true
+	writer := newIPCWriter(func(data []byte) {
+		if first {
+			first = false
+			close(started)
+			<-gate
+		}
+		written <- string(data)
+	})
+	defer writer.close()
+
+	writer.enqueueEvent([]byte("event-0"))
+	<-started
+	writer.enqueueEvent([]byte("event-1"))
+	writer.enqueueReply([]byte("reply-1"))
+	writer.enqueueReply([]byte("reply-2"))
+	close(gate)
+
+	got := make([]string, 0, 4)
+	deadline := time.After(time.Second)
+	for len(got) < 4 {
+		select {
+		case frame := <-written:
+			got = append(got, frame)
+		case <-deadline:
+			t.Fatalf("timed out waiting for frames, got %v", got)
+		}
+	}
+	want := []string{"event-0", "reply-1", "reply-2", "event-1"}
+	for i := range want {
+		if got[i] != want[i] {
+			t.Fatalf("got %v, want %v", got, want)
+		}
+	}
+}

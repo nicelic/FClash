@@ -278,6 +278,10 @@ func recoverExport(name string) {
 }
 
 func InvokeMethod(data string, reply func([]byte)) {
+	InvokeMethodBytes([]byte(data), reply)
+}
+
+func InvokeMethodBytes(data []byte, reply func([]byte)) {
 	var replied atomic.Bool
 	sendReply := func(resp []byte) {
 		if replied.CompareAndSwap(false, true) {
@@ -294,7 +298,7 @@ func InvokeMethod(data string, reply func([]byte)) {
 		}
 	}()
 	call := &MethodCall{}
-	if err := json.Unmarshal([]byte(data), call); err != nil {
+	if err := json.Unmarshal(data, call); err != nil {
 		sendReply(encodeResponse(MethodResponse{Error: &MethodError{
 			Code:    "invalid_method_call",
 			Message: err.Error(),

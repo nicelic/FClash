@@ -54,9 +54,14 @@ String _nextDeltaSessionId() {
 
 class ConnectionStore extends Notifier<ConnectionStoreState>
     with WidgetsBindingObserver {
+  static const _pollInterval = Duration(seconds: 1);
+  static const _minPollDelay = Duration(milliseconds: 50);
+
   final _ranker = TrackerSpeedRanker();
   final _clients = <Object, ({bool active, bool hibernate})>{};
   final _sessionId = _nextDeltaSessionId();
+  final _clock = Stopwatch()..start();
+  late final DateTime _clockBase = DateTime.now();
   Timer? _pollTimer;
   Future<List<TrackerInfo>> Function()? _reader;
   bool _pollInFlight = false;
@@ -216,9 +221,17 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     );
   }
 
-  void _schedulePoll() {
+  DateTime _monotonicNow() => _clockBase.add(_clock.elapsed);
+
+  void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    _pollTimer = Timer(const Duration(seconds: 1), () {
+    final remaining = _pollInterval - elapsed;
+    final delay = remaining < _minPollDelay
+        ? _minPollDelay
+        : remaining > _pollInterval
+        ? _pollInterval
+        : remaining;
+    _pollTimer = Timer(delay, () {
       _pollTimer = null;
       unawaited(_runPoll());
     });
@@ -234,8 +247,9 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     }
     _pollInFlight = true;
     final generation = _pollGeneration;
+    final pollWatch = Stopwatch()..start();
     try {
-      final update = await _fetchUpdate(DateTime.now(), generation);
+      final update = await _fetchUpdate(generation);
       if (update != null &&
           update.changed &&
           _shouldPoll &&
@@ -251,28 +265,30 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
         logLevel: coreFailureLogLevel(error),
       );
     } finally {
+      pollWatch.stop();
       _pollInFlight = false;
       final runAgain = _refreshRequested && _shouldPoll;
       _refreshRequested = false;
       if (runAgain) {
         unawaited(_runPoll());
       } else if (_shouldPoll) {
-        _schedulePoll();
+        _schedulePoll(elapsed: pollWatch.elapsed);
       }
     }
   }
 
-  Future<ConnectionRankUpdate?> _fetchUpdate(
-    DateTime now,
-    int generation,
-  ) async {
+  Future<ConnectionRankUpdate?> _fetchUpdate(int generation) async {
     final reader = _reader;
     if (reader != null) {
       final trackerInfos = await reader();
       if (generation != _pollGeneration || !_shouldPoll) {
         return null;
       }
-      return _ranker.rankFull(trackerInfos, now, sortOrder: state.sortOrder);
+      return _ranker.rankFull(
+        trackerInfos,
+        _monotonicNow(),
+        sortOrder: state.sortOrder,
+      );
     }
     if (_deltaSupported) {
       try {
@@ -283,11 +299,23 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
             full: _deltaEpoch == 0,
           ),
         );
-        if (delta == null || generation != _pollGeneration || !_shouldPoll) {
+        if (generation != _pollGeneration || !_shouldPoll) {
+          return null;
+        }
+        if (delta == null) {
+          commonPrint.log(
+            'getConnectionsDelta returned null, resetting delta session',
+            logLevel: LogLevel.debug,
+          );
+          _deltaEpoch = 0;
           return null;
         }
         _deltaEpoch = delta.epoch;
-        return _ranker.rankDelta(delta, now, sortOrder: state.sortOrder);
+        return _ranker.rankDelta(
+          delta,
+          _monotonicNow(),
+          sortOrder: state.sortOrder,
+        );
       } on CoreMethodException catch (error) {
         if (error.code != 'not_implemented') {
           rethrow;
@@ -300,7 +328,11 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     if (generation != _pollGeneration || !_shouldPoll) {
       return null;
     }
-    return _ranker.rankFull(trackerInfos, now, sortOrder: state.sortOrder);
+    return _ranker.rankFull(
+      trackerInfos,
+      _monotonicNow(),
+      sortOrder: state.sortOrder,
+    );
   }
 
   void _applySortOrder(ConnectionSortOrder sortOrder) {

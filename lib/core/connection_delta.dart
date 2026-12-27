@@ -47,6 +47,7 @@ final class ConnectionsDelta {
   final int epoch;
   final bool full;
   final int total;
+  final int elapsedUs;
   final List<TrackerInfo> added;
   final List<ConnectionCounterDelta> updates;
   final List<String> closed;
@@ -55,6 +56,7 @@ final class ConnectionsDelta {
     this.epoch = 0,
     this.full = false,
     this.total = 0,
+    this.elapsedUs = 0,
     this.added = const [],
     this.updates = const [],
     this.closed = const [],
@@ -68,6 +70,7 @@ final class ConnectionsDelta {
       epoch: (json['epoch'] as num?)?.toInt() ?? 0,
       full: json['full'] as bool? ?? false,
       total: (json['total'] as num?)?.toInt() ?? 0,
+      elapsedUs: (json['elapsedUs'] as num?)?.toInt() ?? 0,
       added: rawAdded is List
           ? [
               for (final item in rawAdded)

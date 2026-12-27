@@ -20,14 +20,18 @@ type ipcConn interface {
 }
 
 var (
-	conn    ipcConn
-	connMu  sync.Mutex
-	writeMu sync.Mutex
+	conn         ipcConn
+	connMu       sync.Mutex
+	writeMu      sync.Mutex
+	writeBuf     []byte
+	activeWriter atomic.Pointer[ipcWriter]
 )
 
 const (
-	maxIPCFrameSize = 64 * 1024 * 1024
-	ipcWriteTimeout = 10 * time.Second
+	maxIPCFrameSize      = 64 * 1024 * 1024
+	maxCombinedFrameSize = 64 * 1024
+	ipcWriteTimeout      = 10 * time.Second
+	ipcWriterQueueSize   = 64
 )
 
 var deliveryFailureReported atomic.Bool
@@ -43,6 +47,10 @@ func logDeliveryError(format string, args ...any) {
 }
 
 func deliverEvent(data []byte) {
+	if writer := activeWriter.Load(); writer != nil {
+		writer.enqueueEvent(data)
+		return
+	}
 	send(data)
 }
 
@@ -52,8 +60,27 @@ func hasEventListener() bool {
 }
 
 func writeFrame(w io.Writer, data []byte) (int, error) {
+	return writeFrameWithBuffer(w, data, nil)
+}
+
+func writeFrameWithBuffer(w io.Writer, data []byte, scratch *[]byte) (int, error) {
 	if len(data) > maxIPCFrameSize {
 		return 0, fmt.Errorf("IPC frame exceeds %d bytes", maxIPCFrameSize)
+	}
+	if len(data) <= maxCombinedFrameSize {
+		need := 4 + len(data)
+		var buf []byte
+		if scratch != nil {
+			if cap(*scratch) < need {
+				*scratch = make([]byte, need)
+			}
+			buf = (*scratch)[:need]
+		} else {
+			buf = make([]byte, need)
+		}
+		binary.LittleEndian.PutUint32(buf[:4], uint32(len(data)))
+		copy(buf[4:], data)
+		return writeAll(w, buf)
 	}
 	lenBuf := [4]byte{}
 	binary.LittleEndian.PutUint32(lenBuf[:], uint32(len(data)))
@@ -150,7 +177,7 @@ func send(data []byte) {
 	if err := c.SetWriteDeadline(time.Now().Add(ipcWriteTimeout)); err != nil {
 		logDeliveryError("server write deadline error: %v", err)
 	}
-	written, err := writeFrame(&resumingWriter{conn: c}, data)
+	written, err := writeFrameWithBuffer(&resumingWriter{conn: c}, data, &writeBuf)
 	if err == nil {
 		deliveryFailureReported.Store(false)
 		return
@@ -168,6 +195,73 @@ func send(data []byte) {
 	_ = c.Close()
 }
 
+// Serializes writes on a single pipe while draining RPC replies before event batches.
+type ipcWriter struct {
+	replyCh  chan []byte
+	eventCh  chan []byte
+	stopCh   chan struct{}
+	doneCh   chan struct{}
+	stopOnce sync.Once
+	write    func([]byte)
+}
+
+func newIPCWriter(write func([]byte)) *ipcWriter {
+	w := &ipcWriter{
+		replyCh: make(chan []byte, ipcWriterQueueSize),
+		eventCh: make(chan []byte, ipcWriterQueueSize),
+		stopCh:  make(chan struct{}),
+		doneCh:  make(chan struct{}),
+		write:   write,
+	}
+	go w.run()
+	return w
+}
+
+func (w *ipcWriter) enqueueReply(data []byte) {
+	w.enqueue(w.replyCh, data)
+}
+
+func (w *ipcWriter) enqueueEvent(data []byte) {
+	w.enqueue(w.eventCh, data)
+}
+
+func (w *ipcWriter) enqueue(ch chan []byte, data []byte) {
+	select {
+	case ch <- data:
+	case <-w.stopCh:
+	}
+}
+
+func (w *ipcWriter) run() {
+	defer close(w.doneCh)
+	for {
+		select {
+		case <-w.stopCh:
+			return
+		default:
+		}
+		select {
+		case frame := <-w.replyCh:
+			w.write(frame)
+			continue
+		default:
+		}
+		select {
+		case <-w.stopCh:
+			return
+		case frame := <-w.replyCh:
+			w.write(frame)
+		case frame := <-w.eventCh:
+			w.write(frame)
+		}
+	}
+}
+
+func (w *ipcWriter) close() {
+	w.stopOnce.Do(func() { close(w.stopCh) })
+	<-w.doneCh
+}
+
 func StartServer(arg string) {
 	dialed, err := dial(arg)
 	if err != nil {
@@ -178,7 +272,14 @@ func StartServer(arg string) {
 
 func serve(dialed ipcConn) {
 	defer releaseOnExit()
+	writer := newIPCWriter(send)
+	connMu.Lock()
+	conn = dialed
+	deliveryFailureReported.Store(false)
+	connMu.Unlock()
+	activeWriter.Store(writer)
 	defer func() {
+		activeWriter.CompareAndSwap(writer, nil)
 		connMu.Lock()
 		c := conn
 		conn = nil
@@ -186,12 +287,8 @@ func serve(dialed ipcConn) {
 		if c != nil {
 			_ = c.Close()
 		}
+		writer.close()
 	}()
-
-	connMu.Lock()
-	conn = dialed
-	deliveryFailureReported.Store(false)
-	connMu.Unlock()
 
 	for {
 		data, err := readFrame(dialed)
@@ -208,6 +305,6 @@ func serve(dialed ipcConn) {
 			continue
 		}
 
-		dispatchMethodCall(call, send)
+		dispatchMethodCall(call, writer.enqueueReply)
 	}
 }

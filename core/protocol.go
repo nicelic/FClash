@@ -104,13 +104,19 @@ type ConnectionCounterDelta struct {
 	Download int64  `json:"d"`
 }
 
+type CompactTrackerInfo struct {
+	*statistic.TrackerInfo
+	ProviderChain *struct{} `json:"providerChains,omitempty"` // omit unused upstream field without copying TrackerInfo
+}
+
 type ConnectionsDelta struct {
-	Epoch   uint64                   `json:"epoch"`
-	Full    bool                     `json:"full"`
-	Total   int                      `json:"total"`
-	Added   []*statistic.TrackerInfo `json:"added,omitempty"`
-	Updates []ConnectionCounterDelta `json:"updates,omitempty"`
-	Closed  []string                 `json:"closed,omitempty"`
+	Epoch     uint64                   `json:"epoch"`
+	Full      bool                     `json:"full"`
+	Total     int                      `json:"total"`
+	ElapsedUs int64                    `json:"elapsedUs,omitempty"`
+	Added     []CompactTrackerInfo     `json:"added,omitempty"`
+	Updates   []ConnectionCounterDelta `json:"updates,omitempty"`
+	Closed    []string                 `json:"closed,omitempty"`
 }
 
 type DecryptConfigParams struct {

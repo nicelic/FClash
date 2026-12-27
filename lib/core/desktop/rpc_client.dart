@@ -1,9 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/connection_delta.dart';
+import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -19,7 +20,13 @@ const _maxExtensionGrace = Duration(seconds: 30);
 
 const _connectTimeout = Duration(seconds: 10);
 
-const _backgroundDecodeThresholdBytes = 16 * 1024;
+const _nonExtendingMethods = {
+  CoreMethod.getConnectionsDelta,
+  CoreMethod.getConnections,
+  CoreMethod.getConnectionCount,
+  CoreMethod.getTraffic,
+  CoreMethod.getTotalTraffic,
+};
 
 final _requestEncoder = JsonUtf8Encoder();
 final _frameDecoder = utf8.decoder.fuse(json.decoder);
@@ -38,12 +45,13 @@ final class CoreRpcClient implements CoreRpcChannel {
   final DesktopCoreTransport transport;
   final Duration extensionGrace;
   final Map<String, Completer<Object?>> _pending = {};
+  final Set<String> _deltaDecodeIds = {};
   late final StreamSubscription<Uint8List> _frameSubscription;
   late final StreamSubscription<DesktopTransportEvent> _eventSubscription;
 
   int _methodCallId = 0;
   Future<void>? _closeOperation;
-  _FrameDecodeWorker? _decodeWorker;
+  FrameDecodeWorker? _decodeWorker;
 
   /// Time since Core last answered any request. A method timeout is a liveness
   /// guard for a stalled link (a restart mid-flight, a stream that stopped
@@ -80,6 +88,10 @@ final class CoreRpcClient implements CoreRpcChannel {
     final id = '${++_methodCallId}';
     final completer = Completer<Object?>();
     _pending[id] = completer;
+    if (method == CoreMethod.getConnectionsDelta &&
+        const <ConnectionsDelta>[] is List<T>) {
+      _deltaDecodeIds.add(id);
+    }
     final requestTimeout = timeout ?? const Duration(minutes: 3);
     final stopwatch = Stopwatch()..start();
     try {
@@ -103,6 +115,7 @@ final class CoreRpcClient implements CoreRpcChannel {
             completer: completer,
             idleTimeout: requestTimeout,
             elapsed: stopwatch,
+            extendOnActivity: !_nonExtendingMethods.contains(method),
           )
           as T?;
     } on TimeoutException {
@@ -115,6 +128,7 @@ final class CoreRpcClient implements CoreRpcChannel {
       return null;
     } on CoreMethodException {
       _pending.remove(id);
+      _deltaDecodeIds.remove(id);
       rethrow;
     } catch (error) {
       _removePending(id, completer);
@@ -139,7 +153,15 @@ final class CoreRpcClient implements CoreRpcChannel {
     required Completer<Object?> completer,
     required Duration idleTimeout,
     required Stopwatch elapsed,
+    required bool extendOnActivity,
   }) async {
+    if (!extendOnActivity) {
+      final remaining = idleTimeout - elapsed.elapsed;
+      if (remaining <= Duration.zero) {
+        throw TimeoutException('Core method ${method.name} timed out');
+      }
+      return completer.future.timeout(remaining);
+    }
     final hardDeadline = _shorter(
       idleTimeout * _maxTimeoutExtension,
       idleTimeout + extensionGrace,
@@ -166,6 +188,7 @@ final class CoreRpcClient implements CoreRpcChannel {
   static Duration _shorter(Duration a, Duration b) => a < b ? a : b;
 
   void _removePending(String id, Completer<Object?> completer) {
+    _deltaDecodeIds.remove(id);
     final removed = _pending.remove(id);
     if (identical(removed, completer) && !completer.isCompleted) {
       completer.complete(null);
@@ -174,11 +197,19 @@ final class CoreRpcClient implements CoreRpcChannel {
 
   void _handleFrame(Uint8List frame) {
     final worker = _decodeWorker;
-    if (frame.length >= _backgroundDecodeThresholdBytes ||
-        (worker != null && worker.hasInFlight)) {
-      final nextWorker = worker ?? _FrameDecodeWorker(_handleDecodedFrame);
+    final responseId = peekRpcResponseId(frame);
+    final decodeKind =
+        responseId != null && _deltaDecodeIds.contains(responseId)
+        ? FrameDecodeKind.connectionsDelta
+        : FrameDecodeKind.raw;
+    final shouldDecodeInBackground =
+        frame.length >= backgroundDecodeThresholdBytes ||
+        (worker != null && worker.hasInFlight && responseId == null);
+    if (shouldDecodeInBackground) {
+      final nextWorker =
+          worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
       _decodeWorker = nextWorker;
-      nextWorker.enqueue(frame);
+      nextWorker.enqueue(frame, kind: decodeKind);
       return;
     }
     try {
@@ -213,7 +244,9 @@ final class CoreRpcClient implements CoreRpcChannel {
     if (decoded is! Map) {
       throw const FormatException('Core transport data is not an object');
     }
-    final data = Map<String, Object?>.from(decoded);
+    final data = decoded is Map<String, Object?>
+        ? decoded
+        : Map<String, Object?>.from(decoded);
     if (data.containsKey('method')) {
       _handleMethodCall(CoreMethodCall.fromJson(data));
     } else {
@@ -241,6 +274,9 @@ final class CoreRpcClient implements CoreRpcChannel {
       ..reset()
       ..start();
     final id = response.id;
+    if (id != null) {
+      _deltaDecodeIds.remove(id);
+    }
     final completer = id == null ? null : _pending.remove(id);
     if (completer == null || completer.isCompleted) {
       return;
@@ -291,6 +327,7 @@ final class CoreRpcClient implements CoreRpcChannel {
   void _failPending(CoreMethodException error) {
     final completers = _pending.values.toList(growable: false);
     _pending.clear();
+    _deltaDecodeIds.clear();
     for (final completer in completers) {
       if (!completer.isCompleted) {
         completer.completeError(error);
@@ -317,118 +354,3 @@ final class CoreRpcClient implements CoreRpcChannel {
   }
 }
 
-final class _FrameDecodeWorker {
-  final ReceivePort _receivePort = ReceivePort();
-  final Completer<SendPort?> _sendPort = Completer<SendPort?>();
-  final void Function(Object? decoded, Object? error) _onResult;
-  late final StreamSubscription<Object?> _subscription;
-  Isolate? _isolate;
-  var _closed = false;
-  var _inFlight = 0;
-
-  _FrameDecodeWorker(this._onResult) {
-    _subscription = _receivePort.listen(_handleMessage);
-    unawaited(_start());
-  }
-
-  bool get hasInFlight => _inFlight > 0;
-
-  Future<void> _start() async {
-    try {
-      final isolate = await Isolate.spawn<SendPort>(
-        _frameDecodeWorkerEntry,
-        _receivePort.sendPort,
-        debugName: 'core-frame-decoder',
-      );
-      if (_closed) {
-        isolate.kill(priority: Isolate.immediate);
-        return;
-      }
-      _isolate = isolate;
-    } catch (error) {
-      if (!_sendPort.isCompleted) {
-        _sendPort.completeError(error);
-      }
-    }
-  }
-
-  void enqueue(Uint8List frame) {
-    if (_closed) {
-      return;
-    }
-    _inFlight++;
-    unawaited(_post(TransferableTypedData.fromList([frame])));
-  }
-
-  Future<void> _post(TransferableTypedData transferable) async {
-    try {
-      final sendPort = await _sendPort.future;
-      if (_closed || sendPort == null) {
-        _inFlight = 0;
-        return;
-      }
-      sendPort.send(transferable);
-    } catch (error) {
-      if (_closed) {
-        return;
-      }
-      _inFlight = _inFlight > 0 ? _inFlight - 1 : 0;
-      _onResult(null, error);
-    }
-  }
-
-  void _handleMessage(Object? message) {
-    if (_closed) {
-      return;
-    }
-    if (message is SendPort) {
-      if (!_sendPort.isCompleted) {
-        _sendPort.complete(message);
-      }
-      return;
-    }
-    _inFlight = _inFlight > 0 ? _inFlight - 1 : 0;
-    if (message is _FrameDecodeOutcome) {
-      _onResult(message.decoded, message.error);
-    }
-  }
-
-  void close() {
-    if (_closed) {
-      return;
-    }
-    _closed = true;
-    _inFlight = 0;
-    if (!_sendPort.isCompleted) {
-      _sendPort.complete(null);
-    }
-    _isolate?.kill(priority: Isolate.immediate);
-    _isolate = null;
-    unawaited(_subscription.cancel());
-    _receivePort.close();
-  }
-}
-
-final class _FrameDecodeOutcome {
-  final Object? decoded;
-  final Object? error;
-
-  const _FrameDecodeOutcome({this.decoded, this.error});
-}
-
-void _frameDecodeWorkerEntry(SendPort mainPort) {
-  final commandPort = ReceivePort();
-  mainPort.send(commandPort.sendPort);
-  final decoder = utf8.decoder.fuse(json.decoder);
-  commandPort.listen((message) {
-    if (message is! TransferableTypedData) {
-      return;
-    }
-    try {
-      final bytes = message.materialize().asUint8List();
-      mainPort.send(_FrameDecodeOutcome(decoded: decoder.convert(bytes)));
-    } catch (error) {
-      mainPort.send(_FrameDecodeOutcome(error: error.toString()));
-    }
-  });
-}
