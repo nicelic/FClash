@@ -125,6 +125,8 @@ class CoreLib extends CoreHandlerInterface {
     return serviceStopped && listenerStopped;
   }
 
+  static const _defaultInvokeTimeout = Duration(minutes: 3);
+
   @override
   Future<T?> invokeMethod<T>({
     required CoreMethod method,
@@ -134,7 +136,10 @@ class CoreLib extends CoreHandlerInterface {
     return _invokeMethod<T>(
       method: method,
       arguments: arguments,
-    ).withTimeout(timeout: timeout, onTimeout: () => null);
+    ).withTimeout(
+      timeout: timeout ?? _defaultInvokeTimeout,
+      onTimeout: () => null,
+    );
   }
 
   Future<T?> _invokeMethod<T>({

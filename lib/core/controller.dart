@@ -331,8 +331,11 @@ class CoreController {
     return _interface.getTraffic(onlyStatisticsProxy);
   }
 
-  Future<Traffic> getTotalTraffic(bool onlyStatisticsProxy) async {
-    return _interface.getTotalTraffic(onlyStatisticsProxy);
+  Future<Traffic?> getTotalTraffic(
+    bool onlyStatisticsProxy, {
+    Duration? timeout,
+  }) async {
+    return _interface.getTotalTraffic(onlyStatisticsProxy, timeout: timeout);
   }
 
   Future<CoreMemoryStats?> getMemoryStats() async {

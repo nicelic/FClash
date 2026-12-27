@@ -66,6 +66,7 @@ void main() {
 
     final chart = tester.widget<LineChart>(find.byType(LineChart));
     expect(chart.series.length, 2);
+    expect(chart.bufferKey, traffics.bufferId);
     expect(chart.series.every((item) => item.fill), isTrue);
     expect(tester.takeException(), isNull);
   });

@@ -78,6 +78,8 @@ class FixedList<T> {
 
   int get revision => _revision;
 
+  int get bufferId => identityHashCode(_buffer);
+
   void add(T item) {
     _buffer.add(item);
     _snapshot = null;

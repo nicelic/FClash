@@ -40,7 +40,7 @@ class SetupAction extends _$SetupAction {
   @override
   void build() {
     ref.onDispose(() => _stopRuntimeTicker(resetSampler: false));
-    ref.listen(appVisibleProvider, (_, _) => _syncRuntimeTicker());
+    ref.listen(appForegroundVisibleProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(currentPageLabelProvider, (_, _) => _syncRuntimeTicker());
     ref.listen(
       appSettingProvider.select((state) => state.showTrayTitle),
@@ -87,7 +87,7 @@ class SetupAction extends _$SetupAction {
 
   bool get _isTrafficShown =>
       _macOsTrayTitleShown ||
-      (ref.read(appVisibleProvider) && _isDashboardShown);
+      (ref.read(appForegroundVisibleProvider) && _isDashboardShown);
 
   SetupParams get _setupParams {
     final selectedMap = ref.read(selectedMapProvider);

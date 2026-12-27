@@ -141,6 +141,7 @@ class _PageActivityRouteScopeState extends State<PageActivityRouteScope> {
   ModalRoute<dynamic>? _route;
   bool _parentActive = true;
   bool _parentVisible = true;
+  bool _parentForegroundVisible = true;
   bool _covered = false;
 
   @override
@@ -148,6 +149,7 @@ class _PageActivityRouteScopeState extends State<PageActivityRouteScope> {
     super.didChangeDependencies();
     _parentActive = PageActivityScope.isActiveOf(context);
     _parentVisible = PageActivityScope.isRouteVisibleOf(context);
+    _parentForegroundVisible = PageActivityScope.isForegroundVisibleOf(context);
     final route = ModalRoute.of(context);
     final navigator = route?.navigator;
     final observer = navigator != null
@@ -197,6 +199,7 @@ class _PageActivityRouteScopeState extends State<PageActivityRouteScope> {
     return PageActivityScope(
       isActive: _parentActive,
       isRouteVisible: _parentVisible && !_covered,
+      isForegroundVisible: _parentForegroundVisible && !_covered,
       child: widget.child,
     );
   }

@@ -13,3 +13,17 @@ class DesktopWindowVisible extends Notifier<bool> {
     }
   }
 }
+
+final appForegroundVisibleProvider =
+    NotifierProvider<AppForegroundVisible, bool>(AppForegroundVisible.new);
+
+class AppForegroundVisible extends Notifier<bool> {
+  @override
+  bool build() => true;
+
+  void setVisible(bool visible) {
+    if (state != visible) {
+      state = visible;
+    }
+  }
+}

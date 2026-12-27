@@ -278,16 +278,30 @@ func recoverExport(name string) {
 }
 
 func InvokeMethod(data string, reply func([]byte)) {
-	defer recoverExport("invokeMethod")
+	var replied atomic.Bool
+	sendReply := func(resp []byte) {
+		if replied.CompareAndSwap(false, true) {
+			reply(resp)
+		}
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			logError("panic in invokeMethod: %v\n%s", r, stackTrace())
+			sendReply(encodeResponse(MethodResponse{Error: &MethodError{
+				Code:    "internal_error",
+				Message: fmt.Sprintf("internal panic: %v", r),
+			}}))
+		}
+	}()
 	call := &MethodCall{}
 	if err := json.Unmarshal([]byte(data), call); err != nil {
-		reply(encodeResponse(MethodResponse{Error: &MethodError{
+		sendReply(encodeResponse(MethodResponse{Error: &MethodError{
 			Code:    "invalid_method_call",
 			Message: err.Error(),
 		}}))
 		return
 	}
-	dispatchMethodCall(call, reply)
+	dispatchMethodCall(call, sendReply)
 }
 
 func StartTun(callbacks TunCallbacks, fd int, stack, address, dns, options string) bool {

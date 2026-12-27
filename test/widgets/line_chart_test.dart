@@ -243,4 +243,29 @@ void main() {
     expect(LineChart.formatSpeedTick(128 * 1024 * 1024.0), '128MB/s');
     expect(LineChart.formatSpeedTick(1024 * 1024 * 1024.0), '1024MB/s');
   });
+
+  testWidgets('rebuilds windows when bufferKey changes at same revision', (
+    tester,
+  ) async {
+    Widget buildWithKey(Object bufferKey, List<double> values) {
+      return Center(
+        child: SizedBox(
+          width: 290,
+          height: 100,
+          child: LineChart(
+            series: [LineChartSeries(values: values, color: _downColor)],
+            revision: 2,
+            bufferKey: bufferKey,
+            capacity: 2,
+          ),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildWithKey(1, const [0, 100]));
+    expect(_strokeBounds(tester).height, greaterThan(0));
+
+    await tester.pumpWidget(buildWithKey(2, const [0, 0]));
+    expect(_strokeBounds(tester).height, 0);
+  });
 }

@@ -96,6 +96,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     ref.read(appVisibleProvider.notifier).value =
         desktopVisible &&
         allowsLivePolling(_lifecycleState, isWindows: system.isDesktop);
+    ref
+        .read(appForegroundVisibleProvider.notifier)
+        .setVisible(
+          desktopVisible && allowsLivePolling(_lifecycleState, isWindows: true),
+        );
   }
 
   @override
@@ -121,9 +126,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   @override
   Widget build(BuildContext context) {
     final appVisible = ref.watch(appVisibleProvider);
+    final foregroundVisible = ref.watch(appForegroundVisibleProvider);
     return PageActivityScope(
       isActive: true,
       isRouteVisible: appVisible,
+      isForegroundVisible: foregroundVisible,
       child: widget.child,
     );
   }

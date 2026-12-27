@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/page_activity.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -31,6 +32,8 @@ class TrafficUsage extends StatelessWidget {
           onPressed: () {},
           child: ActiveValueBuilder(
             provider: totalTrafficProvider,
+            visibilityProvider: appForegroundVisibleProvider,
+            useForegroundVisibility: true,
             builder: (_, totalTraffic) {
               return _TrafficUsageBody(
                 up: totalTraffic.up,

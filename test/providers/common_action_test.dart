@@ -178,7 +178,7 @@ void main() {
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(onlyStatisticsProxy: true));
       when(
-        () => core.getTotalTraffic(true),
+        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
       ).thenAnswer((_) async => const Traffic(up: 100, down: 200));
 
       await container.read(commonActionProvider.notifier).updateTraffic();
@@ -191,7 +191,7 @@ void main() {
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(true),
+        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
       ).thenAnswer((_) async => const Traffic(up: 1124, down: 2248));
 
       await container.read(commonActionProvider.notifier).updateTraffic();
@@ -202,15 +202,46 @@ void main() {
         container.read(totalTrafficProvider),
         const Traffic(up: 1124, down: 2248),
       );
-      verify(() => core.getTotalTraffic(true)).called(2);
+      verify(
+        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
+      ).called(2);
       verifyNever(() => core.getTraffic(any()));
+    });
+
+    test('keeps state and baseline unchanged when core returns null', () async {
+      var nowMicros = 1000000;
+      final container = buildContainer(nowMicros: () => nowMicros);
+      final action = container.read(commonActionProvider.notifier);
+      when(
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+      ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
+      await action.updateTraffic();
+
+      nowMicros += 1000000;
+      when(
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+      ).thenAnswer((_) async => null);
+      await action.updateTraffic();
+      expect(
+        container.read(totalTrafficProvider),
+        const Traffic(up: 1000, down: 2000),
+      );
+      expect(container.read(trafficsProvider).list, isEmpty);
+
+      nowMicros += 1000000;
+      when(
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+      ).thenAnswer((_) async => const Traffic(up: 3000, down: 6000));
+      await action.updateTraffic();
+      expect(container.read(trafficsProvider).list.last.up, 1000);
+      expect(container.read(trafficsProvider).list.last.down, 2000);
     });
 
     test('swallows a core failure and keeps state unchanged', () async {
       final container = buildContainer();
       final before = container.read(totalTrafficProvider);
       when(
-        () => core.getTotalTraffic(any()),
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
       ).thenThrow(StateError('core down'));
 
       await expectLater(
@@ -226,7 +257,7 @@ void main() {
       final container = buildContainer(nowMicros: () => nowMicros);
       final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTotalTraffic(any()),
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
 
       await action.updateTraffic();
@@ -234,7 +265,7 @@ void main() {
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(any()),
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 5000, down: 9000));
 
       await action.updateTraffic();
@@ -250,7 +281,7 @@ void main() {
       final completer = Completer<Traffic>();
       final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTotalTraffic(any()),
+        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
       ).thenAnswer((_) => completer.future);
 
       final pending = action.updateTraffic();
@@ -268,7 +299,7 @@ void main() {
         final container = buildContainer();
         final completer = Completer<Traffic>();
         when(
-          () => core.getTotalTraffic(any()),
+          () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
         ).thenAnswer((_) => completer.future);
 
         final first = container
@@ -282,7 +313,9 @@ void main() {
         completer.complete(const Traffic(up: 5, down: 10));
         await first;
 
-        verify(() => core.getTotalTraffic(any())).called(1);
+        verify(
+          () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        ).called(1);
       },
     );
   });

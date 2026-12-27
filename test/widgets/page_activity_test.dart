@@ -9,6 +9,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/app_access.dart';
 import 'package:fl_clash/providers/connection.dart';
 import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/page_activity.dart';
 import 'package:fl_clash/views/dashboard/widgets/feed_card.dart';
 import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/page_activity.dart';
@@ -407,5 +408,60 @@ void main() {
       await tester.pumpWidget(buildApp(isRouteVisible: true));
       expect(find.text('rt:1000'), findsOneWidget);
     });
+
+    testWidgets(
+      'ActiveValueBuilder stays live on foreground visibility when opted in',
+      (tester) async {
+        final container = ProviderContainer();
+        addTearDown(container.dispose);
+
+        Widget buildApp({
+          required bool isRouteVisible,
+          required bool isForegroundVisible,
+        }) {
+          return UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp(
+              home: PageActivityScope(
+                isActive: true,
+                isRouteVisible: isRouteVisible,
+                isForegroundVisible: isForegroundVisible,
+                child: Scaffold(
+                  body: ActiveValueBuilder(
+                    provider: runTimeProvider,
+                    visibilityProvider: appForegroundVisibleProvider,
+                    useForegroundVisibility: true,
+                    builder: (_, value) => Text('rt:${value ?? -1}'),
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+
+        container.read(appVisibleProvider.notifier).value = false;
+        container.read(appForegroundVisibleProvider.notifier).setVisible(true);
+        await tester.pumpWidget(
+          buildApp(isRouteVisible: false, isForegroundVisible: true),
+        );
+        container.read(runTimeProvider.notifier).value = 2000;
+        await tester.pump();
+        expect(find.text('rt:2000'), findsOneWidget);
+
+        container.read(appForegroundVisibleProvider.notifier).setVisible(false);
+        await tester.pumpWidget(
+          buildApp(isRouteVisible: false, isForegroundVisible: false),
+        );
+        container.read(runTimeProvider.notifier).value = 3000;
+        await tester.pump();
+        expect(find.text('rt:2000'), findsOneWidget);
+
+        container.read(appForegroundVisibleProvider.notifier).setVisible(true);
+        await tester.pumpWidget(
+          buildApp(isRouteVisible: false, isForegroundVisible: true),
+        );
+        expect(find.text('rt:3000'), findsOneWidget);
+      },
+    );
   });
 }

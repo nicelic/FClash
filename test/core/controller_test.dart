@@ -307,8 +307,18 @@ void main() {
         () => mock.getTotalTraffic(false),
       ).thenAnswer((_) async => const Traffic(up: 3, down: 4));
       final result = await controller.getTotalTraffic(false);
-      expect(result.up, 3);
-      expect(result.down, 4);
+      expect(result?.up, 3);
+      expect(result?.down, 4);
+    });
+
+    test('getTotalTraffic forwards timeout and preserves null', () async {
+      const timeout = Duration(seconds: 3);
+      when(
+        () => mock.getTotalTraffic(false, timeout: timeout),
+      ).thenAnswer((_) async => null);
+      final result = await controller.getTotalTraffic(false, timeout: timeout);
+      expect(result, isNull);
+      verify(() => mock.getTotalTraffic(false, timeout: timeout)).called(1);
     });
 
     test('getMemoryStats delegates the structured stats', () async {

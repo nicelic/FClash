@@ -314,6 +314,17 @@ void main() {
       );
     });
 
+    test('returns null when the platform sends an empty envelope', () async {
+      mockChannel((_) async => utf8.encode(''));
+
+      expect(
+        await Service().invokeMethod(
+          const CoreMethodCall(method: CoreMethod.getTraffic),
+        ),
+        isNull,
+      );
+    });
+
     test('surfaces a Core error inside the envelope', () async {
       mockChannel(
         (_) async => utf8.encode(

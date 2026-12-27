@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
+import 'package:fl_clash/providers/page_activity.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
@@ -73,6 +74,8 @@ class NetworkSpeed extends StatelessWidget {
           onPressed: () {},
           child: ActiveValueBuilder(
             provider: trafficsProvider,
+            visibilityProvider: appForegroundVisibleProvider,
+            useForegroundVisibility: true,
             builder: (_, traffics) {
               final upValues = <double>[];
               final downValues = <double>[];
@@ -157,6 +160,7 @@ class NetworkSpeed extends StatelessWidget {
                           ),
                         ],
                         revision: traffics.revision,
+                        bufferKey: traffics.bufferId,
                         capacity: traffics.maxLength,
                         axisWidth: axisWidth,
                         axisGap: _axisGap,

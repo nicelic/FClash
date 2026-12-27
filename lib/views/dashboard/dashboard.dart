@@ -43,7 +43,7 @@ class _DashboardViewState extends ConsumerState<DashboardView> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    final isVisible = PageActivityScope.isForegroundVisibleOf(context);
     if (!_registered) {
       _registered = true;
       _setupAction.attachDashboard(_activityClient, active: isVisible);

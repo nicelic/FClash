@@ -23,6 +23,7 @@ class LineChart extends StatefulWidget {
     required this.series,
     required this.revision,
     required this.capacity,
+    this.bufferKey,
     this.axisWidth = 0,
     this.axisGap = 8,
     this.bottomPadding = 0,
@@ -42,6 +43,8 @@ class LineChart extends StatefulWidget {
   final int revision;
 
   final int capacity;
+
+  final Object? bufferKey;
 
   final double axisWidth;
   final double axisGap;
@@ -141,6 +144,7 @@ class _LineChartState extends State<LineChart> {
     final minLength = _minValuesLength(widget.series);
     if (widget.capacity != oldWidget.capacity ||
         widget.series.length != oldWidget.series.length ||
+        widget.bufferKey != oldWidget.bufferKey ||
         appended < 0 ||
         appended > minLength) {
       _windows = _buildWindows(widget.series, widget.capacity);

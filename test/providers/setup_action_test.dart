@@ -12,6 +12,7 @@ import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/page_activity.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/scheduler.dart';
@@ -319,8 +320,9 @@ void main() {
         (scoped.read(commonActionProvider.notifier) as TestCommonAction)
             .trafficUpdates;
 
-    void setVisible(bool visible) =>
-        scoped.read(appVisibleProvider.notifier).value = visible;
+    void setVisible(bool visible) => scoped
+        .read(appForegroundVisibleProvider.notifier)
+        .setVisible(visible);
 
     testWidgets('reads traffic only while the app is visible', (tester) async {
       final setup = buildScoped();
@@ -361,6 +363,21 @@ void main() {
 
       await setup.setRunning(false);
     });
+
+    testWidgets(
+      'keeps traffic ticking when appVisible is false while foreground',
+      (tester) async {
+        final setup = buildScoped();
+        scoped.read(appVisibleProvider.notifier).value = false;
+        await setup.setRunning(true);
+        expect(trafficUpdates(), 1);
+
+        await tester.pump(const Duration(seconds: 2));
+        expect(trafficUpdates(), 3);
+
+        await setup.setRunning(false);
+      },
+    );
 
     testWidgets('the macOS menu bar title keeps traffic coming while hidden', (
       tester,

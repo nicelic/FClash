@@ -59,6 +59,8 @@ class TrafficSpeedSampler {
 
 @Riverpod(keepAlive: true)
 class CommonAction extends _$CommonAction {
+  static const _trafficRequestTimeout = Duration(seconds: 3);
+
   CoreController get _core => ref.read(coreHandlerProvider);
   final Stopwatch _trafficStopwatch = Stopwatch()..start();
   late final TrafficSpeedSampler _speedSampler = TrafficSpeedSampler(
@@ -118,7 +120,10 @@ class CommonAction extends _$CommonAction {
         appSettingProvider.select((state) => state.onlyStatisticsProxy),
       );
       final totalTraffic = await _readTraffic(
-        () => _core.getTotalTraffic(onlyStatisticsProxy),
+        () => _core.getTotalTraffic(
+          onlyStatisticsProxy,
+          timeout: _trafficRequestTimeout,
+        ),
       );
       if (totalTraffic == null ||
           !ref.mounted ||
@@ -138,7 +143,7 @@ class CommonAction extends _$CommonAction {
     }
   }
 
-  Future<Traffic?> _readTraffic(Future<Traffic> Function() request) async {
+  Future<Traffic?> _readTraffic(Future<Traffic?> Function() request) async {
     try {
       return await request();
     } catch (error) {

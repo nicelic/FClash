@@ -6,13 +6,17 @@ import 'package:material_ui/material_ui.dart';
 class PageActivityScope extends InheritedWidget {
   final bool isActive;
   final bool isRouteVisible;
+  final bool isForegroundVisible;
 
   const PageActivityScope({
     super.key,
     required this.isActive,
     bool? isRouteVisible,
+    bool? isForegroundVisible,
     required super.child,
-  }) : isRouteVisible = isRouteVisible ?? isActive;
+  }) : isRouteVisible = isRouteVisible ?? isActive,
+       isForegroundVisible =
+           isForegroundVisible ?? isRouteVisible ?? isActive;
 
   static bool isActiveOf(BuildContext context) {
     return context
@@ -30,10 +34,20 @@ class PageActivityScope extends InheritedWidget {
     return scope.isActive && scope.isRouteVisible;
   }
 
+  static bool isForegroundVisibleOf(BuildContext context) {
+    final scope = context
+        .dependOnInheritedWidgetOfExactType<PageActivityScope>();
+    if (scope == null) {
+      return true;
+    }
+    return scope.isActive && scope.isForegroundVisible;
+  }
+
   @override
   bool updateShouldNotify(PageActivityScope oldWidget) {
     return isActive != oldWidget.isActive ||
-        isRouteVisible != oldWidget.isRouteVisible;
+        isRouteVisible != oldWidget.isRouteVisible ||
+        isForegroundVisible != oldWidget.isForegroundVisible;
   }
 }
 

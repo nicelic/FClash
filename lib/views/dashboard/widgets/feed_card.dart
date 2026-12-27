@@ -180,11 +180,15 @@ class _ThrottledFeedCountState extends ConsumerState<ThrottledFeedCount> {
 
 class ActiveValueBuilder<T> extends ConsumerStatefulWidget {
   final ProviderListenable<T> provider;
+  final ProviderListenable<bool>? visibilityProvider;
+  final bool useForegroundVisibility;
   final Widget Function(BuildContext context, T value) builder;
 
   const ActiveValueBuilder({
     super.key,
     required this.provider,
+    this.visibilityProvider,
+    this.useForegroundVisibility = false,
     required this.builder,
   });
 
@@ -198,13 +202,16 @@ class _ActiveValueBuilderState<T> extends ConsumerState<ActiveValueBuilder<T>> {
   var _isRouteVisible = true;
   var _isAppVisible = true;
 
+  ProviderListenable<bool> get _visibilityProvider =>
+      widget.visibilityProvider ?? appVisibleProvider;
+
   bool get _canUpdate => _isRouteVisible && _isAppVisible;
 
   @override
   void initState() {
     super.initState();
-    _isAppVisible = ref.read(appVisibleProvider);
-    ref.listenManual(appVisibleProvider, (_, next) {
+    _isAppVisible = ref.read(_visibilityProvider);
+    ref.listenManual(_visibilityProvider, (_, next) {
       if (_isAppVisible == next) {
         return;
       }
@@ -223,7 +230,9 @@ class _ActiveValueBuilderState<T> extends ConsumerState<ActiveValueBuilder<T>> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final isVisible = PageActivityScope.isRouteVisibleOf(context);
+    final isVisible = widget.useForegroundVisibility
+        ? PageActivityScope.isForegroundVisibleOf(context)
+        : PageActivityScope.isRouteVisibleOf(context);
     if (_isRouteVisible == isVisible) {
       return;
     }

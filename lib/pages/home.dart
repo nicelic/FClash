@@ -243,6 +243,8 @@ class _NavigationPageState extends State<_NavigationPage> {
       builder: (_, ref, child) {
         final parentActive = PageActivityScope.isActiveOf(context);
         final parentVisible = PageActivityScope.isRouteVisibleOf(context);
+        final parentForegroundVisible =
+            PageActivityScope.isForegroundVisibleOf(context);
         final isTabShown = ref.watch(
           shownPageLabelProvider.select((label) => label == item.label),
         );
@@ -253,6 +255,7 @@ class _NavigationPageState extends State<_NavigationPage> {
         return PageActivityScope(
           isActive: isActive,
           isRouteVisible: isRouteVisible,
+          isForegroundVisible: parentForegroundVisible && isTabShown,
           child: TickerMode(
             enabled: isTabShown,
             child: ExcludeFocus(

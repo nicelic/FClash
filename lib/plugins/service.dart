@@ -76,7 +76,7 @@ class Service {
       'invokeMethod',
       json.encode(call),
     );
-    if (data == null) {
+    if (data == null || data.isEmpty) {
       return null;
     }
     final dataJson = await _decodeResponse(data);
