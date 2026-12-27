@@ -957,6 +957,7 @@ ProtocolParamPatchResult patchYamlProtocolParams(
 
   var result = yamlContent;
   var lastAppliedStart = result.length + 1;
+  _TextEdit? lastAppliedEdit;
   for (final edit in edits) {
     if (edit.start < 0 || edit.end > result.length || edit.end < edit.start) {
       continue;
@@ -965,7 +966,10 @@ ProtocolParamPatchResult patchYamlProtocolParams(
     if (edit.end > lastAppliedStart) {
       continue;
     }
-    if (edit.start == edit.end && edit.start == lastAppliedStart) {
+    if (lastAppliedEdit != null &&
+        edit.start == lastAppliedEdit.start &&
+        edit.end == lastAppliedEdit.end &&
+        edit.replacement == lastAppliedEdit.replacement) {
       continue;
     }
     result =
@@ -973,6 +977,7 @@ ProtocolParamPatchResult patchYamlProtocolParams(
         '${edit.replacement}'
         '${result.substring(edit.end)}';
     lastAppliedStart = edit.start;
+    lastAppliedEdit = edit;
   }
   return (
     yaml: result,

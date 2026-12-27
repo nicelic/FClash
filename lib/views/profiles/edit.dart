@@ -149,7 +149,7 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
       }
       _savedViaGroupUpdate = true;
     } else if (!hasUpdate) {
-      await profilesAction.replaceProfileContent(profile: profile);
+      profilesAction.putProfile(profile);
     } else {
       unawaited(
         globalState.safeRun(() async {
