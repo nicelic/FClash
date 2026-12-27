@@ -12,18 +12,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 void showProtocolParamsSheet(BuildContext context) {
-  showSheet<void>(
-    context: context,
-    builder: (_) => const ProtocolParamsView(),
-  );
+  showSheet<void>(context: context, builder: (_) => const ProtocolParamsView());
 }
 
 class ProtocolParamsView extends ConsumerStatefulWidget {
   const ProtocolParamsView({super.key});
 
   @override
-  ConsumerState<ProtocolParamsView> createState() =>
-      _ProtocolParamsViewState();
+  ConsumerState<ProtocolParamsView> createState() => _ProtocolParamsViewState();
 }
 
 class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
