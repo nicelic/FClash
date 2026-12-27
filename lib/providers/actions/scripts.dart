@@ -28,10 +28,21 @@ class ScriptsAction extends _$ScriptsAction {
   }
 
   Future<void> _syncScriptProfiles(int scriptId) async {
-    await ref
-        .read(profilesActionProvider.notifier)
-        .reconcileProxyChainsForScript(scriptId);
-    _applyIfInUse(scriptId);
+    try {
+      await ref
+          .read(profilesActionProvider.notifier)
+          .reconcileProxyChainsForScript(scriptId);
+    } catch (error) {
+      commonPrint.log(
+        'reconcileProxyChainsForScript($scriptId) failed: '
+        '${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
+    } finally {
+      if (ref.mounted) {
+        _applyIfInUse(scriptId);
+      }
+    }
   }
 
   void _applyIfInUse(int scriptId) {

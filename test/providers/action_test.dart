@@ -140,6 +140,7 @@ void main() {
           currentProfileIdProvider.overrideWithBuild((_, _) => profile.id),
           profilesProvider.overrideWith(() => TestProfiles([profile])),
           scriptsProvider.overrideWith(_MemoryScripts.new),
+          profilesActionProvider.overrideWith(_NoopProfilesAction.new),
           setupActionProvider.overrideWith(() => setupAction),
         ],
       );
@@ -155,31 +156,37 @@ void main() {
       url: url,
     );
 
-    test('putScript re-applies only a current profile running that script', () {
-      final profile = Profile.normal().copyWith(
-        extendType: ExtendType.script,
-        scriptId: 1,
-      );
-      final setupAction = _ApplyRecordingSetupAction();
-      final container = scriptsContainer(profile, setupAction);
-      final action = container.read(scriptsActionProvider.notifier);
+    test(
+      'putScript re-applies only a current profile running that script',
+      () async {
+        final profile = Profile.normal().copyWith(
+          extendType: ExtendType.script,
+          scriptId: 1,
+        );
+        final setupAction = _ApplyRecordingSetupAction();
+        final container = scriptsContainer(profile, setupAction);
+        final action = container.read(scriptsActionProvider.notifier);
 
-      action.putScript(script(2));
-      expect(setupAction.applyCount, 0);
+        action.putScript(script(2));
+        await pumpEventQueue();
+        expect(setupAction.applyCount, 0);
 
-      action.putScript(script(1));
-      expect(setupAction.applyCount, 1);
-      expect(container.read(scriptsProvider).value?.map((item) => item.id), [
-        2,
-        1,
-      ]);
+        action.putScript(script(1));
+        await pumpEventQueue();
+        expect(setupAction.applyCount, 1);
+        expect(container.read(scriptsProvider).value?.map((item) => item.id), [
+          2,
+          1,
+        ]);
 
-      container
-          .read(profilesProvider.notifier)
-          .put(profile.copyWith(extendType: ExtendType.standard));
-      action.putScript(script(1));
-      expect(setupAction.applyCount, 1);
-    });
+        container
+            .read(profilesProvider.notifier)
+            .put(profile.copyWith(extendType: ExtendType.standard));
+        action.putScript(script(1));
+        await pumpEventQueue();
+        expect(setupAction.applyCount, 1);
+      },
+    );
 
     test(
       'updateScript releases the updating key when the download fails',
@@ -980,6 +987,11 @@ class _TestCoreAction extends CoreAction {
     lifecycleRestartCount++;
     return restartCompleter?.future ?? Future.value(_restartResult);
   }
+}
+
+class _NoopProfilesAction extends ProfilesAction {
+  @override
+  Future<void> reconcileProxyChainsForScript(int scriptId) async {}
 }
 
 class _ApplyRecordingSetupAction extends SetupAction {

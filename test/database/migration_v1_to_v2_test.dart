@@ -274,7 +274,7 @@ void main() {
 
     await openAndMigrate();
 
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
   });
 
   test('the v3 upgrade adds match_target to profiles', () async {
@@ -284,7 +284,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'profiles'), contains('match_target'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
   });
 
   test('the v4 upgrade adds url to scripts', () async {
@@ -298,7 +298,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'scripts'), contains('url'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     final scripts = await database.scriptsDao.query().get();
     expect(scripts.single.label, 'Local');
     expect(scripts.single.url, isNull);
@@ -315,7 +315,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'scripts'), contains('order'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     final scripts = await database.scriptsDao.query().get();
     expect(scripts.map((item) => item.label), ['First', 'Second']);
     expect(scripts.map((item) => item.order), [null, null]);
@@ -330,7 +330,7 @@ void main() {
       await openAndMigrate();
 
       expect(_columnsOf(raw, 'profiles'), contains('match_target'));
-      expect(_userVersion(raw), 24);
+      expect(_userVersion(raw), 25);
     },
   );
 
@@ -341,7 +341,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'clash_providers'), isTrue);
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(await database.clashProvidersDao.query().get(), isEmpty);
   });
 
@@ -354,7 +354,7 @@ void main() {
       await openAndMigrate();
 
       expect(_hasTable(raw, 'clash_providers'), isTrue);
-      expect(_userVersion(raw), 24);
+      expect(_userVersion(raw), 25);
     },
   );
 
@@ -365,7 +365,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
   });
 
   test('a v6 user_version on the current proxy_groups still opens', () async {
@@ -375,7 +375,7 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
   });
 
   test(
@@ -399,7 +399,7 @@ void main() {
         _columnsOf(raw, 'clash_providers'),
         isNot(anyOf(contains('interval'), contains('filter'))),
       );
-      expect(_userVersion(raw), 24);
+      expect(_userVersion(raw), 25);
       expect(
         (await database.clashProvidersDao.query().get()).single.label,
         'Kept',
@@ -506,7 +506,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'custom_proxies'), isTrue);
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(await database.customProxiesDao.query().get(), isEmpty);
   });
 
@@ -517,7 +517,7 @@ void main() {
 
     expect(_columnsOf(raw, 'proxy_groups'), contains('definition'));
     expect(_columnsOf(raw, 'proxy_groups'), isNot(contains('url')));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
   });
 
   test('the v17 upgrade renames overwrite_type and adds overrides', () async {
@@ -587,7 +587,7 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(_hasTable(raw, 'profile_rule_mapping'), isFalse);
     expect(
       {
@@ -748,7 +748,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_hasTable(raw, 'proxy_dialers'), isTrue);
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(await database.proxyDialersDao.query(1).get(), isEmpty);
   });
 
@@ -760,7 +760,7 @@ void main() {
 
     expect(_hasTable(raw, 'icon_sets'), isTrue);
     expect(_columnsOf(raw, 'icon_sets'), contains('last_update_time'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(await database.iconSetsDao.query().get(), isEmpty);
   });
 
@@ -773,7 +773,7 @@ void main() {
       final database = await openAndMigrate();
 
       expect(_columnsOf(raw, 'icon_sets'), contains('last_update_time'));
-      expect(_userVersion(raw), 24);
+      expect(_userVersion(raw), 25);
       expect(await database.iconSetsDao.query().get(), isEmpty);
     },
   );
@@ -854,7 +854,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'profiles'), contains('age_secret_key'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(
       (await database.profilesDao.query().get()).single.ageSecretKey,
       isEmpty,
@@ -872,7 +872,7 @@ void main() {
     final database = await openAndMigrate();
 
     expect(_columnsOf(raw, 'custom_proxies'), contains('empty_options'));
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(
       (await database.customProxiesDao.query().get()).single.emptyOptions,
       isEmpty,
@@ -895,7 +895,7 @@ void main() {
 
       final database = await openAndMigrate();
 
-      expect(_userVersion(raw), 24);
+      expect(_userVersion(raw), 25);
       expect(
         (await database.proxyGroupsDao.query(3).get()).single.hidden,
         isTrue,
@@ -908,7 +908,7 @@ void main() {
 
     final database = await openAndMigrate();
 
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(await database.customSelect('SELECT * FROM rules').get(), isEmpty);
   });
 
@@ -918,8 +918,74 @@ void main() {
     await openAndMigrate();
 
     expect(_columnsOf(raw, 'rules'), before);
-    expect(_userVersion(raw), 24);
+    expect(_userVersion(raw), 25);
     expect(_hasTable(raw, 'proxy_groups'), isTrue);
     expect(_columnsOf(raw, 'profiles'), contains('group_members'));
   });
+
+  test(
+    'the v25 upgrade adds extra_relay_hops and deduplicates proxy_chains',
+    () async {
+      raw.execute('DROP TABLE IF EXISTS proxy_chains');
+      raw.execute('''
+        CREATE TABLE "proxy_chains" (
+          "id" INTEGER NOT NULL,
+          "profile_id" INTEGER NOT NULL REFERENCES profiles (id) ON DELETE CASCADE,
+          "name" TEXT NOT NULL,
+          "relay_nodes" TEXT NOT NULL,
+          "landing_nodes" TEXT NOT NULL,
+          "strategy" TEXT NOT NULL,
+          "test_url" TEXT NOT NULL,
+          "interval" INTEGER NOT NULL,
+          "timeout" INTEGER NOT NULL,
+          "max_failed_times" INTEGER NOT NULL,
+          "lazy" INTEGER NOT NULL CHECK ("lazy" IN (0, 1)),
+          "tolerance" INTEGER NOT NULL,
+          "expected_status" TEXT NOT NULL,
+          "disable_udp" INTEGER NOT NULL CHECK ("disable_udp" IN (0, 1)),
+          "order" INTEGER NULL,
+          PRIMARY KEY ("id")
+        )
+      ''');
+      raw.execute(
+        'CREATE INDEX idx_proxy_chains_profile_order '
+        'ON proxy_chains (profile_id, "order")',
+      );
+      raw.execute(
+        'INSERT INTO profiles (id, type, label, url, extend_type, '
+        'auto_update_duration_millis, auto_update, selected_map, unfold_set) '
+        "VALUES (1, 'url', 'Sub', '', 'standard', 0, 0, '{}', '[]')",
+      );
+      raw.execute(
+        'INSERT INTO proxy_chains (id, profile_id, name, relay_nodes, '
+        'landing_nodes, strategy, test_url, interval, timeout, '
+        'max_failed_times, lazy, tolerance, expected_status, disable_udp, '
+        '"order") VALUES '
+        "(1, 1, 'Relay', '[\"R1\"]', '[\"L1\"]', 'fallback', '', 0, 0, 0, 0, "
+        "0, '', 0, 0),"
+        "(2, 1, ' Relay ', '[\"R2\"]', '[\"L2\"]', 'fallback', '', 0, 0, 0, "
+        "0, 0, '', 0, 1)",
+      );
+      raw.execute('PRAGMA user_version = 24');
+
+      final database = await openAndMigrate();
+      final rows = await database.proxyChainsDao.query(1).get();
+
+      expect(_userVersion(raw), 25);
+      expect(_columnsOf(raw, 'proxy_chains'), contains('extra_relay_hops'));
+      expect(rows.map((row) => row.name), ['Relay', 'Relay (2)']);
+      expect(rows.every((row) => row.extraRelayHops.isEmpty), isTrue);
+      expect(
+        () => raw.execute(
+          'INSERT INTO proxy_chains (id, profile_id, name, relay_nodes, '
+          'extra_relay_hops, landing_nodes, strategy, test_url, interval, '
+          'timeout, max_failed_times, lazy, tolerance, expected_status, '
+          'disable_udp, "order") VALUES '
+          "(3, 1, 'Relay', '[\"R1\"]', '[]', '[\"L1\"]', 'fallback', '', 0, "
+          "0, 0, 0, 0, '', 0, 2)",
+        ),
+        throwsA(isA<SqliteException>()),
+      );
+    },
+  );
 }

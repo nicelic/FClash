@@ -131,6 +131,7 @@ class Database extends _$Database {
         }
         if (from < 25) {
           await _deduplicateProxyChains();
+          await _addColumnIfMissing(m, proxyChains, proxyChains.extraRelayHops);
           await m.alterTable(TableMigration(proxyChains));
         }
       }),
