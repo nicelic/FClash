@@ -48,7 +48,7 @@ func TestShmProducerWriteWrapAndDoorbell(t *testing.T) {
 		t.Fatalf("rec1Len = %d, want %d", rec1Len, len(msg))
 	}
 	atomic.StoreUint64(p.readPosPtr(), wp)
-	nearTail := uint64(shmMinCapacity - 64)
+	nearTail := uint64(shmMinCapacity - 24)
 	atomic.StoreUint64(p.writePosPtr(), nearTail)
 	atomic.StoreUint64(p.readPosPtr(), nearTail)
 	if _, ok := p.tryWrite([]byte("wrapped-payload-1234567890")); !ok {

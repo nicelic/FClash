@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/models/core.dart';
 import 'package:flutter/foundation.dart';
 
 import 'package:fl_clash/models/models.dart';
@@ -55,7 +54,7 @@ class CoreService extends CoreHandlerInterface {
     return CoreService._(
       lifecycle: lifecycle,
       rpcClient: CoreRpcClient(lifecycle.transport),
-      negotiateBinary: true,
+      transport: lifecycle.transport,
     );
   }
 
@@ -68,7 +67,7 @@ class CoreService extends CoreHandlerInterface {
   CoreService._({
     required DesktopCoreLifecycleController lifecycle,
     required CoreRpcChannel rpcClient,
-    bool negotiateBinary = false,
+    DesktopCoreTransport? transport,
   }) : _lifecycle = lifecycle,
        _rpcClient = rpcClient {
     _crashSubscription = _lifecycle.crashEvents.listen((failure) {
@@ -79,8 +78,7 @@ class CoreService extends CoreHandlerInterface {
         ),
       );
     });
-    if (negotiateBinary) {
-      final transport = _lifecycle.transport;
+    if (transport != null) {
       _transportEventSubscription = transport.events.listen((event) {
         if (event is TransportConnected) {
           try {

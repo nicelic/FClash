@@ -228,8 +228,13 @@ func writeSyncedTemp(tempPath string, data []byte) error {
 }
 
 func backupValidProcessTraffic(path string) {
-	if info, err := os.Stat(path + ".bak"); err == nil && time.Since(info.ModTime()) < processTrafficBackupDelay {
-		return
+	bakPath := path + ".bak"
+	if info, err := os.Stat(bakPath); err == nil && time.Since(info.ModTime()) < processTrafficBackupDelay {
+		if bakBytes, readErr := os.ReadFile(bakPath); readErr == nil {
+			if bakDisk, ok := decodeProcessTrafficDisk(bakBytes); ok && len(bakDisk.Data) > 0 {
+				return
+			}
+		}
 	}
 	existing, err := os.ReadFile(path)
 	if err != nil || len(existing) == 0 {

@@ -1,3 +1,4 @@
+import 'package:fl_clash/core/decode_worker.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/lib.dart';
 import 'package:fl_clash/core/method.dart';
@@ -57,7 +58,10 @@ class _FakeService implements Service {
   }
 
   @override
-  Future<CoreMethodResponse?> invokeMethod(CoreMethodCall call) async {
+  Future<CoreMethodResponse?> invokeMethod(
+    CoreMethodCall call, {
+    ProxiesGroupsDecodeParams? groupsParams,
+  }) async {
     calls.add('invokeMethod:${call.method.name}');
     invokedCalls.add(call);
     return onInvokeMethod?.call(call);

@@ -236,9 +236,6 @@ fn is_enable_binary_frame(frame: &[u8]) -> bool {
         && frame[7] == BIN_CTRL_ENABLE_BINARY
 }
 
-const BIN_CTRL_SHM_ATTACH: u8 = 1;
-const BIN_CTRL_ENABLE_BINARY: u8 = 4;
-
 fn encode_shm_attach(path: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(8 + path.len());
     out.extend_from_slice(&[
