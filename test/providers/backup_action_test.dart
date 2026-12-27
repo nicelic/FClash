@@ -523,6 +523,82 @@ void main() {
       );
     });
 
+    test(
+      'reassigns colliding primary key ids across profiles in merge mode',
+      () async {
+        final container = buildContainer();
+        final p1 = _profile(1, 'One');
+        final p2 = _profile(2, 'Two');
+        await testDatabase.profilesDao.putAll([
+          p1.toCompanion(0),
+          p2.toCompanion(1),
+        ]);
+        await testDatabase.proxyChainsDao.put(
+          const ProxyChain(
+            id: 50,
+            profileId: 1,
+            name: 'ExistingChain',
+            relayNodes: ['r1'],
+            landingNodes: ['l1'],
+          ),
+        );
+        await testDatabase.protocolParamOverridesDao.put(
+          ProtocolParamOverride.defaultFor(
+            id: 60,
+            profileId: 1,
+            protocol: ProtocolParamType.hysteria,
+          ).copyWith(values: {'up': '20'}),
+        );
+        container
+            .read(appSettingProvider.notifier)
+            .update(
+              (state) =>
+                  state.copyWith(restoreStrategy: RestoreStrategy.compatible),
+            );
+
+        await actionOf(container).applyRestore(
+          MigrationData(
+            profiles: [p2],
+            proxyChains: const [
+              ProxyChain(
+                id: 50,
+                profileId: 2,
+                name: 'IncomingChain',
+                relayNodes: ['r2'],
+                landingNodes: ['l2'],
+              ),
+            ],
+            protocolParamOverrides: [
+              ProtocolParamOverride.defaultFor(
+                id: 60,
+                profileId: 2,
+                protocol: ProtocolParamType.hysteria2,
+              ).copyWith(values: {'down': '30'}),
+            ],
+          ),
+          RestoreOption.onlyProfiles,
+        );
+
+        final p1Chains = await testDatabase.proxyChainsDao.query(1).get();
+        final p2Chains = await testDatabase.proxyChainsDao.query(2).get();
+        expect(p1Chains.single.id, 50);
+        expect(p1Chains.single.name, 'ExistingChain');
+        expect(p2Chains.single.id, isNot(50));
+        expect(p2Chains.single.name, 'IncomingChain');
+
+        final p1Overrides = await testDatabase.protocolParamOverridesDao
+            .query(1)
+            .get();
+        final p2Overrides = await testDatabase.protocolParamOverridesDao
+            .query(2)
+            .get();
+        expect(p1Overrides.single.id, 60);
+        expect(p1Overrides.single.protocol, ProtocolParamType.hysteria);
+        expect(p2Overrides.single.id, isNot(60));
+        expect(p2Overrides.single.protocol, ProtocolParamType.hysteria2);
+      },
+    );
+
     test('removes orphaned group_members dirs in override mode', () async {
       final container = buildContainer();
       final staleDir = Directory(await appPath.getGroupMemberDirPath(999))

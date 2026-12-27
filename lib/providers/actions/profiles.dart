@@ -1,5 +1,18 @@
 part of '../action.dart';
 
+enum ProtocolParamSaveStatus {
+  applied,
+  providerRefreshed,
+  profileUnavailable,
+  rolledBack,
+}
+
+typedef ProtocolParamSaveResult = ({
+  ProtocolParamSaveStatus status,
+  int matched,
+  int modified,
+});
+
 typedef _RemoteMemberResult = ({
   int index,
   ProfileGroupMember member,
@@ -266,28 +279,38 @@ class ProfilesAction extends _$ProfilesAction {
     final operation = showLoading
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
+    var updatedOk = false;
     try {
       await _runProfileExclusive(profile.id, () async {
         if (!_profileExists(profile.id)) {
           return;
         }
         ref.read(profilesProvider.notifier).put(profile);
-        var hadParamOverrides = false;
         final newProfile = await profile.update(
           validate: (path, key) => _core.validateProfile(path, key),
-          transformBytes: (bytes) async {
+          transformYaml: (yaml) async {
             final paramOverrides = await database.protocolParamOverridesDao
                 .query(profile.id)
                 .get();
-            hadParamOverrides = paramOverrides.isNotEmpty;
-            if (!hadParamOverrides) {
-              return bytes;
+            if (paramOverrides.isEmpty) {
+              return yaml;
             }
-            return _applyProtocolParamOverridesToBytes(
-              profile,
-              bytes,
+            return _applyProtocolParamOverridesToYaml(
+              profile.id,
+              yaml,
               paramOverrides,
             );
+          },
+          validatePatchedPath: (tempPath) async {
+            final paramOverrides = await database.protocolParamOverridesDao
+                .query(profile.id)
+                .get();
+            if (paramOverrides.isNotEmpty) {
+              await _validatePatchedProxiesForOverrides(
+                tempPath,
+                paramOverrides,
+              );
+            }
           },
         );
         if (!_profileExists(profile.id)) {
@@ -297,30 +320,18 @@ class ProfilesAction extends _$ProfilesAction {
           return;
         }
         ref.read(profilesProvider.notifier).put(newProfile);
+        _markProfileContentChanged(newProfile.id);
         await autoUpdateStateStore.recordSuccess(
           profile.updatingKey,
           DateTime.now(),
         );
         unawaited(autoUpdateStateStore.flush());
         await _reconcileProxyChainsLocked(newProfile);
-        if (profile.id == ref.read(currentProfileIdProvider)) {
-          ref
-              .read(setupActionProvider.notifier)
-              .applyProfileDebounce(force: hadParamOverrides, silence: true);
-        } else {
-          final label = ref
-              .read(profilesProvider.notifier)
-              .labeled(newProfile)
-              .realLabel;
-          unawaited(
-            ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
-              ProviderKind.proxy,
-              {label},
-              force: true,
-            ),
-          );
-        }
+        updatedOk = true;
       });
+      if (updatedOk) {
+        await _reloadOrRefreshProfile(profile.id, silence: true);
+      }
     } finally {
       if (operation != null) {
         ref
@@ -343,6 +354,7 @@ class ProfilesAction extends _$ProfilesAction {
         (profile) => profile.saveFile(
           bytes,
           validate: (path, key) => _core.validateProfile(path, key),
+          saveRawBaseline: true,
         ),
       ),
       title: currentAppLocalizations.addProfile,
@@ -697,9 +709,10 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  Future<void> saveProxyChain(ProxyChain chain, {String? previousName}) {
+  Future<void> saveProxyChain(ProxyChain chain, {String? previousName}) async {
     final profileId = chain.profileId;
-    return _runProfileExclusive(profileId, () async {
+    var mutated = false;
+    await _runProfileExclusive(profileId, () async {
       if (!_profileExists(profileId)) {
         return;
       }
@@ -750,66 +763,219 @@ class ProfilesAction extends _$ProfilesAction {
               );
         }
       }
-      if (profileId == ref.read(currentProfileIdProvider)) {
-        ref.read(setupActionProvider.notifier).applyProfileDebounce();
-      }
+      mutated = true;
     });
+    if (mutated) {
+      await _reloadOrRefreshProfile(profileId);
+    }
   }
 
-  Future<void> deleteProxyChain(ProxyChain chain) {
+  Future<void> deleteProxyChain(ProxyChain chain) async {
     final profileId = chain.profileId;
-    return _runProfileExclusive(profileId, () async {
+    var mutated = false;
+    await _runProfileExclusive(profileId, () async {
       await database.proxyChainsDao.del(chain.id);
       final profile = ref.read(profilesProvider).getProfile(profileId);
       if (profile != null) {
         final removedNames = {chain.name, chain.name.trim()};
         ref
             .read(profilesProvider.notifier)
-            .put(cleanRemovedProxyChainsFromProfile(profile, removedNames));
+            .put(
+              cleanRemovedProxyChainsFromProfile(
+                profile,
+                removedNames,
+                removedChainIds: {chain.id},
+              ),
+            );
       }
-      if (profileId == ref.read(currentProfileIdProvider)) {
-        ref.read(setupActionProvider.notifier).applyProfileDebounce();
-      }
+      mutated = true;
     });
+    // Deleting a proxy chain removes derived nodes and always hot-reloads.
+    if (mutated) {
+      await _reloadOrRefreshProfile(profileId);
+    }
   }
 
-  Future<Uint8List> _applyProtocolParamOverridesToBytes(
-    Profile profile,
-    Uint8List bytes,
+  void _markProfileContentChanged(int profileId) {
+    ref.read(profileContentVersionProvider.notifier).bump(profileId);
+    ref.invalidate(rawProfileConfigProvider(profileId));
+    ref.invalidate(clashConfigProvider(profileId));
+  }
+
+  Future<bool> _reloadOrRefreshProfile(
+    int profileId, {
+    bool silence = false,
+  }) async {
+    final profile = ref.read(profilesProvider).getProfile(profileId);
+    if (profile == null) {
+      return false;
+    }
+    if (profileId == ref.read(currentProfileIdProvider)) {
+      return ref
+          .read(setupActionProvider.notifier)
+          .applyProfileNow(silence: silence, force: true);
+    }
+    final label = ref.read(profilesProvider.notifier).labeled(profile).realLabel;
+    await ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
+      ProviderKind.proxy,
+      {label},
+      force: true,
+    );
+    return true;
+  }
+
+  Future<String> _applyProtocolParamOverridesToYaml(
+    int profileId,
+    String rawYaml,
     List<ProtocolParamOverride> overrides,
   ) async {
     if (overrides.isEmpty) {
-      return bytes;
-    }
-    if (profile.ageSecretKey.isNotEmpty || isAgeEncryptedBytes(bytes)) {
-      dialogs.showNotifier(
-        currentAppLocalizations.protocolParamsAgeUnsupported,
-        level: MessageLevel.warning,
-      );
-      return bytes;
-    }
-    final String rawYaml;
-    try {
-      rawYaml = utf8.decode(bytes);
-    } on FormatException {
-      return bytes;
+      return rawYaml;
     }
     final patched = await tryPatchYamlProtocolParamsTask((
       yaml: rawYaml,
       overrides: overrides,
     ));
-    if (patched == null || patched.yaml == rawYaml) {
-      return bytes;
+    if (patched == null) {
+      throw MessageException(currentAppLocalizations.protocolParamsYamlInvalid);
     }
-    return Uint8List.fromList(utf8.encode(patched.yaml));
+    return patched.yaml;
   }
 
-  Future<({int matched, int modified, bool reloaded})>
-  saveProtocolParamOverride(ProtocolParamOverride item) async {
+  Future<void> _validatePatchedProxiesForOverrides(
+    String yamlPath,
+    List<ProtocolParamOverride> overrides,
+  ) async {
+    final protocols = {for (final item in overrides) item.protocol.yamlValue};
+    if (protocols.isEmpty) {
+      return;
+    }
+    final config = await _core.getConfigAtPath(yamlPath);
+    final candidates = <Map<String, dynamic>>[];
+    void collect(dynamic rawList) {
+      if (rawList is! List) {
+        return;
+      }
+      for (final entry in rawList) {
+        if (entry is! Map) {
+          continue;
+        }
+        final map = Map<String, dynamic>.from(entry);
+        final typeKey = findProtocolMapKeyNormalized(map, 'type');
+        final type = typeKey == null
+            ? ''
+            : map[typeKey]?.toString().trim().toLowerCase() ?? '';
+        if (protocols.contains(type)) {
+          candidates.add(map);
+        }
+      }
+    }
+
+    final proxiesKey = findProtocolMapKeyNormalized(config, 'proxies');
+    if (proxiesKey != null) {
+      collect(config[proxiesKey]);
+    }
+    final providersKey = findProtocolMapKeyNormalized(
+      config,
+      'proxy-providers',
+    );
+    final providers = providersKey == null ? null : config[providersKey];
+    if (providers is Map) {
+      for (final value in providers.values) {
+        if (value is! Map) {
+          continue;
+        }
+        final typeKey = findProtocolMapKeyNormalized(value, 'type');
+        final type = typeKey == null
+            ? ''
+            : value[typeKey]?.toString().trim().toLowerCase() ?? '';
+        if (type == 'inline') {
+          final payloadKey = findProtocolMapKeyNormalized(value, 'payload');
+          if (payloadKey != null) {
+            collect(value[payloadKey]);
+          }
+        }
+      }
+    }
+    if (candidates.isEmpty) {
+      return;
+    }
+    final errors = await _core.validateProxies(candidates);
+    for (final error in errors) {
+      if (error.isNotEmpty) {
+        throw MessageException(error);
+      }
+    }
+  }
+
+  Future<Profile?> replaceProfileContent({
+    required Profile profile,
+    Uint8List? fileData,
+  }) async {
+    Profile? savedProfile;
+    await _runProfileExclusive(profile.id, () async {
+      final latest = ref.read(profilesProvider).getProfile(profile.id);
+      if (latest == null) {
+        return;
+      }
+      final merged = latest.copyWith(
+        url: profile.url,
+        ageSecretKey: profile.ageSecretKey,
+        label: profile.label,
+        autoUpdate: profile.autoUpdate,
+        autoUpdateDuration: profile.autoUpdateDuration,
+      );
+      if (fileData == null) {
+        ref.read(profilesProvider.notifier).put(merged);
+        savedProfile = merged;
+        return;
+      }
+      final paramOverrides = await database.protocolParamOverridesDao
+          .query(profile.id)
+          .get();
+      final saved = await merged.saveFile(
+        fileData,
+        validate: (path, key) => _core.validateProfile(path, key),
+        saveRawBaseline: merged.type == ProfileType.file,
+        transformYaml: paramOverrides.isEmpty
+            ? null
+            : (yaml) => _applyProtocolParamOverridesToYaml(
+                profile.id,
+                yaml,
+                paramOverrides,
+              ),
+        validatePatchedPath: paramOverrides.isEmpty
+            ? null
+            : (tempPath) =>
+                  _validatePatchedProxiesForOverrides(tempPath, paramOverrides),
+      );
+      if (!_profileExists(profile.id)) {
+        return;
+      }
+      ref.read(profilesProvider.notifier).put(saved);
+      _markProfileContentChanged(saved.id);
+      await _reconcileProxyChainsLocked(saved);
+      savedProfile = saved;
+    });
+    if (savedProfile != null && fileData != null) {
+      await _reloadOrRefreshProfile(savedProfile!.id, silence: true);
+    }
+    return savedProfile;
+  }
+
+  Future<ProtocolParamSaveResult> saveProtocolParamOverride(
+    ProtocolParamOverride item,
+  ) async {
     final profileId = item.profileId;
-    var shouldReload = false;
+    var shouldProceed = false;
     var matched = 0;
     var modified = 0;
+    String? previousYaml;
+    ProtocolParamOverride? previousRule;
+    ProtocolParamOverride? savedRule;
+    var fileChanged = false;
+    var isCurrentAtSave = false;
+
     await _runProfileExclusive(profileId, () async {
       final profile = ref.read(profilesProvider).getProfile(profileId);
       if (profile == null || profile.type == ProfileType.custom) {
@@ -822,7 +988,9 @@ class ProfilesAction extends _$ProfilesAction {
           currentAppLocalizations.protocolParamsFileMissing,
         );
       }
-      if (profile.ageSecretKey.isNotEmpty || await profileFile.isAgeEncrypted) {
+      // Check actual on-disk header rather than profile.ageSecretKey so
+      // decrypted URL profiles and plaintext group profiles remain editable.
+      if (await profileFile.isAgeEncrypted) {
         throw MessageException(
           currentAppLocalizations.protocolParamsAgeUnsupported,
         );
@@ -842,9 +1010,7 @@ class ProfilesAction extends _$ProfilesAction {
           currentAppLocalizations.protocolParamsYamlInvalid,
         );
       }
-      matched = patched.matchedProxies;
-      modified = patched.modifiedProxies;
-      final fileChanged = patched.yaml != rawYaml;
+      fileChanged = patched.yaml != rawYaml;
       if (fileChanged) {
         final tempPath = await appPath.tempFilePath;
         final tempFile = File(tempPath);
@@ -854,6 +1020,7 @@ class ProfilesAction extends _$ProfilesAction {
           if (message.isNotEmpty) {
             throw MessageException(message);
           }
+          await _validatePatchedProxiesForOverrides(tempPath, [item]);
         } finally {
           await tempFile.safeDelete();
         }
@@ -868,6 +1035,7 @@ class ProfilesAction extends _$ProfilesAction {
       final matchIndex = existing.indexWhere(
         (row) => row.protocol == item.protocol,
       );
+      previousRule = matchIndex == -1 ? null : existing[matchIndex];
       final order = matchIndex == -1
           ? (existing.isEmpty
                 ? 0
@@ -885,6 +1053,9 @@ class ProfilesAction extends _$ProfilesAction {
       );
       try {
         if (!_profileExists(profileId)) {
+          if (fileChanged) {
+            await profileFile.safeDelete();
+          }
           return;
         }
         await database.protocolParamOverridesDao.put(saved);
@@ -894,36 +1065,120 @@ class ProfilesAction extends _$ProfilesAction {
         }
         rethrow;
       }
-      if (!fileChanged) {
-        return;
+      previousYaml = rawYaml;
+      savedRule = saved;
+      matched = patched.matchedProxies;
+      modified = patched.modifiedProxies;
+      if (fileChanged) {
+        _markProfileContentChanged(profileId);
       }
-      ref.invalidate(rawProfileConfigProvider(profileId));
-      ref.invalidate(clashConfigProvider(profileId));
-      if (profileId == ref.read(currentProfileIdProvider)) {
-        shouldReload = true;
-      } else {
-        final label = ref
-            .read(profilesProvider.notifier)
-            .labeled(profile)
-            .realLabel;
-        unawaited(
-          ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
-            ProviderKind.proxy,
-            {label},
-            force: true,
-          ),
+      isCurrentAtSave = profileId == ref.read(currentProfileIdProvider);
+      shouldProceed = true;
+    });
+
+    if (!shouldProceed || savedRule == null) {
+      return (
+        status: ProtocolParamSaveStatus.profileUnavailable,
+        matched: 0,
+        modified: 0,
+      );
+    }
+
+    if (isCurrentAtSave) {
+      final reloaded = await ref
+          .read(setupActionProvider.notifier)
+          .applyProfileNow(force: true);
+      if (reloaded) {
+        return (
+          status: ProtocolParamSaveStatus.applied,
+          matched: matched,
+          modified: modified,
         );
       }
-    });
-    final reloaded = shouldReload
-        ? await ref.read(setupActionProvider.notifier).applyProfile(force: true)
-        : true;
-    return (matched: matched, modified: modified, reloaded: reloaded);
+      await _runProfileExclusive(profileId, () async {
+        if (!_profileExists(profileId)) {
+          return;
+        }
+        if (fileChanged && previousYaml != null) {
+          final filePath = await appPath.getProfilePath(profileId.toString());
+          await File(filePath).writeAsStringAtomically(previousYaml!);
+        }
+        if (previousRule != null) {
+          await database.protocolParamOverridesDao.put(previousRule!);
+        } else {
+          await database.protocolParamOverridesDao.del(savedRule!.id);
+        }
+        _markProfileContentChanged(profileId);
+      });
+      await _reloadOrRefreshProfile(profileId, silence: true);
+      return (
+        status: ProtocolParamSaveStatus.rolledBack,
+        matched: 0,
+        modified: 0,
+      );
+    }
+
+    final refreshed = await _reloadOrRefreshProfile(profileId, silence: true);
+    return (
+      status: refreshed
+          ? ProtocolParamSaveStatus.providerRefreshed
+          : ProtocolParamSaveStatus.profileUnavailable,
+      matched: matched,
+      modified: modified,
+    );
   }
 
+  // Intentional: deleting an override rule only removes the DB row; existing
+  // YAML values remain untouched and no hot-reload is triggered.
   Future<void> deleteProtocolParamOverride(ProtocolParamOverride item) {
     return _runProfileExclusive(item.profileId, () async {
       await database.protocolParamOverridesDao.del(item.id);
+    });
+  }
+
+  Future<Profile?> ensureUrlProfileFile(Profile profile) async {
+    if (profile.type != ProfileType.url) {
+      return null;
+    }
+    final file = File(await appPath.getProfilePath(profile.id.toString()));
+    if (await file.exists()) {
+      return null;
+    }
+    return _runProfileExclusive(profile.id, () async {
+      final latest = ref.read(profilesProvider).getProfile(profile.id);
+      if (latest == null ||
+          latest.type != ProfileType.url ||
+          await file.exists()) {
+        return null;
+      }
+      final updated = await latest.checkAndUpdateAndCopy(
+        validate: (path, key) => _core.validateProfile(path, key),
+        transformYaml: (yaml) async {
+          final paramOverrides = await database.protocolParamOverridesDao
+              .query(latest.id)
+              .get();
+          if (paramOverrides.isEmpty) {
+            return yaml;
+          }
+          return _applyProtocolParamOverridesToYaml(
+            latest.id,
+            yaml,
+            paramOverrides,
+          );
+        },
+        validatePatchedPath: (tempPath) async {
+          final paramOverrides = await database.protocolParamOverridesDao
+              .query(latest.id)
+              .get();
+          if (paramOverrides.isNotEmpty) {
+            await _validatePatchedProxiesForOverrides(tempPath, paramOverrides);
+          }
+        },
+      );
+      if (updated != null && _profileExists(latest.id)) {
+        _markProfileContentChanged(latest.id);
+      }
+      return updated;
     });
   }
 
@@ -972,6 +1227,9 @@ class ProfilesAction extends _$ProfilesAction {
     if (isExists) {
       await profileFile.safeDelete(recursive: true);
     }
+    await File(await appPath.getRawProfilePath(profileId.toString()))
+        .safeDelete();
+    ref.read(profileContentVersionProvider.notifier).remove(profileId);
     final memberDir = Directory(await appPath.getGroupMemberDirPath(profileId));
     if (await memberDir.exists()) {
       await memberDir.safeDelete(recursive: true);
@@ -1230,14 +1488,19 @@ class ProfilesAction extends _$ProfilesAction {
         ? ref.read(updatingKeysProvider.notifier).start(profile.updatingKey)
         : null;
     try {
-      return await _runProfileExclusive(
+      final updatedOk = await _runProfileExclusive(
         profile.id,
         () => _updateGroupProfileLocked(
           profile,
           showLoading: showLoading,
           interactive: interactive,
+          deferReload: true,
         ),
       );
+      if (updatedOk) {
+        await _reloadOrRefreshProfile(profile.id, silence: true);
+      }
+      return updatedOk;
     } finally {
       if (operation != null) {
         ref
@@ -1252,6 +1515,7 @@ class ProfilesAction extends _$ProfilesAction {
     required bool showLoading,
     required bool interactive,
     bool notify = true,
+    bool deferReload = false,
   }) async {
     final appLocalizations = currentAppLocalizations;
     final latest = ref.read(profilesProvider).getProfile(profile.id);
@@ -1346,7 +1610,7 @@ class ProfilesAction extends _$ProfilesAction {
       await _rebuildAndSaveGroupConfig(
         updated,
         reconcileChains: true,
-        notify: notify,
+        notify: notify && !deferReload,
         advanceLastUpdate: mainSucceeded,
         stagedMemberPaths: stagedMemberPaths,
       );
@@ -1365,6 +1629,7 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<void> removeGroupMember(Profile profile, int memberId) async {
+    var shouldReload = false;
     await _runProfileExclusive(profile.id, () async {
       final latest = ref.read(profilesProvider).getProfile(profile.id);
       if (latest == null || latest.groupMembers.isEmpty) {
@@ -1398,9 +1663,14 @@ class ProfilesAction extends _$ProfilesAction {
       await _rebuildAndSaveGroupConfig(
         updated,
         reconcileChains: true,
+        notify: false,
         deletedMemberIds: [memberId],
       );
+      shouldReload = true;
     });
+    if (shouldReload) {
+      await _reloadOrRefreshProfile(profile.id, silence: true);
+    }
   }
 
   Future<void> updateGroupDefinition({
@@ -1411,6 +1681,7 @@ class ProfilesAction extends _$ProfilesAction {
     required List<ProfileGroupMember> nextMembers,
     Uint8List? uploadedFileData,
   }) async {
+    var shouldReload = false;
     await _runProfileExclusive(original.id, () async {
       final appLocalizations = currentAppLocalizations;
       final latest = ref.read(profilesProvider).getProfile(original.id);
@@ -1562,10 +1833,12 @@ class ProfilesAction extends _$ProfilesAction {
           await _rebuildAndSaveGroupConfig(
             updated,
             reconcileChains: true,
+            notify: false,
             advanceLastUpdate: mainSucceeded,
             stagedMemberPaths: stagedMemberPaths,
             deletedMemberIds: deletedMemberIds,
           );
+          shouldReload = true;
         } else {
           await _commitStagedMemberFiles(latest.id, stagedMemberPaths);
           ref.read(profilesProvider.notifier).put(updated);
@@ -1579,6 +1852,9 @@ class ProfilesAction extends _$ProfilesAction {
         await stagingDir.safeDelete(recursive: true);
       }
     });
+    if (shouldReload) {
+      await _reloadOrRefreshProfile(original.id, silence: true);
+    }
   }
 
   Future<void> _copyProfileSnapshotToGroupMember(
@@ -1604,11 +1880,7 @@ class ProfilesAction extends _$ProfilesAction {
       await File(cachePath).writeAsStringAtomically(yamlText);
       return;
     }
-    final sourceFile = File(await appPath.getProfilePath(source.id.toString()));
-    if (await sourceFile.exists()) {
-      await sourceFile.safeCopy(cachePath);
-      return;
-    }
+    // Re-fetch or use unpatched baselines so new groups stay independent.
     if (source.type == ProfileType.url) {
       final result = await _fetchSingleRemoteMember(groupId, member);
       if (result.error != null) {
@@ -1619,7 +1891,123 @@ class ProfilesAction extends _$ProfilesAction {
       }
       return;
     }
+    if (source.type == ProfileType.group && source.groupMembers.isNotEmpty) {
+      final subStaging = await _createGroupStagingDir(groupId);
+      try {
+        final subMain = source.groupMembers.first;
+        final subMainPath = join(subStaging.path, '${subMain.id}.yaml');
+        await _populateCleanMemberFile(
+          groupId: groupId,
+          sourceGroupId: source.id,
+          member: subMain,
+          targetPath: subMainPath,
+        );
+        final subMainConfig = await _core.getConfigAtPath(subMainPath);
+        final subConfigs = <Map<String, dynamic>?>[];
+        final subTags = <String>[];
+        for (var i = 1; i < source.groupMembers.length; i++) {
+          final subMember = source.groupMembers[i];
+          subTags.add(groupMemberTag(subMember.id));
+          final subPath = join(subStaging.path, '${subMember.id}.yaml');
+          try {
+            await _populateCleanMemberFile(
+              groupId: groupId,
+              sourceGroupId: source.id,
+              member: subMember,
+              targetPath: subPath,
+            );
+            subConfigs.add(await _core.getConfigAtPath(subPath));
+          } catch (error) {
+            subConfigs.add(null);
+            commonPrint.log(
+              'group $groupId source group member ${subMember.id} skipped: '
+              '${compactError(error)}',
+              logLevel: LogLevel.warning,
+            );
+          }
+        }
+        final merged = await mergeProfileGroupConfigsTask((
+          mainConfig: subMainConfig,
+          subConfigs: subConfigs,
+          subTags: subTags,
+        ));
+        final mergedYaml = await encodeYamlTask(merged);
+        await File(cachePath).writeAsStringAtomically(mergedYaml);
+      } finally {
+        await subStaging.safeDelete(recursive: true);
+      }
+      return;
+    }
+    final rawBaselineFile = File(
+      await appPath.getRawProfilePath(source.id.toString()),
+    );
+    if (await rawBaselineFile.exists()) {
+      final content = await rawBaselineFile.readAsString();
+      await File(cachePath).writeAsStringAtomically(content);
+      return;
+    }
+    final sourceFile = File(await appPath.getProfilePath(source.id.toString()));
+    if (await sourceFile.exists()) {
+      commonPrint.log(
+        'profile ${source.id} has no raw baseline; copying current file',
+        logLevel: LogLevel.warning,
+      );
+      final bytes = await sourceFile.readAsBytes();
+      final tempPath = await appPath.tempFilePath;
+      final tempFile = File(tempPath);
+      try {
+        await tempFile.safeWriteAsBytes(bytes);
+        final message = await _core.validateProfile(
+          tempPath,
+          source.ageSecretKey,
+        );
+        if (message.isNotEmpty) {
+          throw MessageException(message);
+        }
+        await File(cachePath).writeAsStringAtomically(
+          await tempFile.readAsString(),
+        );
+      } finally {
+        await tempFile.safeDelete();
+      }
+      return;
+    }
     throw MessageException(currentAppLocalizations.importConfigInvalid);
+  }
+
+  Future<void> _populateCleanMemberFile({
+    required int groupId,
+    required int sourceGroupId,
+    required ProfileGroupMember member,
+    required String targetPath,
+  }) async {
+    if (member.kind == GroupMemberKind.url) {
+      final result = await _fetchSingleRemoteMember(
+        groupId,
+        member,
+        targetPath: targetPath,
+      );
+      if (result.error != null) {
+        Error.throwWithStackTrace(
+          result.error!,
+          result.stackTrace ?? StackTrace.current,
+        );
+      }
+      return;
+    }
+    if (member.kind == GroupMemberKind.shareLink) {
+      await _writeShareLinkMemberToCache(
+        groupId,
+        member,
+        targetPath: targetPath,
+      );
+      return;
+    }
+    final cached = File(await appPath.getGroupMemberPath(sourceGroupId, member.id));
+    if (!await cached.exists()) {
+      throw MessageException(currentAppLocalizations.importConfigInvalid);
+    }
+    await File(targetPath).writeAsStringAtomically(await cached.readAsString());
   }
 
   Future<String> _writeShareLinkMemberToCache(
@@ -1837,9 +2225,12 @@ class ProfilesAction extends _$ProfilesAction {
         yaml: mergedYaml,
         overrides: paramOverrides,
       ));
-      if (patched != null) {
-        mergedYaml = patched.yaml;
+      if (patched == null) {
+        throw MessageException(
+          currentAppLocalizations.protocolParamsYamlInvalid,
+        );
       }
+      mergedYaml = patched.yaml;
     }
     final tempPath = await appPath.tempFilePath;
     final tempFile = File(tempPath);
@@ -1848,6 +2239,9 @@ class ProfilesAction extends _$ProfilesAction {
       final message = await _core.validateConfig(tempPath);
       if (message.isNotEmpty) {
         throw MessageException(message);
+      }
+      if (paramOverrides.isNotEmpty) {
+        await _validatePatchedProxiesForOverrides(tempPath, paramOverrides);
       }
       if (!isNew && !_profileExists(group.id)) {
         return group;
@@ -1868,6 +2262,7 @@ class ProfilesAction extends _$ProfilesAction {
         : group;
     if (!isNew) {
       ref.read(profilesProvider.notifier).put(updated);
+      _markProfileContentChanged(updated.id);
       if (reconcileChains) {
         await _reconcileProxyChainsLocked(updated);
       }
@@ -1875,7 +2270,7 @@ class ProfilesAction extends _$ProfilesAction {
         if (updated.id == ref.read(currentProfileIdProvider)) {
           ref
               .read(setupActionProvider.notifier)
-              .applyProfileDebounce(silence: true);
+              .applyProfileDebounce(force: true, silence: true);
         } else {
           final label = ref
               .read(profilesProvider.notifier)

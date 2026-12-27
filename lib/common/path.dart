@@ -115,6 +115,14 @@ class AppPath {
     return join(await profilesPath, '$fileName.yaml');
   }
 
+  Future<String> get rawProfilesRootPath async {
+    return join(await profilesPath, rawProfilesDirectoryName);
+  }
+
+  Future<String> getRawProfilePath(String fileName) async {
+    return join(await rawProfilesRootPath, '$fileName.yaml');
+  }
+
   Future<String> get groupMembersRootPath async {
     return join(await profilesPath, groupMembersDirectoryName);
   }

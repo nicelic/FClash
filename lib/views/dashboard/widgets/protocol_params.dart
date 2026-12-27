@@ -16,10 +16,10 @@ class ProtocolParamsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(currentProfileProvider);
+    // Only custom profiles are unsupported; decrypted age subscriptions and
+    // plaintext group profiles share the same YAML override flow.
     final isSupported =
-        profile != null &&
-        profile.type != ProfileType.custom &&
-        profile.ageSecretKey.isEmpty;
+        profile != null && profile.type != ProfileType.custom;
     final rules = isSupported
         ? (ref.watch(protocolParamOverridesProvider(profile.id)).value ??
               const [])
@@ -31,8 +31,6 @@ class ProtocolParamsCard extends ConsumerWidget {
       null => appLocalizations.protocolParamsNoProfile,
       _ when profile.type == ProfileType.custom =>
         appLocalizations.protocolParamsCustomUnsupported,
-      _ when profile.ageSecretKey.isNotEmpty =>
-        appLocalizations.protocolParamsAgeUnsupported,
       _ when rules.isEmpty => appLocalizations.protocolParamsEmpty,
       _ => appLocalizations.protocolParamsRuleCount(rules.length),
     };

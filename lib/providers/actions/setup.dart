@@ -10,6 +10,7 @@ typedef _SetupInputs = (
   NetworkProps,
   String,
   AppAccessControlConfig,
+  List<ProtocolParamOverride>,
 );
 
 class _RunRequest {
@@ -495,19 +496,23 @@ class SetupAction extends _$SetupAction {
     }
     final profileId = ref.read(currentProfileIdProvider);
     final SetupState setupState;
+    final List<ProtocolParamOverride> protocolOverrides;
     try {
       setupState = await ref.read(setupStateProvider(profileId).future);
+      protocolOverrides =
+          profileId == null || setupState.profileType == ProfileType.custom
+          ? const []
+          : await database.protocolParamOverridesDao.query(profileId).get();
     } catch (_) {
       return false;
     }
-    return applied ==
-        (
-          setupState,
-          _effectivePatchConfig(ref.read(patchClashConfigProvider)),
-          ref.read(networkSettingProvider),
-          _testUrlOverride,
-          ref.read(appAccessControlSettingProvider),
-        );
+    return applied.$1 == setupState &&
+        applied.$2 ==
+            _effectivePatchConfig(ref.read(patchClashConfigProvider)) &&
+        applied.$3 == ref.read(networkSettingProvider) &&
+        applied.$4 == _testUrlOverride &&
+        applied.$5 == ref.read(appAccessControlSettingProvider) &&
+        listEquals(applied.$6, protocolOverrides);
   }
 
   String get _testUrlOverride => ref.read(
@@ -584,6 +589,7 @@ class SetupAction extends _$SetupAction {
     required SetupState setupState,
     required PatchClashConfig patchConfig,
     String? testUrlOverride,
+    List<ProtocolParamOverride>? protocolParamOverrides,
   }) async {
     final profileId = setupState.profileId;
     if (profileId == null) {
@@ -617,6 +623,15 @@ class SetupAction extends _$SetupAction {
             ),
           }
         : await _core.getConfig(profileId);
+    if (!isCustom) {
+      final paramOverrides =
+          protocolParamOverrides ??
+          await database.protocolParamOverridesDao.query(profileId).get();
+      rawConfig = applyProtocolParamOverridesToProviders(
+        rawConfig,
+        paramOverrides,
+      );
+    }
     final proxyGroups = isCustom ? setupState.proxyGroups : <ProxyGroup>[];
     final rules = isCustom ? setupState.rules : <Rule>[];
     final scriptContent =
@@ -825,15 +840,16 @@ class SetupAction extends _$SetupAction {
   }) async {
     var profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
     // A refresh failure is surfaced by safeRun; setup keeps the old profile.
-    final nextProfile = await globalState.safeRun(
-      () => profile?.isGroup == true
-          ? ref
-                .read(profilesActionProvider.notifier)
-                .ensureGroupConfigFile(profile!)
-          : profile?.checkAndUpdateAndCopy(
-              validate: (path, key) => _core.validateProfile(path, key),
-            ),
-    );
+    final nextProfile = await globalState.safeRun(() {
+      final active = profile;
+      if (active == null) {
+        return Future<Profile?>.value(null);
+      }
+      final profilesAction = ref.read(profilesActionProvider.notifier);
+      return active.isGroup
+          ? profilesAction.ensureGroupConfigFile(active)
+          : profilesAction.ensureUrlProfileFile(active);
+    });
     if (nextProfile != null) {
       profile = nextProfile;
       ref.read(profilesProvider.notifier).put(nextProfile);
@@ -850,13 +866,19 @@ class SetupAction extends _$SetupAction {
     final closeRevision = currentPendingCloseRevision();
     final testUrlOverride = _testUrlOverride;
     SetupState? setupState;
+    List<ProtocolParamOverride> protocolOverrides = const [];
     final realProfile = await globalState.safeRun(() async {
       final state = await ref.read(setupStateProvider(profile?.id).future);
       setupState = state;
+      final id = state.profileId;
+      protocolOverrides = id == null || state.profileType == ProfileType.custom
+          ? const []
+          : await database.protocolParamOverridesDao.query(id).get();
       return getProfile(
         setupState: state,
         patchConfig: realPatchConfig,
         testUrlOverride: testUrlOverride,
+        protocolParamOverrides: protocolOverrides,
       );
     }, title: 'build profile');
     final profileFailed = realProfile == null;
@@ -880,6 +902,7 @@ class SetupAction extends _$SetupAction {
         networkSetting,
         testUrlOverride,
         appAccessControlConfig,
+        protocolOverrides,
       ),
       _ => null,
     };

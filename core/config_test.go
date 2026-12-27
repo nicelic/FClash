@@ -16,6 +16,7 @@ import (
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/inbound"
+	"github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/component/dialer"
 	"github.com/metacubex/mihomo/component/updater"
 	"github.com/metacubex/mihomo/config"
@@ -998,5 +999,80 @@ func TestUpdateConfigSwitchesCustomInterface(t *testing.T) {
 	}
 	if got := dialer.DefaultInterface.Load(); got != next {
 		t.Errorf("dialer.DefaultInterface = %q, want %q", got, next)
+	}
+}
+
+func TestValidateProviderOverrideExprsAndMihomoApply(t *testing.T) {
+	dir := t.TempDir()
+	validPath := filepath.Join(dir, "valid.yaml")
+	validYAML := `
+proxy-providers:
+  p1:
+    type: http
+    url: https://example.com/sub
+    Override:
+      override_expr:
+        - '(select(((.type // "") | tostring | downcase) == "hysteria" and has("up_speed")) | .["up_speed"]) = 80'
+        - '(select(((.type // "") | tostring | downcase) == "hysteria") | .["up"]) = "80 Mbps"'
+        - '(select(((.type // "") | tostring | downcase) == "hysteria") | .["fast-open"]) = true'
+        - '(select(((.type // "") | tostring | downcase) == "shadowquic") | .["zero-rtt"]) = true'
+        - '(select(((.type // "") | tostring | downcase) == "shadowquic") | .["disable-mtu-discovery"]) = false'
+  p2:
+    type: file
+    override:
+      override-expr: '(select(((.type // "") | tostring | downcase) == "hysteria2") | .["down"]) = "160 Mbps"'
+`
+	if err := os.WriteFile(validPath, []byte(validYAML), 0o600); err != nil {
+		t.Fatalf("write valid yaml: %v", err)
+	}
+	if err := handleValidateConfig(validPath); err != nil {
+		t.Fatalf("handleValidateConfig rejected valid override-expr: %v", err)
+	}
+
+	invalidPath := filepath.Join(dir, "invalid.yaml")
+	invalidYAML := `
+proxy-providers:
+  bad:
+    type: http
+    override:
+      override-expr:
+        - 'del(.)'
+`
+	if err := os.WriteFile(invalidPath, []byte(invalidYAML), 0o600); err != nil {
+		t.Fatalf("write invalid yaml: %v", err)
+	}
+	if err := handleValidateConfig(invalidPath); err == nil {
+		t.Fatal("handleValidateConfig accepted invalid override-expr")
+	}
+
+	exprs := []string{
+		`(select(((.type // "") | tostring | downcase) == "hysteria" and has("up_speed")) | .["up_speed"]) = 80`,
+		`(select(((.type // "") | tostring | downcase) == "hysteria") | .["up"]) = "80 Mbps"`,
+		`(select(((.type // "") | tostring | downcase) == "hysteria") | .["fast-open"]) = true`,
+		`(select(((.type // "") | tostring | downcase) == "shadowquic") | .["zero-rtt"]) = true`,
+		`(select(((.type // "") | tostring | downcase) == "shadowquic") | .["disable-mtu-discovery"]) = false`,
+	}
+	hy1 := map[string]any{"name": "h1", "type": "Hysteria", "up_speed": 10}
+	vmess := map[string]any{"name": "v1", "type": "vmess"}
+	sq := map[string]any{"name": "s1", "type": "shadowquic"}
+	for _, raw := range exprs {
+		expr, err := provider.NewOverrideExpr(raw)
+		if err != nil {
+			t.Fatalf("NewOverrideExpr(%q): %v", raw, err)
+		}
+		for _, mapping := range []map[string]any{hy1, vmess, sq} {
+			if err := expr.Apply(mapping); err != nil {
+				t.Fatalf("Apply(%q): %v", raw, err)
+			}
+		}
+	}
+	if hy1["up_speed"] != 80 || hy1["up"] != "80 Mbps" || hy1["fast-open"] != true {
+		t.Errorf("unexpected hysteria mapping after Apply: %#v", hy1)
+	}
+	if sq["zero-rtt"] != true || sq["disable-mtu-discovery"] != false {
+		t.Errorf("unexpected shadowquic mapping after Apply: %#v", sq)
+	}
+	if _, exists := vmess["up"]; exists {
+		t.Errorf("vmess mapping should remain untouched: %#v", vmess)
 	}
 }

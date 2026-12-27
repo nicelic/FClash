@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
@@ -324,6 +326,119 @@ void main() {
           Directory(await appPath.getGroupMemberDirPath(202)).existsSync(),
           isFalse,
         );
+      },
+    );
+  });
+
+  group('protocol param overrides and content sync', () {
+    test(
+      'save applies to plaintext file even with ageSecretKey, delete only removes DB row, and replace replays overrides',
+      () async {
+        const profile = Profile(
+          id: 300,
+          type: ProfileType.url,
+          label: 'DecryptedUrl',
+          url: 'https://sub.example/age',
+          ageSecretKey: 'AGE-SECRET-KEY-1DUMMY',
+          autoUpdateDuration: defaultUpdateDuration,
+        );
+        await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+        final profilePath = await appPath.getProfilePath('300');
+        const initialYaml = '''
+proxies:
+  - name: hy2-a
+    type: hysteria2
+    server: a.example.com
+    port: 443
+    # up: 1 Mbps
+    up: 10 Mbps
+''';
+        await File(profilePath).writeAsStringAtomically(initialYaml);
+        when(() => core.getConfig(any())).thenAnswer(
+          (_) async => {
+            'proxies': [
+              {
+                'name': 'hy2-a',
+                'type': 'hysteria2',
+                'server': 'a.example.com',
+                'port': 443,
+                'up': '80 Mbps',
+              },
+            ],
+          },
+        );
+        when(() => core.validateProxies(any())).thenAnswer((_) async => const []);
+        final container = buildContainer([profile]);
+        final action = container.read(profilesActionProvider.notifier);
+
+        final rule = ProtocolParamOverride.defaultFor(
+          id: 301,
+          profileId: 300,
+          protocol: ProtocolParamType.hysteria2,
+        ).copyWith(values: {'up': '10'});
+        final saved = await action.saveProtocolParamOverride(rule);
+        expect(saved.status, ProtocolParamSaveStatus.providerRefreshed);
+        expect(saved.matched, 1);
+        expect(saved.modified, 1);
+        final afterSave = await File(profilePath).readAsString();
+        expect(afterSave, contains('# up: 1 Mbps'));
+        expect(afterSave, contains('up: 80 Mbps'));
+
+        await action.replaceProfileContent(
+          profile: profile,
+          fileData: Uint8List.fromList(
+            utf8.encode('''
+proxies:
+  - name: hy2-a
+    type: hysteria2
+    server: a.example.com
+    port: 443
+    up: 20 Mbps
+'''),
+          ),
+        );
+        final afterReplace = await File(profilePath).readAsString();
+        expect(afterReplace, contains('up: 80 Mbps'));
+
+        await action.deleteProtocolParamOverride(rule);
+        expect(
+          await testDatabase.protocolParamOverridesDao.query(300).get(),
+          isEmpty,
+        );
+        final afterDelete = await File(profilePath).readAsString();
+        expect(afterDelete, contains('up: 80 Mbps'));
+      },
+    );
+
+    test(
+      'saveProtocolParamOverride returns profileUnavailable for missing or custom profile',
+      () async {
+        const custom = Profile(
+          id: 302,
+          type: ProfileType.custom,
+          label: 'Custom',
+          autoUpdateDuration: defaultUpdateDuration,
+        );
+        final container = buildContainer([custom]);
+        final action = container.read(profilesActionProvider.notifier);
+
+        final customRes = await action.saveProtocolParamOverride(
+          ProtocolParamOverride.defaultFor(
+            id: 303,
+            profileId: 302,
+            protocol: ProtocolParamType.shadowquic,
+          ),
+        );
+        expect(customRes.status, ProtocolParamSaveStatus.profileUnavailable);
+
+        final missingRes = await action.saveProtocolParamOverride(
+          ProtocolParamOverride.defaultFor(
+            id: 304,
+            profileId: 999,
+            protocol: ProtocolParamType.hysteria,
+          ),
+        );
+        expect(missingRes.status, ProtocolParamSaveStatus.profileUnavailable);
       },
     );
   });

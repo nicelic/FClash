@@ -127,6 +127,7 @@ final double kHeaderHeight = getWindowHeaderHeight(
   isMacOS: system.isMacOS,
 );
 const profilesDirectoryName = 'profiles';
+const rawProfilesDirectoryName = 'raw';
 const groupMembersDirectoryName = 'group_members';
 const providersDirectoryName = 'providers';
 const proxiesProviderDirectoryName = 'proxies';

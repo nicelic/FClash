@@ -11,6 +11,7 @@ abstract class ProtocolParamOverride with _$ProtocolParamOverride {
     required int profileId,
     required ProtocolParamType protocol,
     @Default({}) Map<String, String> values,
+    // Intentional: adding a protocol rule always writes these 2-on-1-off flags.
     @Default(true) bool fastOpen,
     @Default(true) bool zeroRtt,
     @Default(false) bool disableMtuDiscovery,

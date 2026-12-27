@@ -137,19 +137,20 @@ class _EditProfileViewState extends ConsumerState<EditProfileView> {
           profile = profile.copyWith(autoUpdate: false);
         }
       }
+      // Route edits and uploads through ProfilesAction so overrides replay
+      // and chains reconcile atomically under the per-profile lock.
       final savedProfile = await globalState.safeRun(
-        () => profile.saveFile(
-          _fileData!,
-          validate: (path, key) =>
-              ref.read(coreHandlerProvider).validateProfile(path, key),
+        () => profilesAction.replaceProfileContent(
+          profile: profile,
+          fileData: _fileData!,
         ),
       );
       if (savedProfile == null) {
         return;
       }
-      profilesAction.putProfile(savedProfile);
+      _savedViaGroupUpdate = true;
     } else if (!hasUpdate) {
-      profilesAction.putProfile(profile);
+      await profilesAction.replaceProfileContent(profile: profile);
     } else {
       unawaited(
         globalState.safeRun(() async {

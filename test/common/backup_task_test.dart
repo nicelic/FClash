@@ -59,10 +59,13 @@ void main() {
   group('shakeOrphanFiles', () {
     test('reports only the files whose name is not a live id', () {
       final profiles = makeDir('profiles');
+      final rawProfiles = makeDir(join('profiles', 'raw'));
       final scripts = makeDir('scripts');
       final providers = makeDir('providers');
       writeFile(join(profiles.path, '1.yaml'), 'keep');
       writeFile(join(profiles.path, '2.yaml'), 'drop');
+      writeFile(join(rawProfiles.path, '1.yaml'), 'keep-raw');
+      writeFile(join(rawProfiles.path, '2.yaml'), 'drop-raw');
       writeFile(join(scripts.path, '10.js'), 'keep');
       writeFile(join(scripts.path, '20.js'), 'drop');
       writeFile(join(providers.path, '1', 'proxies', 'abc'), 'keep');
@@ -72,13 +75,18 @@ void main() {
         profileIds: [1],
         scriptIds: [10],
         profilesDirPath: profiles.path,
+        rawProfilesDirPath: rawProfiles.path,
         providersDirPath: providers.path,
         scriptsDirPath: scripts.path,
         providerFileNames: const [],
         providerCacheDirPath: join(root.path, 'missing'),
       );
 
-      expect(orphans.map(basename), unorderedEquals(['2.yaml', '20.js', '2']));
+      expect(
+        orphans.map(basename),
+        unorderedEquals(['2.yaml', '2.yaml', '20.js', '2']),
+      );
+      expect(orphans, contains(join(rawProfiles.path, '2.yaml')));
       expect(
         orphans.singleWhere((path) => basename(path) == '2'),
         join(providers.path, '2'),
@@ -586,6 +594,7 @@ void main() {
     test('restoring returns the rows and stages the files', () async {
       await seedDatabase();
       writeFile(join(home.path, 'profiles', '1.yaml'), 'proxies: []');
+      writeFile(join(home.path, 'profiles', 'raw', '1.yaml'), 'raw: []');
       writeFile(join(home.path, 'scripts', '2.js'), 'body');
       writeFile(
         join(home.path, 'providers', 'rules', localProvider.fileName),
@@ -607,7 +616,7 @@ void main() {
             BackupEntries.resolve(staging.path, entry),
           ).readAsStringSync(),
         ),
-        ['proxies: []', 'body', 'payload: []'],
+        ['proxies: []', 'raw: []', 'body', 'payload: []'],
       );
     });
 

@@ -475,28 +475,47 @@ String _mergeExcludeFilter(Object? current, String pattern) {
 
 Profile cleanRemovedProxyChainsFromProfile(
   Profile profile,
-  Set<String> removedNames,
-) {
-  if (removedNames.isEmpty) {
+  Set<String> removedNames, {
+  Set<int> removedChainIds = const {},
+}) {
+  if (removedNames.isEmpty && removedChainIds.isEmpty) {
     return profile;
   }
+  final derivedPrefixes = [
+    for (final id in removedChainIds) '$proxyChainDerivedPrefix${id}_',
+  ];
+  bool isDerived(String value) =>
+      derivedPrefixes.any((prefix) => value.startsWith(prefix));
+  bool isRemoved(String value) =>
+      removedNames.contains(value) || isDerived(value);
   final nextSelected = <String, String>{
     for (final entry in profile.selectedMap.entries)
-      if (!removedNames.contains(entry.key) &&
-          !removedNames.contains(entry.value))
+      if (!isRemoved(entry.key) && !isRemoved(entry.value))
         entry.key: entry.value,
   };
   final nextUnfold = {
     for (final name in profile.unfoldSet)
-      if (!removedNames.contains(name)) name,
+      if (!isRemoved(name)) name,
   };
-  final nextCurrentGroup = removedNames.contains(profile.currentGroupName)
+  final nextCurrentGroup =
+      profile.currentGroupName != null && isRemoved(profile.currentGroupName!)
       ? null
       : profile.currentGroupName;
+  final nextMatchTarget =
+      profile.matchTarget != null && isRemoved(profile.matchTarget!)
+      ? null
+      : profile.matchTarget;
+  final nextFallbackGroup =
+      profile.proxyFallbackGroup != null &&
+          isRemoved(profile.proxyFallbackGroup!)
+      ? null
+      : profile.proxyFallbackGroup;
   return profile.copyWith(
     selectedMap: nextSelected,
     unfoldSet: nextUnfold,
     currentGroupName: nextCurrentGroup,
+    matchTarget: nextMatchTarget,
+    proxyFallbackGroup: nextFallbackGroup,
   );
 }
 
@@ -520,9 +539,17 @@ Profile renameProxyChainInProfile(
   final nextCurrentGroup = profile.currentGroupName == oldName
       ? newName
       : profile.currentGroupName;
+  final nextMatchTarget = profile.matchTarget == oldName
+      ? newName
+      : profile.matchTarget;
+  final nextFallbackGroup = profile.proxyFallbackGroup == oldName
+      ? newName
+      : profile.proxyFallbackGroup;
   return profile.copyWith(
     selectedMap: nextSelected,
     unfoldSet: nextUnfold,
     currentGroupName: nextCurrentGroup,
+    matchTarget: nextMatchTarget,
+    proxyFallbackGroup: nextFallbackGroup,
   );
 }

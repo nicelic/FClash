@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -27,6 +29,8 @@ class _ProtocolParamsView extends ConsumerStatefulWidget {
 class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
   ProtocolParamType? _expandedProtocol;
   final Map<ProtocolParamType, ProtocolParamOverride> _drafts = {};
+  (int, int, int)? _cacheCountKey;
+  ProviderCacheCountResult? _providerCacheResult;
 
   @override
   void initState() {
@@ -36,8 +40,49 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
         setState(() {
           _expandedProtocol = null;
           _drafts.clear();
+          _cacheCountKey = null;
+          _providerCacheResult = null;
         });
       }
+    });
+  }
+
+  void _ensureProviderCacheCount(
+    int profileId,
+    int contentVersion,
+    Map<String, dynamic> rawConfig,
+  ) {
+    final hasNonInline = hasNonInlineProxyProviders(rawConfig);
+    final key = (profileId, contentVersion, rawConfig.hashCode);
+    if (_cacheCountKey == key) {
+      return;
+    }
+    _cacheCountKey = key;
+    if (!hasNonInline) {
+      _providerCacheResult = null;
+      return;
+    }
+    unawaited(_loadProviderCacheCounts(key, profileId, rawConfig));
+  }
+
+  Future<void> _loadProviderCacheCounts(
+    (int, int, int) key,
+    int profileId,
+    Map<String, dynamic> rawConfig,
+  ) async {
+    final providersDir = await appPath.getProviderDirPath(
+      profileId,
+      proxiesProviderDirectoryName,
+    );
+    final result = await countProxiesInProviderCachesTask((
+      providersDirPath: providersDir,
+      rawConfig: rawConfig,
+    ));
+    if (!mounted || _cacheCountKey != key) {
+      return;
+    }
+    setState(() {
+      _providerCacheResult = result;
     });
   }
 
@@ -48,7 +93,8 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     final appLocalizations = context.appLocalizations;
     final existing = {
       for (final rule in savedRules) rule.protocol,
-      ..._drafts.keys,
+      for (final entry in _drafts.entries)
+        if (entry.value.profileId == profile.id) entry.key,
     };
     final available = ProtocolParamType.values
         .where((item) => !existing.contains(item))
@@ -114,7 +160,10 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
         ),
       ),
     );
-    if (picked == null || picked.isEmpty || !mounted) {
+    if (picked == null ||
+        picked.isEmpty ||
+        !mounted ||
+        ref.read(currentProfileIdProvider) != profile.id) {
       return;
     }
     setState(() {
@@ -137,12 +186,16 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     });
   }
 
-  void _handleCancel(ProtocolParamType protocol, {required bool isNew}) {
+  void _handleCancel(ProtocolParamOverride item, {required bool isNew}) {
     setState(() {
-      if (isNew) {
-        _drafts.remove(protocol);
+      final draft = _drafts[item.protocol];
+      if (isNew &&
+          draft?.profileId == item.profileId &&
+          draft?.id == item.id) {
+        _drafts.remove(item.protocol);
       }
-      if (_expandedProtocol == protocol) {
+      if (ref.read(currentProfileIdProvider) == item.profileId &&
+          _expandedProtocol == item.protocol) {
         _expandedProtocol = null;
       }
     });
@@ -150,10 +203,11 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
 
   Future<String?> _handleSaved(
     ProtocolParamOverride saved, {
+    required String targetProfileLabel,
     required bool isNew,
   }) async {
     final appLocalizations = context.appLocalizations;
-    final ({int matched, int modified, bool reloaded}) result;
+    final ProtocolParamSaveResult result;
     try {
       result = await ref
           .read(profilesActionProvider.notifier)
@@ -164,29 +218,54 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     if (!mounted) {
       return null;
     }
+    final isSameProfile =
+        ref.read(currentProfileIdProvider) == saved.profileId;
+    if (result.status == ProtocolParamSaveStatus.rolledBack) {
+      final message = appLocalizations.protocolParamsSavedRolledBack(
+        targetProfileLabel,
+      );
+      dialogs.showNotifier(message, level: MessageLevel.error);
+      return message;
+    }
+    if (result.status == ProtocolParamSaveStatus.profileUnavailable) {
+      final message = appLocalizations.protocolParamsSavedProfileUnavailable;
+      dialogs.showNotifier(message, level: MessageLevel.warning);
+      return message;
+    }
+    // Scope draft removal and collapse to the profile that initiated save.
     setState(() {
-      if (isNew) {
+      final draft = _drafts[saved.protocol];
+      if (isNew &&
+          draft?.profileId == saved.profileId &&
+          draft?.id == saved.id) {
         _drafts.remove(saved.protocol);
       }
-      if (_expandedProtocol == saved.protocol) {
+      if (isSameProfile && _expandedProtocol == saved.protocol) {
         _expandedProtocol = null;
       }
     });
-    if (!result.reloaded) {
+    if (result.status == ProtocolParamSaveStatus.providerRefreshed) {
       dialogs.showNotifier(
-        appLocalizations.protocolParamsSavedReloadFailed,
-        level: MessageLevel.warning,
+        appLocalizations.protocolParamsSavedProviderRefreshed(
+          targetProfileLabel,
+          result.modified,
+          result.matched,
+        ),
       );
     } else if (result.modified > 0) {
       dialogs.showNotifier(
-        appLocalizations.protocolParamsSavedModified(
+        appLocalizations.protocolParamsSavedModifiedProfile(
+          targetProfileLabel,
           result.modified,
           result.matched,
         ),
       );
     } else {
       dialogs.showNotifier(
-        appLocalizations.protocolParamsSavedNoChange(result.matched),
+        appLocalizations.protocolParamsSavedNoChangeProfile(
+          targetProfileLabel,
+          result.matched,
+        ),
       );
     }
     return null;
@@ -197,7 +276,7 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
     required bool isNew,
   }) async {
     if (isNew) {
-      _handleCancel(item.protocol, isNew: true);
+      _handleCancel(item, isNew: true);
       return;
     }
     final appLocalizations = context.appLocalizations;
@@ -234,7 +313,8 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
       return;
     }
     setState(() {
-      if (_expandedProtocol == item.protocol) {
+      if (ref.read(currentProfileIdProvider) == item.profileId &&
+          _expandedProtocol == item.protocol) {
         _expandedProtocol = null;
       }
     });
@@ -244,10 +324,17 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(currentProfileProvider);
+    // Do not gate on profile.ageSecretKey; decrypted URL profiles and group
+    // profiles store plaintext YAML and are validated against actual file bytes.
     final isSupported =
-        profile != null &&
-        profile.type != ProfileType.custom &&
-        profile.ageSecretKey.isEmpty;
+        profile != null && profile.type != ProfileType.custom;
+    final contentVersion = isSupported
+        ? ref.watch(
+            profileContentVersionProvider.select(
+              (state) => state[profile.id] ?? 0,
+            ),
+          )
+        : 0;
     final rulesAsync = isSupported
         ? ref.watch(protocolParamOverridesProvider(profile.id))
         : null;
@@ -255,8 +342,28 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
         ? ref.watch(rawProfileConfigProvider(profile.id))
         : null;
     final savedRules = rulesAsync?.value ?? const <ProtocolParamOverride>[];
-    final rawConfig = rawConfigAsync?.value ?? const <String, dynamic>{};
-    final proxyCounts = countProxiesByProtocol(rawConfig);
+    final targetProfileLabel = profile?.realLabel ?? '';
+    final rawConfig = rawConfigAsync?.value;
+    if (isSupported && rawConfig != null) {
+      _ensureProviderCacheCount(profile.id, contentVersion, rawConfig);
+    }
+    final baseCounts = countProxiesByProtocol(
+      rawConfig ?? const <String, dynamic>{},
+    );
+    final cacheResult = _providerCacheResult;
+    final proxyCounts = <ProtocolParamType, int>{
+      for (final protocol in ProtocolParamType.values)
+        protocol:
+            (baseCounts[protocol] ?? 0) +
+            (cacheResult?.counts[protocol] ?? 0),
+    };
+    final rawConfigLoading =
+        isSupported &&
+        (rawConfigAsync?.isLoading ?? false) &&
+        !(rawConfigAsync?.hasValue ?? false);
+    final rawConfigError = isSupported && !(rawConfigAsync?.hasValue ?? false)
+        ? rawConfigAsync?.error
+        : null;
 
     final savedByProtocol = {
       for (final rule in savedRules) rule.protocol: rule,
@@ -288,8 +395,6 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
       null => appLocalizations.protocolParamsNoProfile,
       _ when profile.type == ProfileType.custom =>
         appLocalizations.protocolParamsCustomUnsupported,
-      _ when profile.ageSecretKey.isNotEmpty =>
-        appLocalizations.protocolParamsAgeUnsupported,
       _ => appLocalizations.protocolParamsEmpty,
     };
 
@@ -331,6 +436,38 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
                         ),
                       ),
                     ],
+                  ),
+                ),
+              if (isSupported && rawConfigError != null && loadError == null)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+                  child: Material(
+                    color: context.colorScheme.errorContainer,
+                    shape: AppShape.md,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 8,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              appLocalizations.protocolParamsRawConfigLoadFailed,
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: context.colorScheme.onErrorContainer,
+                              ),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: () => ref.invalidate(
+                              rawProfileConfigProvider(profile.id),
+                            ),
+                            child: Text(appLocalizations.retry),
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               Expanded(
@@ -426,13 +563,18 @@ class _ProtocolParamsViewState extends ConsumerState<_ProtocolParamsView> {
                               isNew: entry.isNew,
                               expanded: _expandedProtocol == rule.protocol,
                               matchedCount: proxyCounts[rule.protocol] ?? 0,
+                              uncachedProviderCount:
+                                  cacheResult?.uncachedCount ?? 0,
+                              countsLoading: rawConfigLoading,
+                              countsFailed: rawConfigError != null,
                               onToggle: () => _toggleExpand(rule.protocol),
-                              onCancel: () => _handleCancel(
-                                rule.protocol,
+                              onCancel: () =>
+                                  _handleCancel(rule, isNew: entry.isNew),
+                              onSave: (saved) => _handleSaved(
+                                saved,
+                                targetProfileLabel: targetProfileLabel,
                                 isNew: entry.isNew,
                               ),
-                              onSave: (saved) =>
-                                  _handleSaved(saved, isNew: entry.isNew),
                               onDelete: () =>
                                   _handleDelete(rule, isNew: entry.isNew),
                             ),
@@ -453,6 +595,9 @@ class _ProtocolParamCard extends StatefulWidget {
   final bool isNew;
   final bool expanded;
   final int matchedCount;
+  final int uncachedProviderCount;
+  final bool countsLoading;
+  final bool countsFailed;
   final VoidCallback onToggle;
   final VoidCallback onCancel;
   final Future<String?> Function(ProtocolParamOverride rule) onSave;
@@ -463,6 +608,9 @@ class _ProtocolParamCard extends StatefulWidget {
     required this.isNew,
     required this.expanded,
     required this.matchedCount,
+    required this.uncachedProviderCount,
+    required this.countsLoading,
+    required this.countsFailed,
     required this.onToggle,
     required this.onCancel,
     required this.onSave,
@@ -552,6 +700,9 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
   }
 
   Future<void> _handleSave() async {
+    if (_saving) {
+      return;
+    }
     final rawInputs = {
       for (final spec in _specs) spec.key: _controllers[spec.key]?.text ?? '',
     };
@@ -658,6 +809,8 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
         appLocalizations.protocolParamsErrorOutOfRange(spec.maxValue),
       ProtocolParamInputError.initialExceedsMax =>
         appLocalizations.protocolParamsErrorInitialExceedsMax,
+      ProtocolParamInputError.tooSmallRoundedToZero =>
+        appLocalizations.protocolParamsErrorTooSmall,
     };
   }
 
@@ -668,6 +821,7 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
     final error = _fieldErrors[spec.key];
     return TextField(
       controller: _controllers[spec.key],
+      enabled: !_saving,
       keyboardType:
           spec.kind == ProtocolParamValueKind.rateMbPerSec ||
               spec.kind == ProtocolParamValueKind.windowMb
@@ -699,7 +853,7 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
       padding: const EdgeInsets.only(top: 4),
       child: InkWell(
         customBorder: AppShape.md,
-        onTap: () => onChanged(!value),
+        onTap: _saving ? null : () => onChanged(!value),
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
@@ -723,7 +877,7 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
                 ),
               ),
               const SizedBox(width: 12),
-              Switch(value: value, onChanged: onChanged),
+              Switch(value: value, onChanged: _saving ? null : onChanged),
             ],
           ),
         ),
@@ -734,6 +888,12 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
   List<Widget> _buildFormFields(AppLocalizations appLocalizations) {
     final halfSpecs = _specs.where((item) => item.isHalfWidth).toList();
     final fullSpecs = _specs.where((item) => !item.isHalfWidth).toList();
+    final previewRule = widget.rule.copyWith(
+      values: {
+        for (final spec in _specs) spec.key: _controllers[spec.key]?.text ?? '',
+      },
+    );
+    final showSingleWindowTip = hasHysteriaSingleStreamWindow(previewRule);
     return [
       if (halfSpecs.length == 2) ...[
         Row(
@@ -750,6 +910,7 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
         _buildField(spec, appLocalizations),
         const SizedBox(height: 12),
       ],
+      // Intentional: these 2-on-1-off switches are always written per rule.
       if (widget.rule.protocol == ProtocolParamType.hysteria) ...[
         _buildSwitchRow(
           title: 'fast-open',
@@ -768,6 +929,16 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
             ),
           ),
         ),
+        if (showSingleWindowTip)
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text(
+              appLocalizations.protocolParamsHysteriaSingleWindowTip,
+              style: context.textTheme.bodySmall?.copyWith(
+                color: context.colorScheme.tertiary,
+              ),
+            ),
+          ),
       ],
       if (widget.rule.protocol == ProtocolParamType.shadowquic) ...[
         _buildSwitchRow(
@@ -796,10 +967,21 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final activeCount = countActiveProtocolParamItems(widget.rule);
-    final summaryText = appLocalizations.protocolParamsCardSummary(
-      activeCount,
-      widget.matchedCount,
-    );
+    final baseSummary = widget.countsLoading
+        ? '...'
+        : widget.countsFailed
+        ? appLocalizations.protocolParamsRawConfigLoadFailed
+        : appLocalizations.protocolParamsCardSummary(
+            activeCount,
+            widget.matchedCount,
+          );
+    final summaryText =
+        !widget.countsLoading &&
+            !widget.countsFailed &&
+            widget.uncachedProviderCount > 0
+        ? '$baseSummary · '
+              '${appLocalizations.protocolParamsUncachedProviders(widget.uncachedProviderCount)}'
+        : baseSummary;
 
     return Material(
       color: colorScheme.surfaceContainerLow,
@@ -888,7 +1070,19 @@ class _ProtocolParamCardState extends State<_ProtocolParamCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        ..._buildFormFields(appLocalizations),
+                        ExcludeFocus(
+                          excluding: _saving,
+                          child: AbsorbPointer(
+                            absorbing: _saving,
+                            child: Opacity(
+                              opacity: _saving ? 0.6 : 1,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: _buildFormFields(appLocalizations),
+                              ),
+                            ),
+                          ),
+                        ),
                         const SizedBox(height: 8),
                         Text(
                           appLocalizations.protocolParamsLeaveBlankHint,

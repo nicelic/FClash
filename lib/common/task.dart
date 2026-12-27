@@ -539,6 +539,7 @@ Future<List<String>> _shakingProfileTask(
     providerFileNames: data.args.providerFileNames,
     liveGroupMemberIds: data.args.liveGroupMemberIds,
     profilesDirPath: await appPath.profilesPath,
+    rawProfilesDirPath: await appPath.rawProfilesRootPath,
     groupMembersDirPath: await appPath.groupMembersRootPath,
     providersDirPath: await appPath.getProvidersRootPath(),
     providerCacheDirPath: await appPath.providerCacheRootPath,
@@ -553,6 +554,7 @@ List<String> shakeOrphanFiles({
   required Iterable<String> providerFileNames,
   Map<int, Set<int>>? liveGroupMemberIds,
   required String profilesDirPath,
+  String? rawProfilesDirPath,
   String? groupMembersDirPath,
   required String providersDirPath,
   required String providerCacheDirPath,
@@ -583,6 +585,9 @@ List<String> shakeOrphanFiles({
       (baseName) => ids.contains(int.tryParse(baseName));
 
   scanDirectory(Directory(profilesDirPath), isLiveId(profileIds));
+  if (rawProfilesDirPath != null) {
+    scanDirectory(Directory(rawProfilesDirPath), isLiveId(profileIds));
+  }
   if (groupMembersDirPath != null) {
     scanDirectory(
       Directory(groupMembersDirPath),

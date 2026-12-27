@@ -238,12 +238,15 @@ class BackupAction extends _$BackupAction {
   }) {
     final takenByProfile = <int, Set<String>>{};
     final existingIdByProfile = <int, Map<int, String>>{};
+    final existingIds = <int>{};
     for (final chain in existing) {
       final name = chain.name.trim();
       takenByProfile.putIfAbsent(chain.profileId, () => {}).add(name);
       existingIdByProfile.putIfAbsent(chain.profileId, () => {})[chain.id] =
           name;
+      existingIds.add(chain.id);
     }
+    final assignedIds = <int>{};
     final result = <ProxyChain>[];
     for (final chain in incoming) {
       final base = chain.name.trim().isEmpty ? 'chain' : chain.name.trim();
@@ -258,8 +261,20 @@ class BackupAction extends _$BackupAction {
         candidate = '$base ($suffix)';
         suffix++;
       }
+      // Reassign ID if another profile already owns it to avoid PK overwrite.
+      var resolvedId = chain.id;
+      final ownedBySameProfile = previousName != null;
+      if ((!ownedBySameProfile && existingIds.contains(resolvedId)) ||
+          !assignedIds.add(resolvedId)) {
+        do {
+          resolvedId = snowflake.id;
+        } while (existingIds.contains(resolvedId) ||
+            !assignedIds.add(resolvedId));
+      }
       result.add(
-        candidate == chain.name ? chain : chain.copyWith(name: candidate),
+        candidate == chain.name && resolvedId == chain.id
+            ? chain
+            : chain.copyWith(id: resolvedId, name: candidate),
       );
     }
     return result;
@@ -272,13 +287,29 @@ class BackupAction extends _$BackupAction {
     final existingIdByKey = <(int, ProtocolParamType), int>{
       for (final item in existing) (item.profileId, item.protocol): item.id,
     };
+    final existingIds = <int>{for (final item in existing) item.id};
+    final assignedIds = <int>{};
     final resultByKey = <(int, ProtocolParamType), ProtocolParamOverride>{};
     for (final item in incoming) {
       final key = (item.profileId, item.protocol);
       final existingId = existingIdByKey[key];
-      resultByKey[key] = existingId == null
+      var resolvedId = existingId ?? item.id;
+      if (existingId == null &&
+          (existingIds.contains(resolvedId) ||
+              assignedIds.contains(resolvedId))) {
+        do {
+          resolvedId = snowflake.id;
+        } while (existingIds.contains(resolvedId) ||
+            assignedIds.contains(resolvedId));
+      }
+      final prev = resultByKey[key];
+      if (prev != null) {
+        assignedIds.remove(prev.id);
+      }
+      assignedIds.add(resolvedId);
+      resultByKey[key] = resolvedId == item.id
           ? item
-          : item.copyWith(id: existingId);
+          : item.copyWith(id: resolvedId);
     }
     return resultByKey.values.toList();
   }

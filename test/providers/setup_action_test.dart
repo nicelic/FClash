@@ -1627,6 +1627,7 @@ void main() {
               script: script,
             ),
             patchConfig: const PatchClashConfig(),
+            protocolParamOverrides: const [],
           );
 
       await build(ProfileType.custom);

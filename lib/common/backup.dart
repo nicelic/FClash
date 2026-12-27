@@ -27,6 +27,9 @@ final class BackupException implements Exception {
 abstract final class BackupEntries {
   static String profile(Object id) => '$profilesDirectoryName/$id.yaml';
 
+  static String rawProfile(Object id) =>
+      '$profilesDirectoryName/$rawProfilesDirectoryName/$id.yaml';
+
   static String groupMember(Object groupId, Object memberId) =>
       '$profilesDirectoryName/$groupMembersDirectoryName/$groupId/$memberId.yaml';
 
@@ -44,6 +47,7 @@ abstract final class BackupEntries {
   }) {
     return [
       ...profileIds.map(profile),
+      ...profileIds.map(rawProfile),
       for (final item in groupProfiles)
         for (final member in item.groupMembers) groupMember(item.id, member.id),
       ...scriptIds.map(script),

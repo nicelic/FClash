@@ -198,6 +198,8 @@ extension ProfileExtension on Profile {
 
   Future<Profile?> checkAndUpdateAndCopy({
     required ValidateConfig validate,
+    Future<String> Function(String yaml)? transformYaml,
+    Future<void> Function(String tempPath)? validatePatchedPath,
   }) async {
     if (type != ProfileType.url) {
       return null;
@@ -206,7 +208,11 @@ extension ProfileExtension on Profile {
     if (await mFile.exists()) {
       return null;
     }
-    return update(validate: validate);
+    return update(
+      validate: validate,
+      transformYaml: transformYaml,
+      validatePatchedPath: validatePatchedPath,
+    );
   }
 
   Future<File> _getFile([bool autoCreate = true]) async {
@@ -225,38 +231,66 @@ extension ProfileExtension on Profile {
 
   Future<Profile> update({
     required ValidateConfig validate,
-    Future<Uint8List> Function(Uint8List bytes)? transformBytes,
+    Future<String> Function(String yaml)? transformYaml,
+    Future<void> Function(String tempPath)? validatePatchedPath,
   }) async {
     final response = await request.getFileResponseForUrl(url);
     final disposition = response.headers.value('content-disposition');
     final userinfo = response.headers.value('subscription-userinfo');
-    var bytes = decompressUnlabeled(response.data ?? Uint8List(0));
-    if (transformBytes != null) {
-      bytes = await transformBytes(bytes);
-    }
+    final bytes = decompressUnlabeled(response.data ?? Uint8List(0));
     return copyWith(
       label: label.takeFirstValid([
         getFileNameForDisposition(disposition),
         defaultLabel,
       ]),
       subscriptionInfo: SubscriptionInfo.formHString(userinfo),
-    ).saveFile(bytes, validate: validate);
+    ).saveFile(
+      bytes,
+      validate: validate,
+      transformYaml: transformYaml,
+      validatePatchedPath: validatePatchedPath,
+    );
   }
 
   Future<Profile> saveFile(
     Uint8List bytes, {
     required ValidateConfig validate,
+    Future<String> Function(String yaml)? transformYaml,
+    Future<void> Function(String tempPath)? validatePatchedPath,
+    bool saveRawBaseline = false,
   }) async {
     final path = await appPath.tempFilePath;
     final tempFile = File(path);
-    await tempFile.safeWriteAsBytes(bytes);
-    final message = await validate(path, ageSecretKey);
-    if (message.isNotEmpty) {
-      throw MessageException(message);
+    try {
+      await tempFile.safeWriteAsBytes(bytes);
+      // Decrypt age and convert Base64/share-links before patching YAML.
+      final message = await validate(path, ageSecretKey);
+      if (message.isNotEmpty) {
+        throw MessageException(message);
+      }
+      final plaintext = await tempFile.readAsString();
+      final finalYaml = transformYaml == null
+          ? plaintext
+          : await transformYaml(plaintext);
+      if (finalYaml != plaintext) {
+        await tempFile.writeAsStringAtomically(finalYaml);
+        final patchedMessage = await validate(path, ageSecretKey);
+        if (patchedMessage.isNotEmpty) {
+          throw MessageException(patchedMessage);
+        }
+      }
+      if (validatePatchedPath != null) {
+        await validatePatchedPath(path);
+      }
+      if (saveRawBaseline) {
+        final rawFile = File(await appPath.getRawProfilePath(id.toString()));
+        await rawFile.writeAsStringAtomically(plaintext);
+      }
+      final mFile = await file;
+      await mFile.writeAsStringAtomically(finalYaml);
+      return copyWith(lastUpdateDate: DateTime.now());
+    } finally {
+      await tempFile.safeDelete();
     }
-    final mFile = await file;
-    await tempFile.copy(mFile.path);
-    await tempFile.safeDelete();
-    return copyWith(lastUpdateDate: DateTime.now());
   }
 }

@@ -3,6 +3,7 @@ package core
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/metacubex/mihomo/adapter"
 	"github.com/metacubex/mihomo/adapter/inbound"
+	"github.com/metacubex/mihomo/adapter/provider"
 	"github.com/metacubex/mihomo/component/age"
 	"github.com/metacubex/mihomo/component/auth"
 	"github.com/metacubex/mihomo/component/dialer"
@@ -76,8 +78,56 @@ func handleGetConfig(path string) (*config.RawConfig, error) {
 }
 
 func handleValidateConfig(path string) error {
-	_, err := handleGetConfig(path)
-	return err
+	rawCfg, err := handleGetConfig(path)
+	if err != nil {
+		return err
+	}
+	return validateProviderOverrideExprs(rawCfg)
+}
+
+func lookupNormalizedMapValue(m map[string]any, canonical string) (any, bool) {
+	for k, v := range m {
+		if strings.ReplaceAll(strings.ToLower(strings.TrimSpace(k)), "_", "-") == canonical {
+			return v, true
+		}
+	}
+	return nil, false
+}
+
+func validateProviderOverrideExprs(rawCfg *config.RawConfig) error {
+	for name, mapping := range rawCfg.ProxyProvider {
+		rawOverrideValue, ok := lookupNormalizedMapValue(mapping, "override")
+		if !ok {
+			continue
+		}
+		rawOverride, ok := rawOverrideValue.(map[string]any)
+		if !ok {
+			continue
+		}
+		rawExprsValue, ok := lookupNormalizedMapValue(rawOverride, "override-expr")
+		if !ok {
+			continue
+		}
+		switch exprs := rawExprsValue.(type) {
+		case []any:
+			for i, rawExpr := range exprs {
+				expr, ok := rawExpr.(string)
+				if !ok {
+					continue
+				}
+				if _, err := provider.NewOverrideExpr(expr); err != nil {
+					return fmt.Errorf("proxy-providers[%s].override.override-expr[%d]: %w", name, i, err)
+				}
+			}
+		case string:
+			if strings.TrimSpace(exprs) != "" {
+				if _, err := provider.NewOverrideExpr(exprs); err != nil {
+					return fmt.Errorf("proxy-providers[%s].override.override-expr: %w", name, err)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 func handleDecryptConfig(params DecryptConfigParams) (string, error) {

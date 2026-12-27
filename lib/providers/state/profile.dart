@@ -48,8 +48,33 @@ Future<ClashConfig> clashConfig(Ref ref, int profileId) async {
   return clashConfigTask(configMap);
 }
 
+/// Tracks content writes per profile without advancing `lastUpdateDate`.
+class ProfileContentVersionStore extends Notifier<Map<int, int>> {
+  @override
+  Map<int, int> build() => const {};
+
+  void bump(int profileId) {
+    state = {...state, profileId: (state[profileId] ?? 0) + 1};
+  }
+
+  void remove(int profileId) {
+    if (!state.containsKey(profileId)) {
+      return;
+    }
+    state = Map<int, int>.from(state)..remove(profileId);
+  }
+}
+
+final profileContentVersionProvider =
+    NotifierProvider<ProfileContentVersionStore, Map<int, int>>(
+      ProfileContentVersionStore.new,
+    );
+
 @riverpod
 Future<Map<String, dynamic>> rawProfileConfig(Ref ref, int profileId) async {
+  ref.watch(
+    profileContentVersionProvider.select((state) => state[profileId] ?? 0),
+  );
   final info = ref.watch(
     profileProvider(profileId).select(
       (state) => (

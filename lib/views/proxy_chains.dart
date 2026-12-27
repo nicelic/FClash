@@ -83,11 +83,18 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     if (!mounted) {
       return null;
     }
+    // Guard against profile switches while save was in flight.
+    final isSameProfile =
+        ref.read(currentProfileIdProvider) == saved.profileId;
     setState(() {
-      if (isNew) {
+      if (isNew &&
+          _newDraft?.profileId == saved.profileId &&
+          _newDraft?.id == saved.id) {
         _newDraft = null;
       }
-      _expandedId = null;
+      if (isSameProfile && _expandedId == saved.id) {
+        _expandedId = null;
+      }
     });
     return null;
   }
@@ -125,7 +132,8 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
       return;
     }
     setState(() {
-      if (_expandedId == chain.id) {
+      if (ref.read(currentProfileIdProvider) == chain.profileId &&
+          _expandedId == chain.id) {
         _expandedId = null;
       }
     });
@@ -708,205 +716,245 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        TextField(
-                          controller: _nameController,
-                          decoration: InputDecoration(
-                            labelText: appLocalizations.proxyChainName,
-                            isDense: true,
-                          ),
-                          onChanged: (_) => setState(_markDirty),
-                        ),
-                        const SizedBox(height: 12),
-                        _NodeSelectionSection(
-                          label: appLocalizations.proxyChainRelayNodes,
-                          nodes: _relayNodes,
-                          onAdd: () => _pickNodes(isRelay: true),
-                          onRemove: (name) => _removeNode(name, isRelay: true),
-                          onMove: (index, delta) =>
-                              _moveNode(index, delta, isRelay: true),
-                        ),
-                        const SizedBox(height: 12),
-                        _NodeSelectionSection(
-                          label: appLocalizations.proxyChainLandingNodes,
-                          nodes: _landingNodes,
-                          onAdd: () => _pickNodes(isRelay: false),
-                          onRemove: (name) => _removeNode(name, isRelay: false),
-                          onMove: (index, delta) =>
-                              _moveNode(index, delta, isRelay: false),
-                        ),
-                        const SizedBox(height: 12),
-                        _HintBanner(
-                          text: usesAutoCheck
-                              ? appLocalizations.proxyChainAutoCheckHint
-                              : appLocalizations.proxyChainSingleNodeHint,
-                        ),
-                        if (udpMismatch) ...[
-                          const SizedBox(height: 8),
-                          _HintBanner(
-                            text: appLocalizations.proxyChainUdpWarning,
-                            isWarning: true,
-                          ),
-                        ],
-                        if (totalPairs >= 30) ...[
-                          const SizedBox(height: 8),
-                          _HintBanner(
-                            text: appLocalizations.proxyChainHighCountTip,
-                            isWarning: true,
-                          ),
-                        ],
-                        if (usesAutoCheck) ...[
-                          const SizedBox(height: 16),
-                          Text(
-                            appLocalizations.proxyChainTestSettings,
-                            style: context.textTheme.titleSmall,
-                          ),
-                          const SizedBox(height: 8),
-                          DropdownButtonFormField<ProxyChainStrategy>(
-                            key: ValueKey(_strategy),
-                            initialValue: _strategy,
-                            decoration: InputDecoration(
-                              labelText: appLocalizations.proxyChainStrategy,
-                              isDense: true,
-                            ),
-                            items: [
-                              for (final strategy in ProxyChainStrategy.values)
-                                DropdownMenuItem(
-                                  value: strategy,
-                                  child: Text(strategy.label),
-                                ),
-                            ],
-                            onChanged: (value) {
-                              if (value != null) {
-                                setState(() {
-                                  _strategy = value;
-                                  _markDirty();
-                                });
-                              }
-                            },
-                          ),
-                          const SizedBox(height: 10),
-                          TextField(
-                            controller: _urlController,
-                            decoration: InputDecoration(
-                              labelText: appLocalizations.testUrl,
-                              isDense: true,
-                            ),
-                            onChanged: (_) => setState(_markDirty),
-                          ),
-                          if (_urlController.text
-                              .trim()
-                              .toLowerCase()
-                              .startsWith('http://')) ...[
-                            const SizedBox(height: 6),
-                            _HintBanner(
-                              text: appLocalizations.proxyChainHttpUrlWarning,
-                              isWarning: true,
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _intervalController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: appLocalizations
-                                        .proxyChainIntervalSeconds,
-                                    isDense: true,
+                        ExcludeFocus(
+                          excluding: _saving,
+                          child: AbsorbPointer(
+                            absorbing: _saving,
+                            child: Opacity(
+                              opacity: _saving ? 0.6 : 1,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  TextField(
+                                    controller: _nameController,
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          appLocalizations.proxyChainName,
+                                      isDense: true,
+                                    ),
+                                    onChanged: (_) => setState(_markDirty),
                                   ),
-                                  onChanged: (_) => setState(_markDirty),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _timeoutController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: appLocalizations
-                                        .proxyChainTimeoutMillis,
-                                    isDense: true,
+                                  const SizedBox(height: 12),
+                                  _NodeSelectionSection(
+                                    label:
+                                        appLocalizations.proxyChainRelayNodes,
+                                    nodes: _relayNodes,
+                                    onAdd: () => _pickNodes(isRelay: true),
+                                    onRemove: (name) =>
+                                        _removeNode(name, isRelay: true),
+                                    onMove: (index, delta) =>
+                                        _moveNode(index, delta, isRelay: true),
                                   ),
-                                  onChanged: (_) => setState(_markDirty),
-                                ),
-                              ),
-                            ],
-                          ),
-                          if (parsedInterval < 15) ...[
-                            const SizedBox(height: 6),
-                            _HintBanner(
-                              text: appLocalizations.proxyChainIntervalWarning,
-                              isWarning: true,
-                            ),
-                          ],
-                          if (parsedTimeout > parsedInterval * 1000) ...[
-                            const SizedBox(height: 6),
-                            _HintBanner(
-                              text: appLocalizations.proxyChainTimeoutWarning,
-                              isWarning: true,
-                            ),
-                          ],
-                          const SizedBox(height: 10),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: TextField(
-                                  controller: _maxFailedController,
-                                  keyboardType: TextInputType.number,
-                                  decoration: InputDecoration(
-                                    labelText: appLocalizations.maxFailedTimes,
-                                    isDense: true,
+                                  const SizedBox(height: 12),
+                                  _NodeSelectionSection(
+                                    label:
+                                        appLocalizations.proxyChainLandingNodes,
+                                    nodes: _landingNodes,
+                                    onAdd: () => _pickNodes(isRelay: false),
+                                    onRemove: (name) =>
+                                        _removeNode(name, isRelay: false),
+                                    onMove: (index, delta) =>
+                                        _moveNode(index, delta, isRelay: false),
                                   ),
-                                  onChanged: (_) => setState(_markDirty),
-                                ),
-                              ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: TextField(
-                                  controller: _statusController,
-                                  decoration: InputDecoration(
-                                    labelText: appLocalizations.expectedStatus,
-                                    isDense: true,
+                                  const SizedBox(height: 12),
+                                  _HintBanner(
+                                    text: usesAutoCheck
+                                        ? appLocalizations
+                                              .proxyChainAutoCheckHint
+                                        : appLocalizations
+                                              .proxyChainSingleNodeHint,
                                   ),
-                                  onChanged: (_) => setState(_markDirty),
-                                ),
+                                  if (udpMismatch) ...[
+                                    const SizedBox(height: 8),
+                                    _HintBanner(
+                                      text: appLocalizations
+                                          .proxyChainUdpWarning,
+                                      isWarning: true,
+                                    ),
+                                  ],
+                                  if (totalPairs >= 30) ...[
+                                    const SizedBox(height: 8),
+                                    _HintBanner(
+                                      text: appLocalizations
+                                          .proxyChainHighCountTip,
+                                      isWarning: true,
+                                    ),
+                                  ],
+                                  if (usesAutoCheck) ...[
+                                    const SizedBox(height: 16),
+                                    Text(
+                                      appLocalizations.proxyChainTestSettings,
+                                      style: context.textTheme.titleSmall,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    DropdownButtonFormField<ProxyChainStrategy>(
+                                      key: ValueKey(_strategy),
+                                      initialValue: _strategy,
+                                      decoration: InputDecoration(
+                                        labelText: appLocalizations
+                                            .proxyChainStrategy,
+                                        isDense: true,
+                                      ),
+                                      items: [
+                                        for (final strategy
+                                            in ProxyChainStrategy.values)
+                                          DropdownMenuItem(
+                                            value: strategy,
+                                            child: Text(strategy.label),
+                                          ),
+                                      ],
+                                      onChanged: (value) {
+                                        if (value != null) {
+                                          setState(() {
+                                            _strategy = value;
+                                            _markDirty();
+                                          });
+                                        }
+                                      },
+                                    ),
+                                    const SizedBox(height: 10),
+                                    TextField(
+                                      controller: _urlController,
+                                      decoration: InputDecoration(
+                                        labelText: appLocalizations.testUrl,
+                                        isDense: true,
+                                      ),
+                                      onChanged: (_) => setState(_markDirty),
+                                    ),
+                                    if (_urlController.text
+                                        .trim()
+                                        .toLowerCase()
+                                        .startsWith('http://')) ...[
+                                      const SizedBox(height: 6),
+                                      _HintBanner(
+                                        text: appLocalizations
+                                            .proxyChainHttpUrlWarning,
+                                        isWarning: true,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _intervalController,
+                                            keyboardType: TextInputType.number,
+                                            decoration: InputDecoration(
+                                              labelText: appLocalizations
+                                                  .proxyChainIntervalSeconds,
+                                              isDense: true,
+                                            ),
+                                            onChanged: (_) =>
+                                                setState(_markDirty),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _timeoutController,
+                                            keyboardType: TextInputType.number,
+                                            decoration: InputDecoration(
+                                              labelText: appLocalizations
+                                                  .proxyChainTimeoutMillis,
+                                              isDense: true,
+                                            ),
+                                            onChanged: (_) =>
+                                                setState(_markDirty),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (parsedInterval < 15) ...[
+                                      const SizedBox(height: 6),
+                                      _HintBanner(
+                                        text: appLocalizations
+                                            .proxyChainIntervalWarning,
+                                        isWarning: true,
+                                      ),
+                                    ],
+                                    if (parsedTimeout >
+                                        parsedInterval * 1000) ...[
+                                      const SizedBox(height: 6),
+                                      _HintBanner(
+                                        text: appLocalizations
+                                            .proxyChainTimeoutWarning,
+                                        isWarning: true,
+                                      ),
+                                    ],
+                                    const SizedBox(height: 10),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _maxFailedController,
+                                            keyboardType: TextInputType.number,
+                                            decoration: InputDecoration(
+                                              labelText: appLocalizations
+                                                  .maxFailedTimes,
+                                              isDense: true,
+                                            ),
+                                            onChanged: (_) =>
+                                                setState(_markDirty),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: TextField(
+                                            controller: _statusController,
+                                            decoration: InputDecoration(
+                                              labelText: appLocalizations
+                                                  .expectedStatus,
+                                              isDense: true,
+                                            ),
+                                            onChanged: (_) =>
+                                                setState(_markDirty),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    if (_strategy ==
+                                        ProxyChainStrategy.urlTest) ...[
+                                      const SizedBox(height: 10),
+                                      TextField(
+                                        controller: _toleranceController,
+                                        keyboardType: TextInputType.number,
+                                        decoration: InputDecoration(
+                                          labelText: appLocalizations
+                                              .proxyChainToleranceMillis,
+                                          isDense: true,
+                                        ),
+                                        onChanged: (_) => setState(_markDirty),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 6),
+                                    SwitchListTile(
+                                      contentPadding: EdgeInsets.zero,
+                                      title: Text(
+                                        appLocalizations.proxyChainLazy,
+                                      ),
+                                      subtitle: Text(
+                                        appLocalizations.proxyChainLazyDesc,
+                                      ),
+                                      value: _lazy,
+                                      onChanged: (value) => setState(() {
+                                        _lazy = value;
+                                        _markDirty();
+                                      }),
+                                    ),
+                                  ],
+                                  SwitchListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    title: Text(appLocalizations.disableUDP),
+                                    value: _disableUdp,
+                                    onChanged: (value) => setState(() {
+                                      _disableUdp = value;
+                                      _markDirty();
+                                    }),
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
-                          if (_strategy == ProxyChainStrategy.urlTest) ...[
-                            const SizedBox(height: 10),
-                            TextField(
-                              controller: _toleranceController,
-                              keyboardType: TextInputType.number,
-                              decoration: InputDecoration(
-                                labelText:
-                                    appLocalizations.proxyChainToleranceMillis,
-                                isDense: true,
-                              ),
-                              onChanged: (_) => setState(_markDirty),
                             ),
-                          ],
-                          const SizedBox(height: 6),
-                          SwitchListTile(
-                            contentPadding: EdgeInsets.zero,
-                            title: Text(appLocalizations.proxyChainLazy),
-                            subtitle: Text(appLocalizations.proxyChainLazyDesc),
-                            value: _lazy,
-                            onChanged: (value) => setState(() {
-                              _lazy = value;
-                              _markDirty();
-                            }),
                           ),
-                        ],
-                        SwitchListTile(
-                          contentPadding: EdgeInsets.zero,
-                          title: Text(appLocalizations.disableUDP),
-                          value: _disableUdp,
-                          onChanged: (value) => setState(() {
-                            _disableUdp = value;
-                            _markDirty();
-                          }),
                         ),
                         if (_errorText != null) ...[
                           const SizedBox(height: 6),

@@ -344,6 +344,38 @@ void main() {
       expect(cleaned.currentGroupName, isNull);
       expect(cleaned.selectedMap, {'全球直连': 'DIRECT'});
       expect(cleaned.unfoldSet, {'节点选择'});
+
+      const withRefs = Profile(
+        id: 2,
+        label: 'SQ2',
+        autoUpdateDuration: Duration.zero,
+        currentGroupName: '__fc_chain__9_0_0_r1 <- l1',
+        matchTarget: '链式B',
+        proxyFallbackGroup: '链式B',
+        selectedMap: {
+          'Selector': '__fc_chain__9_0_0_r1 <- l1',
+          '__fc_chain__9_0_0_r1 <- l1': 'DIRECT',
+          'Keep': 'DIRECT',
+        },
+        unfoldSet: {'__fc_chain__9_0_0_r1 <- l1', 'Keep'},
+      );
+      final renamedRefs = renameProxyChainInProfile(
+        withRefs,
+        oldName: '链式B',
+        newName: '链式B2',
+      );
+      expect(renamedRefs.matchTarget, '链式B2');
+      expect(renamedRefs.proxyFallbackGroup, '链式B2');
+      final cleanedRefs = cleanRemovedProxyChainsFromProfile(
+        renamedRefs,
+        const {'链式B2'},
+        removedChainIds: const {9},
+      );
+      expect(cleanedRefs.currentGroupName, isNull);
+      expect(cleanedRefs.matchTarget, isNull);
+      expect(cleanedRefs.proxyFallbackGroup, isNull);
+      expect(cleanedRefs.selectedMap, {'Keep': 'DIRECT'});
+      expect(cleanedRefs.unfoldSet, {'Keep'});
     });
 
     test('detects UDP mismatch when UDP landing uses non-UDP relay', () {
