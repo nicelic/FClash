@@ -112,7 +112,7 @@ object Core {
 
     fun stopListener() = Mobile.stopListener()
 
-    fun getTraffic(onlyStatisticsProxy: Boolean): String = Mobile.getTraffic(onlyStatisticsProxy)
+    fun getTraffic(): String = Mobile.getTraffic()
 
-    fun getTotalTraffic(onlyStatisticsProxy: Boolean): String = Mobile.getTotalTraffic(onlyStatisticsProxy)
+    fun getTotalTraffic(): String = Mobile.getTotalTraffic()
 }

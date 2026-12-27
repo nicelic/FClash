@@ -79,12 +79,9 @@ mixin CoreInterface {
 
   Future<String> updateExternalProvider(String providerName);
 
-  FutureOr<Traffic> getTraffic(bool onlyStatisticsProxy);
+  FutureOr<Traffic> getTraffic();
 
-  FutureOr<Traffic?> getTotalTraffic(
-    bool onlyStatisticsProxy, {
-    Duration? timeout,
-  });
+  FutureOr<Traffic?> getTotalTraffic({Duration? timeout});
 
   FutureOr<CoreMemoryStats?> getMemoryStats();
 
@@ -527,23 +524,18 @@ abstract class CoreHandlerInterface with CoreInterface {
   }
 
   @override
-  Future<Traffic?> getTotalTraffic(
-    bool onlyStatisticsProxy, {
-    Duration? timeout,
-  }) async {
+  Future<Traffic?> getTotalTraffic({Duration? timeout}) async {
     final data = await _invokeMethod<Map<String, dynamic>>(
       method: CoreMethod.getTotalTraffic,
-      arguments: onlyStatisticsProxy,
       timeout: timeout,
     );
     return data == null ? null : Traffic.fromJson(data);
   }
 
   @override
-  Future<Traffic> getTraffic(bool onlyStatisticsProxy) async {
+  Future<Traffic> getTraffic() async {
     final data = await _invokeMethod<Map<String, dynamic>>(
       method: CoreMethod.getTraffic,
-      arguments: onlyStatisticsProxy,
     );
     return data == null ? const Traffic() : Traffic.fromJson(data);
   }

@@ -146,5 +146,5 @@ internal class TrafficTextCache(
     }
 }
 
-fun Core.getSpeedTrafficText(onlyStatisticsProxy: Boolean): String =
-    parseTraffic(getTraffic(onlyStatisticsProxy))?.speedText.orEmpty()
+fun Core.getSpeedTrafficText(): String =
+    parseTraffic(getTraffic())?.speedText.orEmpty()

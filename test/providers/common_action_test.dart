@@ -97,74 +97,44 @@ void main() {
       final sampler = TrafficSpeedSampler(nowMicros: () => nowMicros);
 
       expect(
-        sampler.sample(
-          const Traffic(up: 1000, down: 2000),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 1000, down: 2000)),
         isNull,
       );
 
       nowMicros += 100000;
       expect(
-        sampler.sample(
-          const Traffic(up: 2000, down: 3000),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 2000, down: 3000)),
         isNull,
       );
 
       nowMicros += 900000;
       expect(
-        sampler.sample(
-          const Traffic(up: 2000, down: 4000),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 2000, down: 4000)),
         const Traffic(up: 1000, down: 2000),
       );
 
       nowMicros += 2000000;
       expect(
-        sampler.sample(
-          const Traffic(up: 3000, down: 6000),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 3000, down: 6000)),
         const Traffic(up: 500, down: 1000),
       );
 
       nowMicros += 1000000;
       expect(
-        sampler.sample(
-          const Traffic(up: 100, down: 200),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 100, down: 200)),
         const Traffic(),
       );
 
       nowMicros += 11000000;
       expect(
-        sampler.sample(
-          const Traffic(up: 5000, down: 9000),
-          onlyStatisticsProxy: false,
-        ),
+        sampler.sample(const Traffic(up: 5000, down: 9000)),
         const Traffic(),
-      );
-
-      nowMicros += 1000000;
-      expect(
-        sampler.sample(
-          const Traffic(up: 7000, down: 11000),
-          onlyStatisticsProxy: true,
-        ),
-        isNull,
       );
 
       sampler.reset();
       nowMicros += 1000000;
       expect(
-        sampler.sample(
-          const Traffic(up: 9000, down: 13000),
-          onlyStatisticsProxy: true,
-        ),
+        sampler.sample(const Traffic(up: 9000, down: 13000)),
         isNull,
       );
     });
@@ -174,11 +144,8 @@ void main() {
     test('records running total and derives speed from total deltas', () async {
       var nowMicros = 1000000;
       final container = buildContainer(nowMicros: () => nowMicros);
-      container
-          .read(appSettingProvider.notifier)
-          .update((state) => state.copyWith(onlyStatisticsProxy: true));
       when(
-        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
+        () => core.getTotalTraffic(timeout: const Duration(seconds: 3)),
       ).thenAnswer((_) async => const Traffic(up: 100, down: 200));
 
       await container.read(commonActionProvider.notifier).updateTraffic();
@@ -191,7 +158,7 @@ void main() {
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
+        () => core.getTotalTraffic(timeout: const Duration(seconds: 3)),
       ).thenAnswer((_) async => const Traffic(up: 1124, down: 2248));
 
       await container.read(commonActionProvider.notifier).updateTraffic();
@@ -203,9 +170,9 @@ void main() {
         const Traffic(up: 1124, down: 2248),
       );
       verify(
-        () => core.getTotalTraffic(true, timeout: const Duration(seconds: 3)),
+        () => core.getTotalTraffic(timeout: const Duration(seconds: 3)),
       ).called(2);
-      verifyNever(() => core.getTraffic(any()));
+      verifyNever(() => core.getTraffic());
     });
 
     test('keeps state and baseline unchanged when core returns null', () async {
@@ -213,13 +180,13 @@ void main() {
       final container = buildContainer(nowMicros: () => nowMicros);
       final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
       await action.updateTraffic();
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => null);
       await action.updateTraffic();
       expect(
@@ -230,7 +197,7 @@ void main() {
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 3000, down: 6000));
       await action.updateTraffic();
       expect(container.read(trafficsProvider).list.last.up, 1000);
@@ -241,7 +208,7 @@ void main() {
       final container = buildContainer();
       final before = container.read(totalTrafficProvider);
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenThrow(StateError('core down'));
 
       await expectLater(
@@ -257,7 +224,7 @@ void main() {
       final container = buildContainer(nowMicros: () => nowMicros);
       final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 1000, down: 2000));
 
       await action.updateTraffic();
@@ -265,7 +232,7 @@ void main() {
 
       nowMicros += 1000000;
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) async => const Traffic(up: 5000, down: 9000));
 
       await action.updateTraffic();
@@ -281,7 +248,7 @@ void main() {
       final completer = Completer<Traffic>();
       final action = container.read(commonActionProvider.notifier);
       when(
-        () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+        () => core.getTotalTraffic(timeout: any(named: 'timeout')),
       ).thenAnswer((_) => completer.future);
 
       final pending = action.updateTraffic();
@@ -299,7 +266,7 @@ void main() {
         final container = buildContainer();
         final completer = Completer<Traffic>();
         when(
-          () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
         ).thenAnswer((_) => completer.future);
 
         final first = container
@@ -314,7 +281,7 @@ void main() {
         await first;
 
         verify(
-          () => core.getTotalTraffic(any(), timeout: any(named: 'timeout')),
+          () => core.getTotalTraffic(timeout: any(named: 'timeout')),
         ).called(1);
       },
     );

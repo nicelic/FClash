@@ -8,14 +8,12 @@ import (
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-func handleGetTraffic(onlyStatisticsProxy bool) Traffic {
-	_ = onlyStatisticsProxy
+func handleGetTraffic() Traffic {
 	up, down := statistic.DefaultManager.Now()
 	return Traffic{Up: up, Down: down}
 }
 
-func handleGetTotalTraffic(onlyStatisticsProxy bool) Traffic {
-	_ = onlyStatisticsProxy
+func handleGetTotalTraffic() Traffic {
 	up, down := statistic.DefaultManager.Total()
 	return Traffic{Up: up, Down: down}
 }

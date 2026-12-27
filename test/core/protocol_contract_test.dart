@@ -369,9 +369,9 @@ void main() {
   test('core interface converts structured method results', () async {
     final handler = _RecordingCoreHandler();
 
-    expect(await handler.getTraffic(false), const Traffic(up: 12, down: 34));
+    expect(await handler.getTraffic(), const Traffic(up: 12, down: 34));
     expect(
-      await handler.getTotalTraffic(false),
+      await handler.getTotalTraffic(),
       const Traffic(up: 12, down: 34),
     );
     expect(

@@ -9,7 +9,6 @@ class TrafficSpeedSampler {
   final int Function() _nowMicros;
   Traffic? _lastTotal;
   int? _lastTimestampMicros;
-  bool? _lastOnlyStatisticsProxy;
 
   TrafficSpeedSampler({required int Function() nowMicros})
     : _nowMicros = nowMicros;
@@ -17,19 +16,14 @@ class TrafficSpeedSampler {
   void reset() {
     _lastTotal = null;
     _lastTimestampMicros = null;
-    _lastOnlyStatisticsProxy = null;
   }
 
-  Traffic? sample(Traffic total, {bool? onlyStatisticsProxy}) {
+  Traffic? sample(Traffic total) {
     final now = _nowMicros();
     final prev = _lastTotal;
     final prevAt = _lastTimestampMicros;
-    final scopeChanged =
-        onlyStatisticsProxy != null &&
-        _lastOnlyStatisticsProxy != null &&
-        _lastOnlyStatisticsProxy != onlyStatisticsProxy;
-    if (prev == null || prevAt == null || scopeChanged) {
-      _storeBaseline(total, now, onlyStatisticsProxy);
+    if (prev == null || prevAt == null) {
+      _storeBaseline(total, now);
       return null;
     }
     final elapsedMicros = now - prevAt;
@@ -37,7 +31,7 @@ class TrafficSpeedSampler {
         total.down < prev.down ||
         elapsedMicros < 0 ||
         elapsedMicros > maxSampleGapMicros) {
-      _storeBaseline(total, now, onlyStatisticsProxy);
+      _storeBaseline(total, now);
       return const Traffic();
     }
     if (elapsedMicros < minSampleGapMicros) {
@@ -46,14 +40,13 @@ class TrafficSpeedSampler {
     final seconds = elapsedMicros / Duration.microsecondsPerSecond;
     final upSpeed = ((total.up - prev.up) / seconds).round();
     final downSpeed = ((total.down - prev.down) / seconds).round();
-    _storeBaseline(total, now, onlyStatisticsProxy);
+    _storeBaseline(total, now);
     return Traffic(up: upSpeed, down: downSpeed);
   }
 
-  void _storeBaseline(Traffic total, int nowMicros, bool? onlyStatisticsProxy) {
+  void _storeBaseline(Traffic total, int nowMicros) {
     _lastTotal = total;
     _lastTimestampMicros = nowMicros;
-    _lastOnlyStatisticsProxy = onlyStatisticsProxy;
   }
 }
 
@@ -116,24 +109,15 @@ class CommonAction extends _$CommonAction {
     _isUpdatingTraffic = true;
     try {
       final generation = _trafficGeneration;
-      final onlyStatisticsProxy = ref.read(
-        appSettingProvider.select((state) => state.onlyStatisticsProxy),
-      );
       final totalTraffic = await _readTraffic(
-        () => _core.getTotalTraffic(
-          onlyStatisticsProxy,
-          timeout: _trafficRequestTimeout,
-        ),
+        () => _core.getTotalTraffic(timeout: _trafficRequestTimeout),
       );
       if (totalTraffic == null ||
           !ref.mounted ||
           generation != _trafficGeneration) {
         return;
       }
-      final speed = _speedSampler.sample(
-        totalTraffic,
-        onlyStatisticsProxy: onlyStatisticsProxy,
-      );
+      final speed = _speedSampler.sample(totalTraffic);
       ref.read(totalTrafficProvider.notifier).value = totalTraffic;
       if (speed != null) {
         ref.read(trafficsProvider.notifier).addTraffic(speed);

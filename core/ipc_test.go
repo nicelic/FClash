@@ -466,7 +466,7 @@ func TestSendMessageBatchDoesNotDoubleEncodeArguments(t *testing.T) {
 }
 
 func TestHandleMethodCallReportsMissingArguments(t *testing.T) {
-	frame := handleMethodCall(&MethodCall{ID: "3", Method: getTrafficMethod})
+	frame := handleMethodCall(&MethodCall{ID: "3", Method: getExternalProviderMethod})
 
 	var envelope struct {
 		Error *MethodError `json:"error"`

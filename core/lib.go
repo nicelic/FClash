@@ -363,14 +363,14 @@ func hasEventListener() bool {
 	return listening.Load()
 }
 
-func GetTotalTraffic(onlyStatisticsProxy bool) string {
+func GetTotalTraffic() string {
 	defer recoverExport("getTotalTraffic")
-	return marshalResult(handleGetTotalTraffic(onlyStatisticsProxy))
+	return marshalResult(handleGetTotalTraffic())
 }
 
-func GetTraffic(onlyStatisticsProxy bool) string {
+func GetTraffic() string {
 	defer recoverExport("getTraffic")
-	return marshalResult(handleGetTraffic(onlyStatisticsProxy))
+	return marshalResult(handleGetTraffic())
 }
 
 func marshalResult(value any) string {

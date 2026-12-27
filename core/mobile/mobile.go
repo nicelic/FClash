@@ -94,10 +94,10 @@ func ResetNetwork() {
 	core.ResetNetwork()
 }
 
-func GetTraffic(onlyStatisticsProxy bool) string {
-	return core.GetTraffic(onlyStatisticsProxy)
+func GetTraffic() string {
+	return core.GetTraffic()
 }
 
-func GetTotalTraffic(onlyStatisticsProxy bool) string {
-	return core.GetTotalTraffic(onlyStatisticsProxy)
+func GetTotalTraffic() string {
+	return core.GetTotalTraffic()
 }

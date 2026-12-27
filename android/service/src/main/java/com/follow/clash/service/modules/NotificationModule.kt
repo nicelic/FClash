@@ -65,7 +65,6 @@ internal class NotificationModule(
     private val speedTracker = TrafficSpeedTracker()
     private val totalCache = TrafficTextCache { it.totalText }
     private var lastSpeedText = ""
-    private var lastOnlyStatisticsProxy: Boolean? = null
     private val notificationManager: NotificationManager? by lazy {
         service.getSystemService<NotificationManager>()
     }
@@ -174,13 +173,8 @@ internal class NotificationModule(
     private var stopped = false
 
     private fun NotificationParams.toExtended(): ExtendedNotificationParams {
-        if (lastOnlyStatisticsProxy != null && lastOnlyStatisticsProxy != onlyStatisticsProxy) {
-            speedTracker.reset()
-            lastSpeedText = ""
-        }
-        lastOnlyStatisticsProxy = onlyStatisticsProxy
         val rawTotal = runCatching {
-            Core.getTotalTraffic(onlyStatisticsProxy)
+            Core.getTotalTraffic()
         }.onFailure { error ->
             GlobalState.log("Unable to read traffic: $error")
         }.getOrNull()
@@ -263,7 +257,6 @@ internal class NotificationModule(
             stopped = true
             speedTracker.reset()
             lastSpeedText = ""
-            lastOnlyStatisticsProxy = null
             lastPosted = null
             lastActionSignature = null
         }

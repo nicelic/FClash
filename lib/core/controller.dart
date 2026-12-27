@@ -327,15 +327,12 @@ class CoreController {
     return data;
   }
 
-  Future<Traffic> getTraffic(bool onlyStatisticsProxy) async {
-    return _interface.getTraffic(onlyStatisticsProxy);
+  Future<Traffic> getTraffic() async {
+    return _interface.getTraffic();
   }
 
-  Future<Traffic?> getTotalTraffic(
-    bool onlyStatisticsProxy, {
-    Duration? timeout,
-  }) async {
-    return _interface.getTotalTraffic(onlyStatisticsProxy, timeout: timeout);
+  Future<Traffic?> getTotalTraffic({Duration? timeout}) async {
+    return _interface.getTotalTraffic(timeout: timeout);
   }
 
   Future<CoreMemoryStats?> getMemoryStats() async {
