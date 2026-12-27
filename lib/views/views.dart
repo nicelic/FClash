@@ -6,7 +6,6 @@ export 'connection/requests.dart';
 export 'dashboard/dashboard.dart';
 export 'developer.dart';
 export 'disclaimer.dart';
-export 'dns_queries.dart';
 export 'logs.dart';
 export 'profiles/profiles.dart';
 export 'protocol_params.dart';

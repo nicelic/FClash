@@ -252,7 +252,6 @@ enum CoreEventType {
   log,
   delay,
   request,
-  dns,
   loaded,
   crash,
   geoUpdate,
@@ -494,7 +493,6 @@ enum FunctionTag {
   proxiesTabChange,
   logs,
   requests,
-  dnsQueries,
   autoScrollToEnd,
   loadedProvider,
   saveSharedFile,
@@ -520,7 +518,6 @@ enum DashboardWidget {
   intranetIp,
   memoryInfo,
   serviceStatus,
-  dnsQueries,
   requests,
   connections,
   runTime,
@@ -564,8 +561,6 @@ enum ProxyChainStrategy {
 
   const ProxyChainStrategy(this.yamlValue);
 }
-
-enum DnsQueryInitiator { app, rule, direct, proxy, other }
 
 enum IpType { residential, mobile, business, hosting }
 
@@ -632,7 +627,6 @@ enum PageLabel {
   resources,
   proxyChains,
   connections,
-  dns,
 }
 
 enum RuleAction {

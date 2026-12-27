@@ -11,7 +11,6 @@ class _RecordingListener with CoreEventListener {
   final List<String> dialerLoops = [];
   final List<Log> logs = [];
   final List<TrackerInfo> requests = [];
-  final List<DnsQuery> dnsQueries = [];
   final List<Delay> delays = [];
 
   @override
@@ -33,11 +32,6 @@ class _RecordingListener with CoreEventListener {
   @override
   void onRequestBatch(List<TrackerInfo> batch) {
     requests.addAll(batch);
-  }
-
-  @override
-  void onDnsBatch(List<DnsQuery> batch) {
-    dnsQueries.addAll(batch);
   }
 
   @override
@@ -120,14 +114,6 @@ void main() {
           rulePayload: '',
         ),
       ],
-      dnsQueries: [
-        DnsQuery(
-          domain: 'example.com',
-          type: 'A',
-          answers: const ['1.1.1.1'],
-          time: DateTime.utc(2026),
-        ),
-      ],
       delays: const [Delay(name: 'DIRECT', url: 'http://1.1.1.1', value: 12)],
       otherEvents: const [
         CoreEvent(type: CoreEventType.loaded, data: 'provider-x'),
@@ -141,6 +127,5 @@ void main() {
     expect(listener.delays.single.value, 12);
     expect(listener.logs.single.payload, 'hello');
     expect(listener.requests.single.id, 'r1');
-    expect(listener.dnsQueries.single.domain, 'example.com');
   });
 }

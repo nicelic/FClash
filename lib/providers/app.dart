@@ -79,36 +79,6 @@ class Requests extends _$Requests with AutoDisposeNotifierMixin {
 }
 
 @Riverpod(keepAlive: true)
-class DnsQueries extends _$DnsQueries with AutoDisposeNotifierMixin {
-  @override
-  FixedList<DnsQuery> build() {
-    return FixedList(maxDnsQueriesLength);
-  }
-
-  void addQuery(DnsQuery value) {
-    if (!ref.mounted) {
-      return;
-    }
-    this.value = state.append(value);
-  }
-
-  void addQueries(List<DnsQuery> items) {
-    if (!ref.mounted || items.isEmpty) {
-      return;
-    }
-    this.value = state.appendAll(items);
-  }
-}
-
-@Riverpod(keepAlive: true)
-class DnsQueryCount extends _$DnsQueryCount with AutoDisposeNotifierMixin {
-  @override
-  int build() {
-    return 0;
-  }
-}
-
-@Riverpod(keepAlive: true)
 class RequestCount extends _$RequestCount with AutoDisposeNotifierMixin {
   @override
   int build() {

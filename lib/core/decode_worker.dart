@@ -705,7 +705,6 @@ DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
   final items = data is List ? data : [data];
   final logs = <Log>[];
   final requests = <TrackerInfo>[];
-  final dnsQueries = <DnsQuery>[];
   final delays = <Delay>[];
   final otherEvents = <CoreEvent>[];
   for (final item in items) {
@@ -722,8 +721,6 @@ DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
           logs.add(Log.fromJson(event.data));
         case CoreEventType.request:
           requests.add(TrackerInfo.fromJson(event.data));
-        case CoreEventType.dns:
-          dnsQueries.add(DnsQuery.fromJson(event.data));
         case CoreEventType.delay:
           delays.add(Delay.fromJson(event.data));
         default:
@@ -734,7 +731,6 @@ DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
   return DecodedCoreEventBatch(
     logs: logs,
     requests: requests,
-    dnsQueries: dnsQueries,
     delays: delays,
     otherEvents: otherEvents,
   );

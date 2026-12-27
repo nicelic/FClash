@@ -61,7 +61,6 @@ func TestClassOfMessageRoutesEachTier(t *testing.T) {
 		DelayMessage:        priorityMessageClass,
 		LogMessage:          bulkMessageClass,
 		RequestMessage:      bulkMessageClass,
-		DnsMessage:          yieldingBulkMessageClass,
 		DialerLoopMessage:   priorityMessageClass,
 	} {
 		if got := classOfMessage(Message{Type: messageType}); got != want {

@@ -29,7 +29,7 @@ A multi-platform proxy client based on the official mihomo core. Simple to use, 
 - **Official mihomo core** with rule routing, proxy groups, latency tests, system proxy and TUN mode.
 - **Profiles** from a subscription link or a file, with a built-in editor, override scripts, and custom rules,
   proxies and proxy groups.
-- **Live views** of connections, requests, DNS queries and logs.
+- **Live views** of connections, requests and logs.
 - **Material You design with Apple-style interaction**: dynamic color, light and dark themes, continuous corners,
   sheets that snap between heights, and layouts that adapt from phones to desktops.
 - **Backup and restore** through WebDAV or a local file.

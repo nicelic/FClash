@@ -116,7 +116,11 @@ const List<DashboardWidget> defaultDashboardWidgets = [
 
 const _legacyOutboundModeV2 = 'outboundModeV2';
 
-const _retiredDashboardWidgets = {'overrideDnsButton', 'overrideNtpButton'};
+const _retiredDashboardWidgets = {
+  'overrideDnsButton',
+  'overrideNtpButton',
+  'dnsQueries',
+};
 
 List<DashboardWidget> dashboardWidgetsFromJson(
   List<dynamic>? dashboardWidgets,

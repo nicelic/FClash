@@ -167,24 +167,6 @@ class _CoreContainerState extends ConsumerState<CoreManager>
   }
 
   @override
-  void onDns(DnsQuery dnsQuery) {
-    ref.read(dnsQueriesProvider.notifier).addQuery(dnsQuery);
-    ref.read(dnsQueryCountProvider.notifier).update((count) => count + 1);
-    super.onDns(dnsQuery);
-  }
-
-  @override
-  void onDnsBatch(List<DnsQuery> queries) {
-    if (queries.isEmpty) {
-      return;
-    }
-    ref.read(dnsQueriesProvider.notifier).addQueries(queries);
-    ref
-        .read(dnsQueryCountProvider.notifier)
-        .update((count) => count + queries.length);
-  }
-
-  @override
   Future<void> onLoaded(String providerName) async {
     final provider = await _core.getExternalProvider(providerName);
     if (!mounted) {

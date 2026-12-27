@@ -308,21 +308,15 @@ Go event delivery is intentionally non-blocking:
   Core API Safety in `.agents/rules.md`. Every other event except the bulk kinds, delay included, uses a 256-entry
   priority queue. Desktop process crashes are generated locally by `CoreService` from lifecycle failures rather than
   sent through the Go queue.
-- High-volume log, request/connection, and DNS query events use a separate 256-entry bulk queue, so bulk floods cannot
+- High-volume log and request/connection events use a separate 256-entry bulk queue, so bulk floods cannot
   evict state.
-- A full priority or bulk queue evicts only its own oldest event and retries the newest; DNS events never evict. Core
+- A full priority or bulk queue evicts only its own oldest event and retries the newest. Core
   work never blocks on event delivery.
 - The batcher flushes at 32 messages or every 16 milliseconds. Priority events are preferred, but one bulk opportunity is
   guaranteed after eight priority messages to prevent starvation.
 - `sendMessage` drops an event before it is queued when `hasEventListener` is false. That only happens on Android, after
-  the Flutter engine detaches while the service keeps the Core running; request and DNS events would otherwise be
-  encoded per connection and per query for nobody.
-
-DNS query events use the official mihomo `[DNS]` log stream. `core/dns_query.go` parses resolve, answer, cache-hit,
-and error lines without changing the submodule. The official stream does not expose every field that the old fork hook
-provided, so `upstream`, `rcode`, and exact `delay` may be empty or zero; the event still preserves the domain, type,
-source when present, cache flag, answers, and error. Fake-IP and hosts answers are reported only when official mihomo
-writes a matching log line.
+  the Flutter engine detaches while the service keeps the Core running; request events would otherwise be
+  encoded per connection for nobody.
 
 Dialer-loop events use a conservative official-log fallback in `core/log.go`. When official mihomo emits an
 explicit `dialer loop` or `proxy loop` message, the wrapper forwards it as a priority event and rate-limits identical
@@ -745,7 +739,7 @@ other direction.
 
 ### High-Frequency Buffers
 
-`logsProvider`, `requestsProvider`, `dnsQueriesProvider` and `trafficsProvider` hold a `FixedList`
+`logsProvider`, `requestsProvider` and `trafficsProvider` hold a `FixedList`
 (`lib/common/fixed.dart`), which trades a normal copy-on-write for a shared
 buffer tagged with a generation counter:
 

@@ -44,9 +44,6 @@ const (
 	stateMessageClass messageClass = iota
 	priorityMessageClass
 	bulkMessageClass
-	// Shares the bulk queue but never evicts from it: a lookup burst would
-	// otherwise push out the request events the connection list is built from.
-	yieldingBulkMessageClass
 )
 
 func classOfMessage(message Message) messageClass {
@@ -55,15 +52,13 @@ func classOfMessage(message Message) messageClass {
 		return stateMessageClass
 	case LogMessage, RequestMessage:
 		return bulkMessageClass
-	case DnsMessage:
-		return yieldingBulkMessageClass
 	default:
 		return priorityMessageClass
 	}
 }
 
-// Request and DNS events fire per connection and per query for as long as the
-// Android service runs, engine or not; unheard, they are not worth encoding.
+// Request events fire per connection for as long as the Android service runs,
+// engine or not; unheard, they are not worth encoding.
 func sendMessage(messageType MessageType, data any) {
 	if !hasEventListener() {
 		return
@@ -74,8 +69,6 @@ func sendMessage(messageType MessageType, data any) {
 		enqueueState(stateMessageQueue, message)
 	case bulkMessageClass:
 		enqueueLatest(bulkMessageQueue, message)
-	case yieldingBulkMessageClass:
-		enqueueState(bulkMessageQueue, message)
 	default:
 		enqueueLatest(priorityMessageQueue, message)
 	}

@@ -785,12 +785,13 @@ void main() {
       expect(props.hideIp, true);
     });
 
-    test('drops the dashboard cards of the retired override toggles', () {
+    test('drops retired dashboard cards', () {
       expect(
         dashboardWidgetsFromJson([
           'overrideDnsButton',
           'runTime',
           'overrideNtpButton',
+          'dnsQueries',
         ]),
         [DashboardWidget.runTime],
       );

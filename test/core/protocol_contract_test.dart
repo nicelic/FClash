@@ -302,60 +302,6 @@ void main() {
     expect(legacy.single.data, 'provider-b');
   });
 
-  test('event contract decodes the dns query the Core sends', () {
-    final events = coreEventsFromData([
-      {
-        'type': 'dns',
-        'data': {
-          'domain': 'www.example.com',
-          'type': 'A',
-          'initiator': 'app',
-          'answers': ['93.184.216.34'],
-          'rcode': 'NOERROR',
-          'delay': 0,
-          'time': '2026-09-18T12:30:01.123456789+08:00',
-        },
-      },
-      {
-        'type': 'dns',
-        'data': {
-          'domain': 'missing.test',
-          'type': 'AAAA',
-          'initiator': 'unknown-initiator',
-          'upstream': 'tls://1.1.1.1:853',
-          'cached': true,
-          'answers': <String>[],
-          'error': 'i/o timeout',
-          'delay': 5000,
-          'time': '2026-09-18T04:30:02Z',
-        },
-      },
-    ]);
-
-    expect(events.map((event) => event.type), [
-      CoreEventType.dns,
-      CoreEventType.dns,
-    ]);
-    final queries = [
-      for (final event in events)
-        DnsQuery.fromJson(Map<String, Object?>.from(event.data as Map)),
-    ];
-    expect(queries.first.initiator, DnsQueryInitiator.app);
-    expect(queries.first.upstream, isEmpty);
-    expect(queries.first.cached, isFalse);
-    expect(queries.first.answers, ['93.184.216.34']);
-    expect(
-      queries.first.time.toUtc(),
-      DateTime.utc(2026, 9, 18, 4, 30, 1, 123, 456),
-    );
-    expect(queries.first.isFailed, isFalse);
-    expect(queries.last.initiator, isNull);
-    expect(queries.last.upstream, 'tls://1.1.1.1:853');
-    expect(queries.last.cached, isTrue);
-    expect(queries.last.rcode, isEmpty);
-    expect(queries.last.isFailed, isTrue);
-  });
-
   test('event contract skips malformed entries without dropping the batch', () {
     final events = coreEventsFromData([
       {'type': 'loaded', 'data': 'provider-a'},

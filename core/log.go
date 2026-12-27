@@ -44,11 +44,6 @@ func (pump *logPump) run() {
 		if pump.stopped.Load() || !hasEventListener() {
 			continue
 		}
-		if isDnsLogCandidate(event.Payload) {
-			if query, ok := parseDnsLog(event.Payload, time.Now()); ok {
-				sendMessage(DnsMessage, query)
-			}
-		}
 		emitDialerLoopFallback(event.Payload)
 		if event.LogLevel < log.Level() {
 			continue

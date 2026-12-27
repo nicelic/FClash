@@ -19,7 +19,6 @@ extension PageLabelL10n on PageLabel {
       PageLabel.resources => appLocalizations.resources,
       PageLabel.proxyChains => appLocalizations.proxyChains,
       PageLabel.connections => appLocalizations.liveConnections,
-      PageLabel.dns => appLocalizations.dnsQueries,
     };
   }
 }
@@ -105,19 +104,6 @@ String proxyChainValidationErrorMessage(
     ProxyChainValidationError.invalidTolerance =>
       '${l10n.proxyChainToleranceMillis}: 0-$proxyChainMaxToleranceMillis',
   };
-}
-
-extension DnsQueryInitiatorL10n on DnsQueryInitiator {
-  String get label {
-    final appLocalizations = currentAppLocalizations;
-    return switch (this) {
-      DnsQueryInitiator.app => appLocalizations.app,
-      DnsQueryInitiator.rule => appLocalizations.rule,
-      DnsQueryInitiator.direct => appLocalizations.direct,
-      DnsQueryInitiator.proxy => appLocalizations.proxies,
-      DnsQueryInitiator.other => appLocalizations.other,
-    };
-  }
 }
 
 extension ModeL10n on Mode {

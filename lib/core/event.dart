@@ -8,14 +8,12 @@ import 'package:flutter/foundation.dart';
 final class DecodedCoreEventBatch {
   final List<Log> logs;
   final List<TrackerInfo> requests;
-  final List<DnsQuery> dnsQueries;
   final List<Delay> delays;
   final List<CoreEvent> otherEvents;
 
   const DecodedCoreEventBatch({
     this.logs = const [],
     this.requests = const [],
-    this.dnsQueries = const [],
     this.delays = const [],
     this.otherEvents = const [],
   });
@@ -23,7 +21,6 @@ final class DecodedCoreEventBatch {
   bool get isEmpty =>
       logs.isEmpty &&
       requests.isEmpty &&
-      dnsQueries.isEmpty &&
       delays.isEmpty &&
       otherEvents.isEmpty;
 }
@@ -66,14 +63,6 @@ abstract mixin class CoreEventListener {
   void onRequestBatch(List<TrackerInfo> requests) {
     for (final request in requests) {
       onRequest(request);
-    }
-  }
-
-  void onDns(DnsQuery dnsQuery) {}
-
-  void onDnsBatch(List<DnsQuery> queries) {
-    for (final query in queries) {
-      onDns(query);
     }
   }
 
@@ -154,9 +143,6 @@ class CoreEventManager {
         case CoreEventType.request:
           final request = TrackerInfo.fromJson(event.data);
           return (listener) => listener.onRequest(request);
-        case CoreEventType.dns:
-          final query = DnsQuery.fromJson(event.data);
-          return (listener) => listener.onDns(query);
         case CoreEventType.loaded:
           final providerName = event.data;
           return (listener) => listener.onLoaded(providerName);
@@ -276,14 +262,6 @@ class CoreEventManager {
         (listener) => listener.onRequestBatch(batch.requests),
       );
     }
-    if (batch.dnsQueries.isNotEmpty) {
-      _fanOutBatch(
-        listeners,
-        singleListener,
-        CoreEventType.dns,
-        (listener) => listener.onDnsBatch(batch.dnsQueries),
-      );
-    }
   }
 
   void _dispatchBatch(List<CoreEvent> events) {
@@ -292,7 +270,6 @@ class CoreEventManager {
     }
     final logs = <Log>[];
     final requests = <TrackerInfo>[];
-    final dnsQueries = <DnsQuery>[];
     final listeners = _listeners.length == 1
         ? null
         : List<CoreEventListener>.of(_listeners);
@@ -305,8 +282,6 @@ class CoreEventManager {
             logs.add(Log.fromJson(event.data));
           case CoreEventType.request:
             requests.add(TrackerInfo.fromJson(event.data));
-          case CoreEventType.dns:
-            dnsQueries.add(DnsQuery.fromJson(event.data));
           default:
             final deliver = _parseDeliverer(event);
             if (deliver != null) {
@@ -334,14 +309,6 @@ class CoreEventManager {
         singleListener,
         CoreEventType.request,
         (listener) => listener.onRequestBatch(requests),
-      );
-    }
-    if (dnsQueries.isNotEmpty) {
-      _fanOutBatch(
-        listeners,
-        singleListener,
-        CoreEventType.dns,
-        (listener) => listener.onDnsBatch(dnsQueries),
       );
     }
   }

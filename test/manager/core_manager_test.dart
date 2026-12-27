@@ -380,35 +380,6 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('core dns queries are recorded and counted', (tester) async {
-    final coreInterface = _coreInterface();
-    final container = await _pumpCoreManager(tester, coreInterface);
-
-    for (final domain in ['alpha.test', 'beta.test']) {
-      coreEventManager.sendEvent(
-        CoreEvent(
-          type: CoreEventType.dns,
-          data: {
-            'domain': domain,
-            'type': 'A',
-            'answers': ['1.1.1.1'],
-            'delay': 3,
-            'time': '2026-09-18T04:30:01Z',
-          },
-        ),
-      );
-    }
-    await tester.pump();
-
-    expect(
-      container.read(dnsQueriesProvider).list.map((query) => query.domain),
-      ['alpha.test', 'beta.test'],
-    );
-    expect(container.read(dnsQueryCountProvider), 2);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-  });
-
   testWidgets('geo events are forwarded to the geo resource action', (
     tester,
   ) async {
