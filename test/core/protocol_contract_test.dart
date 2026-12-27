@@ -370,10 +370,7 @@ void main() {
     final handler = _RecordingCoreHandler();
 
     expect(await handler.getTraffic(), const Traffic(up: 12, down: 34));
-    expect(
-      await handler.getTotalTraffic(),
-      const Traffic(up: 12, down: 34),
-    );
+    expect(await handler.getTotalTraffic(), const Traffic(up: 12, down: 34));
     expect(
       await handler.asyncTestDelay('https://example.com', 'DIRECT'),
       const Delay(name: 'DIRECT', url: 'https://example.com', value: 42),

@@ -95,7 +95,7 @@ final class AndroidCoreFfi {
         'clash_set_event_listener',
       ),
       _free = lib.lookupFunction<_FreeNative, _FreeDart>('clash_free'),
-        _setHostActive = lib
+      _setHostActive = lib
           .lookupFunction<_SetHostActiveNative, _SetHostActiveDart>(
             'clash_set_host_active',
           ) {
@@ -104,12 +104,7 @@ final class AndroidCoreFfi {
     );
   }
 
-  void _handleReply(
-    int ctx,
-    int reqId,
-    ffi.Pointer<ffi.Uint8> data,
-    int len,
-  ) {
+  void _handleReply(int ctx, int reqId, ffi.Pointer<ffi.Uint8> data, int len) {
     Uint8List? bytes;
     if (data != ffi.nullptr && len > 0) {
       bytes = Uint8List.fromList(data.asTypedList(len));
@@ -147,14 +142,7 @@ final class AndroidCoreFfi {
       if (payload.isNotEmpty) {
         ptr.asTypedList(payload.length).setAll(0, payload);
       }
-      _invoke(
-        reqId,
-        ptr,
-        payload.length,
-        1,
-        _replyCallable.nativeFunction,
-        0,
-      );
+      _invoke(reqId, ptr, payload.length, 1, _replyCallable.nativeFunction, 0);
     } catch (error) {
       _pending.remove(reqId);
       if (!completer.isCompleted) {

@@ -15,8 +15,7 @@ class PageActivityScope extends InheritedWidget {
     bool? isForegroundVisible,
     required super.child,
   }) : isRouteVisible = isRouteVisible ?? isActive,
-       isForegroundVisible =
-           isForegroundVisible ?? isRouteVisible ?? isActive;
+       isForegroundVisible = isForegroundVisible ?? isRouteVisible ?? isActive;
 
   static bool isActiveOf(BuildContext context) {
     return context

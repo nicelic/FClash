@@ -96,16 +96,10 @@ void main() {
       var nowMicros = 1000000;
       final sampler = TrafficSpeedSampler(nowMicros: () => nowMicros);
 
-      expect(
-        sampler.sample(const Traffic(up: 1000, down: 2000)),
-        isNull,
-      );
+      expect(sampler.sample(const Traffic(up: 1000, down: 2000)), isNull);
 
       nowMicros += 100000;
-      expect(
-        sampler.sample(const Traffic(up: 2000, down: 3000)),
-        isNull,
-      );
+      expect(sampler.sample(const Traffic(up: 2000, down: 3000)), isNull);
 
       nowMicros += 900000;
       expect(
@@ -133,10 +127,7 @@ void main() {
 
       sampler.reset();
       nowMicros += 1000000;
-      expect(
-        sampler.sample(const Traffic(up: 9000, down: 13000)),
-        isNull,
-      );
+      expect(sampler.sample(const Traffic(up: 9000, down: 13000)), isNull);
     });
   });
 

@@ -136,10 +136,7 @@ class CoreLib extends CoreHandlerInterface {
     Object? arguments,
     Duration? timeout,
   }) {
-    return _invokeMethod<T>(
-      method: method,
-      arguments: arguments,
-    ).withTimeout(
+    return _invokeMethod<T>(method: method, arguments: arguments).withTimeout(
       timeout: timeout ?? _defaultInvokeTimeout,
       onTimeout: () => null,
     );

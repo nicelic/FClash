@@ -62,13 +62,7 @@ final class _FfiIpcBindings {
   final _AllocDart alloc;
   final _FreeBufDart freeBuf;
 
-  _FfiIpcBindings._(
-    this.bind,
-    this.send,
-    this.close,
-    this.alloc,
-    this.freeBuf,
-  );
+  _FfiIpcBindings._(this.bind, this.send, this.close, this.alloc, this.freeBuf);
 
   static _FfiIpcBindings? _cached;
   static bool _attempted = false;

@@ -243,7 +243,10 @@ final class CoreRpcClient implements CoreRpcChannel {
         final up = data.getInt64(8, Endian.little);
         final down = data.getInt64(16, Endian.little);
         _handleResponse(
-          CoreMethodResponse(id: '$reqId', result: Traffic(up: up, down: down)),
+          CoreMethodResponse(
+            id: '$reqId',
+            result: Traffic(up: up, down: down),
+          ),
         );
         return;
       }
@@ -292,11 +295,7 @@ final class CoreRpcClient implements CoreRpcChannel {
         final nextWorker =
             worker ?? FrameDecodeWorker(onResult: _handleDecodedFrame);
         _decodeWorker = nextWorker;
-        nextWorker.enqueue(
-          frame,
-          kind: decodeKind,
-          groupsParams: groupsParams,
-        );
+        nextWorker.enqueue(frame, kind: decodeKind, groupsParams: groupsParams);
         return;
       }
       try {
@@ -481,4 +480,3 @@ final class CoreRpcClient implements CoreRpcChannel {
     await _eventSubscription.cancel();
   }
 }
-

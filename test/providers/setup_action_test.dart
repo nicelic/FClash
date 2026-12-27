@@ -320,9 +320,8 @@ void main() {
         (scoped.read(commonActionProvider.notifier) as TestCommonAction)
             .trafficUpdates;
 
-    void setVisible(bool visible) => scoped
-        .read(appForegroundVisibleProvider.notifier)
-        .setVisible(visible);
+    void setVisible(bool visible) =>
+        scoped.read(appForegroundVisibleProvider.notifier).setVisible(visible);
 
     testWidgets('reads traffic only while the app is visible', (tester) async {
       final setup = buildScoped();

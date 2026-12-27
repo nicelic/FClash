@@ -328,10 +328,7 @@ void main() {
         );
 
         final response = await Service().invokeMethod(
-          const CoreMethodCall(
-            id: '9',
-            method: CoreMethod.getConnectionsDelta,
-          ),
+          const CoreMethodCall(id: '9', method: CoreMethod.getConnectionsDelta),
         );
 
         expect(response!.result, isA<ConnectionsDelta>());
