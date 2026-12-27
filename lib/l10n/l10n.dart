@@ -6443,39 +6443,9 @@ class AppLocalizations {
     );
   }
 
-  /// `DNS queries`
-  String get dnsQueries {
-    return Intl.message('DNS queries', name: 'dnsQueries', desc: '', args: []);
-  }
-
-  /// `Record type`
-  String get recordType {
-    return Intl.message('Record type', name: 'recordType', desc: '', args: []);
-  }
-
-  /// `Answers`
-  String get answers {
-    return Intl.message('Answers', name: 'answers', desc: '', args: []);
-  }
-
-  /// `Response code`
-  String get responseCode {
-    return Intl.message(
-      'Response code',
-      name: 'responseCode',
-      desc: '',
-      args: [],
-    );
-  }
-
   /// `Error`
   String get error {
     return Intl.message('Error', name: 'error', desc: '', args: []);
-  }
-
-  /// `Initiator`
-  String get initiator {
-    return Intl.message('Initiator', name: 'initiator', desc: '', args: []);
   }
 
   /// `Cache`

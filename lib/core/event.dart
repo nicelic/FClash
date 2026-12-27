@@ -19,10 +19,7 @@ final class DecodedCoreEventBatch {
   });
 
   bool get isEmpty =>
-      logs.isEmpty &&
-      requests.isEmpty &&
-      delays.isEmpty &&
-      otherEvents.isEmpty;
+      logs.isEmpty && requests.isEmpty && delays.isEmpty && otherEvents.isEmpty;
 }
 
 List<CoreEvent> coreEventsFromData(Object? data) {
