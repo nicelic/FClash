@@ -939,14 +939,11 @@ void main() {
         effectiveAppAccessMatchType(noPathRule),
         AppAccessMatchType.processName,
       );
-      expect(
-        resolveAppAccessCloseTarget(noPathRule, isWindows: true),
-        (
-          matchType: AppAccessMatchType.processName,
-          targetKey: 'curl.exe',
-          isWindows: true,
-        ),
-      );
+      expect(resolveAppAccessCloseTarget(noPathRule, isWindows: true), (
+        matchType: AppAccessMatchType.processName,
+        targetKey: 'curl.exe',
+        isWindows: true,
+      ));
       expect(
         resolveAppAccessCloseTarget(
           const AppAccessRule(id: 'empty', action: AppAccessAction.reject),
@@ -1020,10 +1017,11 @@ void main() {
           isWindows: true,
         )!,
       ];
-      expect(
-        selectMatchingConnectionIds(connections, targets),
-        ['c1', 'c2', 'c4'],
-      );
+      expect(selectMatchingConnectionIds(connections, targets), [
+        'c1',
+        'c2',
+        'c4',
+      ]);
     });
   });
 }
