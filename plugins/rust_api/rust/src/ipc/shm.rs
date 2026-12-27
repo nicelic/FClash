@@ -207,7 +207,10 @@ fn unique_shm_path() -> PathBuf {
     let hi = RandomState::new().build_hasher().finish();
     let lo = RandomState::new().build_hasher().finish();
     let seq = NEXT.fetch_add(1, Ordering::Relaxed);
-    let name = format!("flclash-shm-{}-{seq}-{hi:016x}{lo:016x}.ring", std::process::id());
+    let name = format!(
+        "flclash-shm-{}-{seq}-{hi:016x}{lo:016x}.ring",
+        std::process::id()
+    );
     std::env::temp_dir().join(name)
 }
 

@@ -21,8 +21,8 @@ type ipcConn interface {
 }
 
 var (
-	conn         ipcConn
-	connMu       sync.Mutex
+	conn          ipcConn
+	connMu        sync.Mutex
 	writeMu       sync.Mutex
 	writeBuf      []byte
 	activeWriter  atomic.Pointer[ipcWriter]
