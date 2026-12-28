@@ -795,6 +795,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
       "关闭后仅不再接管发往外部 IP 的 53 端口查询，虚拟网卡自身 DNS 仍由核心接管。",
     ),
+    "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
+      "管理是否封禁v6流量，fakeip+代理路由无法接管",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS模式"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "添加的项会覆写所有 URL 和文件配置的 DNS，未添加的项沿用配置自身的设置。自定义配置的 DNS 在其内容中设置。",
@@ -1090,7 +1093,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeMobile": MessageLookupByLibrary.simpleMessage("移动网络"),
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("住宅"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP 版本"),
-    "ipv6Desc": MessageLookupByLibrary.simpleMessage("开启 IPv6 后才会接收 IPv6 流量。"),
+    "ipv6Desc": MessageLookupByLibrary.simpleMessage("关闭会导致v6流量直连出去"),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "开启 IPv6 后，VPN 允许 IPv6 入站。",
     ),

@@ -31,7 +31,7 @@ _UpdateParams _$UpdateParamsFromJson(Map<String, dynamic> json) =>
       ),
       mode: $enumDecode(_$ModeEnumMap, json['mode']),
       logLevel: $enumDecode(_$LogLevelEnumMap, json['log-level']),
-      ipv6: json['ipv6'] as bool,
+      ipv6: json['ipv6'] as bool?,
       tcpConcurrent: json['tcp-concurrent'] as bool,
       externalController: $enumDecode(
         _$ExternalControllerStatusEnumMap,
@@ -63,7 +63,7 @@ Map<String, dynamic> _$UpdateParamsToJson(_UpdateParams instance) =>
       'find-process-mode': _$FindProcessModeEnumMap[instance.findProcessMode]!,
       'mode': _$ModeEnumMap[instance.mode]!,
       'log-level': _$LogLevelEnumMap[instance.logLevel]!,
-      'ipv6': instance.ipv6,
+      'ipv6': ?instance.ipv6,
       'tcp-concurrent': instance.tcpConcurrent,
       'external-controller':
           _$ExternalControllerStatusEnumMap[instance.externalController]!,

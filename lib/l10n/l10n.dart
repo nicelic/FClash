@@ -1225,11 +1225,21 @@ class AppLocalizations {
     );
   }
 
-  /// `IPv6 traffic is received only while IPv6 is on.`
+  /// `Turning this off causes IPv6 traffic to go direct.`
   String get ipv6Desc {
     return Intl.message(
-      'IPv6 traffic is received only while IPv6 is on.',
+      'Turning this off causes IPv6 traffic to go direct.',
       name: 'ipv6Desc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.`
+  String get dnsIpv6Desc {
+    return Intl.message(
+      'Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.',
+      name: 'dnsIpv6Desc',
       desc: '',
       args: [],
     );

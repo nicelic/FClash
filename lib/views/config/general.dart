@@ -617,10 +617,7 @@ class GeneralView extends ConsumerWidget {
             items: _connectionItems(),
             footer: appLocalizations.autoCloseConnectionsDesc,
           ),
-          generateSectionV3(
-            title: appLocalizations.core,
-            items: _coreItems(),
-          ),
+          generateSectionV3(title: appLocalizations.core, items: _coreItems()),
           generateSectionV3(
             title: appLocalizations.logsAndDiagnostics,
             items: _logItems(),

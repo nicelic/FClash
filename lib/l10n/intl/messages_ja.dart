@@ -853,6 +853,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
       "オフにしても外部 IP の 53 番ポートへのクエリのみ横取りを停止し、TUN 自身の仮想 DNS は引き続きコアが処理します。",
     ),
+    "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
+      "IPv6 トラフィックをブロックするかどうかを管理します。Fake-IP とプロキシルーティングでは引き継げません。",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNSモード"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "ここで追加した項目は、すべての URL・ファイルプロファイルの DNS を上書きします。追加していない項目はプロファイル自身の設定のままです。カスタムプロファイルの DNS はその内容で設定します。",
@@ -1187,7 +1190,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("住宅"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP バージョン"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "IPv6 トラフィックは IPv6 が有効なときだけ受信します。",
+      "オフにすると IPv6 トラフィックが直接接続になります。",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "IPv6 を有効にすると、VPN で IPv6 インバウンドを許可します。",

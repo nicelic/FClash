@@ -983,6 +983,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
       "Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.",
     ),
+    "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
+      "Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS mode"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "Entries added here replace the DNS of every URL and file profile; anything not added keeps the profile\'s own setting. Custom profiles set their DNS in their content.",
@@ -1372,7 +1375,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("Residential"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP version"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "IPv6 traffic is received only while IPv6 is on.",
+      "Turning this off causes IPv6 traffic to go direct.",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "With IPv6 on, the VPN allows IPv6 inbound.",

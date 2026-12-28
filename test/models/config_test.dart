@@ -568,17 +568,20 @@ void main() {
       expect(legacy.dnsIpv6, isFalse);
     });
 
-    test('round-trips explicit null as unset without reverting to defaults', () {
-      const config = PatchClashConfig(ipv6: null, dnsIpv6: null);
-      final json = config.toJson();
-      expect(json.containsKey('ipv6'), isTrue);
-      expect(json['ipv6'], isNull);
-      expect(json.containsKey('dns-ipv6'), isTrue);
-      expect(json['dns-ipv6'], isNull);
-      final restored = PatchClashConfig.fromJson(json);
-      expect(restored.ipv6, isNull);
-      expect(restored.dnsIpv6, isNull);
-    });
+    test(
+      'round-trips explicit null as unset without reverting to defaults',
+      () {
+        const config = PatchClashConfig(ipv6: null, dnsIpv6: null);
+        final json = config.toJson();
+        expect(json.containsKey('ipv6'), isTrue);
+        expect(json['ipv6'], isNull);
+        expect(json.containsKey('dns-ipv6'), isTrue);
+        expect(json['dns-ipv6'], isNull);
+        final restored = PatchClashConfig.fromJson(json);
+        expect(restored.ipv6, isNull);
+        expect(restored.dnsIpv6, isNull);
+      },
+    );
 
     test('round-trips explicit true and false', () {
       const config = PatchClashConfig(ipv6: false, dnsIpv6: true);

@@ -171,55 +171,57 @@ void main() {
     expect(forcedOff['ipv6'], isFalse);
   });
 
-  test('dns-ipv6 injects when DNS override omits ipv6 and yields when present',
-      () async {
-    final kept = await _dnsOf(
-      rawConfig: {
-        'dns': {..._profileDns, 'ipv6': true},
-      },
-      patchConfig: const PatchClashConfig(dnsIpv6: null),
-      keys: {DnsOverrideKey.nameserver},
-    );
-    expect(kept['ipv6'], isTrue);
-    expect(kept['nameserver'], ['1.1.1.1']);
+  test(
+    'dns-ipv6 injects when DNS override omits ipv6 and yields when present',
+    () async {
+      final kept = await _dnsOf(
+        rawConfig: {
+          'dns': {..._profileDns, 'ipv6': true},
+        },
+        patchConfig: const PatchClashConfig(dnsIpv6: null),
+        keys: {DnsOverrideKey.nameserver},
+      );
+      expect(kept['ipv6'], isTrue);
+      expect(kept['nameserver'], ['1.1.1.1']);
 
-    final forcedOff = await _dnsOf(
-      rawConfig: {
-        'dns': {..._profileDns, 'ipv6': true},
-      },
-      patchConfig: const PatchClashConfig(dnsIpv6: false),
-      keys: {DnsOverrideKey.nameserver},
-    );
-    expect(forcedOff['ipv6'], isFalse);
-    expect(forcedOff['nameserver'], ['1.1.1.1']);
+      final forcedOff = await _dnsOf(
+        rawConfig: {
+          'dns': {..._profileDns, 'ipv6': true},
+        },
+        patchConfig: const PatchClashConfig(dnsIpv6: false),
+        keys: {DnsOverrideKey.nameserver},
+      );
+      expect(forcedOff['ipv6'], isFalse);
+      expect(forcedOff['nameserver'], ['1.1.1.1']);
 
-    final forcedOnNoDns = await _dnsOf(
-      rawConfig: {},
-      patchConfig: const PatchClashConfig(dnsIpv6: true),
-      keys: {},
-    );
-    expect(forcedOnNoDns['enable'], isTrue);
-    expect(forcedOnNoDns['ipv6'], isTrue);
+      final forcedOnNoDns = await _dnsOf(
+        rawConfig: {},
+        patchConfig: const PatchClashConfig(dnsIpv6: true),
+        keys: {},
+      );
+      expect(forcedOnNoDns['enable'], isTrue);
+      expect(forcedOnNoDns['ipv6'], isTrue);
 
-    final overriddenFalse = await _dnsOf(
-      rawConfig: {
-        'dns': {..._profileDns, 'ipv6': true},
-      },
-      patchConfig: const PatchClashConfig(dnsIpv6: true),
-      dns: const Dns(ipv6: false),
-      keys: {DnsOverrideKey.ipv6},
-      keepEmpty: true,
-    );
-    expect(overriddenFalse['ipv6'], isFalse);
+      final overriddenFalse = await _dnsOf(
+        rawConfig: {
+          'dns': {..._profileDns, 'ipv6': true},
+        },
+        patchConfig: const PatchClashConfig(dnsIpv6: true),
+        dns: const Dns(ipv6: false),
+        keys: {DnsOverrideKey.ipv6},
+        keepEmpty: true,
+      );
+      expect(overriddenFalse['ipv6'], isFalse);
 
-    final overriddenTrue = await _dnsOf(
-      rawConfig: {
-        'dns': {..._profileDns, 'ipv6': false},
-      },
-      patchConfig: const PatchClashConfig(dnsIpv6: false),
-      dns: const Dns(ipv6: true),
-      keys: {DnsOverrideKey.ipv6},
-    );
-    expect(overriddenTrue['ipv6'], isTrue);
-  });
+      final overriddenTrue = await _dnsOf(
+        rawConfig: {
+          'dns': {..._profileDns, 'ipv6': false},
+        },
+        patchConfig: const PatchClashConfig(dnsIpv6: false),
+        dns: const Dns(ipv6: true),
+        keys: {DnsOverrideKey.ipv6},
+      );
+      expect(overriddenTrue['ipv6'], isTrue);
+    },
+  );
 }

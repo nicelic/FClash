@@ -1019,6 +1019,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "dnsHijackingDesc": MessageLookupByLibrary.simpleMessage(
       "Отключение прекращает перехват только запросов на порт 53 к внешним IP; виртуальный DNS TUN по-прежнему обрабатывается ядром.",
     ),
+    "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
+      "Управляет блокировкой трафика IPv6; Fake-IP с прокси-маршрутизацией не может его перехватить.",
+    ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("Режим DNS"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
       "Добавленные здесь параметры заменяют DNS всех профилей из URL и файлов; остальные остаются такими, как в профиле. DNS пользовательского профиля задаётся в его содержимом.",
@@ -1424,7 +1427,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("Домашний"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("Версия IP"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "Трафик IPv6 принимается, только когда IPv6 включён.",
+      "При выключении трафик IPv6 пойдёт напрямую.",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "При включённом IPv6 VPN принимает входящий IPv6.",

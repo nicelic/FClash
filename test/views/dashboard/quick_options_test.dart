@@ -217,63 +217,65 @@ void main() {
     );
   });
 
-  testWidgets('DNS-V6 disables and displays unset when DNS override owns ipv6',
-      (tester) async {
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(dnsIpv6: true));
-    await pumpCard(tester, const Ipv6Button(includeVpn: false));
-    expect(find.text('V6 true · DNS true'), findsOneWidget);
+  testWidgets(
+    'DNS-V6 disables and displays unset when DNS override owns ipv6',
+    (tester) async {
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(dnsIpv6: true));
+      await pumpCard(tester, const Ipv6Button(includeVpn: false));
+      expect(find.text('V6 true · DNS true'), findsOneWidget);
 
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update(
-          (state) => state.copyWith(
-            dns: state.dns.copyWith(ipv6: true),
-            dnsOverrideKeys: const {DnsOverrideKey.ipv6},
-          ),
-        );
-    await tester.pumpAndSettle();
-    expect(
-      find.text('V6 true · DNS ${currentAppLocalizations.outboundUnset}'),
-      findsOneWidget,
-    );
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update(
+            (state) => state.copyWith(
+              dns: state.dns.copyWith(ipv6: true),
+              dnsOverrideKeys: const {DnsOverrideKey.ipv6},
+            ),
+          );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('V6 true · DNS ${currentAppLocalizations.outboundUnset}'),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.byType(CommonCard));
-    await tester.pumpAndSettle();
+      await tester.tap(find.byType(CommonCard));
+      await tester.pumpAndSettle();
 
-    final dnsGroup = tester.widget<PillChoiceGroup<bool?>>(
-      find.descendant(
-        of: find.byType(DnsIpv6Item),
-        matching: find.byType(PillChoiceGroup<bool?>),
-      ),
-    );
-    expect(dnsGroup.selected, isNull);
-    expect(dnsGroup.onSelected, isNull);
+      final dnsGroup = tester.widget<PillChoiceGroup<bool?>>(
+        find.descendant(
+          of: find.byType(DnsIpv6Item),
+          matching: find.byType(PillChoiceGroup<bool?>),
+        ),
+      );
+      expect(dnsGroup.selected, isNull);
+      expect(dnsGroup.onSelected, isNull);
 
-    await tester.tap(
-      find.descendant(
-        of: find.byType(DnsIpv6Item),
-        matching: find.text('false'),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(container.read(patchClashConfigProvider).dnsIpv6, isTrue);
+      await tester.tap(
+        find.descendant(
+          of: find.byType(DnsIpv6Item),
+          matching: find.text('false'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(container.read(patchClashConfigProvider).dnsIpv6, isTrue);
 
-    container
-        .read(patchClashConfigProvider.notifier)
-        .update((state) => state.copyWith(dnsOverrideKeys: const {}));
-    await tester.pumpAndSettle();
+      container
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(dnsOverrideKeys: const {}));
+      await tester.pumpAndSettle();
 
-    final restoredGroup = tester.widget<PillChoiceGroup<bool?>>(
-      find.descendant(
-        of: find.byType(DnsIpv6Item),
-        matching: find.byType(PillChoiceGroup<bool?>),
-      ),
-    );
-    expect(restoredGroup.selected, isTrue);
-    expect(restoredGroup.onSelected, isNotNull);
-  });
+      final restoredGroup = tester.widget<PillChoiceGroup<bool?>>(
+        find.descendant(
+          of: find.byType(DnsIpv6Item),
+          matching: find.byType(PillChoiceGroup<bool?>),
+        ),
+      );
+      expect(restoredGroup.selected, isTrue);
+      expect(restoredGroup.onSelected, isNotNull);
+    },
+  );
 
   testWidgets('DNS-V6 checks the active custom profile override keys', (
     tester,
