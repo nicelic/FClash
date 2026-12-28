@@ -68,7 +68,6 @@ abstract class ProxyChain with _$ProxyChain {
     @Default(false) bool lazy,
     @Default(proxyChainDefaultToleranceMillis) int tolerance,
     @Default(proxyChainDefaultExpectedStatus) String expectedStatus,
-    @Default(false) bool disableUdp,
     int? order,
   }) = _ProxyChain;
 

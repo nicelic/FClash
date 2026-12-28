@@ -980,9 +980,9 @@ void main() {
           'INSERT INTO proxy_chains (id, profile_id, name, relay_nodes, '
           'extra_relay_hops, landing_nodes, strategy, test_url, interval, '
           'timeout, max_failed_times, lazy, tolerance, expected_status, '
-          'disable_udp, "order") VALUES '
+          '"order") VALUES '
           "(3, 1, 'Relay', '[\"R1\"]', '[]', '[\"L1\"]', 'fallback', '', 0, "
-          "0, 0, 0, 0, '', 0, 2)",
+          "0, 0, 0, 0, '', 2)",
         ),
         throwsA(isA<SqliteException>()),
       );

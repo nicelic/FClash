@@ -162,7 +162,6 @@ void main() {
             lazy: false,
             tolerance: 80,
             expectedStatus: '204',
-            disableUdp: true,
           ),
           const ProxyChain(
             id: 2,
@@ -185,7 +184,7 @@ void main() {
         expect(chainA['tolerance'], 80);
         expect(chainA['expected-status'], '204');
         expect(chainA['empty-fallback'], 'REJECT');
-        expect(chainA['disable-udp'], true);
+        expect(chainA.containsKey('disable-udp'), false);
         expect((chainA['proxies'] as List), hasLength(4));
 
         final proxies = (applied.config['proxies'] as List)

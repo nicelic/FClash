@@ -40,8 +40,6 @@ class ProxyChains extends Table {
 
   TextColumn get expectedStatus => text()();
 
-  BoolColumn get disableUdp => boolean()();
-
   IntColumn get order => integer().nullable()();
 
   @override
@@ -138,7 +136,6 @@ extension RawProxyChainExt on RawProxyChain {
       lazy: lazy,
       tolerance: tolerance,
       expectedStatus: expectedStatus,
-      disableUdp: disableUdp,
       order: order,
     );
   }
@@ -161,7 +158,6 @@ extension ProxyChainsCompanionExt on ProxyChain {
       lazy: lazy,
       tolerance: tolerance,
       expectedStatus: expectedStatus,
-      disableUdp: disableUdp,
       order: Value(order),
     );
   }

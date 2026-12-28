@@ -380,7 +380,6 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   late List<String> _landingNodes;
   late ProxyChainStrategy _strategy;
   late bool _lazy;
-  late bool _disableUdp;
   var _dirty = false;
   var _saving = false;
   var _externalUpdateConflict = false;
@@ -427,7 +426,6 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     _landingNodes = List<String>.from(chain.landingNodes);
     _strategy = chain.strategy;
     _lazy = chain.lazy;
-    _disableUdp = chain.disableUdp;
     _dirty = false;
     _externalUpdateConflict = false;
     _errorText = null;
@@ -682,7 +680,6 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
       lazy: _lazy,
       tolerance: tolerance,
       expectedStatus: expectedStatus,
-      disableUdp: _disableUdp,
     );
     final validationError = validateProxyChainFields(
       candidate,
@@ -1137,15 +1134,6 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                       }),
                                     ),
                                   ],
-                                  SwitchListTile(
-                                    contentPadding: EdgeInsets.zero,
-                                    title: Text(appLocalizations.disableUDP),
-                                    value: _disableUdp,
-                                    onChanged: (value) => setState(() {
-                                      _disableUdp = value;
-                                      _markDirty();
-                                    }),
-                                  ),
                                 ],
                               ),
                             ),

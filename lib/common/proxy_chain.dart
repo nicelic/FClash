@@ -1297,7 +1297,6 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
         'name': groupName,
         'type': 'select',
         'proxies': derivedNames,
-        if (chain.disableUdp) 'disable-udp': true,
       });
     } else {
       final rawExpectedStatus = chain.expectedStatus.trim();
@@ -1344,7 +1343,6 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
         if (expectedStatus.isNotEmpty) 'expected-status': expectedStatus,
         if (chain.strategy == ProxyChainStrategy.urlTest && tolerance > 0)
           'tolerance': tolerance,
-        if (chain.disableUdp) 'disable-udp': true,
       });
     }
     exposedGroupNames.add(groupName);
