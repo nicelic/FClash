@@ -577,7 +577,7 @@ void main() {
         expect(json['ipv6'], isNull);
         expect(json.containsKey('dns-ipv6'), isTrue);
         expect(json['dns-ipv6'], isNull);
-        final restored = PatchClashConfig.fromJson(json);
+        final restored = roundTrip(config.toJson, PatchClashConfig.fromJson);
         expect(restored.ipv6, isNull);
         expect(restored.dnsIpv6, isNull);
       },
