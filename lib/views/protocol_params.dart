@@ -319,8 +319,9 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
     final profile = ref.watch(currentProfileProvider);
     // Do not gate on profile.ageSecretKey; decrypted URL profiles and group
     // profiles store plaintext YAML and are validated against actual file bytes.
-    final isSupported = profile != null && profile.type != ProfileType.custom;
-    final contentVersion = isSupported
+    final isSupported = profile != null;
+    final isCustomProfile = profile?.type == ProfileType.custom;
+    final contentVersion = isSupported && !isCustomProfile
         ? ref.watch(
             profileContentVersionProvider.select(
               (state) => state[profile.id] ?? 0,
@@ -330,13 +331,27 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
     final rulesAsync = isSupported
         ? ref.watch(protocolParamOverridesProvider(profile.id))
         : null;
-    final rawConfigAsync = isSupported
+    final rawConfigAsync = isSupported && !isCustomProfile
         ? ref.watch(rawProfileConfigProvider(profile.id))
+        : null;
+    final customSetupAsync = isCustomProfile
+        ? ref.watch(setupStateProvider(profile.id))
         : null;
     final savedRules = rulesAsync?.value ?? const <ProtocolParamOverride>[];
     final targetProfileLabel = profile?.realLabel ?? '';
-    final rawConfig = rawConfigAsync?.value;
-    if (isSupported && rawConfig != null) {
+    final customSetup = customSetupAsync?.value;
+    final rawConfig = isCustomProfile
+        ? (customSetup == null
+              ? null
+              : <String, dynamic>{
+                  'proxies': appProxiesPayload(
+                    customSetup.appProxies,
+                    dialers: customSetup.proxyDialers,
+                    groups: customSetup.proxyGroups,
+                  ),
+                })
+        : rawConfigAsync?.value;
+    if (isSupported && !isCustomProfile && rawConfig != null) {
       _ensureProviderCacheCount(profile.id, contentVersion, rawConfig);
     }
     final baseCounts = countProxiesByProtocol(
@@ -348,13 +363,19 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
         protocol:
             (baseCounts[protocol] ?? 0) + (cacheResult?.counts[protocol] ?? 0),
     };
-    final rawConfigLoading =
-        isSupported &&
-        (rawConfigAsync?.isLoading ?? false) &&
-        !(rawConfigAsync?.hasValue ?? false);
-    final rawConfigError = isSupported && !(rawConfigAsync?.hasValue ?? false)
-        ? rawConfigAsync?.error
-        : null;
+    final rawConfigLoading = isCustomProfile
+        ? (customSetupAsync?.isLoading ?? false) &&
+              !(customSetupAsync?.hasValue ?? false)
+        : isSupported &&
+              (rawConfigAsync?.isLoading ?? false) &&
+              !(rawConfigAsync?.hasValue ?? false);
+    final rawConfigError = isCustomProfile
+        ? (!(customSetupAsync?.hasValue ?? false)
+              ? customSetupAsync?.error
+              : null)
+        : (isSupported && !(rawConfigAsync?.hasValue ?? false)
+              ? rawConfigAsync?.error
+              : null);
 
     final savedByProtocol = {
       for (final rule in savedRules) rule.protocol: rule,
@@ -384,8 +405,6 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
 
     final nullLabel = switch (profile) {
       null => appLocalizations.protocolParamsNoProfile,
-      _ when profile.type == ProfileType.custom =>
-        appLocalizations.protocolParamsCustomUnsupported,
       _ => appLocalizations.protocolParamsEmpty,
     };
 
@@ -452,9 +471,15 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
                             ),
                           ),
                           TextButton(
-                            onPressed: () => ref.invalidate(
-                              rawProfileConfigProvider(profile.id),
-                            ),
+                            onPressed: () {
+                              if (isCustomProfile) {
+                                ref.invalidate(setupStateProvider(profile.id));
+                              } else {
+                                ref.invalidate(
+                                  rawProfileConfigProvider(profile.id),
+                                );
+                              }
+                            },
                             child: Text(appLocalizations.retry),
                           ),
                         ],

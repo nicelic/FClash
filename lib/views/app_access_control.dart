@@ -1404,68 +1404,25 @@ class _ActionPillGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
-    final items = <(AppAccessAction?, String)>[
-      (null, appLocalizations.defaultText),
-      (AppAccessAction.direct, appLocalizations.direct),
-      (AppAccessAction.proxy, appLocalizations.proxies),
-      (AppAccessAction.reject, appLocalizations.accessControlReject),
-    ];
-    return Wrap(
-      spacing: 6,
-      runSpacing: 6,
-      children: [
-        for (final (value, label) in items)
-          _ActionPill(
-            label: label,
-            isSelected: selected == value,
-            isReject: value == AppAccessAction.reject,
-            onTap: () => onSelected(value),
-          ),
-      ],
-    );
-  }
-}
-
-class _ActionPill extends StatelessWidget {
-  final String label;
-  final bool isSelected;
-  final bool isReject;
-  final VoidCallback onTap;
-
-  const _ActionPill({
-    required this.label,
-    required this.isSelected,
-    required this.isReject,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = context.colorScheme;
-    final bgColor = isSelected
-        ? (isReject ? colorScheme.errorContainer : colorScheme.primaryContainer)
-        : colorScheme.surfaceContainerHighest;
-    final fgColor = isSelected
-        ? (isReject
-              ? colorScheme.onErrorContainer
-              : colorScheme.onPrimaryContainer)
-        : colorScheme.onSurfaceVariant;
-    return DecoratedBox(
-      decoration: ShapeDecoration(color: bgColor, shape: AppShape.full),
-      child: Material(
-        color: Colors.transparent,
-        child: InkWell(
-          customBorder: AppShape.full,
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: Text(
-              label,
-              style: context.textTheme.labelMedium?.copyWith(color: fgColor),
-            ),
-          ),
+    return PillChoiceGroup<AppAccessAction?>(
+      selected: selected,
+      onSelected: onSelected,
+      options: [
+        PillChoiceOption(value: null, label: appLocalizations.defaultText),
+        PillChoiceOption(
+          value: AppAccessAction.direct,
+          label: appLocalizations.direct,
         ),
-      ),
+        PillChoiceOption(
+          value: AppAccessAction.proxy,
+          label: appLocalizations.proxies,
+        ),
+        PillChoiceOption(
+          value: AppAccessAction.reject,
+          label: appLocalizations.accessControlReject,
+          isDestructive: true,
+        ),
+      ],
     );
   }
 }

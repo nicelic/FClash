@@ -3,7 +3,6 @@ import 'package:fl_clash/common/proxy_chain.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:yaml/yaml.dart';
 
 void main() {
   group('validateProtocolParamInputs and conversions', () {
@@ -106,8 +105,8 @@ void main() {
         final inverted = validateProtocolParamInputs(
           ProtocolParamType.hysteria2,
           {
-            'initial-stream-receive-window': '16',
-            'max-stream-receive-window': '8',
+            'initial-stream-receive-window': '32',
+            'max-stream-receive-window': '16',
           },
         );
         expect(
@@ -116,232 +115,307 @@ void main() {
         );
       },
     );
-
-    test('converts MB windows using 1048576 bytes per MB', () {
-      final result = validateProtocolParamInputs(ProtocolParamType.hysteria2, {
-        'initial-stream-receive-window': '8',
-        'max-stream-receive-window': '12.5',
-        'initial-connection-receive-window': '20',
-        'max-connection-receive-window': '20',
-      });
-      expect(result.fieldErrors, isEmpty);
-      final entries = buildProtocolYamlEntries(
-        ProtocolParamOverride(
-          id: 1,
-          profileId: 10,
-          protocol: ProtocolParamType.hysteria2,
-          values: result.normalizedValues,
-        ),
-      );
-      expect(entries['initial-stream-receive-window'], '8388608');
-      expect(entries['max-stream-receive-window'], '13107200');
-      expect(entries['initial-connection-receive-window'], '20971520');
-      expect(entries['max-connection-receive-window'], '20971520');
-    });
   });
 
-  group('patchYamlProtocolParams', () {
+  group('applyNodeOverridesToConfig', () {
     test(
-      'preserves comments, ignored nodes, inline comments, and flow maps',
+      'applies protocol overrides in memory without mutating source and feeds chains',
       () {
-        const source = '''
-# header comment
-proxies:
-  # - name: commented-hy1
-  #   type: hysteria
-  #   up: 10 Mbps
-  - name: hy1-node
-    type: hysteria
-    server: hy1.example.com
-    port: 443
-    up: "10 Mbps" # keep inline
-    up-speed: 10
-    # recv-window-conn: 123
-  - {name: hy2-flow, type: hysteria2, server: hy2.example.com, port: 443}
-  - name: sq-node
-    type: shadowquic
-    server: sq.example.com
-    port: 10443
-    username: u
-    password: p # tail comment
-  - name: vmess-node
-    type: vmess
-    server: vm.example.com
-    port: 443
-''';
+        final source = <String, dynamic>{
+          'proxies': [
+            {
+              'name': 'hy1-node',
+              'type': 'hysteria',
+              'server': 'hy1.example.com',
+              'port': 443,
+              'up': '10 Mbps',
+              'up_speed': 10,
+              'recv_window_conn': 100,
+            },
+            {
+              'name': 'hy2-node',
+              'type': 'hysteria2',
+              'server': 'hy2.example.com',
+              'port': 443,
+            },
+            {
+              'name': 'sq-node',
+              'type': 'shadowquic',
+              'server': 'sq.example.com',
+              'port': 10443,
+            },
+            {
+              'name': '__fc_chain__1_0_0_skip',
+              'type': 'hysteria2',
+              'server': 'skip.example.com',
+              'port': 443,
+            },
+          ],
+          'proxy-providers': {
+            'inline-p': {
+              'type': 'inline',
+              'payload': [
+                {
+                  'name': 'inline-hy2',
+                  'type': 'hysteria2',
+                  'server': 'i.example.com',
+                  'port': 443,
+                  'down': '5 Mbps',
+                },
+              ],
+            },
+          },
+        };
 
         final rules = [
           ProtocolParamOverride.defaultFor(
             id: 1,
             profileId: 1,
             protocol: ProtocolParamType.hysteria,
-          ).copyWith(values: {'up': '40', 'recv-window-conn': '12'}),
+          ).copyWith(values: {'up': '40', 'recv-window-conn': '8'}),
           ProtocolParamOverride.defaultFor(
             id: 2,
             profileId: 1,
             protocol: ProtocolParamType.hysteria2,
-          ).copyWith(
-            values: {'down': '12.5', 'initial-stream-receive-window': '8'},
-          ),
+          ).copyWith(values: {'down': '12.5'}),
           ProtocolParamOverride.defaultFor(
             id: 3,
             profileId: 1,
             protocol: ProtocolParamType.shadowquic,
-          ).copyWith(values: {'keep-alive-interval': '10000', 'cwnd': '64'}),
+          ).copyWith(values: {'cwnd': '64', 'keep-alive-interval': '10000'}),
         ];
 
-        final patched = patchYamlProtocolParams(source, rules);
-        expect(patched.matchedProxies, 3);
-        expect(patched.modifiedProxies, 3);
-        expect(patched.yaml, contains('# header comment'));
-        expect(patched.yaml, contains('# - name: commented-hy1'));
-        expect(patched.yaml, contains('#   up: 10 Mbps'));
-        expect(patched.yaml, contains('up: 320 Mbps # keep inline'));
-        expect(patched.yaml, contains('up-speed: 320'));
-        expect(patched.yaml, contains('# recv-window-conn: 123'));
-        expect(patched.yaml, contains('recv-window-conn: 12582912'));
-        expect(patched.yaml, contains('fast-open: true'));
-        expect(patched.yaml, contains('password: p # tail comment'));
-        expect(
-          patched.yaml,
-          contains(
-            '- {name: hy2-flow, type: hysteria2, server: hy2.example.com, '
-            'port: 443, down: 100 Mbps, initial-stream-receive-window: 8388608}',
+        final applied = applyNodeOverridesToConfig(
+          source,
+          protocolOverrides: rules,
+        );
+        expect(applied.matched, 4);
+        expect(applied.modified, 4);
+
+        final origHy1 = (source['proxies'] as List)[0] as Map<String, dynamic>;
+        expect(origHy1['up'], '10 Mbps');
+        expect(origHy1['up_speed'], 10);
+        expect(origHy1['recv_window_conn'], 100);
+        expect(origHy1.containsKey('fast-open'), isFalse);
+
+        final proxies = applied.config['proxies'] as List<dynamic>;
+        final hy1 = proxies[0] as Map<String, dynamic>;
+        expect(hy1['up'], '320 Mbps');
+        expect(hy1['up_speed'], 320);
+        expect(hy1['recv_window_conn'], 8388608);
+        expect(hy1['fast-open'], isTrue);
+
+        final sq = proxies[2] as Map<String, dynamic>;
+        expect(sq['cwnd'], 64);
+        expect(sq['keep-alive-interval'], 10000);
+        expect(sq['zero-rtt'], isTrue);
+        expect(sq['disable-mtu-discovery'], isFalse);
+
+        final derivedSkipped = proxies[3] as Map<String, dynamic>;
+        expect(derivedSkipped.containsKey('down'), isFalse);
+
+        final inlineHy2 =
+            (((applied.config['proxy-providers'] as Map)['inline-p']
+                        as Map)['payload']
+                    as List)
+                .first as Map<String, dynamic>;
+        expect(inlineHy2['down'], '100 Mbps');
+
+        final chained = applyProxyChainsToConfig(
+          {...applied.config, 'proxy-groups': <Map<String, dynamic>>[]},
+          const [
+            ProxyChain(
+              id: 7,
+              profileId: 1,
+              name: 'c1',
+              relayNodes: ['hy2-node'],
+              landingNodes: ['sq-node'],
+            ),
+          ],
+        );
+        final derived = (chained['proxies'] as List).last as Map<String, dynamic>;
+        expect(derived['dialer-proxy'], 'hy2-node');
+        expect(derived['cwnd'], 64);
+      },
+    );
+
+    test(
+      'applies outbound udp, udp-over-tcp, and shallow-merged smux per protocol set',
+      () {
+        final source = <String, dynamic>{
+          'proxies': [
+            {
+              'name': 'ss-node',
+              'type': 'ss',
+              'server': 'ss.example.com',
+              'port': 8388,
+              'udp': false,
+              'smux': {'protocol': 'yamux', 'padding': true},
+            },
+            {
+              'name': 'vmess-node',
+              'type': 'vmess',
+              'server': 'vm.example.com',
+              'port': 443,
+            },
+            {
+              'name': 'sudoku-node',
+              'type': 'sudoku',
+              'server': 'sd.example.com',
+              'port': 443,
+            },
+            {
+              'name': 'direct-node',
+              'type': 'direct',
+            },
+          ],
+        };
+
+        const override = OutboundOverride(
+          udp: true,
+          udpOverTcp: true,
+          smux: SmuxOverride(
+            enabled: true,
+            protocol: 'h2mux',
+            maxConnections: 4,
+            minStreams: 0,
+            maxStreams: 8,
+            statistic: true,
+            onlyTcp: false,
           ),
         );
-        expect(patched.yaml, contains('keep-alive-interval: 10000'));
-        expect(patched.yaml, contains('cwnd: 64'));
-        expect(patched.yaml, contains('zero-rtt: true'));
-        expect(patched.yaml, contains('disable-mtu-discovery: false'));
 
-        final parsed = loadYaml(patched.yaml) as YamlMap;
-        final proxies = parsed['proxies'] as YamlList;
-        expect(proxies.length, 4);
-        final vmess = proxies[3] as YamlMap;
-        expect(vmess.containsKey('up'), isFalse);
-        expect(vmess.containsKey('fast-open'), isFalse);
+        final counts = countOutboundOverrideTargets(source);
+        expect(counts, (udp: 2, udpOverTcp: 1, smux: 3));
+
+        final applied = applyNodeOverridesToConfig(
+          source,
+          outboundOverride: override,
+        );
+        expect(applied.matched, 3);
+        expect(applied.modified, 3);
+
+        final proxies = applied.config['proxies'] as List<dynamic>;
+        final ss = proxies[0] as Map<String, dynamic>;
+        expect(ss['udp'], isTrue);
+        expect(ss['udp-over-tcp'], isTrue);
+        expect(ss['smux'], {
+          'enabled': true,
+          'protocol': 'h2mux',
+          'padding': true,
+          'max-connections': 4,
+          'max-streams': 8,
+          'statistic': true,
+          'only-tcp': false,
+        });
+
+        final vmess = proxies[1] as Map<String, dynamic>;
+        expect(vmess['udp'], isTrue);
+        expect(vmess.containsKey('udp-over-tcp'), isFalse);
+        expect(vmess['smux'], {
+          'enabled': true,
+          'protocol': 'h2mux',
+          'max-connections': 4,
+          'max-streams': 8,
+          'statistic': true,
+          'only-tcp': false,
+        });
+
+        final sudoku = proxies[2] as Map<String, dynamic>;
+        expect(sudoku.containsKey('udp'), isFalse);
+        expect(sudoku.containsKey('udp-over-tcp'), isFalse);
+        expect((sudoku['smux'] as Map)['enabled'], isTrue);
+
+        final direct = proxies[3] as Map<String, dynamic>;
+        expect(direct.containsKey('udp'), isFalse);
+        expect(direct.containsKey('smux'), isFalse);
+
+        final reverted = applyNodeOverridesToConfig(source);
+        final origSs = (reverted.config['proxies'] as List).first as Map;
+        expect(origSs['udp'], isFalse);
+        expect(origSs.containsKey('udp-over-tcp'), isFalse);
+        expect(origSs['smux'], {'protocol': 'yamux', 'padding': true});
       },
     );
 
     test(
-      'preserves CRLF and works with yaml merge anchor without mutating it',
+      'supports blank smux protocol, false booleans, and override-expr injection',
       () {
-        const source =
-            'base: &base\r\n'
-            '  type: shadowquic\r\n'
-            'proxies:\r\n'
-            '  - name: sq-anchor\r\n'
-            '    <<: *base\r\n'
-            '    server: a.example.com\r\n';
-        final patched = patchYamlProtocolParams(source, [
-          ProtocolParamOverride.defaultFor(
-            id: 1,
-            profileId: 1,
-            protocol: ProtocolParamType.shadowquic,
-          ).copyWith(values: {'up': '25'}),
-        ]);
-        expect(patched.matchedProxies, 1);
-        expect(patched.modifiedProxies, 1);
-        expect(patched.yaml, contains('\r\n'));
-        expect(patched.yaml, isNot(contains('  type: shadowquic\r\n  up:')));
-        expect(patched.yaml, contains('    up: 200 Mbps\r\n'));
-      },
-    );
+        final hy1OnlyConn = ProtocolParamOverride.defaultFor(
+          id: 1,
+          profileId: 1,
+          protocol: ProtocolParamType.hysteria,
+        ).copyWith(values: {'up': '10', 'recv-window-conn': '8'});
+        expect(hasHysteriaSingleStreamWindow(hy1OnlyConn), isTrue);
 
-    test(
-      'patches empty scalar values and chain proxies inherit updated params',
-      () {
-        const source = '''
-proxies:
-  - name: relay-hy2
-    type: hysteria2
-    server: r.example.com
-    port: 443
-    up:
-  - name: land-sq
-    type: shadowquic
-    server: l.example.com
-    port: 10443
-''';
-        final patched = patchYamlProtocolParams(source, [
-          ProtocolParamOverride.defaultFor(
-            id: 1,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria2,
-          ).copyWith(values: {'up': '20'}),
-          ProtocolParamOverride.defaultFor(
-            id: 2,
-            profileId: 1,
-            protocol: ProtocolParamType.shadowquic,
-          ).copyWith(values: {'down': '50'}),
-        ]);
-        expect(patched.yaml, contains('up: 160 Mbps'));
-        final parsed = loadYaml(patched.yaml) as YamlMap;
-        final configMap = {
-          'proxies': [
-            for (final item in parsed['proxies'] as YamlList)
-              Map<String, dynamic>.from(item as YamlMap),
-          ],
-          'proxy-groups': <Map<String, dynamic>>[],
-        };
-        final chained = applyProxyChainsToConfig(configMap, [
-          const ProxyChain(
-            id: 7,
-            profileId: 1,
-            name: 'c1',
-            relayNodes: ['relay-hy2'],
-            landingNodes: ['land-sq'],
+        final normalized = normalizeOutboundOverride(
+          const OutboundOverride(
+            udp: false,
+            udpOverTcp: false,
+            smux: SmuxOverride(
+              enabled: true,
+              protocol: 'invalid',
+              maxConnections: 0,
+              minStreams: -2,
+              maxStreams: 4,
+              statistic: false,
+              onlyTcp: true,
+            ),
           ),
-        ]);
-        final allProxies = chained['proxies'] as List;
-        final derived = allProxies.last as Map<String, dynamic>;
-        expect(derived['dialer-proxy'], 'relay-hy2');
-        expect(derived['down'], '400 Mbps');
-        expect(derived['zero-rtt'], isTrue);
-        expect(derived['disable-mtu-discovery'], isFalse);
-        final relay = allProxies.first as Map<String, dynamic>;
-        expect(relay['up'], '160 Mbps');
-      },
-    );
+        );
+        expect(normalized.smux.protocol, isNull);
+        expect(normalized.smux.maxConnections, isNull);
+        expect(normalized.smux.minStreams, isNull);
+        expect(normalized.smux.maxStreams, 4);
 
-    test(
-      'handles multiline flow map trailing comma with comment and EOF empty scalar',
-      () {
-        const flowSource =
-            'proxies:\n'
-            '  - {\n'
-            '      name: flow-comment,\n'
-            '      type: hysteria2, # keep comma\n'
-            '    }\n';
-        final flowPatched = patchYamlProtocolParams(flowSource, [
-          ProtocolParamOverride.defaultFor(
-            id: 1,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria2,
-          ).copyWith(values: {'up': '10'}),
-        ]);
-        expect(flowPatched.yaml, contains('type: hysteria2, # keep comma'));
-        expect(flowPatched.yaml, isNot(contains(',,')));
-        final parsedFlow = loadYaml(flowPatched.yaml) as YamlMap;
-        final flowProxy = (parsedFlow['proxies'] as YamlList).first as YamlMap;
-        expect(flowProxy['up'], '80 Mbps');
+        final smuxMap = buildSmuxOverrideMap(normalized.smux);
+        expect(smuxMap, {
+          'enabled': true,
+          'max-streams': 4,
+          'statistic': false,
+          'only-tcp': true,
+        });
 
-        const eofSource =
-            'proxies:\n'
-            '  - name: eof-hy1\n'
-            '    type: hysteria\n'
-            '    up:';
-        final eofPatched = patchYamlProtocolParams(eofSource, [
-          ProtocolParamOverride.defaultFor(
-            id: 2,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria,
-          ).copyWith(values: {'up': '40'}),
-        ]);
-        final parsedEof = loadYaml(eofPatched.yaml) as YamlMap;
-        final eofProxy = (parsedEof['proxies'] as YamlList).first as YamlMap;
-        expect(eofProxy['up'], '320 Mbps');
-        expect(eofProxy['fast-open'], isTrue);
+        final exprs = buildAllNodeOverrideExprs(
+          protocolOverrides: [hy1OnlyConn],
+          outboundOverride: normalized,
+        );
+        expect(
+          exprs,
+          contains(
+            '(select(((.type // "") | tostring | downcase) == "hysteria") | .["up"]) = "80 Mbps"',
+          ),
+        );
+        expect(exprs.any((e) => e.contains('.["udp"]) = false')), isTrue);
+        expect(
+          exprs.any((e) => e.contains('.["udp-over-tcp"]) = false')),
+          isTrue,
+        );
+        expect(exprs.any((e) => e.contains('.smux.enabled) = true')), isTrue);
+        expect(exprs.any((e) => e.contains('.smux.only-tcp) = true')), isTrue);
+        expect(exprs.any((e) => e.contains('.smux.protocol')), isFalse);
+
+        final providers = applyNodeOverridesToProvidersMap(
+          {
+            'single': {
+              'type': 'http',
+              'Override': {'override_expr': '.name = "kept"'},
+            },
+            'multi': {
+              'type': 'file',
+              'override': {
+                'override-expr': ['.name = "x"', null],
+              },
+            },
+          },
+          protocolOverrides: [hy1OnlyConn],
+          outboundOverride: normalized,
+        );
+        final singleExprs =
+            ((providers['single'] as Map)['override'] as Map)['override-expr']
+                as List<String>;
+        expect(singleExprs.first, '.name = "kept"');
+        expect(singleExprs.length, 1 + exprs.length);
       },
     );
 
@@ -385,216 +459,6 @@ proxies:
           }),
           isFalse,
         );
-      },
-    );
-
-    test(
-      'handles snake_case keys, merge anchor speeds, scalar/node/list aliases, block scalars, and inline providers',
-      () {
-        const source = '''
-defaults: &hy1_base
-  type: hysteria
-  up_speed: 5
-  down_speed: 6
-def_up: &def_up 10 Mbps
-shared_node: &shared_sq
-  name: shared-sq
-  type: shadowquic
-  server: s.example.com
-  port: 443
-proxies:
-  - name: hy1-merged
-    <<: *hy1_base
-    server: h1.example.com
-    port: 443
-    up: *def_up
-    recv_window_conn: 100
-  - name: hy2-block
-    type: hysteria2
-    server: h2.example.com
-    port: 443
-    up: |
-      20 Mbps
-  - *shared_sq
-proxy-providers:
-  inline-p:
-    type: inline
-    payload:
-      - name: inline-hy2
-        type: hysteria2
-        server: i.example.com
-        port: 443
-        down: 5 Mbps
-''';
-        final rules = [
-          ProtocolParamOverride.defaultFor(
-            id: 1,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria,
-          ).copyWith(values: {'up': '40', 'recv-window-conn': '8'}),
-          ProtocolParamOverride.defaultFor(
-            id: 2,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria2,
-          ).copyWith(values: {'up': '10', 'down': '20'}),
-          ProtocolParamOverride.defaultFor(
-            id: 3,
-            profileId: 1,
-            protocol: ProtocolParamType.shadowquic,
-          ).copyWith(values: {'cwnd': '64'}),
-        ];
-
-        final patched = patchYamlProtocolParams(source, rules);
-        expect(patched.matchedProxies, 4);
-        expect(patched.modifiedProxies, 4);
-        expect(patched.yaml, contains('  up_speed: 5\n'));
-        expect(patched.yaml, contains('def_up: &def_up 10 Mbps\n'));
-        expect(patched.yaml, contains('up: 320 Mbps\n'));
-        expect(patched.yaml, contains('up-speed: 320\n'));
-        expect(patched.yaml, contains('recv_window_conn: 8388608\n'));
-        expect(patched.yaml, contains('fast-open: true\n'));
-        expect(patched.yaml, isNot(contains('up: 10 Mbps')));
-
-        final parsed = loadYaml(patched.yaml) as YamlMap;
-        final proxies = parsed['proxies'] as YamlList;
-        final hy1 = proxies[0] as YamlMap;
-        expect(hy1['up'], '320 Mbps');
-        expect(hy1['up-speed'], 320);
-        expect(hy1['recv_window_conn'], 8388608);
-        expect(hy1['fast-open'], isTrue);
-        final hy2 = proxies[1] as YamlMap;
-        expect(hy2['up'], '80 Mbps');
-        expect(hy2['down'], '160 Mbps');
-        final sq = proxies[2] as YamlMap;
-        expect(sq['cwnd'], 64);
-        expect(sq['zero-rtt'], isTrue);
-        expect(sq['disable-mtu-discovery'], isFalse);
-        expect((parsed['shared_node'] as YamlMap).containsKey('cwnd'), isFalse);
-
-        final inlinePayload =
-            ((parsed['proxy-providers'] as YamlMap)['inline-p']
-                    as YamlMap)['payload']
-                as YamlList;
-        final inlineHy2 = inlinePayload.first as YamlMap;
-        expect(inlineHy2['up'], '80 Mbps');
-        expect(inlineHy2['down'], '160 Mbps');
-
-        const listAliasSource = '''
-all_nodes: &all_nodes
-  - name: a-hy2
-    type: hysteria2
-    server: a.example.com
-    port: 443
-proxies: *all_nodes
-''';
-        final listPatched = patchYamlProtocolParams(listAliasSource, [
-          ProtocolParamOverride.defaultFor(
-            id: 4,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria2,
-          ).copyWith(values: {'up': '10'}),
-        ]);
-        final listParsed = loadYaml(listPatched.yaml) as YamlMap;
-        expect(
-          ((listParsed['all_nodes'] as YamlList).first as YamlMap).containsKey(
-            'up',
-          ),
-          isFalse,
-        );
-        expect(
-          ((listParsed['proxies'] as YamlList).first as YamlMap)['up'],
-          '80 Mbps',
-        );
-
-        const flowRootSource =
-            '{all_nodes: &all [{name: f-hy2, type: hysteria2, server: f.example.com, port: 443}], proxies: *all}';
-        final flowRootPatched = patchYamlProtocolParams(flowRootSource, [
-          ProtocolParamOverride.defaultFor(
-            id: 5,
-            profileId: 1,
-            protocol: ProtocolParamType.hysteria2,
-          ).copyWith(values: {'up': '10'}),
-        ]);
-        final flowRootParsed = loadYaml(flowRootPatched.yaml) as YamlMap;
-        expect(
-          ((flowRootParsed['proxies'] as YamlList).first as YamlMap)['up'],
-          '80 Mbps',
-        );
-      },
-    );
-
-    test(
-      'buildProtocolOverrideExprs, applyProtocolParamOverridesToProviders, and single-window check',
-      () {
-        final hy1OnlyConn = ProtocolParamOverride.defaultFor(
-          id: 1,
-          profileId: 1,
-          protocol: ProtocolParamType.hysteria,
-        ).copyWith(values: {'up': '10', 'recv-window-conn': '8'});
-        expect(hasHysteriaSingleStreamWindow(hy1OnlyConn), isTrue);
-        expect(
-          hasHysteriaSingleStreamWindow(
-            hy1OnlyConn.copyWith(
-              values: {'recv-window-conn': '8', 'recv-window': '16'},
-            ),
-          ),
-          isFalse,
-        );
-        expect(
-          hasHysteriaSingleStreamWindow(
-            hy1OnlyConn.copyWith(values: {'recv-window-conn': '0'}),
-          ),
-          isFalse,
-        );
-
-        final exprs = buildProtocolOverrideExprs([hy1OnlyConn]);
-        expect(
-          exprs,
-          contains(
-            '(select(((.type // "") | tostring | downcase) == "hysteria") | .["up"]) = "80 Mbps"',
-          ),
-        );
-        expect(
-          exprs,
-          contains(
-            '(select(((.type // "") | tostring | downcase) == "hysteria" and has("up_speed")) | .["up_speed"]) = 80',
-          ),
-        );
-        expect(
-          exprs,
-          contains(
-            '(select(((.type // "") | tostring | downcase) == "hysteria") | .["fast-open"]) = true',
-          ),
-        );
-
-        final updated = applyProtocolParamOverridesToProviders(
-          {
-            'proxy-providers': {
-              'single': {
-                'type': 'http',
-                'Override': {'override_expr': '.udp = true'},
-              },
-              'multi': {
-                'type': 'file',
-                'override': {
-                  'override-expr': ['.name = "x"', null],
-                },
-              },
-            },
-          },
-          [hy1OnlyConn],
-        );
-        final providers = updated['proxy-providers'] as Map<String, dynamic>;
-        final singleExprs =
-            ((providers['single'] as Map)['override'] as Map)['override-expr']
-                as List<String>;
-        expect(singleExprs.first, '.udp = true');
-        expect(singleExprs.length, 1 + exprs.length);
-        final multiExprs =
-            ((providers['multi'] as Map)['override'] as Map)['override-expr']
-                as List<String>;
-        expect(multiExprs.first, '.name = "x"');
-        expect(multiExprs.length, 1 + exprs.length);
       },
     );
   });

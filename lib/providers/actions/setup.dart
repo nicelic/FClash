@@ -497,8 +497,7 @@ class SetupAction extends _$SetupAction {
     final List<ProtocolParamOverride> protocolOverrides;
     try {
       setupState = await ref.read(setupStateProvider(profileId).future);
-      protocolOverrides =
-          profileId == null || setupState.profileType == ProfileType.custom
+      protocolOverrides = profileId == null
           ? const []
           : await database.protocolParamOverridesDao.query(profileId).get();
     } catch (_) {
@@ -621,17 +620,17 @@ class SetupAction extends _$SetupAction {
             ),
           }
         : await _core.getConfig(profileId);
-    if (!isCustom) {
-      final paramOverrides =
-          protocolParamOverrides ??
-          await database.protocolParamOverridesDao.query(profileId).get();
-      // Node-level param overrides must apply before chain expansion and
-      // reload the profile so derived chain proxies rebuild with new fields.
-      rawConfig = applyProtocolParamOverridesToProviders(
-        rawConfig,
-        paramOverrides,
-      );
-    }
+    final paramOverrides =
+        protocolParamOverrides ??
+        await database.protocolParamOverridesDao.query(profileId).get();
+    final outboundOverride = setupState.overrides.outbound;
+    // Apply node overrides before script/chain expansion so derived chains
+    // inherit modified fields and deleting a rule restores the pure source.
+    rawConfig = (await applyNodeOverridesToConfigTask((
+      rawConfig: rawConfig,
+      protocolOverrides: paramOverrides,
+      outboundOverride: outboundOverride,
+    ))).config;
     final proxyGroups = isCustom ? setupState.proxyGroups : <ProxyGroup>[];
     final rules = isCustom ? setupState.rules : <Rule>[];
     final scriptContent =
@@ -656,13 +655,18 @@ class SetupAction extends _$SetupAction {
       proxyGroups: proxyGroups,
       rules: rules,
     );
+    final patchedInjectedProxies = applyNodeOverridesToProvidersMap(
+      injected.proxies,
+      protocolOverrides: paramOverrides,
+      outboundOverride: outboundOverride,
+    );
     final appAccessControlConfig = ref.read(appAccessControlSettingProvider);
     final res = await makeRealProfileWithAccessTask(
       MakeRealProfileState(
         rules: rules,
         proxyGroups: proxyGroups,
         proxyChains: isCustom ? const [] : setupState.proxyChains,
-        injectedProxyProviders: injected.proxies,
+        injectedProxyProviders: patchedInjectedProxies,
         injectedRuleProviders: injected.rules,
         profilesPath: directory,
         profileId: profileId,
@@ -883,7 +887,7 @@ class SetupAction extends _$SetupAction {
       final state = await ref.read(setupStateProvider(profile?.id).future);
       setupState = state;
       final id = state.profileId;
-      protocolOverrides = id == null || state.profileType == ProfileType.custom
+      protocolOverrides = id == null
           ? const []
           : await database.protocolParamOverridesDao.query(id).get();
       return getProfile(

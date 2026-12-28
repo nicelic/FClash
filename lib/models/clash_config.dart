@@ -1503,6 +1503,62 @@ extension TunOverrideExt on ProfileTun {
 }
 
 @freezed
+abstract class SmuxOverride with _$SmuxOverride {
+  const factory SmuxOverride({
+    @Default(false) bool enabled,
+    String? protocol,
+    @JsonKey(name: 'max-connections') int? maxConnections,
+    @JsonKey(name: 'min-streams') int? minStreams,
+    @JsonKey(name: 'max-streams') int? maxStreams,
+    @Default(false) bool statistic,
+    @JsonKey(name: 'only-tcp') @Default(false) bool onlyTcp,
+  }) = _SmuxOverride;
+
+  factory SmuxOverride.fromJson(Map<String, Object?> json) =>
+      _$SmuxOverrideFromJson(json);
+
+  factory SmuxOverride.safeFromJson(Object? json) {
+    if (json is! Map) {
+      return const SmuxOverride();
+    }
+    return decodeSalvaging(
+      'smux override',
+      Map<String, Object?>.from(json),
+      SmuxOverride.fromJson,
+    );
+  }
+}
+
+@freezed
+abstract class OutboundOverride with _$OutboundOverride {
+  const factory OutboundOverride({
+    bool? udp,
+    @JsonKey(name: 'udp-over-tcp') bool? udpOverTcp,
+    @Default(SmuxOverride())
+    @JsonKey(fromJson: SmuxOverride.safeFromJson)
+    SmuxOverride smux,
+  }) = _OutboundOverride;
+
+  factory OutboundOverride.fromJson(Map<String, Object?> json) =>
+      _$OutboundOverrideFromJson(json);
+
+  factory OutboundOverride.safeFromJson(Object? json) {
+    if (json is! Map) {
+      return const OutboundOverride();
+    }
+    return decodeSalvaging(
+      'outbound override',
+      Map<String, Object?>.from(json),
+      OutboundOverride.fromJson,
+    );
+  }
+}
+
+extension OutboundOverrideExt on OutboundOverride {
+  bool get isActive => udp != null || udpOverTcp != null || smux.enabled;
+}
+
+@freezed
 abstract class ProfileOverrides with _$ProfileOverrides {
   const factory ProfileOverrides({
     @Default(defaultDns) @JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,
@@ -1528,6 +1584,9 @@ abstract class ProfileOverrides with _$ProfileOverrides {
     @Default({})
     @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)
     Set<TunOverrideKey> tunOverrideKeys,
+    @Default(OutboundOverride())
+    @JsonKey(fromJson: OutboundOverride.safeFromJson)
+    OutboundOverride outbound,
     @Default({})
     @JsonKey(name: 'proxy-providers')
     Map<String, ProxyProviderOptions> proxyProviders,

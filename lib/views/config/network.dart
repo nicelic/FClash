@@ -2,8 +2,10 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -598,7 +600,603 @@ List<Widget> outboundItems({required bool isDesktop, required bool isLinux}) {
         select: (state) => state.routingMark,
         update: (state, value) => state.copyWith(routingMark: value),
       ),
+    const OutboundUdpOverrideItem(),
+    const OutboundUdpOverTcpOverrideItem(),
+    const OutboundSmuxOverrideItem(),
   ];
+}
+
+const _maxSmuxLimit = 1000000;
+
+BorderRadius _groupedBorderRadius(BuildContext context) {
+  final position = ItemPositionProvider.of(context)?.position;
+  final isStart =
+      position == ItemPosition.start || position == ItemPosition.startAndEnd;
+  final isEnd =
+      position == ItemPosition.end || position == ItemPosition.startAndEnd;
+  return AppRadius.vertical(
+    top: isStart ? AppCorner.xl : AppCorner.none,
+    bottom: isEnd ? AppCorner.xl : AppCorner.none,
+  );
+}
+
+bool _isGroupedEnd(BuildContext context) {
+  final position = ItemPositionProvider.of(context)?.position;
+  return position == ItemPosition.end || position == ItemPosition.startAndEnd;
+}
+
+Future<bool> _commitOutboundOverride({
+  required WidgetRef ref,
+  required Profile profile,
+  required OutboundOverride next,
+  required AppLocalizations appLocalizations,
+  required bool cleared,
+}) async {
+  try {
+    final result = await ref
+        .read(profilesActionProvider.notifier)
+        .saveOutboundOverride(profile.id, next);
+    if (result.status == ProtocolParamSaveStatus.rolledBack) {
+      dialogs.showNotifier(
+        appLocalizations.outboundOverrideRolledBack,
+        level: MessageLevel.error,
+      );
+      return false;
+    }
+    if (result.status == ProtocolParamSaveStatus.profileUnavailable) {
+      dialogs.showNotifier(
+        appLocalizations.outboundOverrideNoProfile,
+        level: MessageLevel.warning,
+      );
+      return false;
+    }
+    dialogs.showNotifier(
+      cleared
+          ? appLocalizations.outboundOverrideCleared(profile.realLabel)
+          : appLocalizations.outboundOverrideSaved(
+              profile.realLabel,
+              result.modified,
+              result.matched,
+            ),
+    );
+    return true;
+  } catch (error) {
+    dialogs.showNotifier(
+      userFacingErrorMessage(error, appLocalizations),
+      level: MessageLevel.error,
+    );
+    return false;
+  }
+}
+
+class OutboundUdpOverrideItem extends StatelessWidget {
+  const OutboundUdpOverrideItem({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _OutboundBoolOverrideItem(
+      title: (l) => l.outboundUdpSupport,
+      select: (state) => state.udp,
+      update: (state, value) => state.copyWith(udp: value),
+    );
+  }
+}
+
+class OutboundUdpOverTcpOverrideItem extends StatelessWidget {
+  const OutboundUdpOverTcpOverrideItem({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return _OutboundBoolOverrideItem(
+      title: (l) => l.outboundUdpOverTcp,
+      select: (state) => state.udpOverTcp,
+      update: (state, value) => state.copyWith(udpOverTcp: value),
+    );
+  }
+}
+
+class _OutboundBoolOverrideItem extends ConsumerStatefulWidget {
+  final ConfigLabel title;
+  final bool? Function(OutboundOverride state) select;
+  final OutboundOverride Function(OutboundOverride state, bool? value) update;
+
+  const _OutboundBoolOverrideItem({
+    required this.title,
+    required this.select,
+    required this.update,
+  });
+
+  @override
+  ConsumerState<_OutboundBoolOverrideItem> createState() =>
+      _OutboundBoolOverrideItemState();
+}
+
+class _OutboundBoolOverrideItemState
+    extends ConsumerState<_OutboundBoolOverrideItem> {
+  bool _saving = false;
+
+  Future<void> _onSelected(Profile profile, bool? value) async {
+    final current = profile.overrides.outbound;
+    if (_saving || widget.select(current) == value) {
+      return;
+    }
+    setState(() => _saving = true);
+    try {
+      await _commitOutboundOverride(
+        ref: ref,
+        profile: profile,
+        next: widget.update(current, value),
+        appLocalizations: context.appLocalizations,
+        cleared: value == null,
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final profile = ref.watch(currentProfileProvider);
+    final selected = widget.select(
+      profile?.overrides.outbound ?? const OutboundOverride(),
+    );
+    final borderRadius = _groupedBorderRadius(context);
+    final isEnd = _isGroupedEnd(context);
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CommonCard(
+          shape: AppShape.of(borderRadius),
+          padding: EdgeInsets.zero,
+          type: CommonCardType.filled,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: listRowVerticalPadding,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: SizedBox(
+                width: double.infinity,
+                child: Wrap(
+                  alignment: WrapAlignment.spaceBetween,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 12,
+                  runSpacing: 8,
+                  children: [
+                    Text(
+                      widget.title(appLocalizations),
+                      style: context.listTitleStyle,
+                    ),
+                    PillChoiceGroup<bool?>(
+                      selected: selected,
+                      onSelected: profile == null || _saving
+                          ? null
+                          : (value) => _onSelected(profile, value),
+                      options: [
+                        PillChoiceOption(
+                          value: null,
+                          label: appLocalizations.outboundUnset,
+                        ),
+                        const PillChoiceOption(value: true, label: 'true'),
+                        const PillChoiceOption(value: false, label: 'false'),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+        if (!isEnd)
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            indent: 16,
+            endIndent: 14,
+            color: context.colorScheme.outlineVariant.opacity50,
+          ),
+      ],
+    );
+  }
+}
+
+class OutboundSmuxOverrideItem extends ConsumerStatefulWidget {
+  const OutboundSmuxOverrideItem({super.key});
+
+  @override
+  ConsumerState<OutboundSmuxOverrideItem> createState() =>
+      _OutboundSmuxOverrideItemState();
+}
+
+class _OutboundSmuxOverrideItemState
+    extends ConsumerState<OutboundSmuxOverrideItem> {
+  final _maxConnectionsController = TextEditingController();
+  final _minStreamsController = TextEditingController();
+  final _maxStreamsController = TextEditingController();
+
+  int? _syncedProfileId;
+  SmuxOverride? _syncedSmux;
+  String? _protocol;
+  bool _statistic = false;
+  bool _onlyTcp = false;
+  bool _dirty = false;
+  bool _saving = false;
+  String? _errorText;
+
+  @override
+  void dispose() {
+    _maxConnectionsController.dispose();
+    _minStreamsController.dispose();
+    _maxStreamsController.dispose();
+    super.dispose();
+  }
+
+  void _syncDraft(int? profileId, SmuxOverride smux) {
+    final profileChanged = _syncedProfileId != profileId;
+    final smuxChanged = _syncedSmux != smux;
+    if (!profileChanged && (!smuxChanged || _dirty || _saving)) {
+      return;
+    }
+    _syncedProfileId = profileId;
+    _syncedSmux = smux;
+    _protocol = smux.protocol;
+    _maxConnectionsController.text = smux.maxConnections == null
+        ? ''
+        : '${smux.maxConnections}';
+    _minStreamsController.text = smux.minStreams == null
+        ? ''
+        : '${smux.minStreams}';
+    _maxStreamsController.text = smux.maxStreams == null
+        ? ''
+        : '${smux.maxStreams}';
+    _statistic = smux.statistic;
+    _onlyTcp = smux.onlyTcp;
+    _dirty = false;
+    _errorText = null;
+  }
+
+  int? _parseLimit(String raw, AppLocalizations appLocalizations) {
+    final trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    final parsed = int.tryParse(trimmed);
+    if (parsed == null || parsed < 0 || parsed > _maxSmuxLimit) {
+      throw MessageException(
+        appLocalizations.outboundOverrideInvalidInt(_maxSmuxLimit),
+      );
+    }
+    return parsed == 0 ? null : parsed;
+  }
+
+  SmuxOverride _buildDraft(bool enabled, AppLocalizations appLocalizations) {
+    final rawProto = _protocol?.trim().toLowerCase();
+    return SmuxOverride(
+      enabled: enabled,
+      protocol: rawProto == null || rawProto.isEmpty ? null : rawProto,
+      maxConnections: _parseLimit(
+        _maxConnectionsController.text,
+        appLocalizations,
+      ),
+      minStreams: _parseLimit(_minStreamsController.text, appLocalizations),
+      maxStreams: _parseLimit(_maxStreamsController.text, appLocalizations),
+      statistic: _statistic,
+      onlyTcp: _onlyTcp,
+    );
+  }
+
+  Future<void> _handleToggle(Profile profile, bool enabled) async {
+    if (_saving) {
+      return;
+    }
+    final appLocalizations = context.appLocalizations;
+    final current = profile.overrides.outbound;
+    final SmuxOverride nextSmux;
+    if (enabled) {
+      try {
+        nextSmux = _buildDraft(true, appLocalizations);
+      } on MessageException {
+        nextSmux = current.smux.copyWith(enabled: true);
+      }
+    } else {
+      nextSmux = current.smux.copyWith(enabled: false);
+    }
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    try {
+      final ok = await _commitOutboundOverride(
+        ref: ref,
+        profile: profile,
+        next: current.copyWith(smux: nextSmux),
+        appLocalizations: appLocalizations,
+        cleared: !enabled,
+      );
+      if (mounted && ok) {
+        setState(() {
+          _dirty = false;
+          _syncedSmux = null;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  Future<void> _handleSave(Profile profile) async {
+    if (_saving) {
+      return;
+    }
+    final appLocalizations = context.appLocalizations;
+    final SmuxOverride nextSmux;
+    try {
+      nextSmux = _buildDraft(true, appLocalizations);
+    } on MessageException catch (e) {
+      setState(() => _errorText = e.message);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    try {
+      final ok = await _commitOutboundOverride(
+        ref: ref,
+        profile: profile,
+        next: profile.overrides.outbound.copyWith(smux: nextSmux),
+        appLocalizations: appLocalizations,
+        cleared: false,
+      );
+      if (mounted && ok) {
+        setState(() {
+          _dirty = false;
+          _syncedSmux = null;
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _saving = false);
+      }
+    }
+  }
+
+  void _handleReset(Profile profile) {
+    setState(() {
+      _syncedSmux = null;
+      _dirty = false;
+      _syncDraft(profile.id, profile.overrides.outbound.smux);
+    });
+  }
+
+  Widget _buildIntField({
+    required String label,
+    required TextEditingController controller,
+  }) {
+    return TextField(
+      controller: controller,
+      enabled: !_saving,
+      keyboardType: TextInputType.number,
+      maxLength: 7,
+      inputFormatters: TextInputLimits.digitsOnly(7),
+      decoration: InputDecoration(
+        labelText: label,
+        hintText: '0',
+        counterText: '',
+        isDense: true,
+      ),
+      onChanged: (_) => setState(() {
+        _dirty = true;
+        _errorText = null;
+      }),
+    );
+  }
+
+  Widget _buildBoolDropdown({
+    required String label,
+    required bool value,
+    required ValueChanged<bool> onChanged,
+  }) {
+    return DropdownButtonFormField<bool>(
+      key: ValueKey('$label:$value'),
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: const [
+        DropdownMenuItem(value: true, child: Text('true')),
+        DropdownMenuItem(value: false, child: Text('false')),
+      ],
+      onChanged: _saving
+          ? null
+          : (next) {
+              if (next != null) {
+                setState(() {
+                  onChanged(next);
+                  _dirty = true;
+                  _errorText = null;
+                });
+              }
+            },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final profile = ref.watch(currentProfileProvider);
+    final smux = profile?.overrides.outbound.smux ?? const SmuxOverride();
+    _syncDraft(profile?.id, smux);
+    final borderRadius = _groupedBorderRadius(context);
+    final isEnd = _isGroupedEnd(context);
+    final colorScheme = context.colorScheme;
+
+    final fields = <Widget>[
+      DropdownButtonFormField<String>(
+        key: ValueKey('smux_protocol:${_protocol ?? ''}'),
+        initialValue: _protocol ?? '',
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: appLocalizations.smuxProtocol,
+          isDense: true,
+        ),
+        items: const [
+          DropdownMenuItem(value: '', child: Text('')),
+          DropdownMenuItem(value: 'smux', child: Text('smux')),
+          DropdownMenuItem(value: 'yamux', child: Text('yamux')),
+          DropdownMenuItem(value: 'h2mux', child: Text('h2mux')),
+        ],
+        onChanged: _saving
+            ? null
+            : (next) {
+                setState(() {
+                  _protocol = next == null || next.isEmpty ? null : next;
+                  _dirty = true;
+                  _errorText = null;
+                });
+              },
+      ),
+      _buildIntField(
+        label: appLocalizations.smuxMaxConnections,
+        controller: _maxConnectionsController,
+      ),
+      _buildIntField(
+        label: appLocalizations.smuxMinStreams,
+        controller: _minStreamsController,
+      ),
+      _buildIntField(
+        label: appLocalizations.smuxMaxStreams,
+        controller: _maxStreamsController,
+      ),
+      _buildBoolDropdown(
+        label: appLocalizations.smuxStatistic,
+        value: _statistic,
+        onChanged: (value) => _statistic = value,
+      ),
+      _buildBoolDropdown(
+        label: appLocalizations.smuxOnlyTcp,
+        value: _onlyTcp,
+        onChanged: (value) => _onlyTcp = value,
+      ),
+    ];
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CommonCard(
+          shape: AppShape.of(borderRadius),
+          padding: EdgeInsets.zero,
+          type: CommonCardType.filled,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              ListTile(
+                contentPadding: const EdgeInsets.only(left: 16, right: 8),
+                title: Text(appLocalizations.outboundMultiplex),
+                titleTextStyle: context.listTitleStyle,
+                minVerticalPadding: listRowVerticalPadding,
+                minTileHeight: listRowMinHeight,
+                trailing: Switch(
+                  value: smux.enabled,
+                  onChanged: profile == null || _saving
+                      ? null
+                      : (value) => _handleToggle(profile, value),
+                ),
+                onTap: profile == null || _saving
+                    ? null
+                    : () => _handleToggle(profile, !smux.enabled),
+              ),
+              AnimatedSize(
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                alignment: Alignment.topCenter,
+                child: smux.enabled && profile != null
+                    ? Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                const spacing = 12.0;
+                                final columns = constraints.maxWidth >= 420
+                                    ? 3
+                                    : (constraints.maxWidth >= 260 ? 2 : 1);
+                                final itemWidth =
+                                    (constraints.maxWidth -
+                                        spacing * (columns - 1)) /
+                                    columns;
+                                return Wrap(
+                                  spacing: spacing,
+                                  runSpacing: spacing,
+                                  children: [
+                                    for (final field in fields)
+                                      SizedBox(width: itemWidth, child: field),
+                                  ],
+                                );
+                              },
+                            ),
+                            if (_errorText != null) ...[
+                              const SizedBox(height: 8),
+                              Text(
+                                _errorText!,
+                                style: context.textTheme.bodySmall?.copyWith(
+                                  color: colorScheme.error,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 12),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.end,
+                              children: [
+                                TextButton(
+                                  onPressed: _saving || !_dirty
+                                      ? null
+                                      : () => _handleReset(profile),
+                                  child: Text(appLocalizations.cancel),
+                                ),
+                                const SizedBox(width: 8),
+                                FilledButton(
+                                  onPressed: _saving
+                                      ? null
+                                      : () => _handleSave(profile),
+                                  child: _saving
+                                      ? const SizedBox(
+                                          width: 16,
+                                          height: 16,
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : Text(appLocalizations.save),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ],
+          ),
+        ),
+        if (!isEnd)
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            indent: 16,
+            endIndent: 14,
+            color: colorScheme.outlineVariant.opacity50,
+          ),
+      ],
+    );
+  }
 }
 
 List<Widget> networkOptionsItems({

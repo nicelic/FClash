@@ -16,9 +16,39 @@ const _maxCwnd = 1000000;
 const _maxKeepAliveMillis = 86400000;
 const _derivedChainPrefix = '__fc_chain__';
 
+const udpOverrideProtocols = <String>{
+  'ss',
+  'ssr',
+  'socks5',
+  'vmess',
+  'vless',
+  'trojan',
+  'snell',
+  'anytls',
+  'mieru',
+  'naive',
+  'trusttunnel',
+  'gost-relay',
+  'wireguard',
+  'masque',
+  'tailscale',
+  'zerotier',
+  'easytier',
+};
+
+const udpOverTcpOverrideProtocols = <String>{'ss', 'naive'};
+
+const smuxOverrideExcludedProtocols = <String>{
+  'direct',
+  'dns',
+  'reject',
+  'rematch',
+};
+
+const smuxProtocolOptions = <String>['smux', 'yamux', 'h2mux'];
+
 final _decimalPattern = RegExp(r'^\d+(?:\.\d+)?$');
 final _integerPattern = RegExp(r'^\d+$');
-final _safeBareKey = RegExp(r'^[A-Za-z0-9_-]+$');
 
 enum ProtocolParamValueKind {
   rateMbPerSec,
@@ -68,16 +98,19 @@ class ProtocolParamParseResult {
   bool get isValid => error == null;
 }
 
-typedef ProtocolParamPatchResult = ({
-  String yaml,
-  int matchedProxies,
-  int modifiedProxies,
+typedef NodeOverrideApplyRequest = ({
+  Map<String, dynamic> rawConfig,
+  List<ProtocolParamOverride> protocolOverrides,
+  OutboundOverride outboundOverride,
 });
 
-typedef ProtocolParamPatchRequest = ({
-  String yaml,
-  List<ProtocolParamOverride> overrides,
+typedef NodeOverrideApplyResult = ({
+  Map<String, dynamic> config,
+  int matched,
+  int modified,
 });
+
+typedef OutboundOverrideTargetCounts = ({int udp, int udpOverTcp, int smux});
 
 typedef ProviderCacheCountRequest = ({
   String providersDirPath,
@@ -88,10 +121,6 @@ typedef ProviderCacheCountResult = ({
   Map<ProtocolParamType, int> counts,
   int uncachedCount,
 });
-
-typedef _TextEdit = ({int start, int end, int priority, String replacement});
-
-typedef _YamlEntry = ({YamlNode? key, YamlNode value});
 
 const protocolParamFieldSpecs =
     <ProtocolParamType, List<ProtocolParamFieldSpec>>{
@@ -409,6 +438,44 @@ void _validateWindowPair(
   }
 }
 
+OutboundOverride normalizeOutboundOverride(OutboundOverride override) {
+  final rawProtocol = override.smux.protocol?.trim().toLowerCase();
+  final protocol =
+      rawProtocol != null && smuxProtocolOptions.contains(rawProtocol)
+      ? rawProtocol
+      : null;
+  int? positiveOrNull(int? value) =>
+      value != null && value > 0 ? value : null;
+  return override.copyWith(
+    smux: override.smux.copyWith(
+      protocol: protocol,
+      maxConnections: positiveOrNull(override.smux.maxConnections),
+      minStreams: positiveOrNull(override.smux.minStreams),
+      maxStreams: positiveOrNull(override.smux.maxStreams),
+    ),
+  );
+}
+
+Map<String, Object>? buildSmuxOverrideMap(SmuxOverride smux) {
+  if (!smux.enabled) {
+    return null;
+  }
+  final rawProtocol = smux.protocol?.trim().toLowerCase();
+  return <String, Object>{
+    'enabled': true,
+    if (rawProtocol != null && smuxProtocolOptions.contains(rawProtocol))
+      'protocol': rawProtocol,
+    if (smux.maxConnections != null && smux.maxConnections! > 0)
+      'max-connections': smux.maxConnections!,
+    if (smux.minStreams != null && smux.minStreams! > 0)
+      'min-streams': smux.minStreams!,
+    if (smux.maxStreams != null && smux.maxStreams! > 0)
+      'max-streams': smux.maxStreams!,
+    'statistic': smux.statistic,
+    'only-tcp': smux.onlyTcp,
+  };
+}
+
 Map<String, String> buildProtocolYamlEntries(ProtocolParamOverride rule) {
   final entries = <String, String>{};
   for (final spec in fieldsForProtocol(rule.protocol)) {
@@ -421,7 +488,6 @@ Map<String, String> buildProtocolYamlEntries(ProtocolParamOverride rule) {
       entries[spec.key] = result.yamlValue!;
     }
   }
-  // Intentional: protocol switches are always emitted once a rule exists.
   switch (rule.protocol) {
     case ProtocolParamType.hysteria:
       entries['fast-open'] = rule.fastOpen ? 'true' : 'false';
@@ -463,8 +529,8 @@ Map<String, Object> _buildProtocolTypedEntries(ProtocolParamOverride rule) {
   return entries;
 }
 
-Map<String, String> _buildHysteriaSpeedMbps(ProtocolParamOverride rule) {
-  final result = <String, String>{};
+Map<String, int> _buildHysteriaSpeedMbps(ProtocolParamOverride rule) {
+  final result = <String, int>{};
   for (final key in const ['up', 'down']) {
     final spec = fieldsForProtocol(
       rule.protocol,
@@ -475,7 +541,7 @@ Map<String, String> _buildHysteriaSpeedMbps(ProtocolParamOverride rule) {
     }
     final parsed = parseProtocolParamField(spec, raw);
     if (parsed.isValid && parsed.numericValue != null) {
-      result[key] = '${parsed.numericValue}';
+      result[key] = parsed.numericValue!.toInt();
     }
   }
   return result;
@@ -538,6 +604,61 @@ List<String> buildProtocolOverrideExprs(List<ProtocolParamOverride> overrides) {
   return exprs;
 }
 
+List<String> buildOutboundOverrideExprs(OutboundOverride outbound) {
+  final normalized = normalizeOutboundOverride(outbound);
+  final exprs = <String>[];
+  const typeExpr = '((.type // "") | tostring | downcase)';
+
+  if (normalized.udp != null) {
+    final match = udpOverrideProtocols
+        .map((proto) => '$typeExpr == "$proto"')
+        .join(' or ');
+    final literal = _encodeOverrideExprLiteral(normalized.udp!);
+    exprs.add('(select($match) | .["udp"]) = $literal');
+  }
+
+  if (normalized.udpOverTcp != null) {
+    final match = udpOverTcpOverrideProtocols
+        .map((proto) => '$typeExpr == "$proto"')
+        .join(' or ');
+    final literal = _encodeOverrideExprLiteral(normalized.udpOverTcp!);
+    exprs.add(
+      '(select(($match) and has("udp_over_tcp")) | .["udp_over_tcp"]) = $literal',
+    );
+    exprs.add('(select($match) | .["udp-over-tcp"]) = $literal');
+  }
+
+  final smuxMap = buildSmuxOverrideMap(normalized.smux);
+  if (smuxMap != null) {
+    final exclusions = smuxOverrideExcludedProtocols
+        .map((proto) => '$typeExpr != "$proto"')
+        .join(' and ');
+    final match = '$typeExpr != "" and $exclusions';
+    for (final MapEntry(:key, :value) in smuxMap.entries) {
+      final literal = _encodeOverrideExprLiteral(value);
+      final snake = key.replaceAll('-', '_');
+      if (snake != key) {
+        exprs.add(
+          '(select(($match) and ((.smux // {}) | has("$snake"))) | .smux.$snake) = $literal',
+        );
+      }
+      exprs.add('(select($match) | .smux.$key) = $literal');
+    }
+  }
+
+  return exprs;
+}
+
+List<String> buildAllNodeOverrideExprs({
+  List<ProtocolParamOverride> protocolOverrides = const [],
+  OutboundOverride outboundOverride = const OutboundOverride(),
+}) {
+  return [
+    ...buildProtocolOverrideExprs(protocolOverrides),
+    ...buildOutboundOverrideExprs(outboundOverride),
+  ];
+}
+
 String _encodeOverrideExprLiteral(Object value) {
   return switch (value) {
     final String s => json.encode(s),
@@ -546,37 +667,34 @@ String _encodeOverrideExprLiteral(Object value) {
   };
 }
 
-/// Appends override-expr rules so remote/file providers enforce overrides on
-/// every core refresh without polling.
-Map<String, dynamic> applyProtocolParamOverridesToProviders(
-  Map<String, dynamic> rawConfig,
-  List<ProtocolParamOverride> overrides,
-) {
-  final exprs = buildProtocolOverrideExprs(overrides);
+Map<String, dynamic> applyNodeOverridesToProvidersMap(
+  Map<String, dynamic> rawProviders, {
+  List<ProtocolParamOverride> protocolOverrides = const [],
+  OutboundOverride outboundOverride = const OutboundOverride(),
+}) {
+  if (rawProviders.isEmpty) {
+    return rawProviders;
+  }
+  final exprs = buildAllNodeOverrideExprs(
+    protocolOverrides: protocolOverrides,
+    outboundOverride: outboundOverride,
+  );
   if (exprs.isEmpty) {
-    return rawConfig;
-  }
-  final providersKey = _findMapKeyNormalized(rawConfig, 'proxy-providers');
-  if (providersKey == null) {
-    return rawConfig;
-  }
-  final rawProviders = rawConfig[providersKey];
-  if (rawProviders is! Map || rawProviders.isEmpty) {
-    return rawConfig;
+    return rawProviders;
   }
   final nextProviders = <String, dynamic>{};
   for (final entry in rawProviders.entries) {
-    final name = entry.key.toString();
+    final name = entry.key;
     final value = entry.value;
     if (value is! Map) {
       nextProviders[name] = value;
       continue;
     }
-    final nextProvider = Map<String, dynamic>.from(value);
+    final nextProvider = _toStringKeyMap(value);
     final overrideKey = _findMapKeyNormalized(nextProvider, 'override');
     final rawOverride = overrideKey == null ? null : nextProvider[overrideKey];
     final nextOverride = rawOverride is Map
-        ? Map<String, dynamic>.from(rawOverride)
+        ? _toStringKeyMap(rawOverride)
         : <String, dynamic>{};
     final exprKey = _findMapKeyNormalized(nextOverride, 'override-expr');
     final existing = exprKey == null ? null : nextOverride[exprKey];
@@ -601,9 +719,272 @@ Map<String, dynamic> applyProtocolParamOverridesToProviders(
     nextProvider['override'] = nextOverride;
     nextProviders[name] = nextProvider;
   }
+  return nextProviders;
+}
+
+/// Applies protocol and outbound overrides to a runtime config map without
+/// mutating [rawConfig] or touching on-disk YAML.
+Future<NodeOverrideApplyResult> applyNodeOverridesToConfigTask(
+  NodeOverrideApplyRequest request,
+) {
+  return compute(_applyNodeOverridesToConfigEntry, request);
+}
+
+NodeOverrideApplyResult _applyNodeOverridesToConfigEntry(
+  NodeOverrideApplyRequest request,
+) {
+  return applyNodeOverridesToConfig(
+    request.rawConfig,
+    protocolOverrides: request.protocolOverrides,
+    outboundOverride: request.outboundOverride,
+  );
+}
+
+NodeOverrideApplyResult applyNodeOverridesToConfig(
+  Map<String, dynamic> rawConfig, {
+  List<ProtocolParamOverride> protocolOverrides = const [],
+  OutboundOverride outboundOverride = const OutboundOverride(),
+}) {
+  final normalizedOutbound = normalizeOutboundOverride(outboundOverride);
+  final protocolEntriesByType = <String, Map<String, Object>>{};
+  final hysteriaSpeedByType = <String, Map<String, int>>{};
+  for (final rule in protocolOverrides) {
+    final typed = _buildProtocolTypedEntries(rule);
+    if (typed.isEmpty) {
+      continue;
+    }
+    final key = rule.protocol.yamlValue;
+    protocolEntriesByType[key] = typed;
+    if (rule.protocol == ProtocolParamType.hysteria) {
+      hysteriaSpeedByType[key] = _buildHysteriaSpeedMbps(rule);
+    }
+  }
+  final smuxMap = buildSmuxOverrideMap(normalizedOutbound.smux);
+  final hasAnyOverride =
+      protocolEntriesByType.isNotEmpty || normalizedOutbound.isActive;
+  if (!hasAnyOverride || rawConfig.isEmpty) {
+    return (config: rawConfig, matched: 0, modified: 0);
+  }
+
   final nextConfig = Map<String, dynamic>.from(rawConfig);
-  nextConfig[providersKey] = nextProviders;
-  return nextConfig;
+  var matched = 0;
+  var modified = 0;
+
+  final proxiesKey = _findMapKeyNormalized(nextConfig, 'proxies');
+  if (proxiesKey != null && nextConfig[proxiesKey] is List) {
+    final res = _applyNodeOverridesToProxyList(
+      nextConfig[proxiesKey] as List,
+      protocolEntriesByType: protocolEntriesByType,
+      hysteriaSpeedByType: hysteriaSpeedByType,
+      outbound: normalizedOutbound,
+      smuxMap: smuxMap,
+    );
+    nextConfig[proxiesKey] = res.proxies;
+    matched += res.matched;
+    modified += res.modified;
+  }
+
+  final providersKey = _findMapKeyNormalized(nextConfig, 'proxy-providers');
+  final rawProviders = providersKey == null ? null : nextConfig[providersKey];
+  if (providersKey != null && rawProviders is Map && rawProviders.isNotEmpty) {
+    final patchedProviders = <String, dynamic>{};
+    for (final entry in rawProviders.entries) {
+      final name = entry.key.toString();
+      final value = entry.value;
+      if (value is! Map) {
+        patchedProviders[name] = value;
+        continue;
+      }
+      final nextProvider = _toStringKeyMap(value);
+      final typeKey = _findMapKeyNormalized(nextProvider, 'type');
+      final type = typeKey == null
+          ? ''
+          : nextProvider[typeKey]?.toString().trim().toLowerCase() ?? '';
+      if (type == 'inline') {
+        final payloadKey = _findMapKeyNormalized(nextProvider, 'payload');
+        if (payloadKey != null && nextProvider[payloadKey] is List) {
+          final res = _applyNodeOverridesToProxyList(
+            nextProvider[payloadKey] as List,
+            protocolEntriesByType: protocolEntriesByType,
+            hysteriaSpeedByType: hysteriaSpeedByType,
+            outbound: normalizedOutbound,
+            smuxMap: smuxMap,
+          );
+          nextProvider[payloadKey] = res.proxies;
+          matched += res.matched;
+          modified += res.modified;
+        }
+      }
+      patchedProviders[name] = nextProvider;
+    }
+    nextConfig[providersKey] = applyNodeOverridesToProvidersMap(
+      patchedProviders,
+      protocolOverrides: protocolOverrides,
+      outboundOverride: normalizedOutbound,
+    );
+  }
+
+  return (config: nextConfig, matched: matched, modified: modified);
+}
+
+({List<dynamic> proxies, int matched, int modified})
+_applyNodeOverridesToProxyList(
+  List<dynamic> rawProxies, {
+  required Map<String, Map<String, Object>> protocolEntriesByType,
+  required Map<String, Map<String, int>> hysteriaSpeedByType,
+  required OutboundOverride outbound,
+  required Map<String, Object>? smuxMap,
+}) {
+  var matched = 0;
+  var modified = 0;
+  final nextProxies = <dynamic>[];
+  for (final item in rawProxies) {
+    if (item is! Map) {
+      nextProxies.add(item);
+      continue;
+    }
+    final map = _toStringKeyMap(item);
+    final nameKey = _findMapKeyNormalized(map, 'name');
+    final rawName = nameKey == null ? null : map[nameKey];
+    if (rawName is String && rawName.trim().startsWith(_derivedChainPrefix)) {
+      nextProxies.add(map);
+      continue;
+    }
+    final typeKey = _findMapKeyNormalized(map, 'type');
+    final rawType = typeKey == null ? null : map[typeKey];
+    final type = rawType?.toString().trim().toLowerCase() ?? '';
+    if (type.isEmpty) {
+      nextProxies.add(map);
+      continue;
+    }
+
+    final scalarDesired = <String, Object>{};
+    final protocolEntries = protocolEntriesByType[type];
+    if (protocolEntries != null) {
+      scalarDesired.addAll(protocolEntries);
+      if (type == ProtocolParamType.hysteria.yamlValue) {
+        final speeds = hysteriaSpeedByType[type];
+        if (speeds != null) {
+          if (speeds['up'] != null &&
+              _findMapKeyNormalized(map, 'up-speed') != null) {
+            scalarDesired['up-speed'] = speeds['up']!;
+          }
+          if (speeds['down'] != null &&
+              _findMapKeyNormalized(map, 'down-speed') != null) {
+            scalarDesired['down-speed'] = speeds['down']!;
+          }
+        }
+      }
+    }
+    if (outbound.udp != null && udpOverrideProtocols.contains(type)) {
+      scalarDesired['udp'] = outbound.udp!;
+    }
+    if (outbound.udpOverTcp != null &&
+        udpOverTcpOverrideProtocols.contains(type)) {
+      scalarDesired['udp-over-tcp'] = outbound.udpOverTcp!;
+    }
+    final applySmux =
+        smuxMap != null && !smuxOverrideExcludedProtocols.contains(type);
+
+    if (scalarDesired.isEmpty && !applySmux) {
+      nextProxies.add(map);
+      continue;
+    }
+    matched++;
+    final applied = _applyDesiredToMap(
+      map,
+      scalars: scalarDesired,
+      smux: applySmux ? smuxMap : null,
+    );
+    if (applied.changed) {
+      modified++;
+    }
+    nextProxies.add(applied.map);
+  }
+  return (proxies: nextProxies, matched: matched, modified: modified);
+}
+
+({Map<String, dynamic> map, bool changed}) _applyDesiredToMap(
+  Map<String, dynamic> source, {
+  required Map<String, Object> scalars,
+  required Map<String, Object>? smux,
+}) {
+  final next = Map<String, dynamic>.from(source);
+  var changed = false;
+  for (final MapEntry(:key, :value) in scalars.entries) {
+    final matchingKeys = [
+      for (final existingKey in next.keys)
+        if (normalizeProtocolYamlKey(existingKey) == key) existingKey,
+    ];
+    if (matchingKeys.isEmpty) {
+      next[key] = value;
+      changed = true;
+      continue;
+    }
+    for (final existingKey in matchingKeys) {
+      if (next[existingKey] != value) {
+        next[existingKey] = value;
+        changed = true;
+      }
+    }
+  }
+  if (smux != null) {
+    final matchingSmuxKeys = [
+      for (final existingKey in next.keys)
+        if (normalizeProtocolYamlKey(existingKey) == 'smux') existingKey,
+    ];
+    if (matchingSmuxKeys.isEmpty) {
+      next['smux'] = Map<String, dynamic>.from(smux);
+      changed = true;
+    } else {
+      for (final existingKey in matchingSmuxKeys) {
+        final existing = next[existingKey];
+        if (existing is Map) {
+          final merged = _shallowMergeMap(_toStringKeyMap(existing), smux);
+          if (merged.changed) {
+            next[existingKey] = merged.map;
+            changed = true;
+          }
+        } else {
+          next[existingKey] = Map<String, dynamic>.from(smux);
+          changed = true;
+        }
+      }
+    }
+  }
+  return (map: next, changed: changed);
+}
+
+({Map<String, dynamic> map, bool changed}) _shallowMergeMap(
+  Map<String, dynamic> existing,
+  Map<String, Object> desired,
+) {
+  final next = Map<String, dynamic>.from(existing);
+  var changed = false;
+  for (final MapEntry(:key, :value) in desired.entries) {
+    final matchingKeys = [
+      for (final existingKey in next.keys)
+        if (normalizeProtocolYamlKey(existingKey) == key) existingKey,
+    ];
+    if (matchingKeys.isEmpty) {
+      next[key] = value;
+      changed = true;
+      continue;
+    }
+    for (final existingKey in matchingKeys) {
+      if (next[existingKey] != value) {
+        next[existingKey] = value;
+        changed = true;
+      }
+    }
+  }
+  return (map: next, changed: changed);
+}
+
+Map<String, dynamic> _toStringKeyMap(Map<dynamic, dynamic> raw) {
+  return <String, dynamic>{
+    for (final entry in raw.entries) entry.key.toString(): entry.value,
+  };
 }
 
 String? findProtocolMapKeyNormalized(
@@ -638,6 +1019,72 @@ String? _findMapKeyNormalized(Map<dynamic, dynamic> map, String canonical) {
   return null;
 }
 
+OutboundOverrideTargetCounts countOutboundOverrideTargets(
+  Map<String, dynamic> rawConfig,
+) {
+  var udp = 0;
+  var udpOverTcp = 0;
+  var smux = 0;
+  void scan(dynamic rawProxies) {
+    if (rawProxies is! List) {
+      return;
+    }
+    for (final entry in rawProxies) {
+      if (entry is! Map) {
+        continue;
+      }
+      final nameKey = _findMapKeyNormalized(entry, 'name');
+      final name = nameKey == null ? null : entry[nameKey];
+      if (name is String && name.trim().startsWith(_derivedChainPrefix)) {
+        continue;
+      }
+      final typeKey = _findMapKeyNormalized(entry, 'type');
+      final rawType = typeKey == null ? null : entry[typeKey];
+      if (rawType is! String) {
+        continue;
+      }
+      final type = rawType.trim().toLowerCase();
+      if (type.isEmpty) {
+        continue;
+      }
+      if (udpOverrideProtocols.contains(type)) {
+        udp++;
+      }
+      if (udpOverTcpOverrideProtocols.contains(type)) {
+        udpOverTcp++;
+      }
+      if (!smuxOverrideExcludedProtocols.contains(type)) {
+        smux++;
+      }
+    }
+  }
+
+  final proxiesKey = _findMapKeyNormalized(rawConfig, 'proxies');
+  if (proxiesKey != null) {
+    scan(rawConfig[proxiesKey]);
+  }
+  final providersKey = _findMapKeyNormalized(rawConfig, 'proxy-providers');
+  final rawProviders = providersKey == null ? null : rawConfig[providersKey];
+  if (rawProviders is Map) {
+    for (final value in rawProviders.values) {
+      if (value is! Map) {
+        continue;
+      }
+      final typeKey = _findMapKeyNormalized(value, 'type');
+      final providerType = typeKey == null
+          ? ''
+          : value[typeKey]?.toString().trim().toLowerCase() ?? '';
+      if (providerType == 'inline') {
+        final payloadKey = _findMapKeyNormalized(value, 'payload');
+        if (payloadKey != null) {
+          scan(value[payloadKey]);
+        }
+      }
+    }
+  }
+  return (udp: udp, udpOverTcp: udpOverTcp, smux: smux);
+}
+
 void _countProxyList(
   dynamic rawProxies,
   Map<String, ProtocolParamType> byYaml,
@@ -650,7 +1097,8 @@ void _countProxyList(
     if (entry is! Map) {
       continue;
     }
-    final name = entry['name'];
+    final nameKey = _findMapKeyNormalized(entry, 'name');
+    final name = nameKey == null ? null : entry[nameKey];
     if (name is String && name.trim().startsWith(_derivedChainPrefix)) {
       continue;
     }
@@ -820,570 +1268,13 @@ bool hasHysteriaSingleStreamWindow(ProtocolParamOverride rule) {
       (!total.isValid || total.yamlValue == null);
 }
 
-Future<ProtocolParamPatchResult> patchYamlProtocolParamsTask(
-  ProtocolParamPatchRequest request,
-) {
-  return compute(_patchYamlProtocolParamsEntry, request);
-}
-
-ProtocolParamPatchResult _patchYamlProtocolParamsEntry(
-  ProtocolParamPatchRequest request,
-) {
-  return patchYamlProtocolParams(request.yaml, request.overrides);
-}
-
-Future<ProtocolParamPatchResult?> tryPatchYamlProtocolParamsTask(
-  ProtocolParamPatchRequest request,
-) {
-  return compute(_tryPatchYamlProtocolParamsEntry, request);
-}
-
-ProtocolParamPatchResult? _tryPatchYamlProtocolParamsEntry(
-  ProtocolParamPatchRequest request,
-) {
-  try {
-    return patchYamlProtocolParams(request.yaml, request.overrides);
-  } on YamlException {
-    return null;
-  }
-}
-
-ProtocolParamPatchResult patchYamlProtocolParams(
-  String yamlContent,
-  List<ProtocolParamOverride> overrides,
-) {
-  if (overrides.isEmpty || yamlContent.isEmpty) {
-    return (yaml: yamlContent, matchedProxies: 0, modifiedProxies: 0);
-  }
-  final entriesByProtocol = <String, Map<String, String>>{};
-  final hysteriaSpeedByProtocol = <String, Map<String, String>>{};
-  for (final rule in overrides) {
-    final entries = buildProtocolYamlEntries(rule);
-    if (entries.isEmpty) {
-      continue;
-    }
-    final key = rule.protocol.yamlValue;
-    entriesByProtocol[key] = entries;
-    if (rule.protocol == ProtocolParamType.hysteria) {
-      hysteriaSpeedByProtocol[key] = _buildHysteriaSpeedMbps(rule);
-    }
-  }
-  if (entriesByProtocol.isEmpty) {
-    return (yaml: yamlContent, matchedProxies: 0, modifiedProxies: 0);
-  }
-
-  final document = loadYamlDocument(yamlContent);
-  final root = document.contents;
-  if (root is! YamlMap) {
-    return (yaml: yamlContent, matchedProxies: 0, modifiedProxies: 0);
-  }
-
-  final eol = yamlContent.contains('\r\n') ? '\r\n' : '\n';
-  final edits = <_TextEdit>[];
-  var matchedProxies = 0;
-  var modifiedProxies = 0;
-  final seenMaps = Set<YamlMap>.identity();
-
-  final proxiesEntry = _findDirectEntry(root, 'proxies');
-  if (proxiesEntry != null && proxiesEntry.value is YamlList) {
-    final res = _collectProxyListEdits(
-      yamlContent: yamlContent,
-      ownerEntry: proxiesEntry,
-      ownerSpanStart: root.span.start.offset,
-      ownerSpanEnd: root.span.end.offset,
-      ownerIsFlow: root.style == CollectionStyle.FLOW,
-      entriesByProtocol: entriesByProtocol,
-      hysteriaSpeedByProtocol: hysteriaSpeedByProtocol,
-      eol: eol,
-      edits: edits,
-      seenMaps: seenMaps,
-    );
-    matchedProxies += res.matched;
-    modifiedProxies += res.modified;
-  }
-
-  final providersEntry = _findDirectEntry(root, 'proxy-providers');
-  if (providersEntry != null && providersEntry.value is YamlMap) {
-    final providersMap = providersEntry.value as YamlMap;
-    for (final providerRaw in providersMap.nodes.entries) {
-      final providerNode = providerRaw.value;
-      if (providerNode is! YamlMap) {
-        continue;
-      }
-      final typeNode = _findDirectValueNode(providerNode, 'type');
-      final typeStr = typeNode is YamlScalar
-          ? typeNode.value?.toString().trim().toLowerCase() ?? ''
-          : '';
-      if (typeStr != 'inline') {
-        continue;
-      }
-      final payloadEntry = _findDirectEntry(providerNode, 'payload');
-      if (payloadEntry == null || payloadEntry.value is! YamlList) {
-        continue;
-      }
-      final res = _collectProxyListEdits(
-        yamlContent: yamlContent,
-        ownerEntry: payloadEntry,
-        ownerSpanStart: providerNode.span.start.offset,
-        ownerSpanEnd: providerNode.span.end.offset,
-        ownerIsFlow: providerNode.style == CollectionStyle.FLOW,
-        entriesByProtocol: entriesByProtocol,
-        hysteriaSpeedByProtocol: hysteriaSpeedByProtocol,
-        eol: eol,
-        edits: edits,
-        seenMaps: seenMaps,
-      );
-      matchedProxies += res.matched;
-      modifiedProxies += res.modified;
-    }
-  }
-
-  if (edits.isEmpty) {
-    return (
-      yaml: yamlContent,
-      matchedProxies: matchedProxies,
-      modifiedProxies: 0,
-    );
-  }
-
-  edits.sort((a, b) {
-    final startCmp = b.start.compareTo(a.start);
-    if (startCmp != 0) {
-      return startCmp;
-    }
-    final endCmp = b.end.compareTo(a.end);
-    return endCmp != 0 ? endCmp : a.priority.compareTo(b.priority);
-  });
-
-  var result = yamlContent;
-  var lastAppliedStart = result.length + 1;
-  _TextEdit? lastAppliedEdit;
-  for (final edit in edits) {
-    if (edit.start < 0 || edit.end > result.length || edit.end < edit.start) {
-      continue;
-    }
-    // Guard against duplicate or overlapping alias spans corrupting YAML text.
-    if (edit.end > lastAppliedStart) {
-      continue;
-    }
-    if (lastAppliedEdit != null &&
-        edit.start == lastAppliedEdit.start &&
-        edit.end == lastAppliedEdit.end &&
-        edit.replacement == lastAppliedEdit.replacement) {
-      continue;
-    }
-    result =
-        '${result.substring(0, edit.start)}'
-        '${edit.replacement}'
-        '${result.substring(edit.end)}';
-    lastAppliedStart = edit.start;
-    lastAppliedEdit = edit;
-  }
-  return (
-    yaml: result,
-    matchedProxies: matchedProxies,
-    modifiedProxies: modifiedProxies,
-  );
-}
-
-({int matched, int modified}) _collectProxyListEdits({
-  required String yamlContent,
-  required _YamlEntry ownerEntry,
-  required int ownerSpanStart,
-  required int ownerSpanEnd,
-  required bool ownerIsFlow,
-  required Map<String, Map<String, String>> entriesByProtocol,
-  required Map<String, Map<String, String>> hysteriaSpeedByProtocol,
-  required String eol,
-  required List<_TextEdit> edits,
-  required Set<YamlMap> seenMaps,
-}) {
-  final proxiesNode = ownerEntry.value as YamlList;
-  if (proxiesNode.nodes.isEmpty) {
-    return (matched: 0, modified: 0);
-  }
-  final keyEnd = ownerEntry.key?.span.end.offset ?? ownerSpanStart;
-  final listStart = proxiesNode.span.start.offset;
-  final listEnd = proxiesNode.span.end.offset;
-  final listIsAlias = listStart < keyEnd || listEnd > ownerSpanEnd;
-
-  if (listIsAlias) {
-    final materialized = <dynamic>[];
-    var matched = 0;
-    var modified = 0;
-    for (final item in proxiesNode.nodes) {
-      final plain = _yamlNodeToPlain(item);
-      if (plain is! Map<String, dynamic> || item is! YamlMap) {
-        materialized.add(plain);
-        continue;
-      }
-      final desired = _desiredEntriesForProxy(
-        item,
-        entriesByProtocol,
-        hysteriaSpeedByProtocol,
-      );
-      if (desired == null) {
-        materialized.add(plain);
-        continue;
-      }
-      matched++;
-      final applied = _applyDesiredToPlainMap(plain, desired);
-      if (applied.changed) {
-        modified++;
-      }
-      materialized.add(applied.map);
-    }
-    if (modified == 0) {
-      return (matched: matched, modified: 0);
-    }
-    final aliasSpan = _findAliasTokenAfterColon(
-      yamlContent,
-      keyEnd,
-      ownerSpanEnd,
-      inFlow: ownerIsFlow,
-    );
-    if (aliasSpan == null) {
-      return (matched: matched, modified: 0);
-    }
-    edits.add((
-      start: aliasSpan.start,
-      end: aliasSpan.end,
-      priority: 2,
-      replacement: _encodeYamlFlowValue(materialized),
-    ));
-    return (matched: matched, modified: modified);
-  }
-
-  var matched = 0;
-  var modified = 0;
-  var seqCursor = listStart.clamp(0, yamlContent.length);
-  final isFlowList = proxiesNode.style == CollectionStyle.FLOW;
-
-  for (final item in proxiesNode.nodes) {
-    if (item is! YamlMap) {
-      if (item.span.end.offset >= listStart &&
-          item.span.end.offset <= listEnd) {
-        if (item.span.end.offset > seqCursor) {
-          seqCursor = item.span.end.offset;
-        }
-      }
-      continue;
-    }
-    final itemStart = item.span.start.offset;
-    final itemEnd = item.span.end.offset;
-    final isNodeAlias =
-        !seenMaps.add(item) || itemStart < listStart || itemEnd > listEnd;
-
-    if (isNodeAlias) {
-      final aliasSpan = _findNextSequenceAliasToken(
-        yamlContent,
-        seqCursor,
-        listEnd.clamp(0, yamlContent.length),
-        isFlowList: isFlowList,
-      );
-      if (aliasSpan != null) {
-        seqCursor = aliasSpan.end;
-      }
-      final desired = _desiredEntriesForProxy(
-        item,
-        entriesByProtocol,
-        hysteriaSpeedByProtocol,
-      );
-      if (desired == null) {
-        continue;
-      }
-      matched++;
-      if (aliasSpan == null) {
-        continue;
-      }
-      final plain = _yamlNodeToPlain(item);
-      if (plain is! Map<String, dynamic>) {
-        continue;
-      }
-      final applied = _applyDesiredToPlainMap(plain, desired);
-      if (applied.changed) {
-        edits.add((
-          start: aliasSpan.start,
-          end: aliasSpan.end,
-          priority: 2,
-          replacement: _encodeYamlFlowValue(applied.map),
-        ));
-        modified++;
-      }
-      continue;
-    }
-
-    if (itemEnd > seqCursor) {
-      seqCursor = itemEnd;
-    }
-    final desired = _desiredEntriesForProxy(
-      item,
-      entriesByProtocol,
-      hysteriaSpeedByProtocol,
-    );
-    if (desired == null) {
-      continue;
-    }
-    matched++;
-    final toInsert = <String, String>{};
-    var nodeChanged = false;
-    for (final MapEntry(:key, :value) in desired.entries) {
-      final existingEntries = _findDirectEntries(item, key);
-      if (existingEntries.isEmpty) {
-        toInsert[key] = value;
-        continue;
-      }
-      for (final existingEntry in existingEntries) {
-        final edit = _buildValueReplacementEdit(
-          yamlContent: yamlContent,
-          entry: existingEntry,
-          itemStart: itemStart,
-          itemEnd: itemEnd,
-          inFlowMap: item.style == CollectionStyle.FLOW,
-          value: value,
-        );
-        if (edit != null) {
-          edits.add(edit);
-          nodeChanged = true;
-        }
-      }
-    }
-
-    if (toInsert.isNotEmpty) {
-      final insertEdit = item.style == CollectionStyle.FLOW
-          ? _buildFlowInsertEdit(yamlContent, item, toInsert)
-          : _buildBlockInsertEdit(yamlContent, item, toInsert, eol);
-      if (insertEdit != null) {
-        edits.add(insertEdit);
-        nodeChanged = true;
-      }
-    }
-
-    if (nodeChanged) {
-      modified++;
-    }
-  }
-  return (matched: matched, modified: modified);
-}
-
-Map<String, String>? _desiredEntriesForProxy(
-  YamlMap item,
-  Map<String, Map<String, String>> entriesByProtocol,
-  Map<String, Map<String, String>> hysteriaSpeedByProtocol,
-) {
-  final nameNode = _findDirectValueNode(item, 'name');
-  if (nameNode is YamlScalar &&
-      nameNode.value is String &&
-      nameNode.value.toString().trim().startsWith(_derivedChainPrefix)) {
-    return null;
-  }
-  final type = _resolveProxyType(item, <YamlMap>{});
-  final baseEntries = type == null ? null : entriesByProtocol[type];
-  if (type == null || baseEntries == null) {
-    return null;
-  }
-  final desired = Map<String, String>.from(baseEntries);
-  if (type == ProtocolParamType.hysteria.yamlValue) {
-    final speeds = hysteriaSpeedByProtocol[type];
-    if (speeds != null) {
-      if (speeds['up'] != null && _hasEffectiveKey(item, 'up-speed')) {
-        desired['up-speed'] = speeds['up']!;
-      }
-      if (speeds['down'] != null && _hasEffectiveKey(item, 'down-speed')) {
-        desired['down-speed'] = speeds['down']!;
-      }
-    }
-  }
-  return desired;
-}
-
-({Map<String, dynamic> map, bool changed}) _applyDesiredToPlainMap(
-  Map<String, dynamic> plain,
-  Map<String, String> desired,
-) {
-  final next = Map<String, dynamic>.from(plain);
-  var changed = false;
-  for (final MapEntry(:key, :value) in desired.entries) {
-    final parsed = _parsePlainOverrideScalar(value);
-    final matchingKeys = [
-      for (final existingKey in next.keys)
-        if (normalizeProtocolYamlKey(existingKey.toString()) == key)
-          existingKey,
-    ];
-    if (matchingKeys.isEmpty) {
-      next[key] = parsed;
-      changed = true;
-      continue;
-    }
-    for (final existingKey in matchingKeys) {
-      if (next[existingKey] != parsed) {
-        next[existingKey] = parsed;
-        changed = true;
-      }
-    }
-  }
-  return (map: next, changed: changed);
-}
-
-dynamic _parsePlainOverrideScalar(String value) {
-  if (value == 'true') {
-    return true;
-  }
-  if (value == 'false') {
-    return false;
-  }
-  return int.tryParse(value) ?? value;
-}
-
-_TextEdit? _buildValueReplacementEdit({
-  required String yamlContent,
-  required _YamlEntry entry,
-  required int itemStart,
-  required int itemEnd,
-  required bool inFlowMap,
-  required String value,
-}) {
-  final keyNode = entry.key;
-  final keyEnd = keyNode?.span.end.offset ?? itemStart;
-  final existing = entry.value;
-  var start = existing.span.start.offset;
-  var end = existing.span.end.offset;
-
-  final isKeyInside =
-      keyNode != null &&
-      keyNode.span.start.offset >= itemStart &&
-      keyEnd <= itemEnd;
-  final isValueAlias =
-      start < itemStart || end > itemEnd || (isKeyInside && start < keyEnd);
-
-  if (isValueAlias && isKeyInside) {
-    final aliasSpan = _findAliasTokenAfterColon(
-      yamlContent,
-      keyEnd,
-      itemEnd,
-      inFlow: inFlowMap,
-    );
-    if (aliasSpan == null) {
-      return null;
-    }
-    return (
-      start: aliasSpan.start,
-      end: aliasSpan.end,
-      priority: 1,
-      replacement: value,
-    );
-  }
-  if (isValueAlias) {
-    return null;
-  }
-
-  if (existing is YamlScalar && existing.value == null && start == end) {
-    final colon = yamlContent.indexOf(':', keyEnd);
-    if (colon != -1 && colon <= itemEnd) {
-      start = colon + 1;
-      end = colon + 1;
-    }
-  } else if (existing is YamlScalar &&
-      (existing.style == ScalarStyle.LITERAL ||
-          existing.style == ScalarStyle.FOLDED)) {
-    while (end > start) {
-      final ch = yamlContent.codeUnitAt(end - 1);
-      if (ch == 0x0A || ch == 0x0D) {
-        end--;
-      } else {
-        break;
-      }
-    }
-  }
-
-  final currentText = yamlContent.substring(start, end);
-  if (existing is YamlScalar &&
-      existing.style == ScalarStyle.PLAIN &&
-      currentText == value) {
-    return null;
-  }
-  return (
-    start: start,
-    end: end,
-    priority: 1,
-    replacement: _formatScalarReplacement(yamlContent, start, end, value),
-  );
-}
-
-List<_YamlEntry> _findDirectEntries(YamlMap map, String canonicalKey) {
-  final matches = <_YamlEntry>[];
+YamlNode? _findDirectValueNode(YamlMap map, String canonicalKey) {
   for (final entry in map.nodes.entries) {
     final rawKey = entry.key;
     final keyValue = rawKey is YamlNode ? rawKey.value : rawKey;
     if (keyValue != null &&
         normalizeProtocolYamlKey(keyValue.toString()) == canonicalKey) {
-      matches.add((
-        key: rawKey is YamlNode ? rawKey : null,
-        value: entry.value,
-      ));
-    }
-  }
-  return matches;
-}
-
-_YamlEntry? _findDirectEntry(YamlMap map, String canonicalKey) {
-  final matches = _findDirectEntries(map, canonicalKey);
-  return matches.isEmpty ? null : matches.first;
-}
-
-YamlNode? _findDirectValueNode(YamlMap map, String canonicalKey) {
-  return _findDirectEntry(map, canonicalKey)?.value;
-}
-
-bool _hasEffectiveKey(
-  YamlMap map,
-  String canonicalKey, [
-  Set<YamlMap>? visited,
-]) {
-  final seen = visited ?? Set<YamlMap>.identity();
-  if (!seen.add(map)) {
-    return false;
-  }
-  if (_findDirectEntries(map, canonicalKey).isNotEmpty) {
-    return true;
-  }
-  final merged = _findDirectValueNode(map, '<<');
-  if (merged is YamlMap) {
-    return _hasEffectiveKey(merged, canonicalKey, seen);
-  }
-  if (merged is YamlList) {
-    for (final item in merged.nodes) {
-      if (item is YamlMap && _hasEffectiveKey(item, canonicalKey, seen)) {
-        return true;
-      }
-    }
-  }
-  return false;
-}
-
-String? _resolveProxyType(YamlMap map, Set<YamlMap> visited) {
-  if (!visited.add(map)) {
-    return null;
-  }
-  final direct = _findDirectValueNode(map, 'type');
-  if (direct is YamlScalar && direct.value != null) {
-    final normalized = direct.value.toString().trim().toLowerCase();
-    if (normalized.isNotEmpty) {
-      return normalized;
-    }
-  }
-  final merged = _findDirectValueNode(map, '<<');
-  if (merged is YamlMap) {
-    return _resolveProxyType(merged, visited);
-  }
-  if (merged is YamlList) {
-    for (final item in merged.nodes) {
-      if (item is YamlMap) {
-        final resolved = _resolveProxyType(item, visited);
-        if (resolved != null) {
-          return resolved;
-        }
-      }
+      return entry.value;
     }
   }
   return null;
@@ -1431,297 +1322,4 @@ dynamic _yamlNodeToPlain(YamlNode node, [Set<YamlMap>? activeMerges]) {
     return result;
   }
   return node.value;
-}
-
-String _encodeYamlFlowValue(dynamic value) {
-  if (value == null) {
-    return 'null';
-  }
-  if (value is bool || value is num) {
-    return '$value';
-  }
-  if (value is String) {
-    return json.encode(value);
-  }
-  if (value is List) {
-    return '[${value.map(_encodeYamlFlowValue).join(', ')}]';
-  }
-  if (value is Map) {
-    final pairs = <String>[];
-    for (final entry in value.entries) {
-      final key = _encodeYamlFlowKey(entry.key.toString());
-      final encoded = _encodeYamlFlowValue(entry.value);
-      pairs.add('$key: $encoded');
-    }
-    return '{${pairs.join(', ')}}';
-  }
-  return json.encode(value.toString());
-}
-
-String _encodeYamlFlowKey(String key) {
-  return _safeBareKey.hasMatch(key) ? key : json.encode(key);
-}
-
-({int start, int end})? _findAliasTokenAfterColon(
-  String source,
-  int keyEnd,
-  int limit, {
-  required bool inFlow,
-}) {
-  final clampedLimit = limit.clamp(0, source.length);
-  final colon = source.indexOf(':', keyEnd.clamp(0, clampedLimit));
-  if (colon == -1 || colon >= clampedLimit) {
-    return null;
-  }
-  var i = colon + 1;
-  while (i < clampedLimit) {
-    final ch = source.codeUnitAt(i);
-    if (ch == 0x20 || ch == 0x09) {
-      i++;
-    } else {
-      break;
-    }
-  }
-  if (i >= clampedLimit || source.codeUnitAt(i) != 0x2A) {
-    return null;
-  }
-  final start = i;
-  i++;
-  while (i < clampedLimit) {
-    final ch = source.codeUnitAt(i);
-    final isEnd =
-        ch == 0x20 ||
-        ch == 0x09 ||
-        ch == 0x0A ||
-        ch == 0x0D ||
-        ch == 0x23 ||
-        (inFlow && (ch == 0x2C || ch == 0x7D || ch == 0x5D));
-    if (isEnd) {
-      break;
-    }
-    i++;
-  }
-  return i > start + 1 ? (start: start, end: i) : null;
-}
-
-({int start, int end})? _findNextSequenceAliasToken(
-  String source,
-  int start,
-  int limit, {
-  required bool isFlowList,
-}) {
-  final clampedLimit = limit.clamp(0, source.length);
-  var i = start.clamp(0, clampedLimit);
-  var inComment = false;
-  var inSingle = false;
-  var inDouble = false;
-  var escaped = false;
-  while (i < clampedLimit) {
-    final ch = source.codeUnitAt(i);
-    if (inComment) {
-      if (ch == 0x0A || ch == 0x0D) {
-        inComment = false;
-      }
-      i++;
-      continue;
-    }
-    if (inSingle) {
-      if (ch == 0x27) {
-        if (i + 1 < clampedLimit && source.codeUnitAt(i + 1) == 0x27) {
-          i += 2;
-          continue;
-        }
-        inSingle = false;
-      }
-      i++;
-      continue;
-    }
-    if (inDouble) {
-      if (escaped) {
-        escaped = false;
-      } else if (ch == 0x5C) {
-        escaped = true;
-      } else if (ch == 0x22) {
-        inDouble = false;
-      }
-      i++;
-      continue;
-    }
-    if (ch == 0x23) {
-      inComment = true;
-      i++;
-      continue;
-    }
-    if (ch == 0x27) {
-      inSingle = true;
-      i++;
-      continue;
-    }
-    if (ch == 0x22) {
-      inDouble = true;
-      i++;
-      continue;
-    }
-    if (ch == 0x2A) {
-      final tokenStart = i;
-      var j = i + 1;
-      while (j < clampedLimit) {
-        final next = source.codeUnitAt(j);
-        final isEnd =
-            next == 0x20 ||
-            next == 0x09 ||
-            next == 0x0A ||
-            next == 0x0D ||
-            next == 0x23 ||
-            (isFlowList && (next == 0x2C || next == 0x5D || next == 0x7D));
-        if (isEnd) {
-          break;
-        }
-        j++;
-      }
-      if (j > tokenStart + 1) {
-        return (start: tokenStart, end: j);
-      }
-    }
-    i++;
-  }
-  return null;
-}
-
-String _formatScalarReplacement(
-  String source,
-  int start,
-  int end,
-  String value,
-) {
-  final needsLeadingSpace =
-      start == end && start > 0 && source.codeUnitAt(start - 1) == 0x3A;
-  final needsTrailingSpace =
-      end < source.length && source.codeUnitAt(end) == 0x23;
-  final prefix = needsLeadingSpace ? ' ' : '';
-  final suffix = needsTrailingSpace ? ' ' : '';
-  return '$prefix$value$suffix';
-}
-
-_TextEdit? _buildBlockInsertEdit(
-  String source,
-  YamlMap map,
-  Map<String, String> toInsert,
-  String eol,
-) {
-  if (map.nodes.isEmpty) {
-    return null;
-  }
-  final firstKey = map.nodes.keys.first;
-  final indentCount = firstKey is YamlNode ? firstKey.span.start.column : 2;
-  final indent = ' ' * indentCount;
-  final block = [
-    for (final entry in toInsert.entries) '$indent${entry.key}: ${entry.value}',
-  ].join(eol);
-
-  var insertPos = map.span.start.offset;
-  final mapEnd = map.span.end.offset;
-  for (final entry in map.nodes.entries) {
-    final rawKey = entry.key;
-    if (rawKey is YamlNode &&
-        rawKey.span.end.offset <= mapEnd &&
-        rawKey.span.end.offset > insertPos) {
-      insertPos = rawKey.span.end.offset;
-    }
-    if (entry.value.span.end.offset <= mapEnd &&
-        entry.value.span.end.offset > insertPos) {
-      insertPos = entry.value.span.end.offset;
-    }
-  }
-  insertPos = insertPos.clamp(0, source.length);
-  final alreadyAtLineStart =
-      insertPos > 0 &&
-      (source.codeUnitAt(insertPos - 1) == 0x0A ||
-          source.codeUnitAt(insertPos - 1) == 0x0D);
-  if (!alreadyAtLineStart) {
-    while (insertPos < source.length &&
-        source.codeUnitAt(insertPos) != 0x0A &&
-        source.codeUnitAt(insertPos) != 0x0D) {
-      insertPos++;
-    }
-    if (insertPos >= source.length) {
-      return (
-        start: source.length,
-        end: source.length,
-        priority: 0,
-        replacement: '$eol$block',
-      );
-    }
-    if (source.codeUnitAt(insertPos) == 0x0D &&
-        insertPos + 1 < source.length &&
-        source.codeUnitAt(insertPos + 1) == 0x0A) {
-      insertPos += 2;
-    } else {
-      insertPos += 1;
-    }
-  }
-  return (
-    start: insertPos,
-    end: insertPos,
-    priority: 0,
-    replacement: '$block$eol',
-  );
-}
-
-_TextEdit? _buildFlowInsertEdit(
-  String source,
-  YamlMap map,
-  Map<String, String> toInsert,
-) {
-  final endOffset = map.span.end.offset.clamp(0, source.length);
-  final closeBrace = source.lastIndexOf('}', endOffset - 1);
-  if (closeBrace < map.span.start.offset) {
-    return null;
-  }
-  var needsComma = false;
-  if (map.nodes.isNotEmpty) {
-    var lastEntryEnd = map.span.start.offset;
-    for (final entry in map.nodes.entries) {
-      final rawKey = entry.key;
-      if (rawKey is YamlNode &&
-          rawKey.span.end.offset <= closeBrace &&
-          rawKey.span.end.offset > lastEntryEnd) {
-        lastEntryEnd = rawKey.span.end.offset;
-      }
-      if (entry.value.span.end.offset <= closeBrace &&
-          entry.value.span.end.offset > lastEntryEnd) {
-        lastEntryEnd = entry.value.span.end.offset;
-      }
-    }
-    needsComma = !_hasCommaOutsideComments(source, lastEntryEnd, closeBrace);
-  }
-  final pairs = [
-    for (final entry in toInsert.entries) '${entry.key}: ${entry.value}',
-  ].join(', ');
-  final separator = needsComma ? ', ' : '';
-  return (
-    start: closeBrace,
-    end: closeBrace,
-    priority: 0,
-    replacement: '$separator$pairs',
-  );
-}
-
-bool _hasCommaOutsideComments(String source, int start, int limit) {
-  var inComment = false;
-  for (var i = start; i < limit; i++) {
-    final ch = source.codeUnitAt(i);
-    if (inComment) {
-      if (ch == 0x0A || ch == 0x0D) {
-        inComment = false;
-      }
-      continue;
-    }
-    if (ch == 0x23) {
-      inComment = true;
-    } else if (ch == 0x2C) {
-      return true;
-    }
-  }
-  return false;
 }

@@ -340,3 +340,98 @@ class MetaChip extends StatelessWidget {
     );
   }
 }
+
+class PillChoiceOption<T> {
+  final T value;
+  final String label;
+  final bool isDestructive;
+
+  const PillChoiceOption({
+    required this.value,
+    required this.label,
+    this.isDestructive = false,
+  });
+}
+
+class PillChoiceGroup<T> extends StatelessWidget {
+  final List<PillChoiceOption<T>> options;
+  final T selected;
+  final ValueChanged<T>? onSelected;
+  final WrapAlignment alignment;
+
+  const PillChoiceGroup({
+    super.key,
+    required this.options,
+    required this.selected,
+    required this.onSelected,
+    this.alignment = WrapAlignment.start,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      alignment: alignment,
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        for (final option in options)
+          _PillChoiceButton(
+            label: option.label,
+            isSelected: selected == option.value,
+            isDestructive: option.isDestructive,
+            onTap: onSelected == null ? null : () => onSelected!(option.value),
+          ),
+      ],
+    );
+  }
+}
+
+class _PillChoiceButton extends StatelessWidget {
+  final String label;
+  final bool isSelected;
+  final bool isDestructive;
+  final VoidCallback? onTap;
+
+  const _PillChoiceButton({
+    required this.label,
+    required this.isSelected,
+    required this.isDestructive,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final bgColor = isSelected
+        ? (isDestructive
+              ? colorScheme.errorContainer
+              : colorScheme.primaryContainer)
+        : colorScheme.surfaceContainerHighest;
+    final fgColor = isSelected
+        ? (isDestructive
+              ? colorScheme.onErrorContainer
+              : colorScheme.onPrimaryContainer)
+        : colorScheme.onSurfaceVariant;
+    final enabled = onTap != null;
+    return Opacity(
+      opacity: enabled ? 1 : 0.45,
+      child: DecoratedBox(
+        decoration: ShapeDecoration(color: bgColor, shape: AppShape.full),
+        child: Material(
+          color: Colors.transparent,
+          child: InkWell(
+            customBorder: AppShape.full,
+            onTap: onTap,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Text(
+                label,
+                style: context.textTheme.labelMedium?.copyWith(color: fgColor),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

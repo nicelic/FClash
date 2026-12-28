@@ -361,9 +361,9 @@ void main() {
     );
   });
 
-  group('protocol param overrides and content sync', () {
+  group('protocol param and outbound overrides (runtime master)', () {
     test(
-      'save applies to plaintext file even with ageSecretKey, delete only removes DB row, and replace replays overrides',
+      'keeps disk YAML untouched across save, replace, and delete while updating DB',
       () async {
         const profile = Profile(
           id: 300,
@@ -393,7 +393,7 @@ proxies:
                 'type': 'hysteria2',
                 'server': 'a.example.com',
                 'port': 443,
-                'up': '80 Mbps',
+                'up': '10 Mbps',
               },
             ],
           },
@@ -414,24 +414,22 @@ proxies:
         expect(saved.matched, 1);
         expect(saved.modified, 1);
         final afterSave = await File(profilePath).readAsString();
-        expect(afterSave, contains('# up: 1 Mbps'));
-        expect(afterSave, contains('up: 80 Mbps'));
+        expect(afterSave, initialYaml);
 
-        await action.replaceProfileContent(
-          profile: profile,
-          fileData: Uint8List.fromList(
-            utf8.encode('''
+        const replacedYaml = '''
 proxies:
   - name: hy2-a
     type: hysteria2
     server: a.example.com
     port: 443
     up: 20 Mbps
-'''),
-          ),
+''';
+        await action.replaceProfileContent(
+          profile: profile,
+          fileData: Uint8List.fromList(utf8.encode(replacedYaml)),
         );
         final afterReplace = await File(profilePath).readAsString();
-        expect(afterReplace, contains('up: 80 Mbps'));
+        expect(afterReplace, replacedYaml);
 
         await action.deleteProtocolParamOverride(rule);
         expect(
@@ -439,12 +437,12 @@ proxies:
           isEmpty,
         );
         final afterDelete = await File(profilePath).readAsString();
-        expect(afterDelete, contains('up: 80 Mbps'));
+        expect(afterDelete, replacedYaml);
       },
     );
 
     test(
-      'saveProtocolParamOverride returns profileUnavailable for missing or custom profile',
+      'supports custom profiles, outbound override binding, and rejects missing profile',
       () async {
         const custom = Profile(
           id: 302,
@@ -452,7 +450,20 @@ proxies:
           label: 'Custom',
           autoUpdateDuration: defaultUpdateDuration,
         );
-        final container = buildContainer([custom]);
+        const other = Profile(
+          id: 305,
+          type: ProfileType.file,
+          label: 'Other',
+          autoUpdateDuration: defaultUpdateDuration,
+        );
+        await testDatabase.profilesDao.putAll([
+          custom.toCompanion(0),
+          other.toCompanion(1),
+        ]);
+        when(
+          () => core.validateProxies(any()),
+        ).thenAnswer((_) async => const []);
+        final container = buildContainer([custom, other]);
         final action = container.read(profilesActionProvider.notifier);
 
         final customRes = await action.saveProtocolParamOverride(
@@ -462,7 +473,7 @@ proxies:
             protocol: ProtocolParamType.shadowquic,
           ),
         );
-        expect(customRes.status, ProtocolParamSaveStatus.profileUnavailable);
+        expect(customRes.status, ProtocolParamSaveStatus.providerRefreshed);
 
         final missingRes = await action.saveProtocolParamOverride(
           ProtocolParamOverride.defaultFor(
@@ -472,6 +483,36 @@ proxies:
           ),
         );
         expect(missingRes.status, ProtocolParamSaveStatus.profileUnavailable);
+
+        final outboundRes = await action.saveOutboundOverride(
+          302,
+          const OutboundOverride(
+            udp: true,
+            udpOverTcp: false,
+            smux: SmuxOverride(
+              enabled: true,
+              protocol: 'smux',
+              maxConnections: 2,
+            ),
+          ),
+        );
+        expect(outboundRes.status, ProtocolParamSaveStatus.providerRefreshed);
+        expect(
+          container.read(profilesProvider).getProfile(302)?.overrides.outbound,
+          const OutboundOverride(
+            udp: true,
+            udpOverTcp: false,
+            smux: SmuxOverride(
+              enabled: true,
+              protocol: 'smux',
+              maxConnections: 2,
+            ),
+          ),
+        );
+        expect(
+          container.read(profilesProvider).getProfile(305)?.overrides.outbound,
+          const OutboundOverride(),
+        );
       },
     );
   });

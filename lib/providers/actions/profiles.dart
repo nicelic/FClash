@@ -13,6 +13,12 @@ typedef ProtocolParamSaveResult = ({
   int modified,
 });
 
+typedef OutboundOverrideSaveResult = ({
+  ProtocolParamSaveStatus status,
+  int matched,
+  int modified,
+});
+
 typedef _RemoteMemberResult = ({
   int index,
   ProfileGroupMember member,
@@ -288,30 +294,6 @@ class ProfilesAction extends _$ProfilesAction {
         ref.read(profilesProvider.notifier).put(profile);
         final newProfile = await profile.update(
           validate: (path, key) => _core.validateProfile(path, key),
-          transformYaml: (yaml) async {
-            final paramOverrides = await database.protocolParamOverridesDao
-                .query(profile.id)
-                .get();
-            if (paramOverrides.isEmpty) {
-              return yaml;
-            }
-            return _applyProtocolParamOverridesToYaml(
-              profile.id,
-              yaml,
-              paramOverrides,
-            );
-          },
-          validatePatchedPath: (tempPath) async {
-            final paramOverrides = await database.protocolParamOverridesDao
-                .query(profile.id)
-                .get();
-            if (paramOverrides.isNotEmpty) {
-              await _validatePatchedProxiesForOverrides(
-                tempPath,
-                paramOverrides,
-              );
-            }
-          },
         );
         if (!_profileExists(profile.id)) {
           await File(
@@ -1107,33 +1089,40 @@ class ProfilesAction extends _$ProfilesAction {
     return true;
   }
 
-  Future<String> _applyProtocolParamOverridesToYaml(
-    int profileId,
-    String rawYaml,
-    List<ProtocolParamOverride> overrides,
+  Future<Map<String, dynamic>> _loadRawConfigForNodeOverrides(
+    Profile profile,
   ) async {
-    if (overrides.isEmpty) {
-      return rawYaml;
+    if (profile.type == ProfileType.custom) {
+      final appProxies = await database.customProxiesDao.query().get();
+      final proxyDialers = {
+        for (final dialer
+            in await database.proxyDialersDao.query(profile.id).get())
+          dialer.proxyId: dialer.target,
+      };
+      final proxyGroups = await database.proxyGroupsDao.query(profile.id).get();
+      return {
+        'proxies': appProxiesPayload(
+          appProxies,
+          dialers: proxyDialers,
+          groups: proxyGroups,
+        ),
+      };
     }
-    final patched = await tryPatchYamlProtocolParamsTask((
-      yaml: rawYaml,
-      overrides: overrides,
-    ));
-    if (patched == null) {
-      throw MessageException(currentAppLocalizations.protocolParamsYamlInvalid);
+    final filePath = await appPath.getProfilePath(profile.id.toString());
+    if (!await File(filePath).exists()) {
+      throw MessageException(currentAppLocalizations.protocolParamsFileMissing);
     }
-    return patched.yaml;
+    return _core.getConfig(profile.id);
   }
 
-  Future<void> _validatePatchedProxiesForOverrides(
-    String yamlPath,
+  Future<void> _validatePatchedProtocolProxies(
+    Map<String, dynamic> patchedConfig,
     List<ProtocolParamOverride> overrides,
   ) async {
     final protocols = {for (final item in overrides) item.protocol.yamlValue};
     if (protocols.isEmpty) {
       return;
     }
-    final config = await _core.getConfigAtPath(yamlPath);
     final candidates = <Map<String, dynamic>>[];
     void collect(dynamic rawList) {
       if (rawList is! List) {
@@ -1154,15 +1143,15 @@ class ProfilesAction extends _$ProfilesAction {
       }
     }
 
-    final proxiesKey = findProtocolMapKeyNormalized(config, 'proxies');
+    final proxiesKey = findProtocolMapKeyNormalized(patchedConfig, 'proxies');
     if (proxiesKey != null) {
-      collect(config[proxiesKey]);
+      collect(patchedConfig[proxiesKey]);
     }
     final providersKey = findProtocolMapKeyNormalized(
-      config,
+      patchedConfig,
       'proxy-providers',
     );
-    final providers = providersKey == null ? null : config[providersKey];
+    final providers = providersKey == null ? null : patchedConfig[providersKey];
     if (providers is Map) {
       for (final value in providers.values) {
         if (value is! Map) {
@@ -1213,24 +1202,10 @@ class ProfilesAction extends _$ProfilesAction {
         savedProfile = merged;
         return;
       }
-      final paramOverrides = await database.protocolParamOverridesDao
-          .query(profile.id)
-          .get();
       final saved = await merged.saveFile(
         fileData,
         validate: (path, key) => _core.validateProfile(path, key),
         saveRawBaseline: merged.type == ProfileType.file,
-        transformYaml: paramOverrides.isEmpty
-            ? null
-            : (yaml) => _applyProtocolParamOverridesToYaml(
-                profile.id,
-                yaml,
-                paramOverrides,
-              ),
-        validatePatchedPath: paramOverrides.isEmpty
-            ? null
-            : (tempPath) =>
-                  _validatePatchedProxiesForOverrides(tempPath, paramOverrides),
       );
       if (!_profileExists(profile.id)) {
         return;
@@ -1253,64 +1228,24 @@ class ProfilesAction extends _$ProfilesAction {
     var shouldProceed = false;
     var matched = 0;
     var modified = 0;
-    String? previousYaml;
     ProtocolParamOverride? previousRule;
     ProtocolParamOverride? savedRule;
-    var fileChanged = false;
     var isCurrentAtSave = false;
 
     await _runProfileExclusive(profileId, () async {
       final profile = ref.read(profilesProvider).getProfile(profileId);
-      if (profile == null || profile.type == ProfileType.custom) {
+      if (profile == null) {
         return;
       }
-      final filePath = await appPath.getProfilePath(profileId.toString());
-      final profileFile = File(filePath);
-      if (!await profileFile.exists()) {
-        throw MessageException(
-          currentAppLocalizations.protocolParamsFileMissing,
-        );
-      }
-      // Check actual on-disk header rather than profile.ageSecretKey so
-      // decrypted URL profiles and plaintext group profiles remain editable.
-      if (await profileFile.isAgeEncrypted) {
-        throw MessageException(
-          currentAppLocalizations.protocolParamsAgeUnsupported,
-        );
-      }
-      final rawYaml = await readTextFileTask(filePath);
-      if (rawYaml == null) {
-        throw MessageException(
-          currentAppLocalizations.protocolParamsFileMissing,
-        );
-      }
-      final patched = await tryPatchYamlProtocolParamsTask((
-        yaml: rawYaml,
-        overrides: [item],
+      final rawConfig = await _loadRawConfigForNodeOverrides(profile);
+      final patched = await applyNodeOverridesToConfigTask((
+        rawConfig: rawConfig,
+        protocolOverrides: [item],
+        outboundOverride: const OutboundOverride(),
       ));
-      if (patched == null) {
-        throw MessageException(
-          currentAppLocalizations.protocolParamsYamlInvalid,
-        );
-      }
-      fileChanged = patched.yaml != rawYaml;
-      if (fileChanged) {
-        final tempPath = await appPath.tempFilePath;
-        final tempFile = File(tempPath);
-        try {
-          await tempFile.safeWriteAsString(patched.yaml);
-          final message = await _core.validateConfig(tempPath);
-          if (message.isNotEmpty) {
-            throw MessageException(message);
-          }
-          await _validatePatchedProxiesForOverrides(tempPath, [item]);
-        } finally {
-          await tempFile.safeDelete();
-        }
-        if (!_profileExists(profileId)) {
-          return;
-        }
-        await profileFile.writeAsStringAtomically(patched.yaml);
+      await _validatePatchedProtocolProxies(patched.config, [item]);
+      if (!_profileExists(profileId)) {
+        return;
       }
       final existing = await database.protocolParamOverridesDao
           .query(profileId)
@@ -1334,27 +1269,10 @@ class ProfilesAction extends _$ProfilesAction {
         profileId: profileId,
         order: order,
       );
-      try {
-        if (!_profileExists(profileId)) {
-          if (fileChanged) {
-            await profileFile.safeDelete();
-          }
-          return;
-        }
-        await database.protocolParamOverridesDao.put(saved);
-      } catch (_) {
-        if (fileChanged && _profileExists(profileId)) {
-          await profileFile.writeAsStringAtomically(rawYaml);
-        }
-        rethrow;
-      }
-      previousYaml = rawYaml;
+      await database.protocolParamOverridesDao.put(saved);
       savedRule = saved;
-      matched = patched.matchedProxies;
-      modified = patched.modifiedProxies;
-      if (fileChanged) {
-        _markProfileContentChanged(profileId);
-      }
+      matched = patched.matched;
+      modified = patched.modified;
       isCurrentAtSave = profileId == ref.read(currentProfileIdProvider);
       shouldProceed = true;
     });
@@ -1382,16 +1300,11 @@ class ProfilesAction extends _$ProfilesAction {
         if (!_profileExists(profileId)) {
           return;
         }
-        if (fileChanged && previousYaml != null) {
-          final filePath = await appPath.getProfilePath(profileId.toString());
-          await File(filePath).writeAsStringAtomically(previousYaml!);
-        }
         if (previousRule != null) {
           await database.protocolParamOverridesDao.put(previousRule!);
         } else {
           await database.protocolParamOverridesDao.del(savedRule!.id);
         }
-        _markProfileContentChanged(profileId);
       });
       await _reloadOrRefreshProfile(profileId, silence: true);
       return (
@@ -1411,12 +1324,100 @@ class ProfilesAction extends _$ProfilesAction {
     );
   }
 
-  // Intentional: deleting an override rule only removes the DB row; existing
-  // YAML values remain untouched and no hot-reload is triggered.
-  Future<void> deleteProtocolParamOverride(ProtocolParamOverride item) {
-    return _runProfileExclusive(item.profileId, () async {
+  Future<void> deleteProtocolParamOverride(ProtocolParamOverride item) async {
+    await _runProfileExclusive(item.profileId, () async {
       await database.protocolParamOverridesDao.del(item.id);
     });
+    await _reloadOrRefreshProfile(item.profileId, silence: true);
+  }
+
+  Future<OutboundOverrideSaveResult> saveOutboundOverride(
+    int profileId,
+    OutboundOverride next,
+  ) async {
+    final normalized = normalizeOutboundOverride(next);
+    var shouldProceed = false;
+    var matched = 0;
+    var modified = 0;
+    OutboundOverride? previous;
+    var isCurrentAtSave = false;
+
+    await _runProfileExclusive(profileId, () async {
+      final profile = ref.read(profilesProvider).getProfile(profileId);
+      if (profile == null) {
+        return;
+      }
+      previous = profile.overrides.outbound;
+      if (normalized.isActive) {
+        final rawConfig = await _loadRawConfigForNodeOverrides(profile);
+        final applied = await applyNodeOverridesToConfigTask((
+          rawConfig: rawConfig,
+          protocolOverrides: const [],
+          outboundOverride: normalized,
+        ));
+        matched = applied.matched;
+        modified = applied.modified;
+      }
+      if (!_profileExists(profileId)) {
+        return;
+      }
+      ref.read(profilesProvider.notifier).updateProfile(
+        profileId,
+        (state) => state.copyWith(
+          overrides: state.overrides.copyWith(outbound: normalized),
+        ),
+      );
+      isCurrentAtSave = profileId == ref.read(currentProfileIdProvider);
+      shouldProceed = true;
+    });
+
+    if (!shouldProceed) {
+      return (
+        status: ProtocolParamSaveStatus.profileUnavailable,
+        matched: 0,
+        modified: 0,
+      );
+    }
+
+    if (isCurrentAtSave) {
+      final reloaded = await ref
+          .read(setupActionProvider.notifier)
+          .applyProfileNow(force: true);
+      if (reloaded) {
+        return (
+          status: ProtocolParamSaveStatus.applied,
+          matched: matched,
+          modified: modified,
+        );
+      }
+      final rollbackValue = previous ?? const OutboundOverride();
+      await _runProfileExclusive(profileId, () async {
+        if (!_profileExists(profileId)) {
+          return;
+        }
+        ref.read(profilesProvider.notifier).updateProfile(
+          profileId,
+          (state) => state.copyWith(
+            overrides: state.overrides.copyWith(outbound: rollbackValue),
+          ),
+        );
+      });
+      await _reloadOrRefreshProfile(profileId, silence: true);
+      return (
+        status: ProtocolParamSaveStatus.rolledBack,
+        matched: 0,
+        modified: 0,
+      );
+    }
+
+    final refreshed = await _reloadOrRefreshProfile(profileId, silence: true);
+    return (
+      status: refreshed
+          ? ProtocolParamSaveStatus.providerRefreshed
+          : ProtocolParamSaveStatus.profileUnavailable,
+      matched: matched,
+      modified: modified,
+    );
   }
 
   Future<Profile?> ensureUrlProfileFile(Profile profile) async {
@@ -1436,27 +1437,6 @@ class ProfilesAction extends _$ProfilesAction {
       }
       final updated = await latest.checkAndUpdateAndCopy(
         validate: (path, key) => _core.validateProfile(path, key),
-        transformYaml: (yaml) async {
-          final paramOverrides = await database.protocolParamOverridesDao
-              .query(latest.id)
-              .get();
-          if (paramOverrides.isEmpty) {
-            return yaml;
-          }
-          return _applyProtocolParamOverridesToYaml(
-            latest.id,
-            yaml,
-            paramOverrides,
-          );
-        },
-        validatePatchedPath: (tempPath) async {
-          final paramOverrides = await database.protocolParamOverridesDao
-              .query(latest.id)
-              .get();
-          if (paramOverrides.isNotEmpty) {
-            await _validatePatchedProxiesForOverrides(tempPath, paramOverrides);
-          }
-        },
       );
       if (updated != null && _profileExists(latest.id)) {
         _markProfileContentChanged(latest.id);
@@ -2502,22 +2482,7 @@ class ProfilesAction extends _$ProfilesAction {
       subConfigs: subConfigs,
       subTags: subTags,
     ));
-    var mergedYaml = await encodeYamlTask(mergedConfig);
-    final paramOverrides = await database.protocolParamOverridesDao
-        .query(group.id)
-        .get();
-    if (paramOverrides.isNotEmpty) {
-      final patched = await tryPatchYamlProtocolParamsTask((
-        yaml: mergedYaml,
-        overrides: paramOverrides,
-      ));
-      if (patched == null) {
-        throw MessageException(
-          currentAppLocalizations.protocolParamsYamlInvalid,
-        );
-      }
-      mergedYaml = patched.yaml;
-    }
+    final mergedYaml = await encodeYamlTask(mergedConfig);
     final tempPath = await appPath.tempFilePath;
     final tempFile = File(tempPath);
     try {
@@ -2525,9 +2490,6 @@ class ProfilesAction extends _$ProfilesAction {
       final message = await _core.validateConfig(tempPath);
       if (message.isNotEmpty) {
         throw MessageException(message);
-      }
-      if (paramOverrides.isNotEmpty) {
-        await _validatePatchedProxiesForOverrides(tempPath, paramOverrides);
       }
       if (!isNew && !_profileExists(group.id)) {
         return group;
