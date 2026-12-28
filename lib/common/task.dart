@@ -222,7 +222,10 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
   rawConfig['external-ui-url'] = '';
   rawConfig['tcp-concurrent'] = realPatchConfig.tcpConcurrent;
   rawConfig['unified-delay'] = realPatchConfig.unifiedDelay;
-  rawConfig['ipv6'] = realPatchConfig.ipv6;
+  final coreIpv6 = realPatchConfig.ipv6;
+  if (coreIpv6 != null) {
+    rawConfig['ipv6'] = coreIpv6;
+  }
   rawConfig['log-level'] = realPatchConfig.logLevel.name;
   rawConfig['port'] = 0;
   rawConfig['socks-port'] = 0;
@@ -308,6 +311,11 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
       rawDns,
       baselineDns.overrideJson(baselineDnsOverrideKeys),
     );
+  }
+  final dnsIpv6 = realPatchConfig.dnsIpv6;
+  if (!overrides.dnsOverrideKeys.contains(DnsOverrideKey.ipv6) &&
+      dnsIpv6 != null) {
+    rawDns['ipv6'] = dnsIpv6;
   }
   rawDns = mergeDnsOverride(
     rawDns,

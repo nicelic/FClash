@@ -11,7 +11,7 @@ part 'generated/clash_config.freezed.dart';
 
 part 'generated/clash_config.g.dart';
 
-const defaultClashConfig = PatchClashConfig();
+const defaultClashConfig = PatchClashConfig(ipv6: true, dnsIpv6: false);
 
 const forcedTunDnsHijack = ['0.0.0.0:53', '[::]:53'];
 
@@ -1235,6 +1235,19 @@ Map<String, Object?> _withLegacyInterfaceNameMode(Map<String, Object?> json) {
   return {...json, 'interface-name-mode': InterfaceNameMode.custom.name};
 }
 
+Map<String, Object?> _withLegacyIpv6Defaults(Map<String, Object?> json) {
+  final hasIpv6 = json.containsKey('ipv6');
+  final hasDnsIpv6 = json.containsKey('dns-ipv6');
+  if (hasIpv6 && hasDnsIpv6) {
+    return json;
+  }
+  return {
+    ...json,
+    if (!hasIpv6) 'ipv6': true,
+    if (!hasDnsIpv6) 'dns-ipv6': false,
+  };
+}
+
 extension DnsOverrideExt on Dns {
   // toJson leaves nested models as objects; the fragment is read as plain maps.
   Map<String, Object?> get _json {
@@ -2016,7 +2029,8 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(Mode.rule) Mode mode,
     @Default(false) @JsonKey(name: 'allow-lan') bool allowLan,
     @Default(LogLevel.error) @JsonKey(name: 'log-level') LogLevel logLevel,
-    @Default(true) bool ipv6,
+    bool? ipv6,
+    @JsonKey(name: 'dns-ipv6') bool? dnsIpv6,
     @Default(FindProcessMode.always)
     @JsonKey(name: 'find-process-mode', unknownEnumValue: FindProcessMode.off)
     FindProcessMode findProcessMode,
@@ -2062,7 +2076,9 @@ abstract class PatchClashConfig with _$PatchClashConfig {
 
   factory PatchClashConfig.fromJson(Map<String, Object?> json) =>
       _$PatchClashConfigFromJson(
-        _withLegacyInterfaceNameMode(_withLegacyDnsOverrideKeys(json)),
+        _withLegacyIpv6Defaults(
+          _withLegacyInterfaceNameMode(_withLegacyDnsOverrideKeys(json)),
+        ),
       );
 
   factory PatchClashConfig.safeFormJson(Map<String, Object?>? json) {
@@ -2090,7 +2106,6 @@ extension PatchClashConfigExt on PatchClashConfig {
       findProcessMode: findProcessMode,
       mode: mode,
       logLevel: logLevel,
-      ipv6: ipv6,
       tcpConcurrent: tcpConcurrent,
       externalController: externalController,
       secret: secret,
@@ -2114,7 +2129,6 @@ extension PatchClashConfigExt on PatchClashConfig {
     interfaceName: defaultClashConfig.interfaceName,
     mode: defaultClashConfig.mode,
     logLevel: defaultClashConfig.logLevel,
-    ipv6: defaultClashConfig.ipv6,
     tcpConcurrent: defaultClashConfig.tcpConcurrent,
     externalController: defaultClashConfig.externalController,
     secret: defaultClashConfig.secret,

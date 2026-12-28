@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/dashboard/widget_metrics.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -208,16 +209,7 @@ class _Ipv6OptionsSection extends StatelessWidget {
       children: [
         generateSectionV3(
           title: appLocalizations.core,
-          items: [
-            ConfigToggleItem(
-              title: (_) => 'IPv6',
-              selector: patchClashConfigProvider.select((state) => state.ipv6),
-              onChanged: (ref, value) => ref
-                  .read(patchClashConfigProvider.notifier)
-                  .update((state) => state.copyWith(ipv6: value)),
-            ),
-          ],
-          footer: appLocalizations.ipv6Desc,
+          items: const [CoreIpv6Item(), DnsIpv6Item()],
         ),
         if (includeVpn)
           generateSectionV3(
@@ -238,35 +230,59 @@ class Ipv6Button extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final controlsVpn = includeVpn ?? system.isAndroid;
-    return _QuickSwitchCard(
-      label: 'IPv6',
-      glyph: AppGlyphs.ipv6,
-      sheetBuilder: (_) => _NetworkSheet(
-        title: 'IPv6',
-        sections: [_Ipv6OptionsSection(includeVpn: controlsVpn)],
+    final inset = DashboardWidgetMetrics.insetOf(context);
+    return SizedBox(
+      height: DashboardWidgetMetrics.heightOf(context, 1),
+      child: CommonCard(
+        radius: DashboardWidgetMetrics.radiusOf(context),
+        infoPadding: DashboardWidgetMetrics.paddingOf(
+          context,
+        ).copyWith(bottom: 0),
+        onPressed: () => showSheet(
+          context: context,
+          builder: (_) => _NetworkSheet(
+            title: 'IPv6',
+            sections: [_Ipv6OptionsSection(includeVpn: controlsVpn)],
+          ),
+        ),
+        info: const Info(label: 'IPv6', glyph: AppGlyphs.ipv6),
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            inset,
+            0,
+            inset,
+            DashboardWidgetMetrics.verticalInsetOf(context),
+          ),
+          child: Align(
+            alignment: Alignment.bottomLeft,
+            child: Consumer(
+              builder: (context, ref, _) {
+                final appLocalizations = context.appLocalizations;
+                final coreIpv6 = ref.watch(
+                  patchClashConfigProvider.select((state) => state.ipv6),
+                );
+                final isOverridden = watchDnsIpv6Overridden(ref);
+                final dnsIpv6 = isOverridden
+                    ? null
+                    : ref.watch(
+                        patchClashConfigProvider.select(
+                          (state) => state.dnsIpv6,
+                        ),
+                      );
+                return TooltipText(
+                  text: Text(
+                    'V6 ${ipv6OptionLabel(appLocalizations, value: coreIpv6)}'
+                    ' · DNS ${ipv6OptionLabel(appLocalizations, value: dnsIpv6)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.textTheme.titleSmall?.adjustSize(-2).toLight,
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
       ),
-      watchValue: (ref) {
-        final coreIpv6 = ref.watch(
-          patchClashConfigProvider.select((state) => state.ipv6),
-        );
-        if (!controlsVpn) {
-          return coreIpv6;
-        }
-        final vpnIpv6 = ref.watch(
-          vpnSettingProvider.select((state) => state.ipv6),
-        );
-        return coreIpv6 && vpnIpv6;
-      },
-      onChanged: (ref, value) {
-        ref
-            .read(patchClashConfigProvider.notifier)
-            .update((state) => state.copyWith(ipv6: value));
-        if (controlsVpn) {
-          ref
-              .read(vpnSettingProvider.notifier)
-              .update((state) => state.copyWith(ipv6: value));
-        }
-      },
     );
   }
 }

@@ -28,7 +28,7 @@ abstract class UpdateParams with _$UpdateParams {
     required FindProcessMode findProcessMode,
     required Mode mode,
     @JsonKey(name: 'log-level') required LogLevel logLevel,
-    required bool ipv6,
+    @JsonKey(includeIfNull: false) bool? ipv6,
     @JsonKey(name: 'tcp-concurrent') required bool tcpConcurrent,
     @JsonKey(name: 'external-controller')
     required ExternalControllerStatus externalController,

@@ -236,6 +236,167 @@ ConfigToggleItem _appSettingToggle({
   );
 }
 
+bool watchDnsIpv6Overridden(WidgetRef ref) {
+  final profile = ref.watch(currentProfileProvider);
+  final isCustom = profile?.type == ProfileType.custom;
+  final globalDnsOverrideKeys = ref.watch(
+    patchClashConfigProvider.select((state) => state.dnsOverrideKeys),
+  );
+  final overrideKeys = isCustom
+      ? (profile?.overrides.dnsOverrideKeys ?? const <DnsOverrideKey>{})
+      : globalDnsOverrideKeys;
+  return overrideKeys.contains(DnsOverrideKey.ipv6);
+}
+
+String ipv6OptionLabel(AppLocalizations appLocalizations, {bool? value}) {
+  return switch (value) {
+    null => appLocalizations.outboundUnset,
+    true => 'true',
+    false => 'false',
+  };
+}
+
+class CoreIpv6Item extends ConsumerWidget {
+  const CoreIpv6Item({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final selected = ref.watch(
+      patchClashConfigProvider.select((state) => state.ipv6),
+    );
+    return _TriStateIpv6Item(
+      title: 'IPv6',
+      subtitle: context.appLocalizations.ipv6Desc,
+      selected: selected,
+      enabled: true,
+      onSelected: (value) => ref
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(ipv6: value)),
+    );
+  }
+}
+
+class DnsIpv6Item extends ConsumerWidget {
+  const DnsIpv6Item({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final isOverridden = watchDnsIpv6Overridden(ref);
+    final saved = ref.watch(
+      patchClashConfigProvider.select((state) => state.dnsIpv6),
+    );
+    return _TriStateIpv6Item(
+      title: 'DNS-V6',
+      subtitle: context.appLocalizations.dnsIpv6Desc,
+      selected: isOverridden ? null : saved,
+      enabled: !isOverridden,
+      onSelected: (value) => ref
+          .read(patchClashConfigProvider.notifier)
+          .update((state) => state.copyWith(dnsIpv6: value)),
+    );
+  }
+}
+
+class _TriStateIpv6Item extends StatelessWidget {
+  const _TriStateIpv6Item({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final String title;
+  final String subtitle;
+  final bool? selected;
+  final bool enabled;
+  final ValueChanged<bool?> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final position = ItemPositionProvider.of(context)?.position;
+    final isStart =
+        position == ItemPosition.start || position == ItemPosition.startAndEnd;
+    final isEnd =
+        position == ItemPosition.end || position == ItemPosition.startAndEnd;
+    final borderRadius = AppRadius.vertical(
+      top: isStart ? AppCorner.xl : AppCorner.none,
+      bottom: isEnd ? AppCorner.xl : AppCorner.none,
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CommonCard(
+          shape: AppShape.of(borderRadius),
+          padding: EdgeInsets.zero,
+          type: CommonCardType.filled,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(
+              horizontal: 16,
+              vertical: listRowVerticalPadding,
+            ),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 40),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  SizedBox(
+                    width: double.infinity,
+                    child: Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 12,
+                      runSpacing: 8,
+                      children: [
+                        Opacity(
+                          opacity: enabled ? 1 : 0.45,
+                          child: Text(title, style: context.listTitleStyle),
+                        ),
+                        PillChoiceGroup<bool?>(
+                          selected: selected,
+                          onSelected: enabled ? onSelected : null,
+                          options: [
+                            PillChoiceOption(
+                              value: null,
+                              label: appLocalizations.outboundUnset,
+                            ),
+                            const PillChoiceOption(value: true, label: 'true'),
+                            const PillChoiceOption(
+                              value: false,
+                              label: 'false',
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    subtitle,
+                    style: context.textTheme.bodySmall?.copyWith(
+                      color: context.colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        if (!isEnd)
+          Divider(
+            height: 1,
+            thickness: 0.5,
+            indent: 16,
+            endIndent: 14,
+            color: context.colorScheme.outlineVariant.opacity50,
+          ),
+      ],
+    );
+  }
+}
+
 class GeneralView extends ConsumerWidget {
   const GeneralView({super.key});
 
@@ -373,11 +534,8 @@ class GeneralView extends ConsumerWidget {
 
   List<Widget> _coreItems() {
     return [
-      _clashToggle(
-        title: (l) => 'IPv6',
-        select: (state) => state.ipv6,
-        update: (state, value) => state.copyWith(ipv6: value),
-      ),
+      const CoreIpv6Item(),
+      const DnsIpv6Item(),
       const HostsItem(),
       ConfigToggleItem(
         title: (l) => l.appendSystemDns,
@@ -462,7 +620,6 @@ class GeneralView extends ConsumerWidget {
           generateSectionV3(
             title: appLocalizations.core,
             items: _coreItems(),
-            footer: appLocalizations.ipv6Desc,
           ),
           generateSectionV3(
             title: appLocalizations.logsAndDiagnostics,

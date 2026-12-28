@@ -1,8 +1,11 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/config/network.dart';
 import 'package:fl_clash/views/dashboard/widgets/quick_options.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -38,12 +41,6 @@ final _cardCases = <_CardCase>[
     'VPN',
     const VpnButton(),
     (container) => container.read(vpnSettingProvider).enable,
-    initial: true,
-  ),
-  _CardCase(
-    'IPv6',
-    const Ipv6Button(includeVpn: false),
-    (container) => container.read(patchClashConfigProvider).ipv6,
     initial: true,
   ),
 ];
@@ -176,62 +173,158 @@ void main() {
     }
   });
 
-  testWidgets('IPv6 with VPN flips both core and VPN settings', (tester) async {
-    await pumpCard(tester, const Ipv6Button(includeVpn: true));
-
-    expect(container.read(patchClashConfigProvider).ipv6, isTrue);
-    expect(container.read(vpnSettingProvider).ipv6, isTrue);
-
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(container.read(patchClashConfigProvider).ipv6, isFalse);
-    expect(container.read(vpnSettingProvider).ipv6, isFalse);
-
-    await tester.tap(find.byType(Switch));
-    await tester.pumpAndSettle();
-    expect(container.read(patchClashConfigProvider).ipv6, isTrue);
-    expect(container.read(vpnSettingProvider).ipv6, isTrue);
-  });
-
-  testWidgets(
-    'IPv6 with VPN shows off when either setting is off and realigns both',
-    (tester) async {
-      await pumpCard(tester, const Ipv6Button(includeVpn: true));
-      container
-          .read(vpnSettingProvider.notifier)
-          .update((state) => state.copyWith(ipv6: false));
-      await tester.pumpAndSettle();
-
-      expect(tester.widget<Switch>(find.byType(Switch)).value, isFalse);
-      expect(find.text(currentAppLocalizations.disabled), findsOneWidget);
-
-      await tester.tap(find.byType(Switch));
-      await tester.pumpAndSettle();
-      expect(container.read(patchClashConfigProvider).ipv6, isTrue);
-      expect(container.read(vpnSettingProvider).ipv6, isTrue);
-    },
-  );
-
-  testWidgets('IPv6 quick card exposes VPN option only when enabled', (
+  testWidgets('IPv6 card opens tri-state sheet without a direct switch', (
     tester,
   ) async {
     await pumpCard(tester, const Ipv6Button(includeVpn: false));
+
+    expect(find.byType(Switch), findsNothing);
+    expect(find.text('V6 true · DNS false'), findsOneWidget);
+
     await tester.tap(find.byType(CommonCard));
     await tester.pumpAndSettle();
+
+    expect(find.byType(CoreIpv6Item), findsOneWidget);
+    expect(find.byType(DnsIpv6Item), findsOneWidget);
     expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
+    expect(find.text(currentAppLocalizations.dnsIpv6Desc), findsOneWidget);
     expect(find.byType(Ipv6Item), findsNothing);
     expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsNothing);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CoreIpv6Item),
+        matching: find.text(currentAppLocalizations.outboundUnset),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).ipv6, isNull);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DnsIpv6Item),
+        matching: find.text('true'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).dnsIpv6, isTrue);
+
     Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
     await tester.pumpAndSettle();
+    expect(
+      find.text('V6 ${currentAppLocalizations.outboundUnset} · DNS true'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets('DNS-V6 disables and displays unset when DNS override owns ipv6',
+      (tester) async {
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(dnsIpv6: true));
+    await pumpCard(tester, const Ipv6Button(includeVpn: false));
+    expect(find.text('V6 true · DNS true'), findsOneWidget);
+
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update(
+          (state) => state.copyWith(
+            dns: state.dns.copyWith(ipv6: true),
+            dnsOverrideKeys: const {DnsOverrideKey.ipv6},
+          ),
+        );
+    await tester.pumpAndSettle();
+    expect(
+      find.text('V6 true · DNS ${currentAppLocalizations.outboundUnset}'),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byType(CommonCard));
+    await tester.pumpAndSettle();
+
+    final dnsGroup = tester.widget<PillChoiceGroup<bool?>>(
+      find.descendant(
+        of: find.byType(DnsIpv6Item),
+        matching: find.byType(PillChoiceGroup<bool?>),
+      ),
+    );
+    expect(dnsGroup.selected, isNull);
+    expect(dnsGroup.onSelected, isNull);
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DnsIpv6Item),
+        matching: find.text('false'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(container.read(patchClashConfigProvider).dnsIpv6, isTrue);
+
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(dnsOverrideKeys: const {}));
+    await tester.pumpAndSettle();
+
+    final restoredGroup = tester.widget<PillChoiceGroup<bool?>>(
+      find.descendant(
+        of: find.byType(DnsIpv6Item),
+        matching: find.byType(PillChoiceGroup<bool?>),
+      ),
+    );
+    expect(restoredGroup.selected, isTrue);
+    expect(restoredGroup.onSelected, isNotNull);
+  });
+
+  testWidgets('DNS-V6 checks the active custom profile override keys', (
+    tester,
+  ) async {
+    const withOverride = Profile(
+      id: 1,
+      type: ProfileType.custom,
+      autoUpdateDuration: Duration.zero,
+      overrides: ProfileOverrides(
+        dns: Dns(ipv6: false),
+        dnsOverrideKeys: {DnsOverrideKey.ipv6},
+      ),
+    );
+    const withoutOverride = Profile(
+      id: 2,
+      type: ProfileType.custom,
+      autoUpdateDuration: Duration.zero,
+      overrides: ProfileOverrides(dnsOverrideKeys: {DnsOverrideKey.nameserver}),
+    );
+    container.read(profilesProvider.notifier).put(withOverride);
+    container.read(profilesProvider.notifier).put(withoutOverride);
+    container.read(currentProfileIdProvider.notifier).value = withOverride.id;
 
     await pumpCard(tester, const Ipv6Button(includeVpn: true));
     await tester.tap(find.byType(CommonCard));
     await tester.pumpAndSettle();
-    expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
+
     expect(find.byType(Ipv6Item), findsOneWidget);
     expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsOneWidget);
-    Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
+
+    PillChoiceGroup<bool?> dnsGroup() => tester.widget<PillChoiceGroup<bool?>>(
+      find.descendant(
+        of: find.byType(DnsIpv6Item),
+        matching: find.byType(PillChoiceGroup<bool?>),
+      ),
+    );
+    expect(dnsGroup().selected, isNull);
+    expect(dnsGroup().onSelected, isNull);
+
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update(
+          (state) =>
+              state.copyWith(dnsOverrideKeys: const {DnsOverrideKey.ipv6}),
+        );
+    container.read(currentProfileIdProvider.notifier).value =
+        withoutOverride.id;
     await tester.pumpAndSettle();
+
+    expect(dnsGroup().selected, isFalse);
+    expect(dnsGroup().onSelected, isNotNull);
   });
 
   for (final topPadding in const [0.0, 24.0]) {

@@ -510,7 +510,6 @@ void main() {
         interfaceName: 'wlan0',
         mode: Mode.global,
         logLevel: LogLevel.debug,
-        ipv6: false,
         tcpConcurrent: true,
         externalController: ExternalControllerStatus.open,
         secret: 'secret',
@@ -534,6 +533,10 @@ void main() {
 
     test('keeps each field only a full setup carries', () {
       final setupOnlyChanges = [
+        defaultClashConfig.copyWith(ipv6: false),
+        defaultClashConfig.copyWith(ipv6: null),
+        defaultClashConfig.copyWith(dnsIpv6: true),
+        defaultClashConfig.copyWith(dnsIpv6: null),
         defaultClashConfig.copyWith(socksPort: 7891),
         defaultClashConfig.copyWith(redirPort: 7892),
         defaultClashConfig.copyWith(keepAliveInterval: 60),
@@ -547,6 +550,41 @@ void main() {
         expect(liveParams(config), liveParams(defaultClashConfig));
         expect(config.setupOnly, isNot(defaultClashConfig.setupOnly));
       }
+    });
+  });
+
+  group('PatchClashConfig IPv6 tri-state JSON round-trip', () {
+    test('defaults match new user policy', () {
+      expect(defaultClashConfig.ipv6, isTrue);
+      expect(defaultClashConfig.dnsIpv6, isFalse);
+      final fromEmpty = PatchClashConfig.fromJson(const {});
+      expect(fromEmpty.ipv6, isTrue);
+      expect(fromEmpty.dnsIpv6, isFalse);
+    });
+
+    test('preserves legacy bool ipv6 while defaulting dns-ipv6 to false', () {
+      final legacy = PatchClashConfig.fromJson(const {'ipv6': false});
+      expect(legacy.ipv6, isFalse);
+      expect(legacy.dnsIpv6, isFalse);
+    });
+
+    test('round-trips explicit null as unset without reverting to defaults', () {
+      const config = PatchClashConfig(ipv6: null, dnsIpv6: null);
+      final json = config.toJson();
+      expect(json.containsKey('ipv6'), isTrue);
+      expect(json['ipv6'], isNull);
+      expect(json.containsKey('dns-ipv6'), isTrue);
+      expect(json['dns-ipv6'], isNull);
+      final restored = PatchClashConfig.fromJson(json);
+      expect(restored.ipv6, isNull);
+      expect(restored.dnsIpv6, isNull);
+    });
+
+    test('round-trips explicit true and false', () {
+      const config = PatchClashConfig(ipv6: false, dnsIpv6: true);
+      final restored = roundTrip(config.toJson, PatchClashConfig.fromJson);
+      expect(restored.ipv6, isFalse);
+      expect(restored.dnsIpv6, isTrue);
     });
   });
 

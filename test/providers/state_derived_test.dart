@@ -1007,6 +1007,18 @@ void main() {
     expect(withHosts, isNot(initial));
 
     container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(ipv6: null));
+    final withUnsetIpv6 = container.read(setupPatchProvider);
+    expect(withUnsetIpv6, isNot(withHosts));
+
+    container
+        .read(patchClashConfigProvider.notifier)
+        .update((state) => state.copyWith(dnsIpv6: true));
+    final withDnsIpv6 = container.read(setupPatchProvider);
+    expect(withDnsIpv6, isNot(withUnsetIpv6));
+
+    container
         .read(networkSettingProvider.notifier)
         .update(
           (state) => state.copyWith(appendSystemDns: !state.appendSystemDns),
