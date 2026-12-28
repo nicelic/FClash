@@ -206,8 +206,8 @@ object Core {
         }
         val manager = context.getSystemService(ActivityManager::class.java)
         val memoryClassMb = manager?.memoryClass ?: return
-        val budgetBytes = (memoryClassMb.toLong() * 1024L * 1024L * 3L / 4L)
-            .coerceIn(96L * 1024L * 1024L, 512L * 1024L * 1024L)
+        val budgetBytes = (memoryClassMb.toLong() * 1024L * 1024L / 2L)
+            .coerceIn(64L * 1024L * 1024L, 256L * 1024L * 1024L)
         runCatching { setMemoryBudget(budgetBytes) }
     }
 

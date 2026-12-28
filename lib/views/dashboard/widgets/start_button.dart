@@ -55,11 +55,12 @@ class StartButton extends ConsumerStatefulWidget {
 class _StartButtonState extends ConsumerState<StartButton>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
-  late Animation<double> _animation;
+  late final CurvedAnimation _animation;
   double? _twoDigitTextWidth;
   double? _threeDigitTextWidth;
   double? _suspendedTextWidth;
   int? _displayRunTime;
+  bool _isDocked = false;
 
   @override
   void initState() {
@@ -86,6 +87,7 @@ class _StartButtonState extends ConsumerState<StartButton>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _isDocked = NavigationDock.isDocked(context);
     _twoDigitTextWidth = null;
     _threeDigitTextWidth = null;
     _suspendedTextWidth = null;
@@ -93,6 +95,7 @@ class _StartButtonState extends ConsumerState<StartButton>
 
   @override
   void dispose() {
+    _animation.dispose();
     _controller?.dispose();
     _controller = null;
     super.dispose();
@@ -104,6 +107,7 @@ class _StartButtonState extends ConsumerState<StartButton>
 
   void _updateDisplayRunTime(int? runTime) {
     if (!mounted ||
+        _isDocked ||
         _displayRunTime == runTime ||
         (runTime == null && !(_controller?.isDismissed ?? true))) {
       return;

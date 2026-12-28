@@ -51,19 +51,10 @@ class NetworkSpeed extends StatelessWidget {
     );
     final textDirection = Directionality.of(context);
     final textScaler = MediaQuery.textScalerOf(context);
-    final axisWidth = math.max(
-      _measureAxisWidth(
-        '1023.99KB/s',
-        axisLabelStyle,
-        textDirection,
-        textScaler,
-      ),
-      _measureAxisWidth(
-        '999.999MB/s',
-        axisLabelStyle,
-        textDirection,
-        textScaler,
-      ),
+    final axisWidth = _cachedAxisWidth(
+      axisLabelStyle,
+      textDirection,
+      textScaler,
     );
     final headerLeftInset = axisLeftInset + axisWidth + _axisGap;
     return SizedBox(
@@ -182,6 +173,40 @@ class NetworkSpeed extends StatelessWidget {
       ),
     );
   }
+}
+
+typedef _AxisWidthCache = ({
+  TextStyle? style,
+  TextDirection direction,
+  TextScaler scaler,
+  double width,
+});
+
+_AxisWidthCache? _axisWidthCache;
+
+double _cachedAxisWidth(
+  TextStyle? style,
+  TextDirection textDirection,
+  TextScaler textScaler,
+) {
+  final cached = _axisWidthCache;
+  if (cached != null &&
+      cached.style == style &&
+      cached.direction == textDirection &&
+      cached.scaler == textScaler) {
+    return cached.width;
+  }
+  final width = math.max(
+    _measureAxisWidth('1023.99KB/s', style, textDirection, textScaler),
+    _measureAxisWidth('999.999MB/s', style, textDirection, textScaler),
+  );
+  _axisWidthCache = (
+    style: style,
+    direction: textDirection,
+    scaler: textScaler,
+    width: width,
+  );
+  return width;
 }
 
 double _measureAxisWidth(

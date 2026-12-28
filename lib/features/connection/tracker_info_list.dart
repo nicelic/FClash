@@ -54,7 +54,7 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
         : retainTrimmedHead(
             value.trackerInfos,
             trackerInfos,
-            pausedMaxRequestsLength,
+            platformMaxRequestsLength,
           );
     if (_searchTexts.isNotEmpty) {
       final liveIds = {for (final item in nextList) item.id};

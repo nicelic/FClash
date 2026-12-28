@@ -197,9 +197,15 @@ const defaultPrimaryColor = 0XFFD8C0C3;
 
 const maxLogsLength = 1500;
 const maxRequestsLength = 800;
-const pausedMaxLogsLength = maxLogsLength;
-const pausedMaxRequestsLength = maxRequestsLength;
+const _androidMaxLogsLength = 600;
+const _androidMaxRequestsLength = 400;
 const backgroundTrimmedHistoryLength = 150;
+
+int get platformMaxLogsLength =>
+    Platform.isAndroid ? _androidMaxLogsLength : maxLogsLength;
+
+int get platformMaxRequestsLength =>
+    Platform.isAndroid ? _androidMaxRequestsLength : maxRequestsLength;
 
 const trafficSampleLength = 30;
 

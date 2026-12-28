@@ -5,6 +5,7 @@ import 'package:fl_clash/manager/app_manager.dart';
 import 'package:fl_clash/models/common.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/dashboard/widgets/start_button.dart';
+import 'package:fl_clash/widgets/page_transition.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -424,7 +425,7 @@ class _HomePageViewState extends ConsumerState<_HomePageView> {
 
 /// Cancels the page view's slide so a tab switch cross-fades in place, and
 /// wraps every page even when off so switching the setting keeps their state.
-class _FadeTabPage extends StatelessWidget {
+class _FadeTabPage extends StatefulWidget {
   const _FadeTabPage({
     super.key,
     required this.controller,
@@ -438,26 +439,71 @@ class _FadeTabPage extends StatelessWidget {
   final bool enabled;
   final Widget child;
 
-  double get _delta {
-    if (!controller.hasClients || !controller.position.hasContentDimensions) {
+  @override
+  State<_FadeTabPage> createState() => _FadeTabPageState();
+}
+
+class _FadeTabPageState extends State<_FadeTabPage> {
+  final _delta = ValueNotifier<double>(0);
+  final _opacity = ValueNotifier<double>(1);
+
+  @override
+  void initState() {
+    super.initState();
+    widget.controller.addListener(_sync);
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(covariant _FadeTabPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_sync);
+      widget.controller.addListener(_sync);
+    }
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_sync);
+    _delta.dispose();
+    _opacity.dispose();
+    super.dispose();
+  }
+
+  double _computeDelta() {
+    if (!widget.enabled ||
+        !widget.controller.hasClients ||
+        !widget.controller.position.hasContentDimensions) {
       return 0;
     }
-    final page = controller.page ?? position.toDouble();
-    return (position - page).clamp(-1.0, 1.0);
+    final page = widget.controller.page ?? widget.position.toDouble();
+    return (widget.position - page).clamp(-1.0, 1.0);
+  }
+
+  void _sync() {
+    final next = _computeDelta();
+    if (_delta.value == next) {
+      return;
+    }
+    _delta.value = next;
+    _opacity.value = (1 - next.abs() * 2).clamp(0.0, 1.0);
   }
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (_, child) {
-        final delta = enabled ? _delta : 0.0;
-        return FractionalTranslation(
-          translation: Offset(-delta, 0),
-          child: Opacity(opacity: 1 - delta.abs(), child: child),
-        );
-      },
-      child: child,
+    final content = PageFade(
+      opacity: _opacity,
+      color: context.colorScheme.surface,
+      opaque: true,
+      child: RepaintBoundary(child: widget.child),
+    );
+    return ValueListenableBuilder<double>(
+      valueListenable: _delta,
+      builder: (_, delta, child) =>
+          FractionalTranslation(translation: Offset(-delta, 0), child: child),
+      child: content,
     );
   }
 }

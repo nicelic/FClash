@@ -28,7 +28,7 @@ class AuthorizedTunEnable extends _$AuthorizedTunEnable
 class Logs extends _$Logs with AutoDisposeNotifierMixin {
   @override
   FixedList<Log> build() {
-    return FixedList(maxLogsLength);
+    return FixedList(platformMaxLogsLength);
   }
 
   void add(Log value) {
@@ -70,7 +70,7 @@ class Logs extends _$Logs with AutoDisposeNotifierMixin {
 class Requests extends _$Requests with AutoDisposeNotifierMixin {
   @override
   FixedList<TrackerInfo> build() {
-    return FixedList(maxRequestsLength);
+    return FixedList(platformMaxRequestsLength);
   }
 
   void addRequest(TrackerInfo value) {

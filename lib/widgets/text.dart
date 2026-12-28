@@ -113,9 +113,28 @@ class EmojiText extends StatelessWidget {
     this.style,
   });
 
+  static final _emojiPattern = emojiRegex();
+  static const _hasEmojiCacheLimit = 512;
+  static final Map<String, bool> _hasEmojiCache = {};
+
+  static bool _containsEmoji(String value) {
+    final cached = _hasEmojiCache[value];
+    if (cached != null) {
+      return cached;
+    }
+    final hasEmoji = _emojiPattern.hasMatch(value);
+    if (_hasEmojiCache.length >= _hasEmojiCacheLimit) {
+      _hasEmojiCache.clear();
+    }
+    return _hasEmojiCache[value] = hasEmoji;
+  }
+
   List<TextSpan> _buildTextSpans(String emojis) {
+    if (!_containsEmoji(text)) {
+      return [TextSpan(text: text, style: style)];
+    }
     final List<TextSpan> spans = [];
-    final matches = emojiRegex().allMatches(text);
+    final matches = _emojiPattern.allMatches(text);
 
     int lastMatchEnd = 0;
     for (final match in matches) {

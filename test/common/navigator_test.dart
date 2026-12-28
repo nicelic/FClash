@@ -294,10 +294,10 @@ void main() {
       expect(route.barrierColor, isNull);
       expect(route.barrierLabel, isNull);
       expect(route.maintainState, isTrue);
-      expect(route.transitionDuration, const Duration(milliseconds: 450));
+      expect(route.transitionDuration, const Duration(milliseconds: 320));
       expect(
         route.reverseTransitionDuration,
-        const Duration(milliseconds: 450),
+        const Duration(milliseconds: 320),
       );
     });
   });

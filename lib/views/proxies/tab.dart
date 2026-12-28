@@ -16,8 +16,6 @@ import 'common.dart';
 class ProxiesTabView extends ConsumerStatefulWidget {
   const ProxiesTabView({super.key});
 
-  static Map<String, PageStorageKey> pageListStoreMap = {};
-
   @override
   ConsumerState<ProxiesTabView> createState() => ProxiesTabViewState();
 }
@@ -27,6 +25,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   TabController? _tabController;
   final _hasMoreButtonNotifier = ValueNotifier<bool>(false);
   final Map<String, ScrollController> _scrollControllers = {};
+  final Map<String, PageStorageKey<String>> _pageStorageKeys = {};
   int _columns = 1;
 
   @override
@@ -49,6 +48,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   void dispose() {
     _destroyTabController();
     _hasMoreButtonNotifier.dispose();
+    _pageStorageKeys.clear();
     for (final controller in _scrollControllers.values) {
       controller.dispose();
     }
@@ -59,10 +59,21 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     return _scrollControllers.putIfAbsent(groupName, ScrollController.new);
   }
 
+  PageStorageKey<String> _pageStorageKeyOf(int? profileId, String groupName) {
+    final key =
+        '${profileId}_${ScrollPositionCacheKey.proxiesTabList.name}_$groupName';
+    return _pageStorageKeys.putIfAbsent(key, () => PageStorageKey<String>(key));
+  }
+
   // The page of a dropped group still holds its controller until this frame
   // unmounts it.
-  void _pruneScrollControllers(List<Group> groups) {
+  void _pruneScrollControllers(List<Group> groups, int? profileId) {
     final names = {for (final group in groups) group.name};
+    final liveKeys = {
+      for (final group in groups)
+        '${profileId}_${ScrollPositionCacheKey.proxiesTabList.name}_${group.name}',
+    };
+    _pageStorageKeys.removeWhere((key, _) => !liveKeys.contains(key));
     final dropped = [
       for (final entry in _scrollControllers.entries)
         if (!names.contains(entry.key)) entry,
@@ -254,7 +265,8 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
       ).select((query) => SearchQuery(query).isNotEmpty),
     );
     final groups = state.groups;
-    _pruneScrollControllers(groups);
+    final profileId = ref.watch(currentProfileIdProvider);
+    _pruneScrollControllers(groups, profileId);
     return NullStatusSwitcher(
       isEmpty: groups.isEmpty || _tabController == null,
       isSearching: isSearching,
@@ -276,37 +288,41 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
               child: ValueListenableBuilder(
                 valueListenable: _hasMoreButtonNotifier,
                 builder: (_, hasMore, moreButton) {
+                  final tabBar = TabBar(
+                    controller: _tabController,
+                    padding: EdgeInsetsDirectional.only(
+                      start: 16,
+                      end: hasMore ? kMinInteractiveDimension : 16,
+                    ),
+                    dividerColor: Colors.transparent,
+                    isScrollable: true,
+                    tabAlignment: TabAlignment.start,
+                    tabs: [
+                      for (final group in groups)
+                        Tab(
+                          child: Builder(
+                            builder: (context) {
+                              return EmojiText(
+                                group.name,
+                                style: DefaultTextStyle.of(context).style,
+                              );
+                            },
+                          ),
+                        ),
+                    ],
+                  );
                   return Stack(
                     alignment: AlignmentDirectional.centerEnd,
                     children: [
-                      ShaderMask(
-                        blendMode: BlendMode.dstIn,
-                        shaderCallback: (bounds) =>
-                            _buildTabsMask(bounds, hasMore),
-                        child: TabBar(
-                          controller: _tabController,
-                          padding: EdgeInsetsDirectional.only(
-                            start: 16,
-                            end: hasMore ? kMinInteractiveDimension : 16,
-                          ),
-                          dividerColor: Colors.transparent,
-                          isScrollable: true,
-                          tabAlignment: TabAlignment.start,
-                          tabs: [
-                            for (final group in groups)
-                              Tab(
-                                child: Builder(
-                                  builder: (context) {
-                                    return EmojiText(
-                                      group.name,
-                                      style: DefaultTextStyle.of(context).style,
-                                    );
-                                  },
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
+                      if (hasMore)
+                        ShaderMask(
+                          blendMode: BlendMode.dstIn,
+                          shaderCallback: (bounds) =>
+                              _buildTabsMask(bounds, hasMore),
+                          child: tabBar,
+                        )
+                      else
+                        tabBar,
                       if (hasMore) moreButton!,
                     ],
                   );
@@ -329,6 +345,10 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                         ProxyGroupView(
                           key: ValueKey(group.name),
                           controller: _scrollControllerOf(group.name),
+                          pageStorageKey: _pageStorageKeyOf(
+                            profileId,
+                            group.name,
+                          ),
                           group: group,
                           columns: columns,
                           cardType: state.proxyCardType,
@@ -352,6 +372,7 @@ class ProxyGroupView extends ConsumerWidget {
   final ProxyCardType cardType;
   final bool shrinkWrap;
   final double topPadding;
+  final PageStorageKey<String>? pageStorageKey;
 
   const ProxyGroupView({
     super.key,
@@ -361,16 +382,17 @@ class ProxyGroupView extends ConsumerWidget {
     required this.cardType,
     this.shrinkWrap = false,
     this.topPadding = 16,
+    this.pageStorageKey,
   });
 
-  PageStorageKey _getPageStorageKey(WidgetRef ref) {
+  PageStorageKey<String> _getPageStorageKey(WidgetRef ref) {
+    if (pageStorageKey != null) {
+      return pageStorageKey!;
+    }
     final profile = ref.read(currentProfileProvider);
     final key =
         '${profile?.id}_${ScrollPositionCacheKey.proxiesTabList.name}_${group.name}';
-    return ProxiesTabView.pageListStoreMap.updateCacheValue(
-      key,
-      () => PageStorageKey(key),
-    );
+    return PageStorageKey<String>(key);
   }
 
   @override

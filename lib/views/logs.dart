@@ -30,7 +30,7 @@ class LogListController extends ValueNotifier<LogsState> {
     value = value.copyWith(
       logs: value.autoScrollToEnd
           ? logs
-          : retainTrimmedHead(value.logs, logs, pausedMaxLogsLength),
+          : retainTrimmedHead(value.logs, logs, platformMaxLogsLength),
     );
   }
 
@@ -263,6 +263,21 @@ class _LogsViewState extends ConsumerState<LogsView>
 }
 
 class LogItem extends StatelessWidget {
+  static const _payloadCacheLimit = 256;
+  static final Map<String, LogPayload> _parsedPayloads = {};
+
+  static LogPayload _parsePayload(String raw) {
+    final cached = _parsedPayloads[raw];
+    if (cached != null) {
+      return cached;
+    }
+    final parsed = LogPayload.parse(raw);
+    if (_parsedPayloads.length >= _payloadCacheLimit) {
+      _parsedPayloads.clear();
+    }
+    return _parsedPayloads[raw] = parsed;
+  }
+
   final Log log;
   final Function(String)? onClick;
 
@@ -276,7 +291,7 @@ class LogItem extends StatelessWidget {
       LogLevel.info => RecordTone.neutral,
       LogLevel.debug || LogLevel.silent => RecordTone.muted,
     };
-    final payload = LogPayload.parse(log.payload);
+    final payload = _parsePayload(log.payload);
     return RecordListItem(
       tone: tone,
       onTap: () {},

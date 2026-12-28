@@ -1,5 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:ui' show lerpDouble;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -39,36 +39,35 @@ const double _overdrag = 0.35;
 const double _pullLimit = 7 / 32;
 const double _pullStretch = 0.5;
 const _flingProjection = Duration(milliseconds: 100);
-const _slotDuration = Duration(milliseconds: 500);
-const _slotExitDuration = Duration(milliseconds: 220);
+const _slotDuration = Duration(milliseconds: 280);
+const _slotExitDuration = Duration(milliseconds: 200);
 const double _slotEnterScale = 0.5;
 const double _slotExitScale = 0.7;
-const double _slotBlur = 6;
-const _slotRevealCurve = Interval(0, 0.5, curve: Curves.easeOut);
+const _slotRevealCurve = Interval(0, 0.65, curve: Curves.easeOut);
 // No bounce: an overshoot would drive the slot's width below zero.
 final _slotSizeCurve = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 420),
+    duration: const Duration(milliseconds: 260),
   ),
-  seconds: 0.5,
+  seconds: 0.28,
 );
 final _slotPopCurve = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 400),
-    bounce: 0.3,
+    duration: const Duration(milliseconds: 260),
+    bounce: 0.22,
   ),
-  seconds: 0.5,
+  seconds: 0.28,
 );
 final _trackSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 120),
 );
 final _liftSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 280),
-  bounce: 0.2,
+  duration: const Duration(milliseconds: 220),
+  bounce: 0.16,
 );
 final _settleSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 500),
-  bounce: 0.32,
+  duration: const Duration(milliseconds: 340),
+  bounce: 0.22,
 );
 final _hoverSpring = SpringDescription.withDurationAndBounce(
   duration: const Duration(milliseconds: 260),
@@ -440,17 +439,9 @@ class _SlotMaterialize extends StatelessWidget {
         final reveal = entering
             ? _slotRevealCurve.transform(t)
             : Curves.easeOut.transform(t);
-        final blur = _slotBlur * (1 - reveal);
         return Opacity(
           opacity: reveal,
-          child: Transform.scale(
-            scale: scale,
-            child: ImageFiltered(
-              enabled: blur > 0.05,
-              imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: child,
-            ),
-          ),
+          child: Transform.scale(scale: scale, child: child),
         );
       },
       child: child,
@@ -694,13 +685,20 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     with TickerProviderStateMixin {
   late final _Spring _lens = _Spring(this, _selectedIndex.toDouble());
   late final _Spring _lift = _Spring(this, 0);
-  late final _Spring _hover = _Spring(this, 0);
-  late final _Spring _hoverShow = _Spring(this, 0);
+  _Spring? _hover;
+  _Spring? _hoverShow;
   late final _Spring _swell = _Spring(this, 0);
   late final _Spring _stretch = _Spring(this, 0);
   late final Listenable _barMotion = Listenable.merge([_swell, _stretch]);
   late final Listenable _motion = Listenable.merge([_lens, _lift]);
-  late final Listenable _hoverMotion = Listenable.merge([_hover, _hoverShow]);
+  Listenable? _hoverMotion;
+  List<String>? _cachedLabelTexts;
+  TextStyle? _cachedLabelStyle;
+  TextScaler? _cachedTextScaler;
+  TextDirection? _cachedTextDirection;
+  List<({double width, double height})> _cachedLabels = const [];
+  double _cachedWidest = 0;
+  double _cachedLineHeight = 0;
   int? _pointer;
   int? _pressedIndex;
   double _pressX = 0;
@@ -726,12 +724,25 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   void dispose() {
     _lens.dispose();
     _lift.dispose();
-    _hover.dispose();
-    _hoverShow.dispose();
+    _hover?.dispose();
+    _hoverShow?.dispose();
     _swell.dispose();
     _stretch.dispose();
     _hoverAt.dispose();
     super.dispose();
+  }
+
+  void _ensureHover() {
+    if (_hover != null && _hoverShow != null) {
+      return;
+    }
+    final hover = _Spring(this, 0);
+    final hoverShow = _Spring(this, 0);
+    setState(() {
+      _hover = hover;
+      _hoverShow = hoverShow;
+      _hoverMotion = Listenable.merge([hover, hoverShow]);
+    });
   }
 
   double _positionAt(Offset localPosition) {
@@ -781,15 +792,18 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     if (cursor == null || _pointer != null || widget.destinations.isEmpty) {
       return;
     }
+    _ensureHover();
+    final hover = _hover!;
+    final hoverShow = _hoverShow!;
     final position = _positionAt(cursor);
     final target = _leanAt(position);
     _hoverAt.value = position;
-    if (_hoverShow.target == 0 && _hoverShow.value == 0) {
-      _hover.jumpTo(target);
+    if (hoverShow.target == 0 && hoverShow.value == 0) {
+      hover.jumpTo(target);
     } else {
-      _hover.springTo(target, _hoverSpring);
+      hover.springTo(target, _hoverSpring);
     }
-    _hoverShow.springTo(1, _fadeSpring);
+    hoverShow.springTo(1, _fadeSpring);
     _leanLens();
   }
 
@@ -813,7 +827,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
   void _handleExit(PointerExitEvent event) {
     _cursor = null;
-    _hoverShow.springTo(0, _fadeSpring);
+    _hoverShow?.springTo(0, _fadeSpring);
     _hoverAt.value = null;
     _leanLens();
     _settleSwell();
@@ -826,7 +840,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     _pointer = event.pointer;
     _tracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.localPosition);
-    _hoverShow.springTo(0, _fadeSpring);
+    _hoverShow?.springTo(0, _fadeSpring);
     _hoverAt.value = null;
     _swell.springTo(1, _liftSpring);
     _press(event.localPosition);
@@ -948,18 +962,34 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
       fontWeight: FontWeight.w500,
       letterSpacing: 0,
     );
-    final labels = [
-      for (final destination in widget.destinations)
-        _measureLabel(context, destination.label, labelStyle),
-    ];
-    final widest = labels.fold(
-      0.0,
-      (width, label) => math.max(width, label.width),
-    );
-    final lineHeight = labels.fold(
-      0.0,
-      (height, label) => math.max(height, label.height),
-    );
+    final textScaler = MediaQuery.textScalerOf(context);
+    final textDirection = Directionality.of(context);
+    final labelTexts = [for (final d in widget.destinations) d.label];
+    if (_cachedLabelStyle != labelStyle ||
+        _cachedTextScaler != textScaler ||
+        _cachedTextDirection != textDirection ||
+        !listEquals(_cachedLabelTexts, labelTexts)) {
+      _cachedLabelTexts = labelTexts;
+      _cachedLabelStyle = labelStyle;
+      _cachedTextScaler = textScaler;
+      _cachedTextDirection = textDirection;
+      final measured = [
+        for (final label in labelTexts)
+          _measureLabel(context, label, labelStyle),
+      ];
+      _cachedLabels = measured;
+      _cachedWidest = measured.fold(
+        0.0,
+        (width, label) => math.max(width, label.width),
+      );
+      _cachedLineHeight = measured.fold(
+        0.0,
+        (height, label) => math.max(height, label.height),
+      );
+    }
+    final labels = _cachedLabels;
+    final widest = _cachedWidest;
+    final lineHeight = _cachedLineHeight;
     final bar = DecoratedBox(
       decoration: ShapeDecoration(
         shape: AppShape.full,
@@ -1007,13 +1037,14 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
                               lift: _lift.value,
                             ),
                           ),
-                        if (widget.destinations.isNotEmpty)
+                        if (widget.destinations.isNotEmpty &&
+                            _hoverMotion != null)
                           AnimatedBuilder(
-                            animation: _hoverMotion,
+                            animation: _hoverMotion!,
                             builder: (_, _) => _HoverHighlight(
-                              position: _hover.value,
+                              position: _hover!.value,
                               extent: extent,
-                              opacity: _hoverShow.value,
+                              opacity: _hoverShow!.value,
                             ),
                           ),
                         Row(
@@ -1175,6 +1206,7 @@ class _FloatingBarItem extends StatefulWidget {
 
 class _FloatingBarItemState extends State<_FloatingBarItem>
     with SingleTickerProviderStateMixin {
+  static const _idleParallax = AlwaysStoppedAnimation<double>(0.0);
   late final Map<Type, Action<Intent>> _actions = {
     ActivateIntent: CallbackAction<ActivateIntent>(
       onInvoke: (_) {
@@ -1183,7 +1215,7 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
       },
     ),
   };
-  late final _Spring _parallax = _Spring(this, 0);
+  _Spring? _parallax;
   bool _focused = false;
 
   @override
@@ -1205,7 +1237,7 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
   @override
   void dispose() {
     widget.hoverAt.removeListener(_followPointer);
-    _parallax.dispose();
+    _parallax?.dispose();
     super.dispose();
   }
 
@@ -1215,8 +1247,18 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
     final target = offset.abs() > 0.5
         ? 0.0
         : offset * _hoverMagnet * _hoverParallax;
-    if (target != _parallax.target) {
-      _parallax.springTo(target, _hoverSpring);
+    final existing = _parallax;
+    if (existing == null) {
+      if (target == 0.0) {
+        return;
+      }
+      setState(() {
+        _parallax = _Spring(this, 0)..springTo(target, _hoverSpring);
+      });
+      return;
+    }
+    if (target != existing.target) {
+      existing.springTo(target, _hoverSpring);
     }
   }
 
@@ -1227,7 +1269,7 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
     final content = _LensTint(
       lens: widget.lens,
       lift: widget.lift,
-      parallax: _parallax,
+      parallax: _parallax ?? _idleParallax,
       index: widget.index,
       color: colorScheme.primary,
       textDirection: Directionality.of(context),
@@ -1356,6 +1398,10 @@ class _RenderLensTint extends RenderProxyBox {
   final _tint = LayerHandle<ColorFilterLayer>();
   final _outsideMotion = LayerHandle<TransformLayer>();
   final _insideMotion = LayerHandle<TransformLayer>();
+  Rect? _cachedLensBounds;
+  Path? _cachedLensPath;
+  Rect? _cachedReach;
+  Path? _cachedOutsidePath;
 
   _Spring _lens;
   set lens(_Spring value) {
@@ -1446,6 +1492,10 @@ class _RenderLensTint extends RenderProxyBox {
     _tint.layer = null;
     _outsideMotion.layer = null;
     _insideMotion.layer = null;
+    _cachedLensBounds = null;
+    _cachedLensPath = null;
+    _cachedReach = null;
+    _cachedOutsidePath = null;
     super.dispose();
   }
 
@@ -1533,15 +1583,31 @@ class _RenderLensTint extends RenderProxyBox {
       return;
     }
     final reach = content.expandToInclude(bounds).inflate(_labelInset);
-    final lens = AppShape.full.getOuterPath(lensBounds);
+    final Path lens;
+    if (_cachedLensBounds == lensBounds && _cachedLensPath != null) {
+      lens = _cachedLensPath!;
+    } else {
+      lens = AppShape.full.getOuterPath(lensBounds);
+      _cachedLensBounds = lensBounds;
+      _cachedLensPath = lens;
+      _cachedOutsidePath = null;
+    }
+    final Path outside;
+    if (_cachedReach == reach && _cachedOutsidePath != null) {
+      outside = _cachedOutsidePath!;
+    } else {
+      outside = Path()
+        ..fillType = PathFillType.evenOdd
+        ..addRect(reach)
+        ..addPath(lens, Offset.zero);
+      _cachedReach = reach;
+      _cachedOutsidePath = outside;
+    }
     _outside.layer = context.pushClipPath(
       needsCompositing,
       offset,
       reach,
-      Path()
-        ..fillType = PathFillType.evenOdd
-        ..addRect(reach)
-        ..addPath(lens, Offset.zero),
+      outside,
       (context, offset) => _paintMoved(context, offset, motion, _outsideMotion),
       oldLayer: _outside.layer,
     );

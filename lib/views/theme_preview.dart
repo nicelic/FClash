@@ -569,7 +569,10 @@ class _MiniScreenPainter extends CustomPainter {
       size.height - geometry.pageBottom,
     );
     if (alpha < 255) {
-      canvas.saveLayer(null, Paint()..color = Color.fromARGB(alpha, 0, 0, 0));
+      canvas.saveLayer(
+        content,
+        Paint()..color = Color.fromARGB(alpha, 0, 0, 0),
+      );
     } else {
       canvas.save();
     }

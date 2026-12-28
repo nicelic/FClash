@@ -6,6 +6,7 @@ import 'package:fl_clash/common/system_dns.dart';
 import 'package:fl_clash/core/desktop/memory_trim.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/animated_visibility.dart';
@@ -27,7 +28,9 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
-  static const _backgroundReclaimDelay = Duration(seconds: 60);
+  static final _backgroundReclaimDelay = Duration(
+    seconds: system.isAndroid ? 20 : 60,
+  );
   static const _backgroundCoreGcCooldown = Duration(minutes: 10);
 
   AppLifecycleState? _lifecycleState;
@@ -61,13 +64,15 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         unawaited(precacheTargetIcons(next.map((group) => group.icon)));
       }
     }, fireImmediately: true);
-    ref.listenManual(iconSetsProvider, (_, next) {
-      if (next.value case final iconSets?) {
-        unawaited(
-          precacheTargetIcons(iconSets.map((iconSet) => iconSet.cover)),
-        );
-      }
-    }, fireImmediately: true);
+    if (!system.isAndroid) {
+      ref.listenManual(iconSetsProvider, (_, next) {
+        if (next.value case final iconSets?) {
+          unawaited(
+            precacheTargetIcons(iconSets.map((iconSet) => iconSet.cover)),
+          );
+        }
+      }, fireImmediately: true);
+    }
     ref.listenManual(needUpdateGroupsProvider, (prev, next) {
       if (prev != next) {
         ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
@@ -121,6 +126,10 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     if (!mounted || ref.read(appVisibleProvider)) {
       return;
     }
+    _reclaimCaches(trimWorkingSet: true);
+  }
+
+  void _reclaimCaches({required bool trimWorkingSet}) {
     ref
         .read(logsProvider.notifier)
         .trimToRecent(backgroundTrimmedHistoryLength);
@@ -128,6 +137,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         .read(requestsProvider.notifier)
         .trimToRecent(backgroundTrimmedHistoryLength);
     clearIconMemoryCaches();
+    service?.releaseIdleWorker();
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();
     imageCache.clearLiveImages();
@@ -145,9 +155,17 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
             .then<void>((_) {}, onError: (_) {}),
       );
     }
-    if (system.isWindows) {
+    if (trimWorkingSet && system.isWindows) {
       trimWindowsWorkingSet(now: now);
     }
+  }
+
+  @override
+  void didHaveMemoryPressure() {
+    if (!mounted) {
+      return;
+    }
+    _reclaimCaches(trimWorkingSet: false);
   }
 
   void _syncHostActive(bool visible, {bool force = false}) {

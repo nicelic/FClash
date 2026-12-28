@@ -11,6 +11,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/config/general.dart';
 import 'package:fl_clash/views/tools.dart';
+import 'package:fl_clash/widgets/page_transition.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -918,21 +919,31 @@ void main() {
     await tester.pump(const Duration(milliseconds: 60));
 
     double opacityOf(String text) => tester
-        .widget<Opacity>(
-          find.ancestor(of: find.text(text), matching: find.byType(Opacity)),
+        .widget<PageFade>(
+          find.ancestor(of: find.text(text), matching: find.byType(PageFade)),
         )
-        .opacity;
+        .opacity
+        .value;
     expect(tester.getTopLeft(find.text('page:dashboard')).dx, start);
     expect(tester.getTopLeft(find.text('page:tools')).dx, start);
     expect(opacityOf('page:dashboard'), inExclusiveRange(0, 1));
+    expect(opacityOf('page:tools'), 0);
     expect(
-      opacityOf('page:dashboard') + opacityOf('page:tools'),
-      moreOrLessEquals(1),
+      find.descendant(
+        of: find.byType(PageView),
+        matching: find.byType(Opacity),
+      ),
+      findsNothing,
     );
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(opacityOf('page:dashboard'), 0);
+    expect(opacityOf('page:tools'), inExclusiveRange(0, 1));
 
     await tester.pumpAndSettle();
     expect(container.read(currentPageLabelProvider), PageLabel.tools);
     expect(tester.getTopLeft(find.text('page:tools')).dx, start);
+    expect(opacityOf('page:tools'), 1);
     expect(tester.takeException(), isNull);
   });
 

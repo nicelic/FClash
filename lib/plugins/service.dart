@@ -40,7 +40,13 @@ class Service {
 
   final ObserverList<ServiceListener> _listeners =
       ObserverList<ServiceListener>();
-  final FrameDecodeWorker _decodeWorker = FrameDecodeWorker();
+  final FrameDecodeWorker _decodeWorker = FrameDecodeWorker(
+    idleTimeout: const Duration(seconds: 90),
+  );
+
+  void releaseIdleWorker() {
+    _decodeWorker.releaseIdle();
+  }
 
   int _commandRevision = 0;
   int _eventDecodeInFlight = 0;

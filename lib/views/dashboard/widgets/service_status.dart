@@ -731,26 +731,48 @@ class _EdgeFade extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textDirection = Directionality.of(context);
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (bounds) => LinearGradient(
-        begin: AlignmentDirectional.centerStart,
-        end: AlignmentDirectional.centerEnd,
-        colors: const [
-          Colors.transparent,
-          Colors.black,
-          Colors.black,
-          Colors.transparent,
-        ],
-        stops: [
-          0,
-          (start / bounds.width).clamp(0.0, 0.5),
-          (1 - end / bounds.width).clamp(0.5, 1.0),
-          1,
-        ],
-      ).createShader(bounds, textDirection: textDirection),
-      child: child,
+    final surface = context.colorScheme.surfaceContainerLow;
+    final transparent = surface.withValues(alpha: 0);
+    return Stack(
+      children: [
+        child,
+        if (start > 0)
+          PositionedDirectional(
+            start: 0,
+            top: 0,
+            bottom: 0,
+            width: start,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [surface, transparent],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (end > 0)
+          PositionedDirectional(
+            end: 0,
+            top: 0,
+            bottom: 0,
+            width: end,
+            child: IgnorePointer(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: AlignmentDirectional.centerStart,
+                    end: AlignmentDirectional.centerEnd,
+                    colors: [transparent, surface],
+                  ),
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }

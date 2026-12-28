@@ -307,8 +307,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
     const size = 80.0;
     const offset = -size * 0.17;
     final mark = countryCode.length == 2
-        ? Opacity(
-            opacity: 0.14,
+        ? RepaintBoundary(
             child: ColorFiltered(
               colorFilter: const ColorFilter.matrix([
                 0.33,
@@ -329,7 +328,7 @@ class _NetworkDetectionState extends ConsumerState<NetworkDetection>
                 0,
                 0,
                 0,
-                1,
+                0.14,
                 0,
               ]),
               child: Text(

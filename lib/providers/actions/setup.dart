@@ -131,8 +131,10 @@ class SetupAction extends _$SetupAction {
     ref.read(proxiesActionProvider.notifier).cancelDelayTests();
     ref.read(delayDataSourceProvider.notifier).value = {};
     final setupResult = applyProfile(force: true);
-    ref.read(logsProvider.notifier).value = FixedList(maxLogsLength);
-    ref.read(requestsProvider.notifier).value = FixedList(maxRequestsLength);
+    ref.read(logsProvider.notifier).value = FixedList(platformMaxLogsLength);
+    ref.read(requestsProvider.notifier).value = FixedList(
+      platformMaxRequestsLength,
+    );
     ref.read(requestCountProvider.notifier).value = 0;
     try {
       return await setupResult;

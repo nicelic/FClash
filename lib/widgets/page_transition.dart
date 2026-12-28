@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,7 +17,7 @@ class SharedXPageTransition extends StatelessWidget {
     required this.child,
   });
 
-  static const duration = Duration(milliseconds: 450);
+  static const duration = Duration(milliseconds: 320);
 
   /// Android 14's page slide, as FadeForwardsPageTransitionsBuilder has it.
   static const pageSlide = Offset(0.25, 0);
@@ -92,7 +93,7 @@ class SharedXPageTransition extends StatelessWidget {
       animation: ReverseAnimation(secondaryAnimation),
       forwardBuilder: (_, animation, child) => SlideTransition(
         position: uncoverSlide.animate(animation),
-        child: _PageFade(
+        child: PageFade(
           opacity: gesture ? animation : _fadeIn.animate(animation),
           color: color,
           child: child,
@@ -100,7 +101,7 @@ class SharedXPageTransition extends StatelessWidget {
       ),
       reverseBuilder: (_, animation, child) => SlideTransition(
         position: coverSlide.animate(animation),
-        child: _PageFade(
+        child: PageFade(
           opacity: gesture
               ? ReverseAnimation(animation)
               : _fadeOut.animate(animation),
@@ -117,7 +118,7 @@ class SharedXPageTransition extends StatelessWidget {
         _fadeOut,
         SlideTransition(
           position: enterSlide.animate(animation),
-          child: _PageFade(
+          child: PageFade(
             opacity: _takeOver.animate(animation),
             color: color,
             opaque: true,
@@ -132,7 +133,7 @@ class SharedXPageTransition extends StatelessWidget {
           _fadeIn,
           SlideTransition(
             position: exitSlide.animate(animation),
-            child: _PageFade(
+            child: PageFade(
               opacity: _handBack.animate(animation),
               color: color,
               opaque: true,
@@ -183,15 +184,16 @@ class _Fill extends CustomPainter {
 
 /// Fades [child] toward [color] by painting that color over it, and under it
 /// too if [opaque], so nothing beneath shows through.
-class _PageFade extends SingleChildRenderObjectWidget {
-  const _PageFade({
+class PageFade extends SingleChildRenderObjectWidget {
+  const PageFade({
+    super.key,
     required this.opacity,
     required this.color,
     this.opaque = false,
     super.child,
   });
 
-  final Animation<double> opacity;
+  final ValueListenable<double> opacity;
   final Color color;
   final bool opaque;
 
@@ -211,19 +213,19 @@ class _PageFade extends SingleChildRenderObjectWidget {
 
 class _RenderPageFade extends RenderProxyBox {
   _RenderPageFade({
-    required Animation<double> opacity,
+    required ValueListenable<double> opacity,
     required Color color,
     required bool opaque,
   }) : _opacity = opacity,
        _color = color,
        _opaque = opaque;
 
-  Animation<double> _opacity;
+  ValueListenable<double> _opacity;
   Color _color;
   bool _opaque;
   bool _visible = true;
 
-  set opacity(Animation<double> value) {
+  set opacity(ValueListenable<double> value) {
     if (identical(value, _opacity)) {
       return;
     }

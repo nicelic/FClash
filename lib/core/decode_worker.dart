@@ -403,6 +403,15 @@ final class FrameDecodeWorker {
     _scheduleIdleStop();
   }
 
+  void releaseIdle() {
+    if (_closed ||
+        _waiters.isNotEmpty ||
+        (_isolate == null && _sendPort == null)) {
+      return;
+    }
+    _stopIsolate();
+  }
+
   void _scheduleIdleStop() {
     if (_closed ||
         _waiters.isNotEmpty ||

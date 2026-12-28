@@ -4,10 +4,12 @@ import android.Manifest
 import android.app.Activity
 import android.app.ActivityManager
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.VpnService
@@ -81,14 +83,38 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
 
     private var skipLocalNetworkPermissionRequest = false
 
-    private val packageResolver by lazy {
+    private val packageResolverLazy = lazy {
         PackageResolver(
             GlobalState.application.packageManager,
             GlobalState.application.packageName,
         )
     }
 
+    private val packageResolver by packageResolverLazy
+
     private var packageChangeContext: Context? = null
+
+    private val memoryCallbacks = object : ComponentCallbacks2 {
+        override fun onConfigurationChanged(newConfig: Configuration) = Unit
+
+        override fun onLowMemory() {
+            if (packageResolverLazy.isInitialized()) {
+                packageResolver.invalidate()
+            }
+        }
+
+        @Suppress("DEPRECATION")
+        override fun onTrimMemory(level: Int) {
+            val shouldClear = level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+                level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL ||
+                level >= ComponentCallbacks2.TRIM_MEMORY_BACKGROUND ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+                    level == ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN)
+            if (shouldClear && packageResolverLazy.isInitialized()) {
+                packageResolver.invalidate()
+            }
+        }
+    }
 
     private val packageChangeReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
@@ -467,11 +493,15 @@ class AppPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware 
             addDataScheme("package")
         }
         context.registerReceiverCompat(packageChangeReceiver, filter)
+        context.registerComponentCallbacks(memoryCallbacks)
         packageChangeContext = context
     }
 
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-        packageChangeContext?.unregisterReceiver(packageChangeReceiver)
+        packageChangeContext?.let {
+            it.unregisterReceiver(packageChangeReceiver)
+            it.unregisterComponentCallbacks(memoryCallbacks)
+        }
         packageChangeContext = null
         channel.setMethodCallHandler(null)
         scope.cancel()

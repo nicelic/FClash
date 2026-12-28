@@ -27,28 +27,31 @@ class GlyphPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final opaque = color.withValues(alpha: 1);
-    final stroke = _stroke(opaque, Glyph.strokeWidth);
+    final cut = fill > _detailSwap;
+    final detailScale = cut
+        ? (fill - _detailSwap) / (1 - _detailSwap)
+        : 1 - fill / _detailSwap;
+    final needsLayer =
+        (cut && detailScale > 0) ||
+        (color.a < 1 && (fill > 0 || glyph.shapes.length > 1));
+    final paintColor = needsLayer ? color.withValues(alpha: 1) : color;
+    final stroke = _stroke(paintColor, Glyph.strokeWidth);
     final line = _stroke(
-      opaque,
+      paintColor,
       lerpDouble(Glyph.strokeWidth, _filledLineWidth, fill.clamp(0, 1))!,
     );
-    final area = Paint()..color = opaque;
+    final area = Paint()..color = paintColor;
     Paint paintFor(GlyphShape shape) => shape.solid
         ? area
         : shape.role == GlyphRole.line
         ? line
         : stroke;
 
-    final cut = fill > _detailSwap;
-    final detailScale = cut
-        ? (fill - _detailSwap) / (1 - _detailSwap)
-        : 1 - fill / _detailSwap;
     canvas.save();
     canvas.scale(size.shortestSide / Glyph.size);
     // Opaque strokes under one alpha keep a translucent color even on overlaps,
     // and cutouts clear only the glyph's own layer.
-    if (color.a < 1 || (cut && detailScale > 0)) {
+    if (needsLayer) {
       canvas.saveLayer(
         _grid,
         Paint()..color = Color.fromRGBO(0, 0, 0, color.a),
