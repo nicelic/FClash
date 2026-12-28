@@ -1,5 +1,4 @@
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -16,8 +15,6 @@ class ProtocolParamsCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(currentProfileProvider);
-    // Only custom profiles are unsupported; decrypted age subscriptions and
-    // plaintext group profiles share the same YAML override flow.
     final isSupported = profile != null;
     final rules = isSupported
         ? (ref.watch(protocolParamOverridesProvider(profile.id)).value ??

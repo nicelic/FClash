@@ -334,7 +334,7 @@ class _ProtocolParamsViewState extends ConsumerState<ProtocolParamsView> {
     final rawConfigAsync = isSupported && !isCustomProfile
         ? ref.watch(rawProfileConfigProvider(profile.id))
         : null;
-    final customSetupAsync = isCustomProfile
+    final customSetupAsync = isSupported && isCustomProfile
         ? ref.watch(setupStateProvider(profile.id))
         : null;
     final savedRules = rulesAsync?.value ?? const <ProtocolParamOverride>[];

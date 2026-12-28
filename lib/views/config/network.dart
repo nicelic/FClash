@@ -5,7 +5,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
-import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -843,7 +842,9 @@ class _OutboundSmuxOverrideItemState
     }
     _syncedProfileId = profileId;
     _syncedSmux = smux;
-    _protocol = smux.protocol;
+    _protocol = smuxProtocolOptions.contains(smux.protocol)
+        ? smux.protocol
+        : null;
     _maxConnectionsController.text = smux.maxConnections == null
         ? ''
         : '${smux.maxConnections}';
@@ -895,16 +896,15 @@ class _OutboundSmuxOverrideItemState
     }
     final appLocalizations = context.appLocalizations;
     final current = profile.overrides.outbound;
-    final SmuxOverride nextSmux;
+    SmuxOverride? draft;
     if (enabled) {
       try {
-        nextSmux = _buildDraft(true, appLocalizations);
+        draft = _buildDraft(true, appLocalizations);
       } on MessageException {
-        nextSmux = current.smux.copyWith(enabled: true);
+        draft = null;
       }
-    } else {
-      nextSmux = current.smux.copyWith(enabled: false);
     }
+    final nextSmux = draft ?? current.smux.copyWith(enabled: enabled);
     setState(() {
       _saving = true;
       _errorText = null;
