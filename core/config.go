@@ -24,6 +24,7 @@ import (
 	"github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/hub/executor"
 	"github.com/metacubex/mihomo/hub/route"
+	"github.com/metacubex/mihomo/listener"
 	authStore "github.com/metacubex/mihomo/listener/auth"
 	LC "github.com/metacubex/mihomo/listener/config"
 	"github.com/metacubex/mihomo/log"
@@ -251,7 +252,12 @@ func configuredProxyGroupOrder() []string {
 func applyConfig(params *SetupParams) error {
 	start := time.Now()
 	configMu.Lock()
-	defer configMu.Unlock()
+	locked := true
+	defer func() {
+		if locked {
+			configMu.Unlock()
+		}
+	}()
 
 	setTestURL(params.TestURL)
 	cfg, groupNames, err := loadConfigWithOrder(
@@ -278,7 +284,13 @@ func applyConfig(params *SetupParams) error {
 	savedSkipAuthPrefixes = nil
 	configuredProxyGroupNames = groupNames
 	currentConfig = snapshotRuntimeConfig(cfg)
-	applyEffectiveConfig(cfg, isRunning.Load())
+	running := isRunning.Load()
+	wasTunActive := listener.LastTunConf.Enable
+	if cfg.General != nil {
+		recordObservedMode(cfg.General.Mode)
+	}
+	applyEffectiveConfig(cfg, running)
+	recordObservedMode(tunnel.Mode())
 	applyDone := time.Now()
 	patchSelectGroup(params.SelectedMap)
 	bumpRouteEpoch()
@@ -290,6 +302,16 @@ func applyConfig(params *SetupParams) error {
 		applyDone.Sub(loadDone),
 		time.Since(start),
 	)
+	tunActivated := running && runtime.GOOS != "android" && cfg.General != nil && !wasTunActive && listener.LastTunConf.Enable && checkTunStarted(cfg.General.Tun.Enable)
+	var tunExcluded []netip.Prefix
+	if tunActivated {
+		tunExcluded = collectTunExcludedPrefixes(cfg.General.Tun)
+	}
+	locked = false
+	configMu.Unlock()
+	if tunActivated {
+		closeExternalConnections(tunExcluded)
+	}
 	return err
 }
 
@@ -319,6 +341,7 @@ func applyRouteServer(cfg *config.Config) {
 		route.SetUIPath(cfg.Controller.ExternalUI)
 	}
 	route.ReCreateServer(routeConfig(cfg))
+	syncModeWatcher(cfg)
 }
 
 func applyEffectiveConfig(cfg *config.Config, running bool) {
@@ -352,8 +375,8 @@ func applyEffectiveConfig(cfg *config.Config, running bool) {
 
 func updateConfig(params *UpdateParams) error {
 	configMu.Lock()
-	defer configMu.Unlock()
 	if currentConfig == nil {
+		configMu.Unlock()
 		return errConfigNotApplied
 	}
 
@@ -378,9 +401,12 @@ func updateConfig(params *UpdateParams) error {
 	}
 	// IPv6 belongs with mode: turning it on moves a direct dial to another exit address.
 	routeChanged := false
+	modeChanged := false
 	if params.Mode != nil {
-		routeChanged = routeChanged || general.Mode != *params.Mode
+		modeChanged = general.Mode != *params.Mode || tunnel.Mode() != *params.Mode
+		routeChanged = routeChanged || modeChanged
 		general.Mode = *params.Mode
+		recordObservedMode(general.Mode)
 		tunnel.SetMode(general.Mode)
 	}
 	if params.LogLevel != nil {
@@ -402,12 +428,18 @@ func updateConfig(params *UpdateParams) error {
 		general.Interface = *params.InterfaceName
 	}
 	patchController(params)
+	syncModeWatcher(currentConfig)
 	if params.Authentication != nil {
 		applyAuthentication(currentConfig, *params.Authentication)
 	}
 	// Official mihomo has no global certificate-skip setter. Per-proxy, provider,
 	// and DNS server skip-cert-verify fields remain part of the profile itself.
-	if err := updateListenersErr(currentConfig); err != nil {
+	tunActivated, err := updateListenersErr(currentConfig)
+	if err != nil {
+		configMu.Unlock()
+		if modeChanged {
+			resetNetworkOnModeChange()
+		}
 		return err
 	}
 	if interfaceChanged {
@@ -420,6 +452,17 @@ func updateConfig(params *UpdateParams) error {
 	syncGeoUpdater(params.GeoAutoUpdate, params.GeoUpdateInterval)
 	if routeChanged {
 		bumpRouteEpoch()
+	}
+	var tunExcluded []netip.Prefix
+	if tunActivated {
+		tunExcluded = collectTunExcludedPrefixes(currentConfig.General.Tun)
+	}
+	configMu.Unlock()
+	if modeChanged {
+		resetNetworkOnModeChange()
+	}
+	if tunActivated {
+		closeExternalConnections(tunExcluded)
 	}
 	return nil
 }

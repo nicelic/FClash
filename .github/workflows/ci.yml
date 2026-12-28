@@ -280,6 +280,8 @@ jobs:
           fi
           go test -count=1 .
           go vet . ./cmd/...
+          GOOS=windows go vet .
+          GOOS=darwin go vet .
           GOOS=linux go vet ./platform
 
       - name: Validate Android core Go package

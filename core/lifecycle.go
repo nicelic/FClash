@@ -2,6 +2,7 @@ package core
 
 import (
 	"errors"
+	"net/netip"
 	"runtime"
 	"runtime/debug"
 	"sync"
@@ -41,14 +42,22 @@ func handleGetIsInit() bool {
 
 func handleStartListener() bool {
 	configMu.Lock()
-	defer configMu.Unlock()
 	isRunning.Store(true)
-	updateListeners(currentConfig)
+	tunActivated := updateListeners(currentConfig)
 	applyRouteServer(currentConfig)
+	syncModeWatcher(currentConfig)
 	resolver.ResetConnection()
 	refreshRoute()
 	startRequestPoller()
 	startProviderPoller()
+	var tunExcluded []netip.Prefix
+	if tunActivated && currentConfig != nil {
+		tunExcluded = collectTunExcludedPrefixes(currentConfig.General.Tun)
+	}
+	configMu.Unlock()
+	if tunActivated {
+		closeExternalConnections(tunExcluded)
+	}
 	return true
 }
 
@@ -56,6 +65,7 @@ func handleStopListener() bool {
 	configMu.Lock()
 	defer configMu.Unlock()
 	isRunning.Store(false)
+	stopModeWatcher()
 	stopRequestPoller()
 	defaultProcessTraffic.flushSync()
 	defaultProcessEndpoints.flushSync()
@@ -85,34 +95,43 @@ func applyPortAndAuthListeners(cfg *config.Config) {
 
 var errTunStartFailed = errors.New("tun listener failed to start; check privileges, driver, or kernel redirect support")
 
-var checkTunStarted = func(expected bool) bool {
-	return !expected || listener.LastTunConf.Enable
-}
+var (
+	reCreateTun     = listener.ReCreateTun
+	checkTunStarted = func(expected bool) bool {
+		return !expected || listener.LastTunConf.Enable
+	}
+)
 
-func updateListeners(cfg *config.Config) {
-	if err := updateListenersErr(cfg); err != nil {
+func updateListeners(cfg *config.Config) bool {
+	tunActivated, err := updateListenersErr(cfg)
+	if err != nil {
 		log.Errorln("%s", err.Error())
 	}
+	return tunActivated
 }
 
-func updateListenersErr(cfg *config.Config) error {
+func updateListenersErr(cfg *config.Config) (bool, error) {
 	if cfg == nil || !isRunning.Load() {
-		return nil
+		return false, nil
 	}
 	listener.PatchInboundListeners(cfg.Listeners, tunnel.Tunnel, true)
 	listener.PatchTunnel(cfg.Tunnels, tunnel.Tunnel)
 	applyPortAndAuthListeners(cfg)
+	tunActivated := false
 	if runtime.GOOS != "android" {
-		listener.ReCreateTun(cfg.General.Tun, tunnel.Tunnel)
+		wasTunActive := listener.LastTunConf.Enable
+		reCreateTun(cfg.General.Tun, tunnel.Tunnel)
 		if !checkTunStarted(cfg.General.Tun.Enable) {
-			return errTunStartFailed
+			return false, errTunStartFailed
 		}
+		tunActivated = !wasTunActive && listener.LastTunConf.Enable
 	}
-	return nil
+	return tunActivated, nil
 }
 
 func handleShutdown() bool {
 	handleStopLog()
+	stopModeWatcher()
 	stopRequestPoller()
 	defaultProcessTraffic.flushSync()
 	defaultProcessTraffic.resetMemory()
