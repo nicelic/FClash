@@ -43,6 +43,9 @@ class Profiles extends Table {
   TextColumn get overrides =>
       text().map(const ProfileOverridesConverter()).nullable()();
 
+  TextColumn get proxyChainDefaults =>
+      text().map(const ProxyChainDefaultsConverter()).nullable()();
+
   TextColumn get groupMembers =>
       text().map(const ProfileGroupMembersConverter()).nullable()();
 
@@ -92,6 +95,29 @@ class ProfileOverridesConverter
   @override
   String? toSql(ProfileOverrides? value) {
     if (value == null || value == const ProfileOverrides()) return null;
+    return json.encode(value.toJson());
+  }
+}
+
+class ProxyChainDefaultsConverter
+    extends TypeConverter<ProxyChainDefaults?, String?> {
+  const ProxyChainDefaultsConverter();
+
+  @override
+  ProxyChainDefaults? fromSql(String? fromDb) {
+    if (fromDb == null) return null;
+    return decodeOrRestoreDefault(
+      'proxy chain defaults',
+      () => ProxyChainDefaults.safeFromNullableJson(
+        Map<String, Object?>.from(json.decode(fromDb) as Map),
+      ),
+      () => null,
+    );
+  }
+
+  @override
+  String? toSql(ProxyChainDefaults? value) {
+    if (value == null) return null;
     return json.encode(value.toJson());
   }
 }
@@ -203,6 +229,7 @@ extension RawProfilExt on RawProfile {
       proxyFallbackGroup: proxyFallbackGroup,
       order: order,
       overrides: overrides ?? const ProfileOverrides(),
+      proxyChainDefaults: proxyChainDefaults,
       groupMembers: groupMembers ?? const [],
     );
   }
@@ -229,6 +256,7 @@ extension ProfilesCompanionExt on Profile {
       proxyFallbackGroup: Value(proxyFallbackGroup),
       order: Value(order ?? this.order),
       overrides: Value(overrides),
+      proxyChainDefaults: Value(proxyChainDefaults),
       groupMembers: Value(groupMembers.isEmpty ? null : groupMembers),
     );
   }

@@ -64,6 +64,8 @@ String formatProxyChainConflicts(
             l10n.proxyChainConflictDuplicateProxy(name, conflict.detail ?? ''),
           ProxyChainConflictReason.sideCountLimit =>
             '$name (${l10n.proxyChainDualLimitTip})',
+          ProxyChainConflictReason.combinationLimit =>
+            '$name (${l10n.proxyChainCombinationLimitTip(proxyChainMaxTotalCombinations)})',
         };
       })
       .join('; ');
@@ -94,16 +96,13 @@ String proxyChainValidationErrorMessage(
     ProxyChainValidationError.invalidTestUrl => l10n.invalidLinkTip,
     ProxyChainValidationError.invalidExpectedStatus => l10n.invalidRangeContent,
     ProxyChainValidationError.invalidInterval =>
-      '${l10n.proxyChainIntervalSeconds}: '
-          '$proxyChainMinIntervalSeconds-$proxyChainMaxIntervalSeconds',
+      l10n.proxyChainNonNegativeIntError(l10n.proxyChainIntervalSeconds),
     ProxyChainValidationError.invalidTimeout =>
-      '${l10n.proxyChainTimeoutMillis}: '
-          '$proxyChainMinTimeoutMillis-$proxyChainMaxTimeoutMillis',
+      l10n.proxyChainNonNegativeIntError(l10n.proxyChainTimeoutMillis),
     ProxyChainValidationError.invalidMaxFailedTimes =>
-      '${l10n.maxFailedTimes}: '
-          '$proxyChainMinMaxFailedTimes-$proxyChainMaxMaxFailedTimes',
+      l10n.proxyChainNonNegativeIntError(l10n.maxFailedTimes),
     ProxyChainValidationError.invalidTolerance =>
-      '${l10n.proxyChainToleranceMillis}: 0-$proxyChainMaxToleranceMillis',
+      l10n.proxyChainNonNegativeIntError(l10n.proxyChainToleranceMillis),
   };
 }
 

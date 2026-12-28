@@ -816,6 +816,101 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
+  Future<void> saveProxyChainDefaults(
+    int profileId,
+    ProxyChainDefaults defaults, {
+    bool applyToExisting = false,
+  }) async {
+    var shouldReload = false;
+    await _runProfileExclusive(profileId, () async {
+      final currentProfile = ref.read(profilesProvider).getProfile(profileId);
+      if (currentProfile == null) {
+        return;
+      }
+      if (currentProfile.type == ProfileType.custom) {
+        throw MessageException(
+          currentAppLocalizations.proxyChainCustomUnsupported,
+        );
+      }
+      final fallbackUrl = ref.read(appSettingProvider).testUrl.trim();
+      final effectiveFallbackUrl = fallbackUrl.isEmpty
+          ? defaultTestUrl
+          : fallbackUrl;
+      final normalizedDefaults = defaults.copyWith(
+        testUrl: defaults.testUrl.trim().isEmpty
+            ? effectiveFallbackUrl
+            : defaults.testUrl.trim(),
+        expectedStatus: defaults.expectedStatus.trim(),
+      );
+      final validationError = validateProxyChainTestSettings(
+        testUrl: normalizedDefaults.testUrl,
+        expectedStatus: normalizedDefaults.expectedStatus,
+        interval: normalizedDefaults.interval,
+        timeout: normalizedDefaults.timeout,
+        maxFailedTimes: normalizedDefaults.maxFailedTimes,
+        tolerance: normalizedDefaults.tolerance,
+        strategy: normalizedDefaults.strategy,
+      );
+      if (validationError != null) {
+        throw MessageException(
+          proxyChainValidationErrorMessage(validationError),
+        );
+      }
+      var nextProfile = currentProfile.copyWith(
+        proxyChainDefaults: normalizedDefaults,
+      );
+      if (applyToExisting) {
+        final existing = await database.proxyChainsDao.query(profileId).get();
+        if (existing.isNotEmpty) {
+          final updatedChains = [
+            for (final chain in existing)
+              normalizedDefaults.applyToChain(
+                chain,
+                fallbackTestUrl: effectiveFallbackUrl,
+              ),
+          ];
+          await database.batch(
+            (b) => database.proxyChainsDao.setProfileChainsWithBatch(
+              profileId,
+              b,
+              updatedChains,
+            ),
+          );
+          Map<String, dynamic>? effectiveConfig;
+          try {
+            effectiveConfig = await _loadEffectiveBaseConfig(currentProfile);
+          } catch (_) {
+            effectiveConfig = null;
+          }
+          if (effectiveConfig != null) {
+            for (final chain in updatedChains) {
+              final validDerived = computeProxyChainDerivedNames(
+                chain,
+                effectiveConfig,
+              );
+              final hopPrefix = '$proxyChainDerivedPrefix${chain.id}_hop_';
+              final exposedCount = validDerived
+                  .where((name) => !name.startsWith(hopPrefix))
+                  .length;
+              nextProfile = pruneStaleProxyChainSelections(
+                nextProfile,
+                chainId: chain.id,
+                chainName: chain.name.trim(),
+                validDerivedNames: validDerived,
+                isSelectGroup: exposedCount == 1,
+              );
+            }
+          }
+          shouldReload = true;
+        }
+      }
+      ref.read(profilesProvider.notifier).put(nextProfile);
+    });
+    if (shouldReload) {
+      await _reloadOrRefreshProfile(profileId);
+    }
+  }
+
   Future<void> saveProxyChain(ProxyChain chain, {String? previousName}) async {
     final profileId = chain.profileId;
     var mutated = false;

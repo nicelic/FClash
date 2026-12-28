@@ -623,6 +623,8 @@ class SetupAction extends _$SetupAction {
       final paramOverrides =
           protocolParamOverrides ??
           await database.protocolParamOverridesDao.query(profileId).get();
+      // Node-level param overrides must apply before chain expansion and
+      // reload the profile so derived chain proxies rebuild with new fields.
       rawConfig = applyProtocolParamOverridesToProviders(
         rawConfig,
         paramOverrides,

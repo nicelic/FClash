@@ -36,18 +36,45 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
     });
   }
 
-  void _startAdd(Profile profile, List<ProxyChain> existing) {
+  void _startAdd(
+    Profile profile,
+    List<ProxyChain> existing,
+    ProxyChainDefaults defaults,
+  ) {
     final draft = ProxyChain(
       id: snowflake.id,
       profileId: profile.id,
       name: '',
-      lazy: true,
+      strategy: defaults.strategy,
+      testUrl: defaults.testUrl,
+      interval: defaults.interval,
+      timeout: defaults.timeout,
+      maxFailedTimes: defaults.maxFailedTimes,
+      lazy: defaults.lazy,
+      tolerance: defaults.tolerance,
+      expectedStatus: defaults.expectedStatus,
       order: existing.length,
     );
     setState(() {
       _newDraft = draft;
       _expandedId = draft.id;
     });
+  }
+
+  Future<void> _openDefaultsDialog({
+    required Profile profile,
+    required int existingCount,
+    required ProxyChainDefaults initial,
+    required String fallbackTestUrl,
+  }) async {
+    await dialogs.showCommonDialog<void>(
+      child: _ProxyChainDefaultsDialog(
+        profileId: profile.id,
+        existingCount: existingCount,
+        initial: initial,
+        fallbackTestUrl: fallbackTestUrl,
+      ),
+    );
   }
 
   void _toggleExpand(int id) {
@@ -142,6 +169,16 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final profile = ref.watch(currentProfileProvider);
+    final rawSettingsTestUrl = ref.watch(
+      appSettingProvider.select((state) => state.testUrl),
+    );
+    final settingsTestUrl = rawSettingsTestUrl.trim().isEmpty
+        ? defaultTestUrl
+        : rawSettingsTestUrl.trim();
+    final profileDefaults = resolveProxyChainDefaults(
+      profile?.proxyChainDefaults,
+      settingsTestUrl,
+    );
     final isSupported = profile != null && profile.type != ProfileType.custom;
     final chainsAsync = isSupported
         ? ref.watch(proxyChainsProvider(profile.id))
@@ -198,11 +235,24 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
 
     return CommonScaffold(
       title: appLocalizations.proxyChains,
+      iconActions: [
+        if (isSupported && !isLoading && loadError == null)
+          IconButtonData(
+            glyph: AppGlyphs.settings,
+            tooltip: appLocalizations.proxyChainDefaultsTitle,
+            onPressed: () => _openDefaultsDialog(
+              profile: profile,
+              existingCount: chains.length,
+              initial: profileDefaults,
+              fallbackTestUrl: settingsTestUrl,
+            ),
+          ),
+      ],
       primaryAction: isSupported && !isLoading && loadError == null
           ? IconButtonData(
               glyph: AppGlyphs.add,
               tooltip: appLocalizations.proxyChainAdd,
-              onPressed: () => _startAdd(profile, chains),
+              onPressed: () => _startAdd(profile, chains, profileDefaults),
             )
           : null,
       body: Builder(
@@ -301,6 +351,8 @@ class _ProxyChainsViewState extends ConsumerState<ProxyChainsView> {
                                 chain: chain,
                                 isNew: entry.isNew,
                                 expanded: _expandedId == chain.id,
+                                profileDefaults: profileDefaults,
+                                fallbackTestUrl: settingsTestUrl,
                                 proxyMap: proxyMap,
                                 selectableRelayGroups: selectableRelayGroups,
                                 rawGroupNames: rawGroupNames,
@@ -339,6 +391,8 @@ class _ProxyChainCard extends StatefulWidget {
   final ProxyChain chain;
   final bool isNew;
   final bool expanded;
+  final ProxyChainDefaults profileDefaults;
+  final String fallbackTestUrl;
   final Map<String, Map<String, dynamic>> proxyMap;
   final Set<String> selectableRelayGroups;
   final Set<String> rawGroupNames;
@@ -352,6 +406,8 @@ class _ProxyChainCard extends StatefulWidget {
     required this.chain,
     required this.isNew,
     required this.expanded,
+    required this.profileDefaults,
+    required this.fallbackTestUrl,
     required this.proxyMap,
     required this.selectableRelayGroups,
     required this.rawGroupNames,
@@ -380,6 +436,7 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
   late List<String> _landingNodes;
   late ProxyChainStrategy _strategy;
   late bool _lazy;
+  var _advancedExpanded = false;
   var _dirty = false;
   var _saving = false;
   var _externalUpdateConflict = false;
@@ -560,6 +617,30 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     });
   }
 
+  void _applyDefaultsToControllers(ProxyChainDefaults defaults) {
+    _urlController.text = defaults.testUrl;
+    _intervalController.text = defaults.interval.toString();
+    _timeoutController.text = defaults.timeout.toString();
+    _maxFailedController.text = defaults.maxFailedTimes.toString();
+    _toleranceController.text = defaults.tolerance.toString();
+    _statusController.text = defaults.expectedStatus;
+    _strategy = defaults.strategy;
+    _lazy = defaults.lazy;
+  }
+
+  Future<void> _pickTestUrl() async {
+    final picked = await _showProxyChainTestUrlPicker(
+      currentUrl: _urlController.text.trim(),
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _urlController.text = picked;
+      _markDirty();
+    });
+  }
+
   Future<void> _submit() async {
     if (_saving) {
       return;
@@ -597,75 +678,29 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     var testUrl = widget.chain.testUrl;
     var expectedStatus = widget.chain.expectedStatus;
     if (usesAutoCheck) {
-      final rawUrl = _urlController.text.trim();
-      if (!isValidProxyChainTestUrl(rawUrl)) {
-        setState(() => _errorText = appLocalizations.invalidLinkTip);
-        return;
-      }
-      testUrl = rawUrl.isEmpty ? defaultTestUrl : rawUrl;
-      expectedStatus = _statusController.text.trim();
-      if (!isValidProxyChainExpectedStatus(expectedStatus)) {
-        setState(() => _errorText = appLocalizations.invalidRangeContent);
-        return;
-      }
-      final parsedInterval = parseBoundedInt(
-        _intervalController.text,
-        min: proxyChainMinIntervalSeconds,
-        max: proxyChainMaxIntervalSeconds,
+      final parsed = _parseProxyChainTestSettings(
+        strategy: _strategy,
+        rawUrl: _urlController.text,
+        rawInterval: _intervalController.text,
+        rawTimeout: _timeoutController.text,
+        rawMaxFailed: _maxFailedController.text,
+        rawTolerance: _toleranceController.text,
+        rawStatus: _statusController.text,
+        lazy: _lazy,
+        fallbackTestUrl: widget.fallbackTestUrl,
+        localizations: appLocalizations,
       );
-      if (parsedInterval == null) {
-        setState(
-          () => _errorText =
-              '${appLocalizations.proxyChainIntervalSeconds}: '
-              '$proxyChainMinIntervalSeconds-$proxyChainMaxIntervalSeconds',
-        );
+      if (parsed.error != null) {
+        setState(() => _errorText = parsed.error);
         return;
       }
-      final parsedTimeout = parseBoundedInt(
-        _timeoutController.text,
-        min: proxyChainMinTimeoutMillis,
-        max: proxyChainMaxTimeoutMillis,
-      );
-      if (parsedTimeout == null) {
-        setState(
-          () => _errorText =
-              '${appLocalizations.proxyChainTimeoutMillis}: '
-              '$proxyChainMinTimeoutMillis-$proxyChainMaxTimeoutMillis',
-        );
-        return;
-      }
-      final parsedMaxFailed = parseBoundedInt(
-        _maxFailedController.text,
-        min: proxyChainMinMaxFailedTimes,
-        max: proxyChainMaxMaxFailedTimes,
-      );
-      if (parsedMaxFailed == null) {
-        setState(
-          () => _errorText =
-              '${appLocalizations.maxFailedTimes}: '
-              '$proxyChainMinMaxFailedTimes-$proxyChainMaxMaxFailedTimes',
-        );
-        return;
-      }
-      if (_strategy == ProxyChainStrategy.urlTest) {
-        final parsedTolerance = parseBoundedInt(
-          _toleranceController.text,
-          min: 0,
-          max: proxyChainMaxToleranceMillis,
-        );
-        if (parsedTolerance == null) {
-          setState(
-            () => _errorText =
-                '${appLocalizations.proxyChainToleranceMillis}: '
-                '0-$proxyChainMaxToleranceMillis',
-          );
-          return;
-        }
-        tolerance = parsedTolerance;
-      }
-      interval = parsedInterval;
-      timeout = parsedTimeout;
-      maxFailedTimes = parsedMaxFailed;
+      final settings = parsed.settings!;
+      testUrl = settings.testUrl;
+      expectedStatus = settings.expectedStatus;
+      interval = settings.interval;
+      timeout = settings.timeout;
+      maxFailedTimes = settings.maxFailedTimes;
+      tolerance = settings.tolerance;
     }
     final candidate = widget.chain.copyWith(
       name: name,
@@ -722,33 +757,60 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
     final colorScheme = context.colorScheme;
     final stages = _allStages;
     final usesAutoCheck = stages.any((stage) => stage.length > 1);
-    final totalPairs = stages.fold<int>(
-      1,
-      (acc, stage) => acc * (stage.isEmpty ? 0 : stage.length),
+    final stageCounts = [for (final stage in stages) stage.length];
+    final totalPairs = stageCounts.fold<int>(1, (acc, count) => acc * count);
+    final estimatedDerived = estimateProxyChainDerivedProxyCount(stageCounts);
+    final effectiveInterval = _intervalController.text.trim().isEmpty
+        ? proxyChainDefaultIntervalSeconds
+        : (int.tryParse(_intervalController.text.trim()) ??
+              proxyChainDefaultIntervalSeconds);
+    final effectiveTimeout = _timeoutController.text.trim().isEmpty
+        ? proxyChainDefaultTimeoutMillis
+        : (int.tryParse(_timeoutController.text.trim()) ??
+              proxyChainDefaultTimeoutMillis);
+    final effectiveMaxFailed = _maxFailedController.text.trim().isEmpty
+        ? proxyChainDefaultMaxFailedTimes
+        : (int.tryParse(_maxFailedController.text.trim()) ??
+              proxyChainDefaultMaxFailedTimes);
+    final effectiveTolerance = _toleranceController.text.trim().isEmpty
+        ? proxyChainDefaultToleranceMillis
+        : (int.tryParse(_toleranceController.text.trim()) ??
+              proxyChainDefaultToleranceMillis);
+    final effectiveUrl = _urlController.text.trim().isEmpty
+        ? widget.fallbackTestUrl
+        : _urlController.text.trim();
+    final effectiveStatus = _statusController.text.trim();
+    final currentDefaultsSnapshot = ProxyChainDefaults(
+      strategy: _strategy,
+      testUrl: effectiveUrl,
+      interval: effectiveInterval,
+      timeout: effectiveTimeout,
+      maxFailedTimes: effectiveMaxFailed,
+      lazy: _lazy,
+      tolerance: effectiveTolerance,
+      expectedStatus: effectiveStatus,
     );
-    final parsedInterval =
-        int.tryParse(_intervalController.text.trim()) ??
-        proxyChainDefaultIntervalSeconds;
-    final parsedTimeout =
-        int.tryParse(_timeoutController.text.trim()) ??
-        proxyChainDefaultTimeoutMillis;
-    final udpMismatch = proxyChainHasUdpMismatch(
-      relayNodes: [
-        for (final node in _relayNodes)
-          if (widget.proxyMap.containsKey(node)) node,
-      ],
-      landingNodes: _landingNodes,
-      proxyMap: widget.proxyMap,
-    );
+    final isCustomized =
+        currentDefaultsSnapshot !=
+        resolveProxyChainDefaults(
+          widget.profileDefaults,
+          widget.fallbackTestUrl,
+        );
+    final strategySummary = _strategy == ProxyChainStrategy.fallback
+        ? appLocalizations.proxyChainStrategyFallback
+        : appLocalizations.proxyChainStrategyUrlTest;
     final titleText = widget.isNew && widget.chain.name.isEmpty
         ? appLocalizations.proxyChainAdd
         : widget.chain.name;
-    final summaryText = _extraRelayHops.isEmpty
+    final baseSummary = _extraRelayHops.isEmpty
         ? '${appLocalizations.proxyChainRelayNodes}: ${_relayNodes.length}  ·  '
               '${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}'
         : '${appLocalizations.proxyChainHopCountSummary(stages.length)}  ·  '
               '${[for (var i = 0; i < stages.length - 1; i++) '${appLocalizations.proxyChainRelayHopLabel(i + 1)}: ${stages[i].length}'].join('  ·  ')}'
               '  ·  ${appLocalizations.proxyChainLandingNodes}: ${_landingNodes.length}';
+    final summaryText = usesAutoCheck
+        ? '$baseSummary  ·  $strategySummary'
+        : '$baseSummary  ·  ${appLocalizations.proxyChainSinglePathTag}';
 
     return Material(
       color: colorScheme.surfaceContainerLow,
@@ -900,22 +962,24 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                       onRemoveStage: () => _removeRelayHop(i),
                                     ),
                                   ],
-                                  if (stages.length < proxyChainMaxHops)
+                                  if (stages.length < proxyChainMaxHops) ...[
+                                    const SizedBox(height: 8),
                                     Align(
                                       alignment:
                                           AlignmentDirectional.centerStart,
-                                      child: TextButton.icon(
+                                      child: OutlinedButton.icon(
                                         onPressed: _addRelayHop,
                                         icon: const GlyphIcon(
                                           AppGlyphs.add,
                                           size: 16,
                                         ),
                                         label: Text(
-                                          appLocalizations
-                                              .proxyChainAddRelayHop,
+                                          '${appLocalizations.proxyChainAddRelayHop}'
+                                          ' (${appLocalizations.proxyChainHopProgress(stages.length, proxyChainMaxHops)})',
                                         ),
                                       ),
                                     ),
+                                  ],
                                   const SizedBox(height: 8),
                                   _NodeSelectionSection(
                                     label:
@@ -956,182 +1020,190 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                         : appLocalizations
                                               .proxyChainSingleNodeHint,
                                   ),
-                                  if (udpMismatch) ...[
+                                  if (totalPairs >= 30 ||
+                                      estimatedDerived >= 40) ...[
                                     const SizedBox(height: 8),
                                     _HintBanner(
-                                      text:
-                                          appLocalizations.proxyChainUdpWarning,
-                                      isWarning: true,
-                                    ),
-                                  ],
-                                  if (totalPairs >= 30) ...[
-                                    const SizedBox(height: 8),
-                                    _HintBanner(
-                                      text: appLocalizations
-                                          .proxyChainHighCountTip,
+                                      text: estimatedDerived > totalPairs
+                                          ? appLocalizations
+                                                .proxyChainDerivedCountTip(
+                                                  estimatedDerived,
+                                                )
+                                          : appLocalizations
+                                                .proxyChainHighCountTip,
                                       isWarning: true,
                                     ),
                                   ],
                                   if (usesAutoCheck) ...[
-                                    const SizedBox(height: 16),
-                                    Text(
-                                      appLocalizations.proxyChainTestSettings,
-                                      style: context.textTheme.titleSmall,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    DropdownButtonFormField<ProxyChainStrategy>(
-                                      key: ValueKey(_strategy),
-                                      initialValue: _strategy,
-                                      decoration: InputDecoration(
-                                        labelText:
-                                            appLocalizations.proxyChainStrategy,
-                                        isDense: true,
-                                      ),
-                                      items: [
-                                        for (final strategy
-                                            in ProxyChainStrategy.values)
-                                          DropdownMenuItem(
-                                            value: strategy,
-                                            child: Text(strategy.label),
-                                          ),
-                                      ],
-                                      onChanged: (value) {
-                                        if (value != null) {
-                                          setState(() {
-                                            _strategy = value;
-                                            _markDirty();
-                                          });
-                                        }
-                                      },
-                                    ),
-                                    const SizedBox(height: 10),
-                                    TextField(
-                                      controller: _urlController,
-                                      decoration: InputDecoration(
-                                        labelText: appLocalizations.testUrl,
-                                        isDense: true,
-                                      ),
-                                      onChanged: (_) => setState(_markDirty),
-                                    ),
-                                    if (_urlController.text
-                                        .trim()
-                                        .toLowerCase()
-                                        .startsWith('http://')) ...[
-                                      const SizedBox(height: 6),
-                                      _HintBanner(
-                                        text: appLocalizations
-                                            .proxyChainHttpUrlWarning,
-                                        isWarning: true,
-                                      ),
-                                    ],
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _intervalController,
-                                            keyboardType: TextInputType.number,
-                                            decoration: InputDecoration(
-                                              labelText: appLocalizations
-                                                  .proxyChainIntervalSeconds,
-                                              isDense: true,
+                                    const SizedBox(height: 12),
+                                    Material(
+                                      color: colorScheme.surfaceContainerHighest
+                                          .withValues(alpha: 0.4),
+                                      shape: AppShape.md,
+                                      clipBehavior: Clip.antiAlias,
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.stretch,
+                                        children: [
+                                          InkWell(
+                                            customBorder: AppShape.md,
+                                            onTap: () => setState(
+                                              () => _advancedExpanded =
+                                                  !_advancedExpanded,
                                             ),
-                                            onChanged: (_) =>
-                                                setState(_markDirty),
-                                          ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _timeoutController,
-                                            keyboardType: TextInputType.number,
-                                            decoration: InputDecoration(
-                                              labelText: appLocalizations
-                                                  .proxyChainTimeoutMillis,
-                                              isDense: true,
+                                            child: Padding(
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 10,
+                                                  ),
+                                              child: Row(
+                                                children: [
+                                                  GlyphIcon(
+                                                    AppGlyphs.sliders,
+                                                    size: 16,
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                  const SizedBox(width: 8),
+                                                  Expanded(
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .start,
+                                                      children: [
+                                                        Text(
+                                                          appLocalizations
+                                                              .proxyChainAdvancedSettings,
+                                                          style: context
+                                                              .textTheme
+                                                              .labelLarge,
+                                                        ),
+                                                        const SizedBox(
+                                                          height: 2,
+                                                        ),
+                                                        Text(
+                                                          '$strategySummary · ${effectiveInterval}s · ${effectiveTimeout}ms · '
+                                                          '${isCustomized ? appLocalizations.proxyChainCustomizedTag : appLocalizations.proxyChainUsingDefaultsTag}',
+                                                          maxLines: 1,
+                                                          overflow: TextOverflow
+                                                              .ellipsis,
+                                                          style: context
+                                                              .textTheme
+                                                              .bodySmall
+                                                              ?.copyWith(
+                                                                color: isCustomized
+                                                                    ? colorScheme
+                                                                          .primary
+                                                                    : colorScheme
+                                                                          .onSurfaceVariant,
+                                                              ),
+                                                        ),
+                                                      ],
+                                                    ),
+                                                  ),
+                                                  GlyphIcon(
+                                                    _advancedExpanded
+                                                        ? AppGlyphs.chevronUp
+                                                        : AppGlyphs.chevronDown,
+                                                    size: 18,
+                                                    color: colorScheme
+                                                        .onSurfaceVariant,
+                                                  ),
+                                                ],
+                                              ),
                                             ),
-                                            onChanged: (_) =>
-                                                setState(_markDirty),
                                           ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (parsedInterval < 15) ...[
-                                      const SizedBox(height: 6),
-                                      _HintBanner(
-                                        text: appLocalizations
-                                            .proxyChainIntervalWarning,
-                                        isWarning: true,
-                                      ),
-                                    ],
-                                    if (parsedTimeout >
-                                        parsedInterval * 1000) ...[
-                                      const SizedBox(height: 6),
-                                      _HintBanner(
-                                        text: appLocalizations
-                                            .proxyChainTimeoutWarning,
-                                        isWarning: true,
-                                      ),
-                                    ],
-                                    const SizedBox(height: 10),
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _maxFailedController,
-                                            keyboardType: TextInputType.number,
-                                            decoration: InputDecoration(
-                                              labelText: appLocalizations
-                                                  .maxFailedTimes,
-                                              isDense: true,
+                                          AnimatedSize(
+                                            duration: const Duration(
+                                              milliseconds: 200,
                                             ),
-                                            onChanged: (_) =>
-                                                setState(_markDirty),
+                                            curve: Curves.easeOutCubic,
+                                            child: _advancedExpanded
+                                                ? Padding(
+                                                    padding:
+                                                        const EdgeInsets.fromLTRB(
+                                                          12,
+                                                          4,
+                                                          12,
+                                                          12,
+                                                        ),
+                                                    child: Column(
+                                                      crossAxisAlignment:
+                                                          CrossAxisAlignment
+                                                              .stretch,
+                                                      children: [
+                                                        _ProxyChainTestSettingsFields(
+                                                          strategy: _strategy,
+                                                          urlController:
+                                                              _urlController,
+                                                          intervalController:
+                                                              _intervalController,
+                                                          timeoutController:
+                                                              _timeoutController,
+                                                          maxFailedController:
+                                                              _maxFailedController,
+                                                          toleranceController:
+                                                              _toleranceController,
+                                                          statusController:
+                                                              _statusController,
+                                                          lazy: _lazy,
+                                                          fallbackTestUrl: widget
+                                                              .fallbackTestUrl,
+                                                          onStrategyChanged: (value) {
+                                                            setState(() {
+                                                              _strategy = value;
+                                                              _markDirty();
+                                                            });
+                                                          },
+                                                          onLazyChanged:
+                                                              (value) {
+                                                                setState(() {
+                                                                  _lazy = value;
+                                                                  _markDirty();
+                                                                });
+                                                              },
+                                                          onPickTestUrl:
+                                                              _pickTestUrl,
+                                                          onChanged: () =>
+                                                              setState(
+                                                                _markDirty,
+                                                              ),
+                                                        ),
+                                                        if (isCustomized)
+                                                          Align(
+                                                            alignment:
+                                                                AlignmentDirectional
+                                                                    .centerEnd,
+                                                            child: TextButton.icon(
+                                                              onPressed: () {
+                                                                setState(() {
+                                                                  _applyDefaultsToControllers(
+                                                                    widget
+                                                                        .profileDefaults,
+                                                                  );
+                                                                  _markDirty();
+                                                                });
+                                                              },
+                                                              icon:
+                                                                  const GlyphIcon(
+                                                                    AppGlyphs
+                                                                        .reset,
+                                                                    size: 16,
+                                                                  ),
+                                                              label: Text(
+                                                                appLocalizations
+                                                                    .proxyChainResetToProfileDefaults,
+                                                              ),
+                                                            ),
+                                                          ),
+                                                      ],
+                                                    ),
+                                                  )
+                                                : const SizedBox.shrink(),
                                           ),
-                                        ),
-                                        const SizedBox(width: 10),
-                                        Expanded(
-                                          child: TextField(
-                                            controller: _statusController,
-                                            decoration: InputDecoration(
-                                              labelText: appLocalizations
-                                                  .expectedStatus,
-                                              isDense: true,
-                                            ),
-                                            onChanged: (_) =>
-                                                setState(_markDirty),
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    if (_strategy ==
-                                        ProxyChainStrategy.urlTest) ...[
-                                      const SizedBox(height: 10),
-                                      TextField(
-                                        controller: _toleranceController,
-                                        keyboardType: TextInputType.number,
-                                        decoration: InputDecoration(
-                                          labelText: appLocalizations
-                                              .proxyChainToleranceMillis,
-                                          isDense: true,
-                                        ),
-                                        onChanged: (_) => setState(_markDirty),
+                                        ],
                                       ),
-                                    ],
-                                    const SizedBox(height: 6),
-                                    SwitchListTile(
-                                      contentPadding: EdgeInsets.zero,
-                                      title: Text(
-                                        appLocalizations.proxyChainLazy,
-                                      ),
-                                      subtitle: Text(
-                                        appLocalizations.proxyChainLazyDesc,
-                                      ),
-                                      value: _lazy,
-                                      onChanged: (value) => setState(() {
-                                        _lazy = value;
-                                        _markDirty();
-                                      }),
                                     ),
                                   ],
                                 ],
@@ -1536,6 +1608,670 @@ class _NodePickerSheetState extends State<_NodePickerSheet> {
             ],
           );
         },
+      ),
+    );
+  }
+}
+
+({ProxyChainDefaults? settings, String? error}) _parseProxyChainTestSettings({
+  required ProxyChainStrategy strategy,
+  required String rawUrl,
+  required String rawInterval,
+  required String rawTimeout,
+  required String rawMaxFailed,
+  required String rawTolerance,
+  required String rawStatus,
+  required bool lazy,
+  required String fallbackTestUrl,
+  required AppLocalizations localizations,
+}) {
+  final trimmedUrl = rawUrl.trim();
+  if (!isValidProxyChainTestUrl(trimmedUrl)) {
+    return (settings: null, error: localizations.invalidLinkTip);
+  }
+  final testUrl = trimmedUrl.isEmpty ? fallbackTestUrl : trimmedUrl;
+  final expectedStatus = rawStatus.trim();
+  if (!isValidProxyChainExpectedStatus(expectedStatus)) {
+    return (settings: null, error: localizations.invalidRangeContent);
+  }
+  final interval = rawInterval.trim().isEmpty
+      ? proxyChainDefaultIntervalSeconds
+      : parseNonNegativeInt(rawInterval);
+  if (interval == null) {
+    return (
+      settings: null,
+      error: localizations.proxyChainNonNegativeIntError(
+        localizations.proxyChainIntervalSeconds,
+      ),
+    );
+  }
+  final timeout = rawTimeout.trim().isEmpty
+      ? proxyChainDefaultTimeoutMillis
+      : parseNonNegativeInt(rawTimeout);
+  if (timeout == null) {
+    return (
+      settings: null,
+      error: localizations.proxyChainNonNegativeIntError(
+        localizations.proxyChainTimeoutMillis,
+      ),
+    );
+  }
+  final maxFailedTimes = rawMaxFailed.trim().isEmpty
+      ? proxyChainDefaultMaxFailedTimes
+      : parseNonNegativeInt(rawMaxFailed);
+  if (maxFailedTimes == null) {
+    return (
+      settings: null,
+      error: localizations.proxyChainNonNegativeIntError(
+        localizations.maxFailedTimes,
+      ),
+    );
+  }
+  final tolerance = strategy == ProxyChainStrategy.urlTest
+      ? (rawTolerance.trim().isEmpty
+            ? proxyChainDefaultToleranceMillis
+            : parseNonNegativeInt(rawTolerance))
+      : (rawTolerance.trim().isEmpty
+            ? proxyChainDefaultToleranceMillis
+            : (parseNonNegativeInt(rawTolerance) ??
+                  proxyChainDefaultToleranceMillis));
+  if (tolerance == null) {
+    return (
+      settings: null,
+      error: localizations.proxyChainNonNegativeIntError(
+        localizations.proxyChainToleranceMillis,
+      ),
+    );
+  }
+  return (
+    settings: ProxyChainDefaults(
+      strategy: strategy,
+      testUrl: testUrl,
+      interval: interval,
+      timeout: timeout,
+      maxFailedTimes: maxFailedTimes,
+      lazy: lazy,
+      tolerance: tolerance,
+      expectedStatus: expectedStatus,
+    ),
+    error: null,
+  );
+}
+
+Future<String?> _showProxyChainTestUrlPicker({required String currentUrl}) {
+  return dialogs.showCommonDialog<String>(
+    child: _ProxyChainTestUrlPickerDialog(currentUrl: currentUrl),
+  );
+}
+
+class _ProxyChainTestUrlPickerDialog extends ConsumerWidget {
+  final String currentUrl;
+
+  const _ProxyChainTestUrlPickerDialog({required this.currentUrl});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final appLocalizations = context.appLocalizations;
+    final setting = ref.watch(
+      appSettingProvider.select(
+        (state) => (
+          testUrl: state.testUrl,
+          customTestUrls: state.customTestUrls,
+        ),
+      ),
+    );
+    final presetSet = defaultTestUrls.toSet();
+    final entries = <String>{
+      ...defaultTestUrls,
+      ...setting.customTestUrls,
+      if (currentUrl.isNotEmpty) currentUrl,
+    }.toList();
+
+    void deleteCustomUrl(String url) {
+      ref.read(appSettingProvider.notifier).update((state) {
+        final nextCustom = [
+          for (final item in state.customTestUrls)
+            if (item != url) item,
+        ];
+        return state.copyWith(
+          customTestUrls: nextCustom,
+          testUrl: state.testUrl == url ? defaultTestUrl : state.testUrl,
+        );
+      });
+    }
+
+    Future<void> addCustomUrl() async {
+      final res = await dialogs.showCommonDialog<String>(
+        child: InputDialog(
+          title: appLocalizations.customUrl,
+          value: '',
+          hintText: defaultTestUrl,
+          maxLength: TextInputLimits.url,
+          selectAll: true,
+          validator: (value) {
+            final trimmed = value?.trim() ?? '';
+            if (trimmed.isEmpty) {
+              return appLocalizations.emptyTip(appLocalizations.customUrl);
+            }
+            if (!trimmed.isUrl) {
+              return appLocalizations.urlTip(appLocalizations.customUrl);
+            }
+            if (entries.contains(trimmed)) {
+              return appLocalizations.existsTip(appLocalizations.customUrl);
+            }
+            return null;
+          },
+        ),
+      );
+      if (!context.mounted || res == null) {
+        return;
+      }
+      final next = res.trim();
+      if (next.isEmpty) {
+        return;
+      }
+      ref.read(appSettingProvider.notifier).update((state) {
+        if (presetSet.contains(next) || state.customTestUrls.contains(next)) {
+          return state;
+        }
+        return state.copyWith(customTestUrls: [...state.customTestUrls, next]);
+      });
+    }
+
+    return CommonDialog(
+      title: appLocalizations.proxyChainPickTestUrl,
+      maxWidth: 380,
+      maxHeight: 460,
+      padding: const EdgeInsets.fromLTRB(8, 8, 8, 16),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(appLocalizations.cancel),
+        ),
+      ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          RadioGroup<String>(
+            groupValue: currentUrl,
+            onChanged: (value) {
+              if (value != null) {
+                Navigator.of(context).pop(value);
+              }
+            },
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (final url in entries)
+                  ListItem<String>.radio(
+                    value: url,
+                    onTap: () => Navigator.of(context).pop(url),
+                    title: Text(
+                      url,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    trailing:
+                        !presetSet.contains(url) &&
+                            setting.customTestUrls.contains(url)
+                        ? IconButton(
+                            tooltip: appLocalizations.delete,
+                            onPressed: () => deleteCustomUrl(url),
+                            icon: const GlyphIcon(
+                              AppGlyphs.delete,
+                              size: 18,
+                            ),
+                          )
+                        : null,
+                  ),
+              ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(44),
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+              ),
+              onPressed: addCustomUrl,
+              icon: const GlyphIcon(AppGlyphs.add, fill: 1, size: 18),
+              label: Text(appLocalizations.customUrl),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ProxyChainTestSettingsFields extends StatelessWidget {
+  final ProxyChainStrategy strategy;
+  final TextEditingController urlController;
+  final TextEditingController intervalController;
+  final TextEditingController timeoutController;
+  final TextEditingController maxFailedController;
+  final TextEditingController toleranceController;
+  final TextEditingController statusController;
+  final bool lazy;
+  final String fallbackTestUrl;
+  final ValueChanged<ProxyChainStrategy> onStrategyChanged;
+  final ValueChanged<bool> onLazyChanged;
+  final VoidCallback onPickTestUrl;
+  final VoidCallback onChanged;
+
+  const _ProxyChainTestSettingsFields({
+    required this.strategy,
+    required this.urlController,
+    required this.intervalController,
+    required this.timeoutController,
+    required this.maxFailedController,
+    required this.toleranceController,
+    required this.statusController,
+    required this.lazy,
+    required this.fallbackTestUrl,
+    required this.onStrategyChanged,
+    required this.onLazyChanged,
+    required this.onPickTestUrl,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final parsedInterval = intervalController.text.trim().isEmpty
+        ? proxyChainDefaultIntervalSeconds
+        : int.tryParse(intervalController.text.trim());
+    final parsedTimeout = timeoutController.text.trim().isEmpty
+        ? proxyChainDefaultTimeoutMillis
+        : int.tryParse(timeoutController.text.trim());
+    final trimmedUrl = urlController.text.trim();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<ProxyChainStrategy>(
+          key: ValueKey(strategy),
+          initialValue: strategy,
+          decoration: InputDecoration(
+            labelText: appLocalizations.proxyChainStrategy,
+            isDense: true,
+          ),
+          items: [
+            for (final item in ProxyChainStrategy.values)
+              DropdownMenuItem(value: item, child: Text(item.label)),
+          ],
+          onChanged: (value) {
+            if (value != null) {
+              onStrategyChanged(value);
+            }
+          },
+        ),
+        const SizedBox(height: 6),
+        _HintBanner(
+          text: strategy == ProxyChainStrategy.fallback
+              ? appLocalizations.proxyChainStrategyFallbackDesc
+              : appLocalizations.proxyChainStrategyUrlTestDesc,
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          controller: urlController,
+          decoration: InputDecoration(
+            labelText: appLocalizations.testUrl,
+            hintText: fallbackTestUrl,
+            isDense: true,
+            suffixIcon: IconButton(
+              tooltip: appLocalizations.proxyChainPickTestUrl,
+              onPressed: onPickTestUrl,
+              icon: const GlyphIcon(AppGlyphs.layoutList, size: 18),
+            ),
+          ),
+          onChanged: (_) => onChanged(),
+        ),
+        if (trimmedUrl.toLowerCase().startsWith('http://')) ...[
+          const SizedBox(height: 6),
+          _HintBanner(
+            text: appLocalizations.proxyChainHttpUrlWarning,
+            isWarning: true,
+          ),
+        ],
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: intervalController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: appLocalizations.proxyChainIntervalSeconds,
+                  hintText: '$proxyChainDefaultIntervalSeconds',
+                  isDense: true,
+                ),
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: timeoutController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: appLocalizations.proxyChainTimeoutMillis,
+                  hintText: '$proxyChainDefaultTimeoutMillis',
+                  isDense: true,
+                ),
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+          ],
+        ),
+        if (parsedInterval != null &&
+            parsedInterval > 0 &&
+            parsedInterval < 15) ...[
+          const SizedBox(height: 6),
+          _HintBanner(
+            text: appLocalizations.proxyChainIntervalWarning,
+            isWarning: true,
+          ),
+        ],
+        if (parsedTimeout != null &&
+            parsedTimeout > 0 &&
+            parsedTimeout < 5500) ...[
+          const SizedBox(height: 6),
+          _HintBanner(
+            text: appLocalizations.proxyChainTimeoutBelowDialWarning,
+            isWarning: true,
+          ),
+        ],
+        if (parsedInterval != null &&
+            parsedTimeout != null &&
+            parsedInterval > 0 &&
+            parsedTimeout > parsedInterval * 1000) ...[
+          const SizedBox(height: 6),
+          _HintBanner(
+            text: appLocalizations.proxyChainTimeoutWarning,
+            isWarning: true,
+          ),
+        ],
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(
+              child: TextField(
+                controller: maxFailedController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: appLocalizations.maxFailedTimes,
+                  hintText: '$proxyChainDefaultMaxFailedTimes',
+                  isDense: true,
+                ),
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: statusController,
+                decoration: InputDecoration(
+                  labelText: appLocalizations.expectedStatus,
+                  hintText: '*',
+                  isDense: true,
+                ),
+                onChanged: (_) => onChanged(),
+              ),
+            ),
+          ],
+        ),
+        if (statusController.text.trim().isEmpty) ...[
+          const SizedBox(height: 6),
+          _HintBanner(text: appLocalizations.proxyChainEmptyExpectedStatusHint),
+        ],
+        if (strategy == ProxyChainStrategy.urlTest) ...[
+          const SizedBox(height: 10),
+          TextField(
+            controller: toleranceController,
+            keyboardType: TextInputType.number,
+            decoration: InputDecoration(
+              labelText: appLocalizations.proxyChainToleranceMillis,
+              hintText: '$proxyChainDefaultToleranceMillis',
+              isDense: true,
+            ),
+            onChanged: (_) => onChanged(),
+          ),
+        ],
+        const SizedBox(height: 6),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Text(appLocalizations.proxyChainLazy),
+          subtitle: Text(appLocalizations.proxyChainLazyDesc),
+          value: lazy,
+          onChanged: onLazyChanged,
+        ),
+      ],
+    );
+  }
+}
+
+class _ProxyChainDefaultsDialog extends ConsumerStatefulWidget {
+  final int profileId;
+  final int existingCount;
+  final ProxyChainDefaults initial;
+  final String fallbackTestUrl;
+
+  const _ProxyChainDefaultsDialog({
+    required this.profileId,
+    required this.existingCount,
+    required this.initial,
+    required this.fallbackTestUrl,
+  });
+
+  @override
+  ConsumerState<_ProxyChainDefaultsDialog> createState() =>
+      _ProxyChainDefaultsDialogState();
+}
+
+class _ProxyChainDefaultsDialogState
+    extends ConsumerState<_ProxyChainDefaultsDialog> {
+  late final TextEditingController _urlController;
+  late final TextEditingController _intervalController;
+  late final TextEditingController _timeoutController;
+  late final TextEditingController _maxFailedController;
+  late final TextEditingController _toleranceController;
+  late final TextEditingController _statusController;
+
+  late ProxyChainStrategy _strategy;
+  late bool _lazy;
+  var _applyToExisting = false;
+  var _saving = false;
+  String? _errorText;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlController = TextEditingController();
+    _intervalController = TextEditingController();
+    _timeoutController = TextEditingController();
+    _maxFailedController = TextEditingController();
+    _toleranceController = TextEditingController();
+    _statusController = TextEditingController();
+    _applyModel(widget.initial);
+  }
+
+  void _applyModel(ProxyChainDefaults defaults) {
+    _strategy = defaults.strategy;
+    _lazy = defaults.lazy;
+    _urlController.text = defaults.testUrl;
+    _intervalController.text = defaults.interval.toString();
+    _timeoutController.text = defaults.timeout.toString();
+    _maxFailedController.text = defaults.maxFailedTimes.toString();
+    _toleranceController.text = defaults.tolerance.toString();
+    _statusController.text = defaults.expectedStatus;
+    _errorText = null;
+  }
+
+  @override
+  void dispose() {
+    _urlController.dispose();
+    _intervalController.dispose();
+    _timeoutController.dispose();
+    _maxFailedController.dispose();
+    _toleranceController.dispose();
+    _statusController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickTestUrl() async {
+    final picked = await _showProxyChainTestUrlPicker(
+      currentUrl: _urlController.text.trim(),
+    );
+    if (picked == null || !mounted) {
+      return;
+    }
+    setState(() {
+      _urlController.text = picked;
+      _errorText = null;
+    });
+  }
+
+  Future<void> _submit() async {
+    if (_saving) {
+      return;
+    }
+    final appLocalizations = context.appLocalizations;
+    final parsed = _parseProxyChainTestSettings(
+      strategy: _strategy,
+      rawUrl: _urlController.text,
+      rawInterval: _intervalController.text,
+      rawTimeout: _timeoutController.text,
+      rawMaxFailed: _maxFailedController.text,
+      rawTolerance: _toleranceController.text,
+      rawStatus: _statusController.text,
+      lazy: _lazy,
+      fallbackTestUrl: widget.fallbackTestUrl,
+      localizations: appLocalizations,
+    );
+    if (parsed.error != null) {
+      setState(() => _errorText = parsed.error);
+      return;
+    }
+    setState(() {
+      _saving = true;
+      _errorText = null;
+    });
+    try {
+      await ref
+          .read(profilesActionProvider.notifier)
+          .saveProxyChainDefaults(
+            widget.profileId,
+            parsed.settings!,
+            applyToExisting: _applyToExisting,
+          );
+    } catch (error) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _saving = false;
+        _errorText = userFacingErrorMessage(error, appLocalizations);
+      });
+      return;
+    }
+    if (!mounted) {
+      return;
+    }
+    Navigator.of(context).pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    final colorScheme = context.colorScheme;
+    return CommonDialog(
+      title: appLocalizations.proxyChainDefaultsTitle,
+      maxWidth: 420,
+      maxHeight: 560,
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 8),
+      actions: [
+        TextButton(
+          onPressed: _saving
+              ? null
+              : () => setState(
+                  () => _applyModel(
+                    ProxyChainDefaults(testUrl: widget.fallbackTestUrl),
+                  ),
+                ),
+          child: Text(appLocalizations.proxyChainRestoreDefaults),
+        ),
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.of(context).pop(),
+          child: Text(appLocalizations.cancel),
+        ),
+        FilledButton(
+          onPressed: _saving ? null : _submit,
+          child: Text(appLocalizations.save),
+        ),
+      ],
+      child: ExcludeFocus(
+        excluding: _saving,
+        child: AbsorbPointer(
+          absorbing: _saving,
+          child: Opacity(
+            opacity: _saving ? 0.6 : 1,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _HintBanner(
+                  text: appLocalizations.proxyChainDefaultsSubtitle,
+                ),
+                const SizedBox(height: 12),
+                _ProxyChainTestSettingsFields(
+                  strategy: _strategy,
+                  urlController: _urlController,
+                  intervalController: _intervalController,
+                  timeoutController: _timeoutController,
+                  maxFailedController: _maxFailedController,
+                  toleranceController: _toleranceController,
+                  statusController: _statusController,
+                  lazy: _lazy,
+                  fallbackTestUrl: widget.fallbackTestUrl,
+                  onStrategyChanged: (value) => setState(() {
+                    _strategy = value;
+                    _errorText = null;
+                  }),
+                  onLazyChanged: (value) => setState(() {
+                    _lazy = value;
+                    _errorText = null;
+                  }),
+                  onPickTestUrl: _pickTestUrl,
+                  onChanged: () => setState(() => _errorText = null),
+                ),
+                if (widget.existingCount > 0)
+                  CheckboxListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _applyToExisting,
+                    title: Text(
+                      appLocalizations.proxyChainApplyDefaultsToExisting(
+                        widget.existingCount,
+                      ),
+                    ),
+                    onChanged: (value) =>
+                        setState(() => _applyToExisting = value ?? false),
+                  ),
+                if (_errorText != null) ...[
+                  const SizedBox(height: 6),
+                  Text(
+                    _errorText!,
+                    style: context.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.error,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

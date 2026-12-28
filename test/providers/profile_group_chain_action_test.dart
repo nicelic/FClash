@@ -475,4 +475,82 @@ proxies:
       },
     );
   });
+
+  group('saveProxyChainDefaults', () {
+    test(
+      'persists defaults per profile and optionally applies to existing chains',
+      () async {
+        const profileA = Profile(
+          id: 400,
+          label: 'ProfileA',
+          autoUpdateDuration: defaultUpdateDuration,
+        );
+        const profileB = Profile(
+          id: 401,
+          label: 'ProfileB',
+          autoUpdateDuration: defaultUpdateDuration,
+        );
+        await testDatabase.profilesDao.putAll([
+          profileA.toCompanion(0),
+          profileB.toCompanion(1),
+        ]);
+        final container = buildContainer([profileA, profileB]);
+        final action = container.read(profilesActionProvider.notifier);
+
+        await action.saveProxyChain(
+          const ProxyChain(
+            id: 10,
+            profileId: 400,
+            name: 'ChainA',
+            relayNodes: ['r1', 'r2'],
+            landingNodes: ['l1'],
+          ),
+        );
+
+        const customDefaults = ProxyChainDefaults(
+          strategy: ProxyChainStrategy.urlTest,
+          testUrl: 'https://cp.cloudflare.com/generate_204',
+          interval: 25,
+          timeout: 8000,
+          maxFailedTimes: 3,
+          lazy: true,
+          tolerance: 120,
+          expectedStatus: '200,204',
+        );
+        await action.saveProxyChainDefaults(
+          400,
+          customDefaults,
+          applyToExisting: true,
+        );
+
+        final profiles = container.read(profilesProvider);
+        expect(
+          profiles.firstWhere((p) => p.id == 400).proxyChainDefaults,
+          customDefaults,
+        );
+        expect(
+          profiles.firstWhere((p) => p.id == 401).proxyChainDefaults,
+          isNull,
+        );
+
+        final chainsA = await testDatabase.proxyChainsDao.query(400).get();
+        expect(chainsA.single.strategy, ProxyChainStrategy.urlTest);
+        expect(chainsA.single.testUrl, 'https://cp.cloudflare.com/generate_204');
+        expect(chainsA.single.interval, 25);
+        expect(chainsA.single.timeout, 8000);
+        expect(chainsA.single.maxFailedTimes, 3);
+        expect(chainsA.single.lazy, isTrue);
+        expect(chainsA.single.tolerance, 120);
+        expect(chainsA.single.expectedStatus, '200,204');
+
+        await expectLater(
+          action.saveProxyChainDefaults(
+            400,
+            customDefaults.copyWith(interval: -1),
+          ),
+          throwsA(isA<MessageException>()),
+        );
+      },
+    );
+  });
 }

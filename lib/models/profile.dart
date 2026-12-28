@@ -6,6 +6,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 
 import 'clash_config.dart';
+import 'proxy_chain.dart';
 
 part 'generated/profile.freezed.dart';
 part 'generated/profile.g.dart';
@@ -98,6 +99,8 @@ abstract class Profile with _$Profile {
     @Default(ProfileOverrides())
     @JsonKey(fromJson: ProfileOverrides.safeFromJson)
     ProfileOverrides overrides,
+    @JsonKey(fromJson: ProxyChainDefaults.safeFromNullableJson)
+    ProxyChainDefaults? proxyChainDefaults,
     @Default([]) List<ProfileGroupMember> groupMembers,
   }) = _Profile;
 

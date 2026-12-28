@@ -405,6 +405,8 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
   final normalizedRaw = normalizeConfigNames(
     Map<String, dynamic>.from(rawConfig),
   );
+  // Run all current and future node parameter overrides and scripts before
+  // chain expansion so derived proxies inherit every modified node field.
   final chainResult = data.proxyChains.isEmpty
       ? (
           config: normalizedRaw,

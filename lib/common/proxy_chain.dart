@@ -14,25 +14,15 @@ const proxyChainReservedNames = {
   'GLOBAL',
 };
 
-const proxyChainMaxIntervalSeconds = 86400;
-const proxyChainMaxMaxFailedTimes = 100;
-const proxyChainMaxToleranceMillis = 10000;
-
 const _autoGroupTypes = {'url-test', 'fallback', 'load-balance'};
-const _udpDependentProxyTypes = {
-  'hysteria',
-  'hysteria2',
-  'tuic',
-  'shadowquic',
-  'wireguard',
-};
 const _suspiciousShrinkMaxNodes = 3;
 const _ruleTrailingFlags = {'no-resolve', 'src'};
 
 final _proxyChainExcludePattern = '^${RegExp.escape(proxyChainDerivedPrefix)}';
 final _httpStatusTokenPattern = RegExp(r'^(\d{3})(?:-(\d{3}))?$');
+final _httpStatusSeparatorPattern = RegExp(r'[,/]');
 final _derivedDisplayPattern = RegExp(
-  '^${RegExp.escape(proxyChainDerivedPrefix)}\\d+_(?:hop_)?(.+?)(?: \\[h:[0-9a-f]{8}\\])?\$',
+  '^${RegExp.escape(proxyChainDerivedPrefix)}\\d+_(?:hop_)?(.+?)(?: \\[h:[0-9a-f]{8}\\])?(?: \\(\\d+\\))?\$',
 );
 
 enum ProxyChainConflictReason {
@@ -44,6 +34,7 @@ enum ProxyChainConflictReason {
   derivedNameCollision,
   duplicateNormalizedProxy,
   sideCountLimit,
+  combinationLimit,
 }
 
 class ProxyChainConflict {
@@ -107,8 +98,12 @@ bool isValidProxyChainExpectedStatus(String raw) {
   if (trimmed.isEmpty) {
     return true;
   }
-  for (final part in trimmed.split('/')) {
-    final match = _httpStatusTokenPattern.firstMatch(part.trim());
+  for (final part in trimmed.split(_httpStatusSeparatorPattern)) {
+    final token = part.trim();
+    if (token.isEmpty) {
+      continue;
+    }
+    final match = _httpStatusTokenPattern.firstMatch(token);
     if (match == null) {
       return false;
     }
@@ -122,22 +117,57 @@ bool isValidProxyChainExpectedStatus(String raw) {
   return true;
 }
 
-int? parseBoundedInt(String raw, {required int min, required int max}) {
+int? parseNonNegativeInt(String raw) {
   final value = int.tryParse(raw.trim());
-  if (value == null || value < min || value > max) {
+  if (value == null || value < 0) {
     return null;
   }
   return value;
 }
 
-int _clampInt(int value, {required int min, required int max}) {
-  if (value < min) {
-    return min;
+int estimateProxyChainDerivedProxyCount(List<int> stageCounts) {
+  if (stageCounts.length < 2 || stageCounts.any((count) => count <= 0)) {
+    return 0;
   }
-  if (value > max) {
-    return max;
+  final relayStages = stageCounts.sublist(0, stageCounts.length - 1);
+  final landingCount = stageCounts.last;
+  var prefixProducts = 0;
+  var running = relayStages.first;
+  for (var i = 1; i < relayStages.length; i++) {
+    running *= relayStages[i];
+    prefixProducts += running;
   }
-  return value;
+  return prefixProducts + running * landingCount;
+}
+
+ProxyChainValidationError? validateProxyChainTestSettings({
+  required String testUrl,
+  required String expectedStatus,
+  required int interval,
+  required int timeout,
+  required int maxFailedTimes,
+  required int tolerance,
+  required ProxyChainStrategy strategy,
+}) {
+  if (!isValidProxyChainTestUrl(testUrl)) {
+    return ProxyChainValidationError.invalidTestUrl;
+  }
+  if (!isValidProxyChainExpectedStatus(expectedStatus)) {
+    return ProxyChainValidationError.invalidExpectedStatus;
+  }
+  if (interval < 0) {
+    return ProxyChainValidationError.invalidInterval;
+  }
+  if (timeout < 0) {
+    return ProxyChainValidationError.invalidTimeout;
+  }
+  if (maxFailedTimes < 0) {
+    return ProxyChainValidationError.invalidMaxFailedTimes;
+  }
+  if (strategy == ProxyChainStrategy.urlTest && tolerance < 0) {
+    return ProxyChainValidationError.invalidTolerance;
+  }
+  return null;
 }
 
 String _fnv1aHex(String input) {
@@ -678,29 +708,15 @@ ProxyChainValidationError? validateProxyChainFields(
   }
   final usesAutoCheck = counts.any((count) => count > 1);
   if (usesAutoCheck) {
-    if (!isValidProxyChainTestUrl(chain.testUrl)) {
-      return ProxyChainValidationError.invalidTestUrl;
-    }
-    if (!isValidProxyChainExpectedStatus(chain.expectedStatus)) {
-      return ProxyChainValidationError.invalidExpectedStatus;
-    }
-    if (chain.interval < proxyChainMinIntervalSeconds ||
-        chain.interval > proxyChainMaxIntervalSeconds) {
-      return ProxyChainValidationError.invalidInterval;
-    }
-    if (chain.timeout < proxyChainMinTimeoutMillis ||
-        chain.timeout > proxyChainMaxTimeoutMillis) {
-      return ProxyChainValidationError.invalidTimeout;
-    }
-    if (chain.maxFailedTimes < proxyChainMinMaxFailedTimes ||
-        chain.maxFailedTimes > proxyChainMaxMaxFailedTimes) {
-      return ProxyChainValidationError.invalidMaxFailedTimes;
-    }
-    if (chain.strategy == ProxyChainStrategy.urlTest &&
-        (chain.tolerance < 0 ||
-            chain.tolerance > proxyChainMaxToleranceMillis)) {
-      return ProxyChainValidationError.invalidTolerance;
-    }
+    return validateProxyChainTestSettings(
+      testUrl: chain.testUrl,
+      expectedStatus: chain.expectedStatus,
+      interval: chain.interval,
+      timeout: chain.timeout,
+      maxFailedTimes: chain.maxFailedTimes,
+      tolerance: chain.tolerance,
+      strategy: chain.strategy,
+    );
   }
   return null;
 }
@@ -904,30 +920,6 @@ ProxyChainReconcileResult reconcileProxyChains({
   );
 }
 
-bool proxyChainHasUdpMismatch({
-  required List<String> relayNodes,
-  required List<String> landingNodes,
-  required Map<String, Map<String, dynamic>> proxyMap,
-}) {
-  final hasUdpLanding = landingNodes.any((name) {
-    final type = proxyMap[name]?['type'];
-    return type is String &&
-        _udpDependentProxyTypes.contains(type.toLowerCase());
-  });
-  if (!hasUdpLanding) {
-    return false;
-  }
-  return relayNodes.any((name) {
-    final proxy = proxyMap[name];
-    final type = proxy?['type'];
-    if (type is String &&
-        _udpDependentProxyTypes.contains(type.toLowerCase())) {
-      return false;
-    }
-    return proxy?['udp'] != true;
-  });
-}
-
 Map<String, Map<String, dynamic>> extractRawProxyMap(
   Map<String, dynamic> rawConfig,
 ) {
@@ -1024,7 +1016,9 @@ _buildChainDerivedProxies({
       exposedDerivedNames: const [],
       allDerivedNames: const {},
       entryRelayGroups: const [],
-      errorReason: ProxyChainConflictReason.sideCountLimit,
+      errorReason: stageCounts.length == 2
+          ? ProxyChainConflictReason.sideCountLimit
+          : ProxyChainConflictReason.combinationLimit,
       errorDetail: null,
     );
   }
@@ -1082,6 +1076,8 @@ _buildChainDerivedProxies({
               errorDetail: interName,
             );
           }
+          // Only override name and dialer-proxy; do not mutate protocol fields
+          // or run UDP/UoT availability checks on chained nodes.
           final interMap = Map<String, dynamic>.from(proxyMap[hopNode]!)
             ..['name'] = interName
             ..['dialer-proxy'] = prevName;
@@ -1310,39 +1306,19 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
           rawTestUrl.isNotEmpty && isValidProxyChainTestUrl(rawTestUrl)
           ? rawTestUrl
           : defaultTestUrl;
-      final interval = _clampInt(
-        chain.interval,
-        min: proxyChainMinIntervalSeconds,
-        max: proxyChainMaxIntervalSeconds,
-      );
-      final timeout = _clampInt(
-        chain.timeout,
-        min: proxyChainMinTimeoutMillis,
-        max: proxyChainMaxTimeoutMillis,
-      );
-      final maxFailedTimes = _clampInt(
-        chain.maxFailedTimes,
-        min: proxyChainMinMaxFailedTimes,
-        max: proxyChainMaxMaxFailedTimes,
-      );
-      final tolerance = _clampInt(
-        chain.tolerance,
-        min: 0,
-        max: proxyChainMaxToleranceMillis,
-      );
       addedGroups.add({
         'name': groupName,
         'type': chain.strategy.yamlValue,
         'proxies': derivedNames,
         'url': testUrl,
-        'interval': interval,
-        'timeout': timeout,
-        'max-failed-times': maxFailedTimes,
+        if (chain.interval > 0) 'interval': chain.interval,
+        if (chain.timeout > 0) 'timeout': chain.timeout,
+        if (chain.maxFailedTimes > 0) 'max-failed-times': chain.maxFailedTimes,
         'lazy': chain.lazy,
         'empty-fallback': 'REJECT',
         if (expectedStatus.isNotEmpty) 'expected-status': expectedStatus,
-        if (chain.strategy == ProxyChainStrategy.urlTest && tolerance > 0)
-          'tolerance': tolerance,
+        if (chain.strategy == ProxyChainStrategy.urlTest && chain.tolerance > 0)
+          'tolerance': chain.tolerance,
       });
     }
     exposedGroupNames.add(groupName);

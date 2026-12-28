@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -178,8 +180,8 @@ void main() {
         expect(chainA['type'], 'url-test');
         expect(chainA['url'], 'https://cp.cloudflare.com/generate_204');
         expect(chainA['interval'], 5);
-        expect(chainA['timeout'], proxyChainMinTimeoutMillis);
-        expect(chainA['max-failed-times'], 2);
+        expect(chainA['timeout'], 500);
+        expect(chainA['max-failed-times'], 1);
         expect(chainA['lazy'], false);
         expect(chainA['tolerance'], 80);
         expect(chainA['expected-status'], '204');
@@ -475,6 +477,33 @@ void main() {
       );
       expect(canSetProxyChainHopCounts(const [5, 5, 4]), isTrue);
       expect(canSetProxyChainHopCounts(const [5, 5, 5]), isFalse);
+      expect(estimateProxyChainDerivedProxyCount(const [2, 2, 2]), 12);
+      final comboLimitRaw = {
+        'proxies': [
+          for (var i = 0; i < 5; i++)
+            {'name': 'a$i', 'type': 'ss', 'server': 'a$i', 'port': 443},
+          for (var i = 0; i < 5; i++)
+            {'name': 'b$i', 'type': 'ss', 'server': 'b$i', 'port': 443},
+          for (var i = 0; i < 5; i++)
+            {'name': 'c$i', 'type': 'ss', 'server': 'c$i', 'port': 443},
+        ],
+        'proxy-groups': <Map<String, dynamic>>[],
+      };
+      final comboLimitResult = applyProxyChainsWithMetadata(comboLimitRaw, [
+        ProxyChain(
+          id: 11,
+          profileId: 1,
+          name: 'TooManyCombos',
+          relayNodes: [for (var i = 0; i < 5; i++) 'a$i'],
+          extraRelayHops: [
+            [for (var i = 0; i < 5; i++) 'b$i'],
+          ],
+          landingNodes: [for (var i = 0; i < 5; i++) 'c$i'],
+        ),
+      ]);
+      expect(comboLimitResult.conflicts.map((c) => c.reason), [
+        ProxyChainConflictReason.combinationLimit,
+      ]);
     });
   });
 
@@ -523,7 +552,7 @@ void main() {
     });
   });
 
-  group('profile cleanup and udp check', () {
+  group('profile cleanup and display helpers', () {
     test('cleans removed chain and renames chain across profile fields', () {
       const profile = Profile(
         id: 1,
@@ -584,24 +613,81 @@ void main() {
       expect(cleanedRefs.unfoldSet, {'Keep'});
     });
 
-    test('detects UDP mismatch when UDP landing uses non-UDP relay', () {
-      final proxyMap = extractRawProxyMap(_sampleConfig());
+    test('strips hash and collision suffix from derived display name', () {
       expect(
-        proxyChainHasUdpMismatch(
-          relayNodes: const ['relay-b'],
-          landingNodes: const ['exit-2'],
-          proxyMap: proxyMap,
+        formatProxyChainDisplayName(
+          '${proxyChainDerivedPrefix}7_exit-1 <- relay-a [h:12ab34cd] (2)',
         ),
-        true,
+        'exit-1 <- relay-a',
       );
       expect(
-        proxyChainHasUdpMismatch(
-          relayNodes: const ['relay-a'],
-          landingNodes: const ['exit-2'],
-          proxyMap: proxyMap,
+        formatProxyChainDisplayName(
+          '${proxyChainDerivedPrefix}7_hop_mid <- r1 (3)',
         ),
+        'mid <- r1',
+      );
+    });
+
+    test('resolves per-profile defaults and preserves unrestricted values', () {
+      final resolved = resolveProxyChainDefaults(
+        null,
+        'https://cp.cloudflare.com/generate_204',
+      );
+      expect(resolved.strategy, ProxyChainStrategy.fallback);
+      expect(resolved.testUrl, 'https://cp.cloudflare.com/generate_204');
+      expect(resolved.interval, proxyChainDefaultIntervalSeconds);
+      expect(resolved.timeout, proxyChainDefaultTimeoutMillis);
+      expect(resolved.maxFailedTimes, proxyChainDefaultMaxFailedTimes);
+      expect(resolved.lazy, isFalse);
+      expect(resolved.expectedStatus, isEmpty);
+
+      final custom = resolved.copyWith(
+        strategy: ProxyChainStrategy.urlTest,
+        interval: 1,
+        timeout: 90000,
+        maxFailedTimes: 1,
+        tolerance: 50000,
+        expectedStatus: '200,204/301-302',
+      );
+      expect(
+        validateProxyChainTestSettings(
+          testUrl: custom.testUrl,
+          expectedStatus: custom.expectedStatus,
+          interval: custom.interval,
+          timeout: custom.timeout,
+          maxFailedTimes: custom.maxFailedTimes,
+          tolerance: custom.tolerance,
+          strategy: custom.strategy,
+        ),
+        isNull,
+      );
+      const chain = ProxyChain(
+        id: 1,
+        profileId: 1,
+        name: 'C',
+        relayNodes: ['r1', 'r2'],
+        landingNodes: ['l1'],
+      );
+      final updated = custom.applyToChain(
+        chain,
+        fallbackTestUrl: defaultTestUrl,
+      );
+      expect(custom.matchesChain(updated, fallbackTestUrl: defaultTestUrl), true);
+      expect(
+        custom.matchesChain(chain, fallbackTestUrl: defaultTestUrl),
         false,
       );
+      final encoded = jsonEncode(
+        const Profile(
+          id: 9,
+          label: 'P9',
+          autoUpdateDuration: Duration.zero,
+        ).copyWith(proxyChainDefaults: custom).toJson(),
+      );
+      final decoded = Profile.fromJson(
+        Map<String, Object?>.from(jsonDecode(encoded) as Map),
+      );
+      expect(decoded.proxyChainDefaults, custom);
     });
   });
 
@@ -628,13 +714,15 @@ void main() {
       expect(isValidProxyChainExpectedStatus(''), isTrue);
       expect(isValidProxyChainExpectedStatus('204'), isTrue);
       expect(isValidProxyChainExpectedStatus('200-299/301/302-304'), isTrue);
+      expect(isValidProxyChainExpectedStatus('200,204'), isTrue);
       expect(isValidProxyChainExpectedStatus('99'), isFalse);
       expect(isValidProxyChainExpectedStatus('300-200'), isFalse);
       expect(isValidProxyChainExpectedStatus('abc'), isFalse);
 
-      expect(parseBoundedInt(' 30 ', min: 5, max: 86400), 30);
-      expect(parseBoundedInt('4', min: 5, max: 86400), isNull);
-      expect(parseBoundedInt('bad', min: 5, max: 86400), isNull);
+      expect(parseNonNegativeInt(' 30 '), 30);
+      expect(parseNonNegativeInt('0'), 0);
+      expect(parseNonNegativeInt('-1'), isNull);
+      expect(parseNonNegativeInt('bad'), isNull);
     });
 
     test('skips wiping all chains on tiny unrelated notice subscription', () {
