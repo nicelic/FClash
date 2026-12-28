@@ -535,7 +535,10 @@ proxies:
 
         final chainsA = await testDatabase.proxyChainsDao.query(400).get();
         expect(chainsA.single.strategy, ProxyChainStrategy.urlTest);
-        expect(chainsA.single.testUrl, 'https://cp.cloudflare.com/generate_204');
+        expect(
+          chainsA.single.testUrl,
+          'https://cp.cloudflare.com/generate_204',
+        );
         expect(chainsA.single.interval, 25);
         expect(chainsA.single.timeout, 8000);
         expect(chainsA.single.maxFailedTimes, 3);

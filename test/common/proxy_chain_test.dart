@@ -672,7 +672,10 @@ void main() {
         chain,
         fallbackTestUrl: defaultTestUrl,
       );
-      expect(custom.matchesChain(updated, fallbackTestUrl: defaultTestUrl), true);
+      expect(
+        custom.matchesChain(updated, fallbackTestUrl: defaultTestUrl),
+        true,
+      );
       expect(
         custom.matchesChain(chain, fallbackTestUrl: defaultTestUrl),
         false,

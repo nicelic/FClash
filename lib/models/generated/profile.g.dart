@@ -89,6 +89,9 @@ _Profile _$ProfileFromJson(Map<String, dynamic> json) => _Profile(
       : ProfileOverrides.safeFromJson(
           json['overrides'] as Map<String, Object?>,
         ),
+  proxyChainDefaults: ProxyChainDefaults.safeFromNullableJson(
+    json['proxyChainDefaults'] as Map<String, Object?>?,
+  ),
   groupMembers:
       (json['groupMembers'] as List<dynamic>?)
           ?.map((e) => ProfileGroupMember.fromJson(e as Map<String, dynamic>))
@@ -115,6 +118,7 @@ Map<String, dynamic> _$ProfileToJson(_Profile instance) => <String, dynamic>{
   'proxyFallbackGroup': instance.proxyFallbackGroup,
   'order': instance.order,
   'overrides': instance.overrides,
+  'proxyChainDefaults': instance.proxyChainDefaults,
   'groupMembers': instance.groupMembers,
 };
 

@@ -1092,7 +1092,8 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                                               .textTheme
                                                               .bodySmall
                                                               ?.copyWith(
-                                                                color: isCustomized
+                                                                color:
+                                                                    isCustomized
                                                                     ? colorScheme
                                                                           .primary
                                                                     : colorScheme
@@ -1150,12 +1151,14 @@ class _ProxyChainCardState extends State<_ProxyChainCard> {
                                                           lazy: _lazy,
                                                           fallbackTestUrl: widget
                                                               .fallbackTestUrl,
-                                                          onStrategyChanged: (value) {
-                                                            setState(() {
-                                                              _strategy = value;
-                                                              _markDirty();
-                                                            });
-                                                          },
+                                                          onStrategyChanged:
+                                                              (value) {
+                                                                setState(() {
+                                                                  _strategy =
+                                                                      value;
+                                                                  _markDirty();
+                                                                });
+                                                              },
                                                           onLazyChanged:
                                                               (value) {
                                                                 setState(() {
@@ -1714,10 +1717,8 @@ class _ProxyChainTestUrlPickerDialog extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     final setting = ref.watch(
       appSettingProvider.select(
-        (state) => (
-          testUrl: state.testUrl,
-          customTestUrls: state.customTestUrls,
-        ),
+        (state) =>
+            (testUrl: state.testUrl, customTestUrls: state.customTestUrls),
       ),
     );
     final presetSet = defaultTestUrls.toSet();
@@ -1818,10 +1819,7 @@ class _ProxyChainTestUrlPickerDialog extends ConsumerWidget {
                         ? IconButton(
                             tooltip: appLocalizations.delete,
                             onPressed: () => deleteCustomUrl(url),
-                            icon: const GlyphIcon(
-                              AppGlyphs.delete,
-                              size: 18,
-                            ),
+                            icon: const GlyphIcon(AppGlyphs.delete, size: 18),
                           )
                         : null,
                   ),
@@ -2222,9 +2220,7 @@ class _ProxyChainDefaultsDialogState
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                _HintBanner(
-                  text: appLocalizations.proxyChainDefaultsSubtitle,
-                ),
+                _HintBanner(text: appLocalizations.proxyChainDefaultsSubtitle),
                 const SizedBox(height: 12),
                 _ProxyChainTestSettingsFields(
                   strategy: _strategy,

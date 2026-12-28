@@ -6,6 +6,43 @@ part of '../proxy_chain.dart';
 // JsonSerializableGenerator
 // **************************************************************************
 
+_ProxyChainDefaults _$ProxyChainDefaultsFromJson(
+  Map<String, dynamic> json,
+) => _ProxyChainDefaults(
+  strategy:
+      $enumDecodeNullable(_$ProxyChainStrategyEnumMap, json['strategy']) ??
+      ProxyChainStrategy.fallback,
+  testUrl: json['testUrl'] as String? ?? '',
+  interval:
+      (json['interval'] as num?)?.toInt() ?? proxyChainDefaultIntervalSeconds,
+  timeout: (json['timeout'] as num?)?.toInt() ?? proxyChainDefaultTimeoutMillis,
+  maxFailedTimes:
+      (json['maxFailedTimes'] as num?)?.toInt() ??
+      proxyChainDefaultMaxFailedTimes,
+  lazy: json['lazy'] as bool? ?? false,
+  tolerance:
+      (json['tolerance'] as num?)?.toInt() ?? proxyChainDefaultToleranceMillis,
+  expectedStatus:
+      json['expectedStatus'] as String? ?? proxyChainDefaultExpectedStatus,
+);
+
+Map<String, dynamic> _$ProxyChainDefaultsToJson(_ProxyChainDefaults instance) =>
+    <String, dynamic>{
+      'strategy': _$ProxyChainStrategyEnumMap[instance.strategy]!,
+      'testUrl': instance.testUrl,
+      'interval': instance.interval,
+      'timeout': instance.timeout,
+      'maxFailedTimes': instance.maxFailedTimes,
+      'lazy': instance.lazy,
+      'tolerance': instance.tolerance,
+      'expectedStatus': instance.expectedStatus,
+    };
+
+const _$ProxyChainStrategyEnumMap = {
+  ProxyChainStrategy.fallback: 'fallback',
+  ProxyChainStrategy.urlTest: 'urlTest',
+};
+
 _ProxyChain _$ProxyChainFromJson(Map<String, dynamic> json) => _ProxyChain(
   id: (json['id'] as num).toInt(),
   profileId: (json['profileId'] as num).toInt(),
@@ -33,7 +70,8 @@ _ProxyChain _$ProxyChainFromJson(Map<String, dynamic> json) => _ProxyChain(
       (json['interval'] as num?)?.toInt() ?? proxyChainDefaultIntervalSeconds,
   timeout: (json['timeout'] as num?)?.toInt() ?? proxyChainDefaultTimeoutMillis,
   maxFailedTimes:
-      (json['maxFailedTimes'] as num?)?.toInt() ?? proxyChainMinMaxFailedTimes,
+      (json['maxFailedTimes'] as num?)?.toInt() ??
+      proxyChainDefaultMaxFailedTimes,
   lazy: json['lazy'] as bool? ?? false,
   tolerance:
       (json['tolerance'] as num?)?.toInt() ?? proxyChainDefaultToleranceMillis,
@@ -60,8 +98,3 @@ Map<String, dynamic> _$ProxyChainToJson(_ProxyChain instance) =>
       'expectedStatus': instance.expectedStatus,
       'order': instance.order,
     };
-
-const _$ProxyChainStrategyEnumMap = {
-  ProxyChainStrategy.fallback: 'fallback',
-  ProxyChainStrategy.urlTest: 'urlTest',
-};

@@ -14,6 +14,297 @@ part of '../proxy_chain.dart';
 T _$identity<T>(T value) => value;
 
 /// @nodoc
+mixin _$ProxyChainDefaults {
+
+ ProxyChainStrategy get strategy; String get testUrl; int get interval; int get timeout; int get maxFailedTimes; bool get lazy; int get tolerance; String get expectedStatus;
+/// Create a copy of ProxyChainDefaults
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$ProxyChainDefaultsCopyWith<ProxyChainDefaults> get copyWith => _$ProxyChainDefaultsCopyWithImpl<ProxyChainDefaults>(this as ProxyChainDefaults, _$identity);
+
+  /// Serializes this ProxyChainDefaults to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as ProxyChainDefaults;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProxyChainDefaults&&(identical(other.strategy, _this.strategy) || other.strategy == _this.strategy)&&(identical(other.testUrl, _this.testUrl) || other.testUrl == _this.testUrl)&&(identical(other.interval, _this.interval) || other.interval == _this.interval)&&(identical(other.timeout, _this.timeout) || other.timeout == _this.timeout)&&(identical(other.maxFailedTimes, _this.maxFailedTimes) || other.maxFailedTimes == _this.maxFailedTimes)&&(identical(other.lazy, _this.lazy) || other.lazy == _this.lazy)&&(identical(other.tolerance, _this.tolerance) || other.tolerance == _this.tolerance)&&(identical(other.expectedStatus, _this.expectedStatus) || other.expectedStatus == _this.expectedStatus));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as ProxyChainDefaults;
+  return Object.hash(runtimeType,_this.strategy,_this.testUrl,_this.interval,_this.timeout,_this.maxFailedTimes,_this.lazy,_this.tolerance,_this.expectedStatus);
+}
+
+@override
+String toString() {
+  final _this = this as ProxyChainDefaults;
+  return 'ProxyChainDefaults(strategy: ${_this.strategy}, testUrl: ${_this.testUrl}, interval: ${_this.interval}, timeout: ${_this.timeout}, maxFailedTimes: ${_this.maxFailedTimes}, lazy: ${_this.lazy}, tolerance: ${_this.tolerance}, expectedStatus: ${_this.expectedStatus})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $ProxyChainDefaultsCopyWith<$Res>  {
+  factory $ProxyChainDefaultsCopyWith(ProxyChainDefaults value, $Res Function(ProxyChainDefaults) _then) = _$ProxyChainDefaultsCopyWithImpl;
+@useResult
+$Res call({
+ ProxyChainStrategy strategy, String testUrl, int interval, int timeout, int maxFailedTimes, bool lazy, int tolerance, String expectedStatus
+});
+
+
+
+
+}
+/// @nodoc
+class _$ProxyChainDefaultsCopyWithImpl<$Res>
+    implements $ProxyChainDefaultsCopyWith<$Res> {
+  _$ProxyChainDefaultsCopyWithImpl(this._self, this._then);
+
+  final ProxyChainDefaults _self;
+  final $Res Function(ProxyChainDefaults) _then;
+
+/// Create a copy of ProxyChainDefaults
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? strategy = null,Object? testUrl = null,Object? interval = null,Object? timeout = null,Object? maxFailedTimes = null,Object? lazy = null,Object? tolerance = null,Object? expectedStatus = null,}) {
+  return _then(ProxyChainDefaults(
+strategy: null == strategy ? _self.strategy : strategy // ignore: cast_nullable_to_non_nullable
+as ProxyChainStrategy,testUrl: null == testUrl ? _self.testUrl : testUrl // ignore: cast_nullable_to_non_nullable
+as String,interval: null == interval ? _self.interval : interval // ignore: cast_nullable_to_non_nullable
+as int,timeout: null == timeout ? _self.timeout : timeout // ignore: cast_nullable_to_non_nullable
+as int,maxFailedTimes: null == maxFailedTimes ? _self.maxFailedTimes : maxFailedTimes // ignore: cast_nullable_to_non_nullable
+as int,lazy: null == lazy ? _self.lazy : lazy // ignore: cast_nullable_to_non_nullable
+as bool,tolerance: null == tolerance ? _self.tolerance : tolerance // ignore: cast_nullable_to_non_nullable
+as int,expectedStatus: null == expectedStatus ? _self.expectedStatus : expectedStatus // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [ProxyChainDefaults].
+extension ProxyChainDefaultsPatterns on ProxyChainDefaults {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _ProxyChainDefaults value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _ProxyChainDefaults() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _ProxyChainDefaults value)  $default,){
+final _that = this;
+switch (_that) {
+case _ProxyChainDefaults():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _ProxyChainDefaults value)?  $default,){
+final _that = this;
+switch (_that) {
+case _ProxyChainDefaults() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( ProxyChainStrategy strategy,  String testUrl,  int interval,  int timeout,  int maxFailedTimes,  bool lazy,  int tolerance,  String expectedStatus)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _ProxyChainDefaults() when $default != null:
+return $default(_that.strategy,_that.testUrl,_that.interval,_that.timeout,_that.maxFailedTimes,_that.lazy,_that.tolerance,_that.expectedStatus);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( ProxyChainStrategy strategy,  String testUrl,  int interval,  int timeout,  int maxFailedTimes,  bool lazy,  int tolerance,  String expectedStatus)  $default,) {final _that = this;
+switch (_that) {
+case _ProxyChainDefaults():
+return $default(_that.strategy,_that.testUrl,_that.interval,_that.timeout,_that.maxFailedTimes,_that.lazy,_that.tolerance,_that.expectedStatus);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( ProxyChainStrategy strategy,  String testUrl,  int interval,  int timeout,  int maxFailedTimes,  bool lazy,  int tolerance,  String expectedStatus)?  $default,) {final _that = this;
+switch (_that) {
+case _ProxyChainDefaults() when $default != null:
+return $default(_that.strategy,_that.testUrl,_that.interval,_that.timeout,_that.maxFailedTimes,_that.lazy,_that.tolerance,_that.expectedStatus);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _ProxyChainDefaults implements ProxyChainDefaults {
+  const _ProxyChainDefaults({this.strategy = ProxyChainStrategy.fallback, this.testUrl = '', this.interval = proxyChainDefaultIntervalSeconds, this.timeout = proxyChainDefaultTimeoutMillis, this.maxFailedTimes = proxyChainDefaultMaxFailedTimes, this.lazy = false, this.tolerance = proxyChainDefaultToleranceMillis, this.expectedStatus = proxyChainDefaultExpectedStatus});
+  factory _ProxyChainDefaults.fromJson(Map<String, dynamic> json) => _$ProxyChainDefaultsFromJson(json);
+
+@override@JsonKey() final  ProxyChainStrategy strategy;
+@override@JsonKey() final  String testUrl;
+@override@JsonKey() final  int interval;
+@override@JsonKey() final  int timeout;
+@override@JsonKey() final  int maxFailedTimes;
+@override@JsonKey() final  bool lazy;
+@override@JsonKey() final  int tolerance;
+@override@JsonKey() final  String expectedStatus;
+
+/// Create a copy of ProxyChainDefaults
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$ProxyChainDefaultsCopyWith<_ProxyChainDefaults> get copyWith => __$ProxyChainDefaultsCopyWithImpl<_ProxyChainDefaults>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$ProxyChainDefaultsToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProxyChainDefaults&&(identical(other.strategy, strategy) || other.strategy == strategy)&&(identical(other.testUrl, testUrl) || other.testUrl == testUrl)&&(identical(other.interval, interval) || other.interval == interval)&&(identical(other.timeout, timeout) || other.timeout == timeout)&&(identical(other.maxFailedTimes, maxFailedTimes) || other.maxFailedTimes == maxFailedTimes)&&(identical(other.lazy, lazy) || other.lazy == lazy)&&(identical(other.tolerance, tolerance) || other.tolerance == tolerance)&&(identical(other.expectedStatus, expectedStatus) || other.expectedStatus == expectedStatus));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,strategy,testUrl,interval,timeout,maxFailedTimes,lazy,tolerance,expectedStatus);
+}
+
+@override
+String toString() {
+    return 'ProxyChainDefaults(strategy: $strategy, testUrl: $testUrl, interval: $interval, timeout: $timeout, maxFailedTimes: $maxFailedTimes, lazy: $lazy, tolerance: $tolerance, expectedStatus: $expectedStatus)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$ProxyChainDefaultsCopyWith<$Res> implements $ProxyChainDefaultsCopyWith<$Res> {
+  factory _$ProxyChainDefaultsCopyWith(_ProxyChainDefaults value, $Res Function(_ProxyChainDefaults) _then) = __$ProxyChainDefaultsCopyWithImpl;
+@override @useResult
+$Res call({
+ ProxyChainStrategy strategy, String testUrl, int interval, int timeout, int maxFailedTimes, bool lazy, int tolerance, String expectedStatus
+});
+
+
+
+
+}
+/// @nodoc
+class __$ProxyChainDefaultsCopyWithImpl<$Res>
+    implements _$ProxyChainDefaultsCopyWith<$Res> {
+  __$ProxyChainDefaultsCopyWithImpl(this._self, this._then);
+
+  final _ProxyChainDefaults _self;
+  final $Res Function(_ProxyChainDefaults) _then;
+
+/// Create a copy of ProxyChainDefaults
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? strategy = null,Object? testUrl = null,Object? interval = null,Object? timeout = null,Object? maxFailedTimes = null,Object? lazy = null,Object? tolerance = null,Object? expectedStatus = null,}) {
+  return _then(_ProxyChainDefaults(
+strategy: null == strategy ? _self.strategy : strategy // ignore: cast_nullable_to_non_nullable
+as ProxyChainStrategy,testUrl: null == testUrl ? _self.testUrl : testUrl // ignore: cast_nullable_to_non_nullable
+as String,interval: null == interval ? _self.interval : interval // ignore: cast_nullable_to_non_nullable
+as int,timeout: null == timeout ? _self.timeout : timeout // ignore: cast_nullable_to_non_nullable
+as int,maxFailedTimes: null == maxFailedTimes ? _self.maxFailedTimes : maxFailedTimes // ignore: cast_nullable_to_non_nullable
+as int,lazy: null == lazy ? _self.lazy : lazy // ignore: cast_nullable_to_non_nullable
+as bool,tolerance: null == tolerance ? _self.tolerance : tolerance // ignore: cast_nullable_to_non_nullable
+as int,expectedStatus: null == expectedStatus ? _self.expectedStatus : expectedStatus // ignore: cast_nullable_to_non_nullable
+as String,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
 mixin _$ProxyChain {
 
  int get id; int get profileId; String get name; List<String> get relayNodes; List<List<String>> get extraRelayHops; List<String> get landingNodes; ProxyChainStrategy get strategy; String get testUrl; int get interval; int get timeout; int get maxFailedTimes; bool get lazy; int get tolerance; String get expectedStatus; int? get order;
@@ -229,7 +520,7 @@ return $default(_that.id,_that.profileId,_that.name,_that.relayNodes,_that.extra
 @JsonSerializable()
 
 class _ProxyChain implements ProxyChain {
-  const _ProxyChain({required this.id, required this.profileId, required this.name,  List<String> relayNodes = const [],  List<List<String>> extraRelayHops = const [],  List<String> landingNodes = const [], this.strategy = ProxyChainStrategy.fallback, this.testUrl = defaultTestUrl, this.interval = proxyChainDefaultIntervalSeconds, this.timeout = proxyChainDefaultTimeoutMillis, this.maxFailedTimes = proxyChainMinMaxFailedTimes, this.lazy = false, this.tolerance = proxyChainDefaultToleranceMillis, this.expectedStatus = proxyChainDefaultExpectedStatus, this.order}): _relayNodes = relayNodes,_extraRelayHops = extraRelayHops,_landingNodes = landingNodes;
+  const _ProxyChain({required this.id, required this.profileId, required this.name,  List<String> relayNodes = const [],  List<List<String>> extraRelayHops = const [],  List<String> landingNodes = const [], this.strategy = ProxyChainStrategy.fallback, this.testUrl = defaultTestUrl, this.interval = proxyChainDefaultIntervalSeconds, this.timeout = proxyChainDefaultTimeoutMillis, this.maxFailedTimes = proxyChainDefaultMaxFailedTimes, this.lazy = false, this.tolerance = proxyChainDefaultToleranceMillis, this.expectedStatus = proxyChainDefaultExpectedStatus, this.order}): _relayNodes = relayNodes,_extraRelayHops = extraRelayHops,_landingNodes = landingNodes;
   factory _ProxyChain.fromJson(Map<String, dynamic> json) => _$ProxyChainFromJson(json);
 
 @override final  int id;

@@ -7807,20 +7807,20 @@ class AppLocalizations {
     );
   }
 
-  /// `With 2 or more nodes, mihomo automatically enables URL health checks using the settings below.`
+  /// `When any hop selects 2 or more nodes, mihomo automatically enables URL health checks using these settings.`
   String get proxyChainAutoCheckHint {
     return Intl.message(
-      'With 2 or more nodes, mihomo automatically enables URL health checks using the settings below.',
+      'When any hop selects 2 or more nodes, mihomo automatically enables URL health checks using these settings.',
       name: 'proxyChainAutoCheckHint',
       desc: '',
       args: [],
     );
   }
 
-  /// `A single relay and landing node skips automatic URL health checks.`
+  /// `When every hop selects only 1 node, automatic URL health checks are skipped.`
   String get proxyChainSingleNodeHint {
     return Intl.message(
-      'A single relay and landing node skips automatic URL health checks.',
+      'When every hop selects only 1 node, automatic URL health checks are skipped.',
       name: 'proxyChainSingleNodeHint',
       desc: '',
       args: [],
@@ -7854,16 +7854,6 @@ class AppLocalizations {
       name: 'proxyChainSelectedCount',
       desc: '',
       args: [count],
-    );
-  }
-
-  /// `A selected landing node uses UDP transport, while some selected relay nodes do not report UDP support.`
-  String get proxyChainUdpWarning {
-    return Intl.message(
-      'A selected landing node uses UDP transport, while some selected relay nodes do not report UDP support.',
-      name: 'proxyChainUdpWarning',
-      desc: '',
-      args: [],
     );
   }
 
@@ -7967,10 +7957,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Select at least one relay node and one landing node`
+  /// `Select at least one node for every hop`
   String get proxyChainNodesRequired {
     return Intl.message(
-      'Select at least one relay node and one landing node',
+      'Select at least one node for every hop',
       name: 'proxyChainNodesRequired',
       desc: '',
       args: [],
@@ -8264,6 +8254,176 @@ class AppLocalizations {
       name: 'proxyChainEntryGroupHint',
       desc: '',
       args: [],
+    );
+  }
+
+  /// `Default test settings`
+  String get proxyChainDefaultsTitle {
+    return Intl.message(
+      'Default test settings',
+      name: 'proxyChainDefaultsTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Saved per profile; switching profiles restores each profile's settings or defaults.`
+  String get proxyChainDefaultsSubtitle {
+    return Intl.message(
+      'Saved per profile; switching profiles restores each profile\'s settings or defaults.',
+      name: 'proxyChainDefaultsSubtitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Also apply to {count} existing chain(s) in this profile`
+  String proxyChainApplyDefaultsToExisting(Object count) {
+    return Intl.message(
+      'Also apply to $count existing chain(s) in this profile',
+      name: 'proxyChainApplyDefaultsToExisting',
+      desc: '',
+      args: [count],
+    );
+  }
+
+  /// `Restore defaults`
+  String get proxyChainRestoreDefaults {
+    return Intl.message(
+      'Restore defaults',
+      name: 'proxyChainRestoreDefaults',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Reset to profile defaults`
+  String get proxyChainResetToProfileDefaults {
+    return Intl.message(
+      'Reset to profile defaults',
+      name: 'proxyChainResetToProfileDefaults',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Advanced test settings`
+  String get proxyChainAdvancedSettings {
+    return Intl.message(
+      'Advanced test settings',
+      name: 'proxyChainAdvancedSettings',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Default`
+  String get proxyChainUsingDefaultsTag {
+    return Intl.message(
+      'Default',
+      name: 'proxyChainUsingDefaultsTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Custom`
+  String get proxyChainCustomizedTag {
+    return Intl.message(
+      'Custom',
+      name: 'proxyChainCustomizedTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Single path`
+  String get proxyChainSinglePathTag {
+    return Intl.message(
+      'Single path',
+      name: 'proxyChainSinglePathTag',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{current}/{max} hops`
+  String proxyChainHopProgress(Object current, Object max) {
+    return Intl.message(
+      '$current/$max hops',
+      name: 'proxyChainHopProgress',
+      desc: '',
+      args: [current, max],
+    );
+  }
+
+  /// `Select test URL`
+  String get proxyChainPickTestUrl {
+    return Intl.message(
+      'Select test URL',
+      name: 'proxyChainPickTestUrl',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Keep the first node until it fails, then switch in order (UDP-only failures do not trigger re-check).`
+  String get proxyChainStrategyFallbackDesc {
+    return Intl.message(
+      'Keep the first node until it fails, then switch in order (UDP-only failures do not trigger re-check).',
+      name: 'proxyChainStrategyFallbackDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Switch to the lowest-delay node beyond tolerance (periodic checks may lag up to 10s).`
+  String get proxyChainStrategyUrlTestDesc {
+    return Intl.message(
+      'Switch to the lowest-delay node beyond tolerance (periodic checks may lag up to 10s).',
+      name: 'proxyChainStrategyUrlTestDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Timeout is under 5500ms; silent hangs (5s dial timeout) may reset failure count before failover triggers.`
+  String get proxyChainTimeoutBelowDialWarning {
+    return Intl.message(
+      'Timeout is under 5500ms; silent hangs (5s dial timeout) may reset failure count before failover triggers.',
+      name: 'proxyChainTimeoutBelowDialWarning',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `{field} must be a non-negative integer`
+  String proxyChainNonNegativeIntError(Object field) {
+    return Intl.message(
+      '$field must be a non-negative integer',
+      name: 'proxyChainNonNegativeIntError',
+      desc: '',
+      args: [field],
+    );
+  }
+
+  /// `Leave empty to accept any HTTP status code`
+  String get proxyChainEmptyExpectedStatusHint {
+    return Intl.message(
+      'Leave empty to accept any HTTP status code',
+      name: 'proxyChainEmptyExpectedStatusHint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `About {count} derived nodes will be generated; large counts slow down each probe round.`
+  String proxyChainDerivedCountTip(Object count) {
+    return Intl.message(
+      'About $count derived nodes will be generated; large counts slow down each probe round.',
+      name: 'proxyChainDerivedCountTip',
+      desc: '',
+      args: [count],
     );
   }
 
