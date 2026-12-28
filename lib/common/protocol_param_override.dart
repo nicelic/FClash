@@ -444,8 +444,7 @@ OutboundOverride normalizeOutboundOverride(OutboundOverride override) {
       rawProtocol != null && smuxProtocolOptions.contains(rawProtocol)
       ? rawProtocol
       : null;
-  int? positiveOrNull(int? value) =>
-      value != null && value > 0 ? value : null;
+  int? positiveOrNull(int? value) => value != null && value > 0 ? value : null;
   return override.copyWith(
     smux: override.smux.copyWith(
       protocol: protocol,

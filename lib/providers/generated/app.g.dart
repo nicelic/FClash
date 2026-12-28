@@ -133,7 +133,7 @@ final class LogsProvider extends $NotifierProvider<Logs, FixedList<Log>> {
   }
 }
 
-String _$logsHash() => r'623dcae9310030faee5788a60939e4aee65dee3f';
+String _$logsHash() => r'bd060811a36806f7a100d4eaf7b99679fd78b599';
 
 abstract class _$Logs extends $Notifier<FixedList<Log>> {
   FixedList<Log> build();
@@ -185,7 +185,7 @@ final class RequestsProvider
   }
 }
 
-String _$requestsHash() => r'c3e176b1658ee7bc422ed8a6dd92674528b557d6';
+String _$requestsHash() => r'be3bf1ec6eb15a24380ff08743e86a3b532b5bc6';
 
 abstract class _$Requests extends $Notifier<FixedList<TrackerInfo>> {
   FixedList<TrackerInfo> build();

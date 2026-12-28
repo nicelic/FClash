@@ -216,9 +216,10 @@ void main() {
 
         final inlineHy2 =
             (((applied.config['proxy-providers'] as Map)['inline-p']
-                        as Map)['payload']
-                    as List)
-                .first as Map<String, dynamic>;
+                            as Map)['payload']
+                        as List)
+                    .first
+                as Map<String, dynamic>;
         expect(inlineHy2['down'], '100 Mbps');
 
         final chained = applyProxyChainsToConfig(
@@ -233,7 +234,8 @@ void main() {
             ),
           ],
         );
-        final derived = (chained['proxies'] as List).last as Map<String, dynamic>;
+        final derived =
+            (chained['proxies'] as List).last as Map<String, dynamic>;
         expect(derived['dialer-proxy'], 'hy2-node');
         expect(derived['cwnd'], 64);
       },
@@ -264,10 +266,7 @@ void main() {
               'server': 'sd.example.com',
               'port': 443,
             },
-            {
-              'name': 'direct-node',
-              'type': 'direct',
-            },
+            {'name': 'direct-node', 'type': 'direct'},
           ],
         };
 

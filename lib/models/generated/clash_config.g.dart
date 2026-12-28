@@ -507,6 +507,44 @@ Map<String, dynamic> _$ProfileTunToJson(_ProfileTun instance) =>
       'exclude-interface': instance.excludeInterface,
     };
 
+_SmuxOverride _$SmuxOverrideFromJson(Map<String, dynamic> json) =>
+    _SmuxOverride(
+      enabled: json['enabled'] as bool? ?? false,
+      protocol: json['protocol'] as String?,
+      maxConnections: (json['max-connections'] as num?)?.toInt(),
+      minStreams: (json['min-streams'] as num?)?.toInt(),
+      maxStreams: (json['max-streams'] as num?)?.toInt(),
+      statistic: json['statistic'] as bool? ?? false,
+      onlyTcp: json['only-tcp'] as bool? ?? false,
+    );
+
+Map<String, dynamic> _$SmuxOverrideToJson(_SmuxOverride instance) =>
+    <String, dynamic>{
+      'enabled': instance.enabled,
+      'protocol': instance.protocol,
+      'max-connections': instance.maxConnections,
+      'min-streams': instance.minStreams,
+      'max-streams': instance.maxStreams,
+      'statistic': instance.statistic,
+      'only-tcp': instance.onlyTcp,
+    };
+
+_OutboundOverride _$OutboundOverrideFromJson(Map<String, dynamic> json) =>
+    _OutboundOverride(
+      udp: json['udp'] as bool?,
+      udpOverTcp: json['udp-over-tcp'] as bool?,
+      smux: json['smux'] == null
+          ? const SmuxOverride()
+          : SmuxOverride.safeFromJson(json['smux']),
+    );
+
+Map<String, dynamic> _$OutboundOverrideToJson(_OutboundOverride instance) =>
+    <String, dynamic>{
+      'udp': instance.udp,
+      'udp-over-tcp': instance.udpOverTcp,
+      'smux': instance.smux,
+    };
+
 _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
     _ProfileOverrides(
       dns: json['dns'] == null
@@ -535,6 +573,9 @@ _ProfileOverrides _$ProfileOverridesFromJson(Map<String, dynamic> json) =>
       tunOverrideKeys: json['tun-override-keys'] == null
           ? const {}
           : _tunOverrideKeysFromJson(json['tun-override-keys'] as List),
+      outbound: json['outbound'] == null
+          ? const OutboundOverride()
+          : OutboundOverride.safeFromJson(json['outbound']),
       proxyProviders:
           (json['proxy-providers'] as Map<String, dynamic>?)?.map(
             (k, e) => MapEntry(
@@ -563,6 +604,7 @@ Map<String, dynamic> _$ProfileOverridesToJson(_ProfileOverrides instance) =>
       'tun-override-keys': instance.tunOverrideKeys
           .map((e) => _$TunOverrideKeyEnumMap[e]!)
           .toList(),
+      'outbound': instance.outbound,
       'proxy-providers': instance.proxyProviders,
     };
 

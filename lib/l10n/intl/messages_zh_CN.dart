@@ -159,134 +159,140 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m66(label) => "${label}必须为数字";
 
-  static String m67(label) => "${label} 必须在 1024 到 49151 之间";
+  static String m67(profile) => "已清除 ${profile} 的对应出站覆写并热重载";
 
-  static String m68(count, matched) => "已设 ${count} 项 · 匹配 ${matched} 个节点";
+  static String m68(max) => "请输入 0–${max} 的整数";
 
-  static String m69(protocol) =>
-      "确定删除 ${protocol} 的参数修改规则？删除后不再自动覆写，当前配置文件中的参数不会还原，也不会触发热重载。";
+  static String m69(profile, modified, matched) =>
+      "已应用到 ${profile}（修改 ${modified} / 匹配 ${matched}）";
 
-  static String m70(max) => "超出允许范围（最大 ${max}）";
+  static String m70(label) => "${label} 必须在 1024 到 49151 之间";
 
-  static String m71(value) => "纯整数，留空或填 0 不生成（内核参考 ${value}）";
+  static String m71(count, matched) => "已设 ${count} 项 · 匹配 ${matched} 个节点";
 
-  static String m72(value) => "单位 ms，留空或填 0 不生成（内核参考 ${value}）";
+  static String m72(protocol) => "确定删除 ${protocol} 的参数修改规则？删除后将自动热重载并还原为原始配置值。";
 
-  static String m73(value) => "单位 MiB，留空或填 0 不生成（内核参考 ${value}）";
+  static String m73(max) => "超出允许范围（最大 ${max}）";
 
-  static String m74(bytes) => "→ ${bytes} B";
+  static String m74(value) => "纯整数，留空或填 0 不生成（内核参考 ${value}）";
 
-  static String m75(mbps) => "→ ${mbps} Mbps";
+  static String m75(value) => "单位 ms，留空或填 0 不生成（内核参考 ${value}）";
 
-  static String m76(rounded, mbps) => "按 ${rounded} MB/s → ${mbps} Mbps（四舍五入）";
+  static String m76(value) => "单位 MiB，留空或填 0 不生成（内核参考 ${value}）";
 
-  static String m77(count) => "${count} 个协议规则";
+  static String m77(bytes) => "→ ${bytes} B";
 
-  static String m78(modified, matched) =>
+  static String m78(mbps) => "→ ${mbps} Mbps";
+
+  static String m79(rounded, mbps) => "按 ${rounded} MB/s → ${mbps} Mbps（四舍五入）";
+
+  static String m80(count) => "${count} 个协议规则";
+
+  static String m81(modified, matched) =>
       "已更新 ${modified} / ${matched} 个节点并热重载配置";
 
-  static String m79(profile, modified, matched) =>
+  static String m82(profile, modified, matched) =>
       "${profile}：已更新 ${modified} / ${matched} 个节点并热重载配置";
 
-  static String m80(matched) => "规则已保存（匹配 ${matched} 个节点，文件无需改动）";
+  static String m83(matched) => "规则已保存（匹配 ${matched} 个节点，文件无需改动）";
 
-  static String m81(profile, matched) =>
+  static String m84(profile, matched) =>
       "${profile}：规则已保存（匹配 ${matched} 个节点，文件无需改动）并热重载";
 
-  static String m82(profile, modified, matched) =>
+  static String m85(profile, modified, matched) =>
       "已更新 ${profile}（${modified} / ${matched} 个节点），并已通知引用配置刷新";
 
-  static String m83(profile) => "热重载失败，已回滚 ${profile} 的配置文件与规则";
+  static String m86(profile) => "热重载失败，已回滚 ${profile} 的配置文件与规则";
 
-  static String m84(count) => "+${count} 个外部源待拉取";
+  static String m87(count) => "+${count} 个外部源待拉取";
 
-  static String m85(label, profiles) =>
+  static String m88(label, profiles) =>
       "${label} 仍被 ${profiles} 使用，删除后这些配置会异常。确定删除吗？";
 
-  static String m86(count, label) =>
+  static String m89(count, label) =>
       "${Intl.plural(count, other: '${label} 个代理')}";
 
-  static String m87(name, count) => "${name} 等 ${count} 个代理";
+  static String m90(name, count) => "${name} 等 ${count} 个代理";
 
-  static String m88(removed) =>
+  static String m91(removed) =>
       "以下代理将被删除：${removed}。改了名字的行按新代理处理，自定义配置中对被删除代理的引用会标为缺失。确定应用吗？";
 
-  static String m89(removed, added) =>
+  static String m92(removed, added) =>
       "以下代理将被删除：${removed}。以下代理将新增：${added}。改了名字的行按新代理处理，自定义配置中对被删除代理的引用会标为缺失。确定应用吗？";
 
-  static String m90(count) => "同时应用到当前配置的 ${count} 条链式代理";
+  static String m93(count) => "同时应用到当前配置的 ${count} 条链式代理";
 
-  static String m91(names) => "以下链式代理已无可用节点并自动移除：${names}。";
+  static String m94(names) => "以下链式代理已无可用节点并自动移除：${names}。";
 
-  static String m92(max) => "多跳组合总数不能超过 ${max} 个，请减少部分跳的节点数。";
+  static String m95(max) => "多跳组合总数不能超过 ${max} 个，请减少部分跳的节点数。";
 
-  static String m93(name, detail) => "${name}（派生节点名与 ${detail} 冲突）";
+  static String m96(name, detail) => "${name}（派生节点名与 ${detail} 冲突）";
 
-  static String m94(name) => "${name}（链式代理重名）";
+  static String m97(name) => "${name}（链式代理重名）";
 
-  static String m95(name, detail) => "${name}（去除首尾空白后存在重名节点：${detail}）";
+  static String m98(name, detail) => "${name}（去除首尾空白后存在重名节点：${detail}）";
 
-  static String m96(name) => "${name}（保留名称或内部前缀）";
+  static String m99(name) => "${name}（保留名称或内部前缀）";
 
-  static String m97(name) => "${name}（与现有分组同名）";
+  static String m100(name) => "${name}（与现有分组同名）";
 
-  static String m98(name) => "${name}（与现有节点同名）";
+  static String m101(name) => "${name}（与现有节点同名）";
 
-  static String m99(count) => "${count} 个链式配置";
+  static String m102(count) => "${count} 个链式配置";
 
-  static String m100(name) => "确定删除链式代理“${name}”并清理相关选中记录？";
+  static String m103(name) => "确定删除链式代理“${name}”并清理相关选中记录？";
 
-  static String m101(count) => "预计生成约 ${count} 个派生节点，数量较多会拖慢单轮探测。";
+  static String m104(count) => "预计生成约 ${count} 个派生节点，数量较多会拖慢单轮探测。";
 
-  static String m102(hops) => "${hops} 跳";
+  static String m105(hops) => "${hops} 跳";
 
-  static String m103(current, max) => "${current}/${max} 跳";
+  static String m106(current, max) => "${current}/${max} 跳";
 
-  static String m104(max) => "单条链式代理最多支持 ${max} 跳。";
+  static String m107(max) => "单条链式代理最多支持 ${max} 跳。";
 
-  static String m105(details) => "检测到链式代理名称冲突：${details}。";
+  static String m108(details) => "检测到链式代理名称冲突：${details}。";
 
-  static String m106(details) => "已移除以下失效节点：${details}。";
+  static String m109(details) => "已移除以下失效节点：${details}。";
 
-  static String m107(field) => "${field}必须为非负整数";
+  static String m110(field) => "${field}必须为非负整数";
 
-  static String m108(index) => "中转节点 ${index}";
+  static String m111(index) => "中转节点 ${index}";
 
-  static String m109(count, names) => "有 ${count} 条附加规则仍引用已删除的链式代理（${names}）。";
+  static String m112(count, names) => "有 ${count} 条附加规则仍引用已删除的链式代理（${names}）。";
 
-  static String m110(error) => "脚本执行失败，已跳过链式代理自动清理：${error}";
+  static String m113(error) => "脚本执行失败，已跳过链式代理自动清理：${error}";
 
-  static String m111(count) => "已选 ${count} 个";
+  static String m114(count) => "已选 ${count} 个";
 
-  static String m112(count) => "本次订阅仅返回 ${count} 个节点且与现有链式代理无交集，已跳过自动清理。";
+  static String m115(count) => "本次订阅仅返回 ${count} 个节点且与现有链式代理无交集，已跳过自动清理。";
 
-  static String m113(label) =>
+  static String m116(label) =>
       "${label} 仍被当前配置的规则、策略组、拨号代理、DNS 或 NTP 引用，删除后这些引用会失效。确定删除吗？";
 
-  static String m114(count, label) =>
+  static String m117(count, label) =>
       "${Intl.plural(count, other: '${label} 条规则')}";
 
-  static String m115(appName) => "${appName}（安全模式）";
+  static String m118(appName) => "${appName}（安全模式）";
 
-  static String m116(count) => "${count} 秒";
+  static String m119(count) => "${count} 秒";
 
-  static String m117(count) => "${count} 项生效";
+  static String m120(count) => "${count} 项生效";
 
-  static String m118(count) => "已选择 ${count} 项";
+  static String m121(count) => "已选择 ${count} 项";
 
-  static String m119(time) => "检测于 ${time}";
+  static String m122(time) => "检测于 ${time}";
 
-  static String m120(count) => "${count} 项设置";
+  static String m123(count) => "${count} 项设置";
 
-  static String m121(link) => "无法从 ${link} 中读取代理";
+  static String m124(link) => "无法从 ${link} 中读取代理";
 
-  static String m122(label) => "${label}只能是一项";
+  static String m125(label) => "${label}只能是一项";
 
-  static String m123(label) => "${label}必须为URL";
+  static String m126(label) => "${label}必须为URL";
 
-  static String m124(count) => "${count} 年前";
+  static String m127(count) => "${count} 年前";
 
-  static String m125(count) => "${count} 年前";
+  static String m128(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -1261,6 +1267,21 @@ class MessageLookup extends MessageLookupByLibrary {
     "outbound": MessageLookupByLibrary.simpleMessage("出站"),
     "outboundIp": MessageLookupByLibrary.simpleMessage("出站 IP"),
     "outboundMode": MessageLookupByLibrary.simpleMessage("出站模式"),
+    "outboundMultiplex": MessageLookupByLibrary.simpleMessage("多路复用"),
+    "outboundOverrideCleared": m67,
+    "outboundOverrideInvalidInt": m68,
+    "outboundOverrideNoProfile": MessageLookupByLibrary.simpleMessage(
+      "当前没有可应用的配置",
+    ),
+    "outboundOverrideRolledBack": MessageLookupByLibrary.simpleMessage(
+      "应用出站覆写失败，已回滚为原配置",
+    ),
+    "outboundOverrideSaved": m69,
+    "outboundUdpOverTcp": MessageLookupByLibrary.simpleMessage("udp over tcp"),
+    "outboundUdpSupport": MessageLookupByLibrary.simpleMessage(
+      "udp支持( udp: true )",
+    ),
+    "outboundUnset": MessageLookupByLibrary.simpleMessage("不设置"),
     "overrideConfig": MessageLookupByLibrary.simpleMessage("覆盖配置"),
     "overrideDestination": MessageLookupByLibrary.simpleMessage("覆盖目标地址"),
     "overrideDestinationDesc": MessageLookupByLibrary.simpleMessage(
@@ -1288,7 +1309,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "port": MessageLookupByLibrary.simpleMessage("端口"),
     "portConflictTip": MessageLookupByLibrary.simpleMessage("请输入不同的端口"),
     "portHopping": MessageLookupByLibrary.simpleMessage("端口跳跃"),
-    "portTip": m67,
+    "portTip": m70,
     "ports": MessageLookupByLibrary.simpleMessage("端口"),
     "preSharedKey": MessageLookupByLibrary.simpleMessage("预共享密钥"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("前置条件"),
@@ -1345,11 +1366,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "加密订阅暂不支持自动修改参数",
     ),
     "protocolParamsAllAdded": MessageLookupByLibrary.simpleMessage("三个协议均已添加"),
-    "protocolParamsCardSummary": m68,
+    "protocolParamsCardSummary": m71,
     "protocolParamsCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "自定义配置暂不支持参数修改",
     ),
-    "protocolParamsDeleteConfirm": m69,
+    "protocolParamsDeleteConfirm": m72,
     "protocolParamsEmpty": MessageLookupByLibrary.simpleMessage("当前配置暂无协议参数规则"),
     "protocolParamsErrorInitialExceedsMax":
         MessageLookupByLibrary.simpleMessage("初始窗口不能大于最大窗口"),
@@ -1362,22 +1383,22 @@ class MessageLookup extends MessageLookupByLibrary {
     "protocolParamsErrorNegative": MessageLookupByLibrary.simpleMessage(
       "不支持负数",
     ),
-    "protocolParamsErrorOutOfRange": m70,
+    "protocolParamsErrorOutOfRange": m73,
     "protocolParamsErrorTooSmall": MessageLookupByLibrary.simpleMessage(
       "数值过小，四舍五入后会变成 0（填 0 表示不生成，或至少填 0.05）",
     ),
     "protocolParamsFileMissing": MessageLookupByLibrary.simpleMessage(
       "配置文件不存在",
     ),
-    "protocolParamsHintIntDefault": m71,
-    "protocolParamsHintMillisDefault": m72,
+    "protocolParamsHintIntDefault": m74,
+    "protocolParamsHintMillisDefault": m75,
     "protocolParamsHintRate": MessageLookupByLibrary.simpleMessage(
       "单位 MB/s，留空或填 0 不生成",
     ),
     "protocolParamsHintWindow": MessageLookupByLibrary.simpleMessage(
       "单位 MiB，留空或填 0 不生成",
     ),
-    "protocolParamsHintWindowDefault": m73,
+    "protocolParamsHintWindowDefault": m76,
     "protocolParamsHysteriaSingleWindowTip": MessageLookupByLibrary.simpleMessage(
       "提示：未修改的 mihomo 1.19.35 在 recv-window 缺失或为 0 时不会应用单独设置的 recv-window-conn；如需生效请同时填写 recv-window。",
     ),
@@ -1388,25 +1409,25 @@ class MessageLookup extends MessageLookupByLibrary {
       "所有数值框留空或填 0 均不生成、不改订阅已有值；协议开关在添加规则后始终强制写入；删除规则不还原文件且不热重载。",
     ),
     "protocolParamsNoProfile": MessageLookupByLibrary.simpleMessage("请先选择一个配置"),
-    "protocolParamsPreviewBytes": m74,
-    "protocolParamsPreviewRate": m75,
-    "protocolParamsPreviewRateRounded": m76,
+    "protocolParamsPreviewBytes": m77,
+    "protocolParamsPreviewRate": m78,
+    "protocolParamsPreviewRateRounded": m79,
     "protocolParamsRawConfigLoadFailed": MessageLookupByLibrary.simpleMessage(
       "读取节点数量失败，点击重试",
     ),
-    "protocolParamsRuleCount": m77,
-    "protocolParamsSavedModified": m78,
-    "protocolParamsSavedModifiedProfile": m79,
-    "protocolParamsSavedNoChange": m80,
-    "protocolParamsSavedNoChangeProfile": m81,
+    "protocolParamsRuleCount": m80,
+    "protocolParamsSavedModified": m81,
+    "protocolParamsSavedModifiedProfile": m82,
+    "protocolParamsSavedNoChange": m83,
+    "protocolParamsSavedNoChangeProfile": m84,
     "protocolParamsSavedProfileUnavailable":
         MessageLookupByLibrary.simpleMessage("配置已变更或不可用，未保存修改"),
-    "protocolParamsSavedProviderRefreshed": m82,
+    "protocolParamsSavedProviderRefreshed": m85,
     "protocolParamsSavedReloadFailed": MessageLookupByLibrary.simpleMessage(
       "参数已写入配置文件，但热重载失败，请手动重启核心",
     ),
-    "protocolParamsSavedRolledBack": m83,
-    "protocolParamsUncachedProviders": m84,
+    "protocolParamsSavedRolledBack": m86,
+    "protocolParamsUncachedProviders": m87,
     "protocolParamsUnsavedBadge": MessageLookupByLibrary.simpleMessage("未保存"),
     "protocolParamsYamlInvalid": MessageLookupByLibrary.simpleMessage(
       "配置文件 YAML 解析失败，未作修改",
@@ -1415,34 +1436,34 @@ class MessageLookup extends MessageLookupByLibrary {
       "添加 ShadowQUIC 规则后强制写入；部分服务端若因 0-RTT 出现连接异常可关闭。",
     ),
     "protocolVersion": MessageLookupByLibrary.simpleMessage("协议版本"),
-    "providerInUse": m85,
+    "providerInUse": m88,
     "providerUrlTip": MessageLookupByLibrary.simpleMessage("仅支持远程资源"),
     "providers": MessageLookupByLibrary.simpleMessage("外部资源"),
     "provinceOrCity": MessageLookupByLibrary.simpleMessage("省份 / 城市"),
     "proxies": MessageLookupByLibrary.simpleMessage("代理"),
-    "proxiesCount": m86,
+    "proxiesCount": m89,
     "proxiesEmpty": MessageLookupByLibrary.simpleMessage("代理为空"),
-    "proxiesProfileLabel": m87,
-    "proxiesRemovedTip": m88,
-    "proxiesReplacedTip": m89,
+    "proxiesProfileLabel": m90,
+    "proxiesRemovedTip": m91,
+    "proxiesReplacedTip": m92,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("添加链式代理"),
     "proxyChainAddRelayHop": MessageLookupByLibrary.simpleMessage("添加中转跳"),
     "proxyChainAdvancedSettings": MessageLookupByLibrary.simpleMessage(
       "高级测速设置",
     ),
-    "proxyChainApplyDefaultsToExisting": m90,
+    "proxyChainApplyDefaultsToExisting": m93,
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "任意一跳选择 2 个及以上节点时，mihomo 会使用下方测试参数自动进行 URL 故障检测与切换。",
     ),
-    "proxyChainAutoRemovedTip": m91,
-    "proxyChainCombinationLimitTip": m92,
-    "proxyChainConflictDerivedCollision": m93,
-    "proxyChainConflictDuplicateChain": m94,
-    "proxyChainConflictDuplicateProxy": m95,
-    "proxyChainConflictReserved": m96,
-    "proxyChainConflictWithGroup": m97,
-    "proxyChainConflictWithNode": m98,
-    "proxyChainCount": m99,
+    "proxyChainAutoRemovedTip": m94,
+    "proxyChainCombinationLimitTip": m95,
+    "proxyChainConflictDerivedCollision": m96,
+    "proxyChainConflictDuplicateChain": m97,
+    "proxyChainConflictDuplicateProxy": m98,
+    "proxyChainConflictReserved": m99,
+    "proxyChainConflictWithGroup": m100,
+    "proxyChainConflictWithNode": m101,
+    "proxyChainCount": m102,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "自建配置请直接在配置编辑页中设置前置代理。",
     ),
@@ -1451,8 +1472,8 @@ class MessageLookup extends MessageLookupByLibrary {
       "按配置独立保存；切换配置后自动恢复为对应配置的设置或默认值。",
     ),
     "proxyChainDefaultsTitle": MessageLookupByLibrary.simpleMessage("默认测速设置"),
-    "proxyChainDeleteConfirm": m100,
-    "proxyChainDerivedCountTip": m101,
+    "proxyChainDeleteConfirm": m103,
+    "proxyChainDerivedCountTip": m104,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "两侧都多选时每侧最多 10 个，如需添加更多请先将另一侧减至 10 个以内或 1 个。",
     ),
@@ -1473,8 +1494,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainHighCountTip": MessageLookupByLibrary.simpleMessage(
       "当前组合节点较多，单轮探测耗时较长，建议适当调大检测间隔。",
     ),
-    "proxyChainHopCountSummary": m102,
-    "proxyChainHopProgress": m103,
+    "proxyChainHopCountSummary": m105,
+    "proxyChainHopProgress": m106,
     "proxyChainHttpUrlWarning": MessageLookupByLibrary.simpleMessage(
       "建议使用 HTTPS 测速链接，避免部分机场劫持 HTTP 探活请求。",
     ),
@@ -1489,10 +1510,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainLazyDesc": MessageLookupByLibrary.simpleMessage(
       "无流量时暂停后台探测，有新连接时再恢复",
     ),
-    "proxyChainMaxHopsTip": m104,
+    "proxyChainMaxHopsTip": m107,
     "proxyChainMissingNodeTag": MessageLookupByLibrary.simpleMessage("已失效"),
     "proxyChainName": MessageLookupByLibrary.simpleMessage("链式名称"),
-    "proxyChainNameConflictTip": m105,
+    "proxyChainNameConflictTip": m108,
     "proxyChainNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "名称与现有链式代理、节点或分组冲突",
     ),
@@ -1501,16 +1522,16 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNodesOverlapError": MessageLookupByLibrary.simpleMessage(
       "同一节点不能同时出现在链式代理的多个阶段中。",
     ),
-    "proxyChainNodesPrunedTip": m106,
+    "proxyChainNodesPrunedTip": m109,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "每一跳请至少选择 1 个节点",
     ),
-    "proxyChainNonNegativeIntError": m107,
+    "proxyChainNonNegativeIntError": m110,
     "proxyChainOverwriteConfirm": MessageLookupByLibrary.simpleMessage(
       "此链式代理在编辑期间已在后台更新，确定用当前修改覆盖最新内容吗？",
     ),
     "proxyChainPickTestUrl": MessageLookupByLibrary.simpleMessage("选择测速链接"),
-    "proxyChainRelayHopLabel": m108,
+    "proxyChainRelayHopLabel": m111,
     "proxyChainRelayNodes": MessageLookupByLibrary.simpleMessage("中转节点"),
     "proxyChainReloadLatest": MessageLookupByLibrary.simpleMessage("重新加载"),
     "proxyChainRemoveHop": MessageLookupByLibrary.simpleMessage("移除此跳"),
@@ -1518,10 +1539,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "恢复此配置默认",
     ),
     "proxyChainRestoreDefaults": MessageLookupByLibrary.simpleMessage("恢复默认"),
-    "proxyChainRulesAffectedTip": m109,
-    "proxyChainScriptEvalFailedTip": m110,
+    "proxyChainRulesAffectedTip": m112,
+    "proxyChainScriptEvalFailedTip": m113,
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage("选择节点"),
-    "proxyChainSelectedCount": m111,
+    "proxyChainSelectedCount": m114,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "每一跳均只选 1 个节点时，不会启用自动 URL 检测。",
     ),
@@ -1529,7 +1550,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainSkippedEmptyTip": MessageLookupByLibrary.simpleMessage(
       "本次订阅未返回任何节点，已跳过链式代理自动清理。",
     ),
-    "proxyChainSkippedShrinkTip": m112,
+    "proxyChainSkippedShrinkTip": m115,
     "proxyChainStrategy": MessageLookupByLibrary.simpleMessage("选点策略"),
     "proxyChainStrategyFallback": MessageLookupByLibrary.simpleMessage(
       "主备容灾（按顺序）",
@@ -1558,7 +1579,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChains": MessageLookupByLibrary.simpleMessage("链式代理"),
     "proxyGroup": MessageLookupByLibrary.simpleMessage("策略组"),
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage("策略组为空"),
-    "proxyGroupInUse": m113,
+    "proxyGroupInUse": m116,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage("策略组名称重复"),
     "proxyProviders": MessageLookupByLibrary.simpleMessage("代理集"),
     "proxyProvidersEmpty": MessageLookupByLibrary.simpleMessage("代理集为空"),
@@ -1734,10 +1755,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "规则必须以受支持的类型开头，例如 DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("规则"),
-    "rulesCount": m114,
+    "rulesCount": m117,
     "runTime": MessageLookupByLibrary.simpleMessage("启动时间"),
     "safeMode": MessageLookupByLibrary.simpleMessage("安全模式"),
-    "safeModeAppTitle": m115,
+    "safeModeAppTitle": m118,
     "save": MessageLookupByLibrary.simpleMessage("保存"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("是否保存更改？"),
     "script": MessageLookupByLibrary.simpleMessage("脚本"),
@@ -1745,9 +1766,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "scrollToSelected": MessageLookupByLibrary.simpleMessage("滚动到已选"),
     "search": MessageLookupByLibrary.simpleMessage("搜索"),
     "seconds": MessageLookupByLibrary.simpleMessage("秒"),
-    "secondsCount": m116,
+    "secondsCount": m119,
     "secretKey": MessageLookupByLibrary.simpleMessage("密钥"),
-    "sectionsInEffect": m117,
+    "sectionsInEffect": m120,
     "selectAll": MessageLookupByLibrary.simpleMessage("全选"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("选择配置"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("选择代理"),
@@ -1756,13 +1777,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "selectSplitStrategy": MessageLookupByLibrary.simpleMessage("请选择分流策略"),
     "selectSubRule": MessageLookupByLibrary.simpleMessage("请选择子规则"),
     "selected": MessageLookupByLibrary.simpleMessage("已选择"),
-    "selectedCountTitle": m118,
+    "selectedCountTitle": m121,
     "server": MessageLookupByLibrary.simpleMessage("服务器"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("可用"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("已被封禁"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("检测"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("全部检测"),
-    "serviceCheckedAt": m119,
+    "serviceCheckedAt": m122,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("即将上线"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage("不允许的 ISP"),
     "serviceFailed": MessageLookupByLibrary.simpleMessage("检测失败"),
@@ -1775,8 +1796,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "serviceUnsupportedRegion": MessageLookupByLibrary.simpleMessage("地区不支持"),
     "settingEntries": MessageLookupByLibrary.simpleMessage("设置项"),
     "settings": MessageLookupByLibrary.simpleMessage("设置"),
-    "settingsCount": m120,
-    "shareLinkUnreadable": m121,
+    "settingsCount": m123,
+    "shareLinkUnreadable": m124,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage("无法从链接中读取代理"),
     "show": MessageLookupByLibrary.simpleMessage("显示"),
     "showConnectionsInNavBar": MessageLookupByLibrary.simpleMessage(
@@ -1798,7 +1819,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "这里只能填写一条链接，多条请在列表的快速编辑中填写",
     ),
-    "singleValueTip": m122,
+    "singleValueTip": m125,
     "size": MessageLookupByLibrary.simpleMessage("尺寸"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage("跳过证书验证"),
     "skipDomain": MessageLookupByLibrary.simpleMessage("跳过域名"),
@@ -1806,6 +1827,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "skipDstAddress": MessageLookupByLibrary.simpleMessage("跳过目标地址"),
     "skipSrcAddress": MessageLookupByLibrary.simpleMessage("跳过来源地址"),
     "slide": MessageLookupByLibrary.simpleMessage("滑动"),
+    "smuxMaxConnections": MessageLookupByLibrary.simpleMessage("最大连接数"),
+    "smuxMaxStreams": MessageLookupByLibrary.simpleMessage("最大流数"),
+    "smuxMinStreams": MessageLookupByLibrary.simpleMessage("最小流数"),
+    "smuxOnlyTcp": MessageLookupByLibrary.simpleMessage("Only TCP"),
+    "smuxProtocol": MessageLookupByLibrary.simpleMessage("协议"),
+    "smuxStatistic": MessageLookupByLibrary.simpleMessage("Statistic"),
     "sniffProtocols": MessageLookupByLibrary.simpleMessage("协议"),
     "sniffer": MessageLookupByLibrary.simpleMessage("域名嗅探"),
     "snifferStatusDesc": MessageLookupByLibrary.simpleMessage(
@@ -1909,7 +1936,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("上传"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("上行带宽"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m123,
+    "urlTip": m126,
     "useHosts": MessageLookupByLibrary.simpleMessage("使用Hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("使用系统Hosts"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("已用流量"),
@@ -1932,8 +1959,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "写入系统会同时设置系统时钟，Android 上不生效。",
     ),
-    "yearsAgo": m124,
-    "yearsAgoShort": m125,
+    "yearsAgo": m127,
+    "yearsAgoShort": m128,
     "yes": MessageLookupByLibrary.simpleMessage("是"),
     "zhCN": MessageLookupByLibrary.simpleMessage("中文简体"),
   };

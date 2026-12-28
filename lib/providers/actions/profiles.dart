@@ -1361,12 +1361,14 @@ class ProfilesAction extends _$ProfilesAction {
       if (!_profileExists(profileId)) {
         return;
       }
-      ref.read(profilesProvider.notifier).updateProfile(
-        profileId,
-        (state) => state.copyWith(
-          overrides: state.overrides.copyWith(outbound: normalized),
-        ),
-      );
+      ref
+          .read(profilesProvider.notifier)
+          .updateProfile(
+            profileId,
+            (state) => state.copyWith(
+              overrides: state.overrides.copyWith(outbound: normalized),
+            ),
+          );
       isCurrentAtSave = profileId == ref.read(currentProfileIdProvider);
       shouldProceed = true;
     });
@@ -1395,12 +1397,14 @@ class ProfilesAction extends _$ProfilesAction {
         if (!_profileExists(profileId)) {
           return;
         }
-        ref.read(profilesProvider.notifier).updateProfile(
-          profileId,
-          (state) => state.copyWith(
-            overrides: state.overrides.copyWith(outbound: rollbackValue),
-          ),
-        );
+        ref
+            .read(profilesProvider.notifier)
+            .updateProfile(
+              profileId,
+              (state) => state.copyWith(
+                overrides: state.overrides.copyWith(outbound: rollbackValue),
+              ),
+            );
       });
       await _reloadOrRefreshProfile(profileId, silence: true);
       return (

@@ -9127,10 +9127,10 @@ class AppLocalizations {
     );
   }
 
-  /// `Delete the parameter override rule for {protocol}? Automatic overrides stop, existing values in the profile file are not reverted, and no hot reload is triggered.`
+  /// `Delete the parameter override rule for {protocol}? Removing it triggers a hot reload and restores the original profile values.`
   String protocolParamsDeleteConfirm(Object protocol) {
     return Intl.message(
-      'Delete the parameter override rule for $protocol? Automatic overrides stop, existing values in the profile file are not reverted, and no hot reload is triggered.',
+      'Delete the parameter override rule for $protocol? Removing it triggers a hot reload and restores the original profile values.',
       name: 'protocolParamsDeleteConfirm',
       desc: '',
       args: [protocol],
@@ -10112,6 +10112,140 @@ class AppLocalizations {
       name: 'autoPollIntervalInvalid',
       desc: '',
       args: [],
+    );
+  }
+
+  /// `UDP support (udp: true)`
+  String get outboundUdpSupport {
+    return Intl.message(
+      'UDP support (udp: true)',
+      name: 'outboundUdpSupport',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `UDP over TCP`
+  String get outboundUdpOverTcp {
+    return Intl.message(
+      'UDP over TCP',
+      name: 'outboundUdpOverTcp',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Multiplex`
+  String get outboundMultiplex {
+    return Intl.message(
+      'Multiplex',
+      name: 'outboundMultiplex',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Unset`
+  String get outboundUnset {
+    return Intl.message('Unset', name: 'outboundUnset', desc: '', args: []);
+  }
+
+  /// `Protocol`
+  String get smuxProtocol {
+    return Intl.message('Protocol', name: 'smuxProtocol', desc: '', args: []);
+  }
+
+  /// `Max connections`
+  String get smuxMaxConnections {
+    return Intl.message(
+      'Max connections',
+      name: 'smuxMaxConnections',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Min streams`
+  String get smuxMinStreams {
+    return Intl.message(
+      'Min streams',
+      name: 'smuxMinStreams',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Max streams`
+  String get smuxMaxStreams {
+    return Intl.message(
+      'Max streams',
+      name: 'smuxMaxStreams',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Statistic`
+  String get smuxStatistic {
+    return Intl.message('Statistic', name: 'smuxStatistic', desc: '', args: []);
+  }
+
+  /// `Only TCP`
+  String get smuxOnlyTcp {
+    return Intl.message('Only TCP', name: 'smuxOnlyTcp', desc: '', args: []);
+  }
+
+  /// `No active profile to apply`
+  String get outboundOverrideNoProfile {
+    return Intl.message(
+      'No active profile to apply',
+      name: 'outboundOverrideNoProfile',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Failed to apply outbound override; rolled back to previous settings`
+  String get outboundOverrideRolledBack {
+    return Intl.message(
+      'Failed to apply outbound override; rolled back to previous settings',
+      name: 'outboundOverrideRolledBack',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Applied to {profile} ({modified} / {matched} modified)`
+  String outboundOverrideSaved(
+    Object profile,
+    Object modified,
+    Object matched,
+  ) {
+    return Intl.message(
+      'Applied to $profile ($modified / $matched modified)',
+      name: 'outboundOverrideSaved',
+      desc: '',
+      args: [profile, modified, matched],
+    );
+  }
+
+  /// `Cleared outbound override on {profile} and reloaded`
+  String outboundOverrideCleared(Object profile) {
+    return Intl.message(
+      'Cleared outbound override on $profile and reloaded',
+      name: 'outboundOverrideCleared',
+      desc: '',
+      args: [profile],
+    );
+  }
+
+  /// `Enter an integer between 0 and {max}`
+  String outboundOverrideInvalidInt(Object max) {
+    return Intl.message(
+      'Enter an integer between 0 and $max',
+      name: 'outboundOverrideInvalidInt',
+      desc: '',
+      args: [max],
     );
   }
 }

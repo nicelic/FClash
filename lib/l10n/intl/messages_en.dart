@@ -185,152 +185,160 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m66(label) => "${label} must be a number";
 
-  static String m67(label) => "${label} must be between 1024 and 49151";
+  static String m67(profile) =>
+      "Cleared outbound override on ${profile} and reloaded";
 
-  static String m68(count, matched) => "${count} set · ${matched} matched";
+  static String m68(max) => "Enter an integer between 0 and ${max}";
 
-  static String m69(protocol) =>
-      "Delete the parameter override rule for ${protocol}? Automatic overrides stop, existing values in the profile file are not reverted, and no hot reload is triggered.";
+  static String m69(profile, modified, matched) =>
+      "Applied to ${profile} (${modified} / ${matched} modified)";
 
-  static String m70(max) => "Exceeds allowed maximum (${max})";
+  static String m70(label) => "${label} must be between 1024 and 49151";
 
-  static String m71(value) => "Integer; blank or 0 omits (core ref ${value})";
+  static String m71(count, matched) => "${count} set · ${matched} matched";
 
-  static String m72(value) => "ms; blank or 0 omits (core ref ${value})";
+  static String m72(protocol) =>
+      "Delete the parameter override rule for ${protocol}? Removing it triggers a hot reload and restores the original profile values.";
 
-  static String m73(value) => "MiB; blank or 0 omits (core ref ${value})";
+  static String m73(max) => "Exceeds allowed maximum (${max})";
 
-  static String m74(bytes) => "→ ${bytes} B";
+  static String m74(value) => "Integer; blank or 0 omits (core ref ${value})";
 
-  static String m75(mbps) => "→ ${mbps} Mbps";
+  static String m75(value) => "ms; blank or 0 omits (core ref ${value})";
 
-  static String m76(rounded, mbps) =>
+  static String m76(value) => "MiB; blank or 0 omits (core ref ${value})";
+
+  static String m77(bytes) => "→ ${bytes} B";
+
+  static String m78(mbps) => "→ ${mbps} Mbps";
+
+  static String m79(rounded, mbps) =>
       "Rounded to ${rounded} MB/s → ${mbps} Mbps";
 
-  static String m77(count) => "${count} protocol rules";
+  static String m80(count) => "${count} protocol rules";
 
-  static String m78(modified, matched) =>
+  static String m81(modified, matched) =>
       "Updated ${modified} / ${matched} nodes and reloaded";
 
-  static String m79(profile, modified, matched) =>
+  static String m82(profile, modified, matched) =>
       "${profile}: updated ${modified} / ${matched} nodes and reloaded";
 
-  static String m80(matched) =>
+  static String m83(matched) =>
       "Rule saved (${matched} matched, file unchanged)";
 
-  static String m81(profile, matched) =>
+  static String m84(profile, matched) =>
       "${profile}: rule saved (${matched} matched, file unchanged) and reloaded";
 
-  static String m82(profile, modified, matched) =>
+  static String m85(profile, modified, matched) =>
       "${profile}: updated ${modified} / ${matched} nodes and refreshed referencing profiles";
 
-  static String m83(profile) =>
+  static String m86(profile) =>
       "Hot reload failed; rolled back ${profile} file and rule";
 
-  static String m84(count) => "+${count} external pending";
+  static String m87(count) => "+${count} external pending";
 
-  static String m85(label, profiles) =>
+  static String m88(label, profiles) =>
       "${label} is still used by ${profiles}, which will not work properly once it is deleted. Are you sure you want to delete it?";
 
-  static String m86(count, label) =>
+  static String m89(count, label) =>
       "${Intl.plural(count, one: '1 proxy', other: '${label} proxies')}";
 
-  static String m87(name, count) => "${name} and others (${count} proxies)";
+  static String m90(name, count) => "${name} and others (${count} proxies)";
 
-  static String m88(removed) =>
+  static String m91(removed) =>
       "These proxies will be deleted: ${removed}. A line whose name changed counts as a new proxy, and custom profiles naming the deleted ones will flag them as missing. Apply anyway?";
 
-  static String m89(removed, added) =>
+  static String m92(removed, added) =>
       "These proxies will be deleted: ${removed}. These will be added: ${added}. A line whose name changed counts as a new proxy, and custom profiles naming the deleted ones will flag them as missing. Apply anyway?";
 
-  static String m90(count) =>
+  static String m93(count) =>
       "Also apply to ${count} existing chain(s) in this profile";
 
-  static String m91(names) =>
+  static String m94(names) =>
       "Removed chained proxies with no available nodes: ${names}.";
 
-  static String m92(max) =>
+  static String m95(max) =>
       "Multi-hop chains cannot exceed ${max} combinations. Reduce node counts on some hops.";
 
-  static String m93(name, detail) =>
+  static String m96(name, detail) =>
       "${name} (derived name collides with ${detail})";
 
-  static String m94(name) => "${name} (duplicate chain name)";
+  static String m97(name) => "${name} (duplicate chain name)";
 
-  static String m95(name, detail) =>
+  static String m98(name, detail) =>
       "${name} (duplicate node after trimming: ${detail})";
 
-  static String m96(name) => "${name} (reserved name or internal prefix)";
+  static String m99(name) => "${name} (reserved name or internal prefix)";
 
-  static String m97(name) => "${name} (conflicts with existing group)";
+  static String m100(name) => "${name} (conflicts with existing group)";
 
-  static String m98(name) => "${name} (conflicts with existing node)";
+  static String m101(name) => "${name} (conflicts with existing node)";
 
-  static String m99(count) => "${count} chains";
+  static String m102(count) => "${count} chains";
 
-  static String m100(name) =>
+  static String m103(name) =>
       "Delete chained proxy \"${name}\" and clear its selections?";
 
-  static String m101(count) =>
+  static String m104(count) =>
       "About ${count} derived nodes will be generated; large counts slow down each probe round.";
 
-  static String m102(hops) => "${hops} hops";
+  static String m105(hops) => "${hops} hops";
 
-  static String m103(current, max) => "${current}/${max} hops";
+  static String m106(current, max) => "${current}/${max} hops";
 
-  static String m104(max) => "A chain supports at most ${max} hops.";
+  static String m107(max) => "A chain supports at most ${max} hops.";
 
-  static String m105(details) =>
+  static String m108(details) =>
       "Chained proxy name conflicts detected: ${details}.";
 
-  static String m106(details) =>
+  static String m109(details) =>
       "Removed missing nodes from chained proxies: ${details}.";
 
-  static String m107(field) => "${field} must be a non-negative integer";
+  static String m110(field) => "${field} must be a non-negative integer";
 
-  static String m108(index) => "Relay hop ${index}";
+  static String m111(index) => "Relay hop ${index}";
 
-  static String m109(count, names) =>
+  static String m112(count, names) =>
       "${count} added rules still reference removed chains (${names}).";
 
-  static String m110(error) =>
+  static String m113(error) =>
       "Script evaluation failed; skipped chained proxy cleanup: ${error}";
 
-  static String m111(count) => "${count} selected";
+  static String m114(count) => "${count} selected";
 
-  static String m112(count) =>
+  static String m115(count) =>
       "This subscription returned only ${count} nodes with no overlap with existing chains, so automatic cleanup was skipped.";
 
-  static String m113(label) =>
+  static String m116(label) =>
       "${label} is still named by rules, proxy groups, dialer proxies, DNS or NTP in this profile, which stop working once it is deleted. Are you sure you want to delete it?";
 
-  static String m114(count, label) =>
+  static String m117(count, label) =>
       "${Intl.plural(count, one: '1 rule', other: '${label} rules')}";
 
-  static String m115(appName) => "${appName} (Safe mode)";
+  static String m118(appName) => "${appName} (Safe mode)";
 
-  static String m116(count) =>
+  static String m119(count) =>
       "${Intl.plural(count, one: '1 second', other: '${count} seconds')}";
 
-  static String m117(count) => "${count} in effect";
+  static String m120(count) => "${count} in effect";
 
-  static String m118(count) => "${count} selected";
+  static String m121(count) => "${count} selected";
 
-  static String m119(time) => "Checked at ${time}";
+  static String m122(time) => "Checked at ${time}";
 
-  static String m120(count) =>
+  static String m123(count) =>
       "${Intl.plural(count, one: '1 setting', other: '${count} settings')}";
 
-  static String m121(link) => "No proxy could be read from ${link}";
+  static String m124(link) => "No proxy could be read from ${link}";
 
-  static String m122(label) => "${label} must be a single item";
+  static String m125(label) => "${label} must be a single item";
 
-  static String m123(label) => "${label} must be a URL";
+  static String m126(label) => "${label} must be a URL";
 
-  static String m124(count) =>
+  static String m127(count) =>
       "${Intl.plural(count, one: '1 year ago', other: '${count} years ago')}";
 
-  static String m125(count) => "${Intl.plural(count, other: '${count}y ago')}";
+  static String m128(count) => "${Intl.plural(count, other: '${count}y ago')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -1596,6 +1604,21 @@ class MessageLookup extends MessageLookupByLibrary {
     "outbound": MessageLookupByLibrary.simpleMessage("Outbound"),
     "outboundIp": MessageLookupByLibrary.simpleMessage("Outbound IP"),
     "outboundMode": MessageLookupByLibrary.simpleMessage("Outbound mode"),
+    "outboundMultiplex": MessageLookupByLibrary.simpleMessage("Multiplex"),
+    "outboundOverrideCleared": m67,
+    "outboundOverrideInvalidInt": m68,
+    "outboundOverrideNoProfile": MessageLookupByLibrary.simpleMessage(
+      "No active profile to apply",
+    ),
+    "outboundOverrideRolledBack": MessageLookupByLibrary.simpleMessage(
+      "Failed to apply outbound override; rolled back to previous settings",
+    ),
+    "outboundOverrideSaved": m69,
+    "outboundUdpOverTcp": MessageLookupByLibrary.simpleMessage("UDP over TCP"),
+    "outboundUdpSupport": MessageLookupByLibrary.simpleMessage(
+      "UDP support (udp: true)",
+    ),
+    "outboundUnset": MessageLookupByLibrary.simpleMessage("Unset"),
     "overrideConfig": MessageLookupByLibrary.simpleMessage("Override profile"),
     "overrideDestination": MessageLookupByLibrary.simpleMessage(
       "Override destination",
@@ -1631,7 +1654,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Please enter a different port",
     ),
     "portHopping": MessageLookupByLibrary.simpleMessage("Port hopping"),
-    "portTip": m67,
+    "portTip": m70,
     "ports": MessageLookupByLibrary.simpleMessage("Ports"),
     "preSharedKey": MessageLookupByLibrary.simpleMessage("Pre-shared key"),
     "prerequisites": MessageLookupByLibrary.simpleMessage("Prerequisites"),
@@ -1702,11 +1725,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "protocolParamsAllAdded": MessageLookupByLibrary.simpleMessage(
       "All three protocols are already added",
     ),
-    "protocolParamsCardSummary": m68,
+    "protocolParamsCardSummary": m71,
     "protocolParamsCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "Custom profiles are not supported",
     ),
-    "protocolParamsDeleteConfirm": m69,
+    "protocolParamsDeleteConfirm": m72,
     "protocolParamsEmpty": MessageLookupByLibrary.simpleMessage(
       "No protocol parameter rules in this profile",
     ),
@@ -1723,22 +1746,22 @@ class MessageLookup extends MessageLookupByLibrary {
     "protocolParamsErrorNegative": MessageLookupByLibrary.simpleMessage(
       "Negative values are not allowed",
     ),
-    "protocolParamsErrorOutOfRange": m70,
+    "protocolParamsErrorOutOfRange": m73,
     "protocolParamsErrorTooSmall": MessageLookupByLibrary.simpleMessage(
       "Value rounds to 0 (enter 0 to omit, or at least 0.05)",
     ),
     "protocolParamsFileMissing": MessageLookupByLibrary.simpleMessage(
       "Profile file does not exist",
     ),
-    "protocolParamsHintIntDefault": m71,
-    "protocolParamsHintMillisDefault": m72,
+    "protocolParamsHintIntDefault": m74,
+    "protocolParamsHintMillisDefault": m75,
     "protocolParamsHintRate": MessageLookupByLibrary.simpleMessage(
       "MB/s; blank or 0 omits",
     ),
     "protocolParamsHintWindow": MessageLookupByLibrary.simpleMessage(
       "MiB; blank or 0 omits",
     ),
-    "protocolParamsHintWindowDefault": m73,
+    "protocolParamsHintWindowDefault": m76,
     "protocolParamsHysteriaSingleWindowTip": MessageLookupByLibrary.simpleMessage(
       "Note: unpatched mihomo 1.19.35 ignores recv-window-conn alone when recv-window is omitted or 0. Set recv-window too if needed.",
     ),
@@ -1751,27 +1774,27 @@ class MessageLookup extends MessageLookupByLibrary {
     "protocolParamsNoProfile": MessageLookupByLibrary.simpleMessage(
       "Select a profile first",
     ),
-    "protocolParamsPreviewBytes": m74,
-    "protocolParamsPreviewRate": m75,
-    "protocolParamsPreviewRateRounded": m76,
+    "protocolParamsPreviewBytes": m77,
+    "protocolParamsPreviewRate": m78,
+    "protocolParamsPreviewRateRounded": m79,
     "protocolParamsRawConfigLoadFailed": MessageLookupByLibrary.simpleMessage(
       "Failed to read node count; retry",
     ),
-    "protocolParamsRuleCount": m77,
-    "protocolParamsSavedModified": m78,
-    "protocolParamsSavedModifiedProfile": m79,
-    "protocolParamsSavedNoChange": m80,
-    "protocolParamsSavedNoChangeProfile": m81,
+    "protocolParamsRuleCount": m80,
+    "protocolParamsSavedModified": m81,
+    "protocolParamsSavedModifiedProfile": m82,
+    "protocolParamsSavedNoChange": m83,
+    "protocolParamsSavedNoChangeProfile": m84,
     "protocolParamsSavedProfileUnavailable":
         MessageLookupByLibrary.simpleMessage(
           "Profile changed or unavailable; changes were not saved",
         ),
-    "protocolParamsSavedProviderRefreshed": m82,
+    "protocolParamsSavedProviderRefreshed": m85,
     "protocolParamsSavedReloadFailed": MessageLookupByLibrary.simpleMessage(
       "Saved to profile file, but hot reload failed; please restart the core",
     ),
-    "protocolParamsSavedRolledBack": m83,
-    "protocolParamsUncachedProviders": m84,
+    "protocolParamsSavedRolledBack": m86,
+    "protocolParamsUncachedProviders": m87,
     "protocolParamsUnsavedBadge": MessageLookupByLibrary.simpleMessage(
       "Unsaved",
     ),
@@ -1782,18 +1805,18 @@ class MessageLookup extends MessageLookupByLibrary {
       "Always written once a ShadowQUIC rule is added; turn off if a server rejects 0-RTT handshakes.",
     ),
     "protocolVersion": MessageLookupByLibrary.simpleMessage("Protocol version"),
-    "providerInUse": m85,
+    "providerInUse": m88,
     "providerUrlTip": MessageLookupByLibrary.simpleMessage(
       "Only remote providers are supported",
     ),
     "providers": MessageLookupByLibrary.simpleMessage("External resources"),
     "provinceOrCity": MessageLookupByLibrary.simpleMessage("Province / city"),
     "proxies": MessageLookupByLibrary.simpleMessage("Proxies"),
-    "proxiesCount": m86,
+    "proxiesCount": m89,
     "proxiesEmpty": MessageLookupByLibrary.simpleMessage("Proxies are empty"),
-    "proxiesProfileLabel": m87,
-    "proxiesRemovedTip": m88,
-    "proxiesReplacedTip": m89,
+    "proxiesProfileLabel": m90,
+    "proxiesRemovedTip": m91,
+    "proxiesReplacedTip": m92,
     "proxyChainAdd": MessageLookupByLibrary.simpleMessage("Add chain"),
     "proxyChainAddRelayHop": MessageLookupByLibrary.simpleMessage(
       "Add relay hop",
@@ -1801,19 +1824,19 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainAdvancedSettings": MessageLookupByLibrary.simpleMessage(
       "Advanced test settings",
     ),
-    "proxyChainApplyDefaultsToExisting": m90,
+    "proxyChainApplyDefaultsToExisting": m93,
     "proxyChainAutoCheckHint": MessageLookupByLibrary.simpleMessage(
       "When any hop selects 2 or more nodes, mihomo automatically enables URL health checks using these settings.",
     ),
-    "proxyChainAutoRemovedTip": m91,
-    "proxyChainCombinationLimitTip": m92,
-    "proxyChainConflictDerivedCollision": m93,
-    "proxyChainConflictDuplicateChain": m94,
-    "proxyChainConflictDuplicateProxy": m95,
-    "proxyChainConflictReserved": m96,
-    "proxyChainConflictWithGroup": m97,
-    "proxyChainConflictWithNode": m98,
-    "proxyChainCount": m99,
+    "proxyChainAutoRemovedTip": m94,
+    "proxyChainCombinationLimitTip": m95,
+    "proxyChainConflictDerivedCollision": m96,
+    "proxyChainConflictDuplicateChain": m97,
+    "proxyChainConflictDuplicateProxy": m98,
+    "proxyChainConflictReserved": m99,
+    "proxyChainConflictWithGroup": m100,
+    "proxyChainConflictWithNode": m101,
+    "proxyChainCount": m102,
     "proxyChainCustomUnsupported": MessageLookupByLibrary.simpleMessage(
       "Custom profiles configure dialer proxies directly in the profile editor.",
     ),
@@ -1824,8 +1847,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainDefaultsTitle": MessageLookupByLibrary.simpleMessage(
       "Default test settings",
     ),
-    "proxyChainDeleteConfirm": m100,
-    "proxyChainDerivedCountTip": m101,
+    "proxyChainDeleteConfirm": m103,
+    "proxyChainDerivedCountTip": m104,
     "proxyChainDualLimitTip": MessageLookupByLibrary.simpleMessage(
       "When both sides have more than 1 node, each side is capped at 10. Remove extra nodes on the other side first.",
     ),
@@ -1848,8 +1871,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainHighCountTip": MessageLookupByLibrary.simpleMessage(
       "Large node count may take longer per probe round; consider a larger interval.",
     ),
-    "proxyChainHopCountSummary": m102,
-    "proxyChainHopProgress": m103,
+    "proxyChainHopCountSummary": m105,
+    "proxyChainHopProgress": m106,
     "proxyChainHttpUrlWarning": MessageLookupByLibrary.simpleMessage(
       "HTTPS is recommended; some providers hijack repeated HTTP probe requests.",
     ),
@@ -1866,10 +1889,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainLazyDesc": MessageLookupByLibrary.simpleMessage(
       "Skip periodic checks while idle until new traffic arrives",
     ),
-    "proxyChainMaxHopsTip": m104,
+    "proxyChainMaxHopsTip": m107,
     "proxyChainMissingNodeTag": MessageLookupByLibrary.simpleMessage("Missing"),
     "proxyChainName": MessageLookupByLibrary.simpleMessage("Chain name"),
-    "proxyChainNameConflictTip": m105,
+    "proxyChainNameConflictTip": m108,
     "proxyChainNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Name conflicts with an existing chain, node, or group",
     ),
@@ -1882,18 +1905,18 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainNodesOverlapError": MessageLookupByLibrary.simpleMessage(
       "The same node cannot be used in multiple stages of a chain.",
     ),
-    "proxyChainNodesPrunedTip": m106,
+    "proxyChainNodesPrunedTip": m109,
     "proxyChainNodesRequired": MessageLookupByLibrary.simpleMessage(
       "Select at least one node for every hop",
     ),
-    "proxyChainNonNegativeIntError": m107,
+    "proxyChainNonNegativeIntError": m110,
     "proxyChainOverwriteConfirm": MessageLookupByLibrary.simpleMessage(
       "This chain changed in the background while editing. Overwrite it with your current edits?",
     ),
     "proxyChainPickTestUrl": MessageLookupByLibrary.simpleMessage(
       "Select test URL",
     ),
-    "proxyChainRelayHopLabel": m108,
+    "proxyChainRelayHopLabel": m111,
     "proxyChainRelayNodes": MessageLookupByLibrary.simpleMessage("Relay nodes"),
     "proxyChainReloadLatest": MessageLookupByLibrary.simpleMessage(
       "Reload latest",
@@ -1905,12 +1928,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainRestoreDefaults": MessageLookupByLibrary.simpleMessage(
       "Restore defaults",
     ),
-    "proxyChainRulesAffectedTip": m109,
-    "proxyChainScriptEvalFailedTip": m110,
+    "proxyChainRulesAffectedTip": m112,
+    "proxyChainScriptEvalFailedTip": m113,
     "proxyChainSelectNodes": MessageLookupByLibrary.simpleMessage(
       "Select nodes",
     ),
-    "proxyChainSelectedCount": m111,
+    "proxyChainSelectedCount": m114,
     "proxyChainSingleNodeHint": MessageLookupByLibrary.simpleMessage(
       "When every hop selects only 1 node, automatic URL health checks are skipped.",
     ),
@@ -1920,7 +1943,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyChainSkippedEmptyTip": MessageLookupByLibrary.simpleMessage(
       "Subscription returned no proxies; existing chained proxies were kept.",
     ),
-    "proxyChainSkippedShrinkTip": m112,
+    "proxyChainSkippedShrinkTip": m115,
     "proxyChainStrategy": MessageLookupByLibrary.simpleMessage(
       "Selection strategy",
     ),
@@ -1959,7 +1982,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "proxyGroupEmpty": MessageLookupByLibrary.simpleMessage(
       "Proxy group is empty",
     ),
-    "proxyGroupInUse": m113,
+    "proxyGroupInUse": m116,
     "proxyGroupNameDuplicate": MessageLookupByLibrary.simpleMessage(
       "Duplicate proxy group name",
     ),
@@ -2199,10 +2222,10 @@ class MessageLookup extends MessageLookupByLibrary {
       "The rule must start with a supported type, such as DOMAIN,example.com,DIRECT",
     ),
     "rules": MessageLookupByLibrary.simpleMessage("Rules"),
-    "rulesCount": m114,
+    "rulesCount": m117,
     "runTime": MessageLookupByLibrary.simpleMessage("Run time"),
     "safeMode": MessageLookupByLibrary.simpleMessage("Safe mode"),
-    "safeModeAppTitle": m115,
+    "safeModeAppTitle": m118,
     "save": MessageLookupByLibrary.simpleMessage("Save"),
     "saveChanges": MessageLookupByLibrary.simpleMessage("Save the changes?"),
     "script": MessageLookupByLibrary.simpleMessage("Script"),
@@ -2214,9 +2237,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "search": MessageLookupByLibrary.simpleMessage("Search"),
     "seconds": MessageLookupByLibrary.simpleMessage("seconds"),
-    "secondsCount": m116,
+    "secondsCount": m119,
     "secretKey": MessageLookupByLibrary.simpleMessage("Key"),
-    "sectionsInEffect": m117,
+    "sectionsInEffect": m120,
     "selectAll": MessageLookupByLibrary.simpleMessage("Select all"),
     "selectProfile": MessageLookupByLibrary.simpleMessage("Select profile"),
     "selectProxies": MessageLookupByLibrary.simpleMessage("Select proxies"),
@@ -2233,13 +2256,13 @@ class MessageLookup extends MessageLookupByLibrary {
       "Please select a sub-rule",
     ),
     "selected": MessageLookupByLibrary.simpleMessage("Selected"),
-    "selectedCountTitle": m118,
+    "selectedCountTitle": m121,
     "server": MessageLookupByLibrary.simpleMessage("Server"),
     "serviceAvailable": MessageLookupByLibrary.simpleMessage("Available"),
     "serviceBlocked": MessageLookupByLibrary.simpleMessage("Blocked"),
     "serviceCheck": MessageLookupByLibrary.simpleMessage("Check"),
     "serviceCheckAll": MessageLookupByLibrary.simpleMessage("Check all"),
-    "serviceCheckedAt": m119,
+    "serviceCheckedAt": m122,
     "serviceComingSoon": MessageLookupByLibrary.simpleMessage("Coming soon"),
     "serviceDisallowedIsp": MessageLookupByLibrary.simpleMessage(
       "Disallowed ISP",
@@ -2260,8 +2283,8 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "settingEntries": MessageLookupByLibrary.simpleMessage("settings"),
     "settings": MessageLookupByLibrary.simpleMessage("Settings"),
-    "settingsCount": m120,
-    "shareLinkUnreadable": m121,
+    "settingsCount": m123,
+    "shareLinkUnreadable": m124,
     "shareLinksInvalid": MessageLookupByLibrary.simpleMessage(
       "No proxy could be read from the links",
     ),
@@ -2289,7 +2312,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "singleShareLinkOnly": MessageLookupByLibrary.simpleMessage(
       "Enter one link here; edit several from the quick edit of the list",
     ),
-    "singleValueTip": m122,
+    "singleValueTip": m125,
     "size": MessageLookupByLibrary.simpleMessage("Size"),
     "skipCertVerify": MessageLookupByLibrary.simpleMessage(
       "Skip certificate verification",
@@ -2305,6 +2328,14 @@ class MessageLookup extends MessageLookupByLibrary {
       "Skip source addresses",
     ),
     "slide": MessageLookupByLibrary.simpleMessage("Slide"),
+    "smuxMaxConnections": MessageLookupByLibrary.simpleMessage(
+      "Max connections",
+    ),
+    "smuxMaxStreams": MessageLookupByLibrary.simpleMessage("Max streams"),
+    "smuxMinStreams": MessageLookupByLibrary.simpleMessage("Min streams"),
+    "smuxOnlyTcp": MessageLookupByLibrary.simpleMessage("Only TCP"),
+    "smuxProtocol": MessageLookupByLibrary.simpleMessage("Protocol"),
+    "smuxStatistic": MessageLookupByLibrary.simpleMessage("Statistic"),
     "sniffProtocols": MessageLookupByLibrary.simpleMessage("Protocols"),
     "sniffer": MessageLookupByLibrary.simpleMessage("Sniffer"),
     "snifferStatusDesc": MessageLookupByLibrary.simpleMessage(
@@ -2434,7 +2465,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Upload"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Upload bandwidth"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m123,
+    "urlTip": m126,
     "useHosts": MessageLookupByLibrary.simpleMessage("Use hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("Use system hosts"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("Used traffic"),
@@ -2461,8 +2492,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "Write to system also sets the system clock; Android ignores it.",
     ),
-    "yearsAgo": m124,
-    "yearsAgoShort": m125,
+    "yearsAgo": m127,
+    "yearsAgoShort": m128,
     "yes": MessageLookupByLibrary.simpleMessage("Yes"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Simplified Chinese"),
   };

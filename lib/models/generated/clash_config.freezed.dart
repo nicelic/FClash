@@ -5903,9 +5903,591 @@ as List<String>,
 
 
 /// @nodoc
+mixin _$SmuxOverride {
+
+ bool get enabled; String? get protocol;@JsonKey(name: 'max-connections') int? get maxConnections;@JsonKey(name: 'min-streams') int? get minStreams;@JsonKey(name: 'max-streams') int? get maxStreams; bool get statistic;@JsonKey(name: 'only-tcp') bool get onlyTcp;
+/// Create a copy of SmuxOverride
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$SmuxOverrideCopyWith<SmuxOverride> get copyWith => _$SmuxOverrideCopyWithImpl<SmuxOverride>(this as SmuxOverride, _$identity);
+
+  /// Serializes this SmuxOverride to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as SmuxOverride;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is SmuxOverride&&(identical(other.enabled, _this.enabled) || other.enabled == _this.enabled)&&(identical(other.protocol, _this.protocol) || other.protocol == _this.protocol)&&(identical(other.maxConnections, _this.maxConnections) || other.maxConnections == _this.maxConnections)&&(identical(other.minStreams, _this.minStreams) || other.minStreams == _this.minStreams)&&(identical(other.maxStreams, _this.maxStreams) || other.maxStreams == _this.maxStreams)&&(identical(other.statistic, _this.statistic) || other.statistic == _this.statistic)&&(identical(other.onlyTcp, _this.onlyTcp) || other.onlyTcp == _this.onlyTcp));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as SmuxOverride;
+  return Object.hash(runtimeType,_this.enabled,_this.protocol,_this.maxConnections,_this.minStreams,_this.maxStreams,_this.statistic,_this.onlyTcp);
+}
+
+@override
+String toString() {
+  final _this = this as SmuxOverride;
+  return 'SmuxOverride(enabled: ${_this.enabled}, protocol: ${_this.protocol}, maxConnections: ${_this.maxConnections}, minStreams: ${_this.minStreams}, maxStreams: ${_this.maxStreams}, statistic: ${_this.statistic}, onlyTcp: ${_this.onlyTcp})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $SmuxOverrideCopyWith<$Res>  {
+  factory $SmuxOverrideCopyWith(SmuxOverride value, $Res Function(SmuxOverride) _then) = _$SmuxOverrideCopyWithImpl;
+@useResult
+$Res call({
+ bool enabled, String? protocol,@JsonKey(name: 'max-connections') int? maxConnections,@JsonKey(name: 'min-streams') int? minStreams,@JsonKey(name: 'max-streams') int? maxStreams, bool statistic,@JsonKey(name: 'only-tcp') bool onlyTcp
+});
+
+
+
+
+}
+/// @nodoc
+class _$SmuxOverrideCopyWithImpl<$Res>
+    implements $SmuxOverrideCopyWith<$Res> {
+  _$SmuxOverrideCopyWithImpl(this._self, this._then);
+
+  final SmuxOverride _self;
+  final $Res Function(SmuxOverride) _then;
+
+/// Create a copy of SmuxOverride
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? enabled = null,Object? protocol = freezed,Object? maxConnections = freezed,Object? minStreams = freezed,Object? maxStreams = freezed,Object? statistic = null,Object? onlyTcp = null,}) {
+  return _then(SmuxOverride(
+enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,protocol: freezed == protocol ? _self.protocol : protocol // ignore: cast_nullable_to_non_nullable
+as String?,maxConnections: freezed == maxConnections ? _self.maxConnections : maxConnections // ignore: cast_nullable_to_non_nullable
+as int?,minStreams: freezed == minStreams ? _self.minStreams : minStreams // ignore: cast_nullable_to_non_nullable
+as int?,maxStreams: freezed == maxStreams ? _self.maxStreams : maxStreams // ignore: cast_nullable_to_non_nullable
+as int?,statistic: null == statistic ? _self.statistic : statistic // ignore: cast_nullable_to_non_nullable
+as bool,onlyTcp: null == onlyTcp ? _self.onlyTcp : onlyTcp // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+}
+
+
+/// Adds pattern-matching-related methods to [SmuxOverride].
+extension SmuxOverridePatterns on SmuxOverride {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _SmuxOverride value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _SmuxOverride() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _SmuxOverride value)  $default,){
+final _that = this;
+switch (_that) {
+case _SmuxOverride():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _SmuxOverride value)?  $default,){
+final _that = this;
+switch (_that) {
+case _SmuxOverride() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool enabled,  String? protocol, @JsonKey(name: 'max-connections')  int? maxConnections, @JsonKey(name: 'min-streams')  int? minStreams, @JsonKey(name: 'max-streams')  int? maxStreams,  bool statistic, @JsonKey(name: 'only-tcp')  bool onlyTcp)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _SmuxOverride() when $default != null:
+return $default(_that.enabled,_that.protocol,_that.maxConnections,_that.minStreams,_that.maxStreams,_that.statistic,_that.onlyTcp);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool enabled,  String? protocol, @JsonKey(name: 'max-connections')  int? maxConnections, @JsonKey(name: 'min-streams')  int? minStreams, @JsonKey(name: 'max-streams')  int? maxStreams,  bool statistic, @JsonKey(name: 'only-tcp')  bool onlyTcp)  $default,) {final _that = this;
+switch (_that) {
+case _SmuxOverride():
+return $default(_that.enabled,_that.protocol,_that.maxConnections,_that.minStreams,_that.maxStreams,_that.statistic,_that.onlyTcp);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool enabled,  String? protocol, @JsonKey(name: 'max-connections')  int? maxConnections, @JsonKey(name: 'min-streams')  int? minStreams, @JsonKey(name: 'max-streams')  int? maxStreams,  bool statistic, @JsonKey(name: 'only-tcp')  bool onlyTcp)?  $default,) {final _that = this;
+switch (_that) {
+case _SmuxOverride() when $default != null:
+return $default(_that.enabled,_that.protocol,_that.maxConnections,_that.minStreams,_that.maxStreams,_that.statistic,_that.onlyTcp);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _SmuxOverride implements SmuxOverride {
+  const _SmuxOverride({this.enabled = false, this.protocol, @JsonKey(name: 'max-connections') this.maxConnections, @JsonKey(name: 'min-streams') this.minStreams, @JsonKey(name: 'max-streams') this.maxStreams, this.statistic = false, @JsonKey(name: 'only-tcp') this.onlyTcp = false});
+  factory _SmuxOverride.fromJson(Map<String, dynamic> json) => _$SmuxOverrideFromJson(json);
+
+@override@JsonKey() final  bool enabled;
+@override final  String? protocol;
+@override@JsonKey(name: 'max-connections') final  int? maxConnections;
+@override@JsonKey(name: 'min-streams') final  int? minStreams;
+@override@JsonKey(name: 'max-streams') final  int? maxStreams;
+@override@JsonKey() final  bool statistic;
+@override@JsonKey(name: 'only-tcp') final  bool onlyTcp;
+
+/// Create a copy of SmuxOverride
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$SmuxOverrideCopyWith<_SmuxOverride> get copyWith => __$SmuxOverrideCopyWithImpl<_SmuxOverride>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$SmuxOverrideToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _SmuxOverride&&(identical(other.enabled, enabled) || other.enabled == enabled)&&(identical(other.protocol, protocol) || other.protocol == protocol)&&(identical(other.maxConnections, maxConnections) || other.maxConnections == maxConnections)&&(identical(other.minStreams, minStreams) || other.minStreams == minStreams)&&(identical(other.maxStreams, maxStreams) || other.maxStreams == maxStreams)&&(identical(other.statistic, statistic) || other.statistic == statistic)&&(identical(other.onlyTcp, onlyTcp) || other.onlyTcp == onlyTcp));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,enabled,protocol,maxConnections,minStreams,maxStreams,statistic,onlyTcp);
+}
+
+@override
+String toString() {
+    return 'SmuxOverride(enabled: $enabled, protocol: $protocol, maxConnections: $maxConnections, minStreams: $minStreams, maxStreams: $maxStreams, statistic: $statistic, onlyTcp: $onlyTcp)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$SmuxOverrideCopyWith<$Res> implements $SmuxOverrideCopyWith<$Res> {
+  factory _$SmuxOverrideCopyWith(_SmuxOverride value, $Res Function(_SmuxOverride) _then) = __$SmuxOverrideCopyWithImpl;
+@override @useResult
+$Res call({
+ bool enabled, String? protocol,@JsonKey(name: 'max-connections') int? maxConnections,@JsonKey(name: 'min-streams') int? minStreams,@JsonKey(name: 'max-streams') int? maxStreams, bool statistic,@JsonKey(name: 'only-tcp') bool onlyTcp
+});
+
+
+
+
+}
+/// @nodoc
+class __$SmuxOverrideCopyWithImpl<$Res>
+    implements _$SmuxOverrideCopyWith<$Res> {
+  __$SmuxOverrideCopyWithImpl(this._self, this._then);
+
+  final _SmuxOverride _self;
+  final $Res Function(_SmuxOverride) _then;
+
+/// Create a copy of SmuxOverride
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? enabled = null,Object? protocol = freezed,Object? maxConnections = freezed,Object? minStreams = freezed,Object? maxStreams = freezed,Object? statistic = null,Object? onlyTcp = null,}) {
+  return _then(_SmuxOverride(
+enabled: null == enabled ? _self.enabled : enabled // ignore: cast_nullable_to_non_nullable
+as bool,protocol: freezed == protocol ? _self.protocol : protocol // ignore: cast_nullable_to_non_nullable
+as String?,maxConnections: freezed == maxConnections ? _self.maxConnections : maxConnections // ignore: cast_nullable_to_non_nullable
+as int?,minStreams: freezed == minStreams ? _self.minStreams : minStreams // ignore: cast_nullable_to_non_nullable
+as int?,maxStreams: freezed == maxStreams ? _self.maxStreams : maxStreams // ignore: cast_nullable_to_non_nullable
+as int?,statistic: null == statistic ? _self.statistic : statistic // ignore: cast_nullable_to_non_nullable
+as bool,onlyTcp: null == onlyTcp ? _self.onlyTcp : onlyTcp // ignore: cast_nullable_to_non_nullable
+as bool,
+  ));
+}
+
+
+}
+
+
+/// @nodoc
+mixin _$OutboundOverride {
+
+ bool? get udp;@JsonKey(name: 'udp-over-tcp') bool? get udpOverTcp;@JsonKey(fromJson: SmuxOverride.safeFromJson) SmuxOverride get smux;
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+$OutboundOverrideCopyWith<OutboundOverride> get copyWith => _$OutboundOverrideCopyWithImpl<OutboundOverride>(this as OutboundOverride, _$identity);
+
+  /// Serializes this OutboundOverride to a JSON map.
+  Map<String, dynamic> toJson();
+
+
+@override
+bool operator ==(Object other) {
+  final _this = this as OutboundOverride;
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is OutboundOverride&&(identical(other.udp, _this.udp) || other.udp == _this.udp)&&(identical(other.udpOverTcp, _this.udpOverTcp) || other.udpOverTcp == _this.udpOverTcp)&&(identical(other.smux, _this.smux) || other.smux == _this.smux));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+  final _this = this as OutboundOverride;
+  return Object.hash(runtimeType,_this.udp,_this.udpOverTcp,_this.smux);
+}
+
+@override
+String toString() {
+  final _this = this as OutboundOverride;
+  return 'OutboundOverride(udp: ${_this.udp}, udpOverTcp: ${_this.udpOverTcp}, smux: ${_this.smux})';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class $OutboundOverrideCopyWith<$Res>  {
+  factory $OutboundOverrideCopyWith(OutboundOverride value, $Res Function(OutboundOverride) _then) = _$OutboundOverrideCopyWithImpl;
+@useResult
+$Res call({
+ bool? udp,@JsonKey(name: 'udp-over-tcp') bool? udpOverTcp,@JsonKey(fromJson: SmuxOverride.safeFromJson) SmuxOverride smux
+});
+
+
+$SmuxOverrideCopyWith<$Res> get smux;
+
+}
+/// @nodoc
+class _$OutboundOverrideCopyWithImpl<$Res>
+    implements $OutboundOverrideCopyWith<$Res> {
+  _$OutboundOverrideCopyWithImpl(this._self, this._then);
+
+  final OutboundOverride _self;
+  final $Res Function(OutboundOverride) _then;
+
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@pragma('vm:prefer-inline') @override $Res call({Object? udp = freezed,Object? udpOverTcp = freezed,Object? smux = null,}) {
+  return _then(OutboundOverride(
+udp: freezed == udp ? _self.udp : udp // ignore: cast_nullable_to_non_nullable
+as bool?,udpOverTcp: freezed == udpOverTcp ? _self.udpOverTcp : udpOverTcp // ignore: cast_nullable_to_non_nullable
+as bool?,smux: null == smux ? _self.smux : smux // ignore: cast_nullable_to_non_nullable
+as SmuxOverride,
+  ));
+}
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$SmuxOverrideCopyWith<$Res> get smux {
+  
+  return $SmuxOverrideCopyWith<$Res>(_self.smux, (value) {
+    return _then(_self.copyWith(smux: value));
+  });
+}
+}
+
+
+/// Adds pattern-matching-related methods to [OutboundOverride].
+extension OutboundOverridePatterns on OutboundOverride {
+/// A variant of `map` that fallback to returning `orElse`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeMap<TResult extends Object?>(TResult Function( _OutboundOverride value)?  $default,{required TResult orElse(),}){
+final _that = this;
+switch (_that) {
+case _OutboundOverride() when $default != null:
+return $default(_that);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// Callbacks receives the raw object, upcasted.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case final Subclass2 value:
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult map<TResult extends Object?>(TResult Function( _OutboundOverride value)  $default,){
+final _that = this;
+switch (_that) {
+case _OutboundOverride():
+return $default(_that);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `map` that fallback to returning `null`.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case final Subclass value:
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? mapOrNull<TResult extends Object?>(TResult? Function( _OutboundOverride value)?  $default,){
+final _that = this;
+switch (_that) {
+case _OutboundOverride() when $default != null:
+return $default(_that);case _:
+  return null;
+
+}
+}
+/// A variant of `when` that fallback to an `orElse` callback.
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return orElse();
+/// }
+/// ```
+
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( bool? udp, @JsonKey(name: 'udp-over-tcp')  bool? udpOverTcp, @JsonKey(fromJson: SmuxOverride.safeFromJson)  SmuxOverride smux)?  $default,{required TResult orElse(),}) {final _that = this;
+switch (_that) {
+case _OutboundOverride() when $default != null:
+return $default(_that.udp,_that.udpOverTcp,_that.smux);case _:
+  return orElse();
+
+}
+}
+/// A `switch`-like method, using callbacks.
+///
+/// As opposed to `map`, this offers destructuring.
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case Subclass2(:final field2):
+///     return ...;
+/// }
+/// ```
+
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( bool? udp, @JsonKey(name: 'udp-over-tcp')  bool? udpOverTcp, @JsonKey(fromJson: SmuxOverride.safeFromJson)  SmuxOverride smux)  $default,) {final _that = this;
+switch (_that) {
+case _OutboundOverride():
+return $default(_that.udp,_that.udpOverTcp,_that.smux);case _:
+  throw StateError('Unexpected subclass');
+
+}
+}
+/// A variant of `when` that fallback to returning `null`
+///
+/// It is equivalent to doing:
+/// ```dart
+/// switch (sealedClass) {
+///   case Subclass(:final field):
+///     return ...;
+///   case _:
+///     return null;
+/// }
+/// ```
+
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( bool? udp, @JsonKey(name: 'udp-over-tcp')  bool? udpOverTcp, @JsonKey(fromJson: SmuxOverride.safeFromJson)  SmuxOverride smux)?  $default,) {final _that = this;
+switch (_that) {
+case _OutboundOverride() when $default != null:
+return $default(_that.udp,_that.udpOverTcp,_that.smux);case _:
+  return null;
+
+}
+}
+
+}
+
+/// @nodoc
+@JsonSerializable()
+
+class _OutboundOverride implements OutboundOverride {
+  const _OutboundOverride({this.udp, @JsonKey(name: 'udp-over-tcp') this.udpOverTcp, @JsonKey(fromJson: SmuxOverride.safeFromJson) this.smux = const SmuxOverride()});
+  factory _OutboundOverride.fromJson(Map<String, dynamic> json) => _$OutboundOverrideFromJson(json);
+
+@override final  bool? udp;
+@override@JsonKey(name: 'udp-over-tcp') final  bool? udpOverTcp;
+@override@JsonKey(fromJson: SmuxOverride.safeFromJson) final  SmuxOverride smux;
+
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@override @JsonKey(includeFromJson: false, includeToJson: false)
+@pragma('vm:prefer-inline')
+_$OutboundOverrideCopyWith<_OutboundOverride> get copyWith => __$OutboundOverrideCopyWithImpl<_OutboundOverride>(this, _$identity);
+
+@override
+Map<String, dynamic> toJson() {
+  return _$OutboundOverrideToJson(this, );
+}
+
+@override
+bool operator ==(Object other) {
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _OutboundOverride&&(identical(other.udp, udp) || other.udp == udp)&&(identical(other.udpOverTcp, udpOverTcp) || other.udpOverTcp == udpOverTcp)&&(identical(other.smux, smux) || other.smux == smux));
+}
+
+@JsonKey(includeFromJson: false, includeToJson: false)
+@override
+int get hashCode {
+    return Object.hash(runtimeType,udp,udpOverTcp,smux);
+}
+
+@override
+String toString() {
+    return 'OutboundOverride(udp: $udp, udpOverTcp: $udpOverTcp, smux: $smux)';
+}
+
+
+}
+
+/// @nodoc
+abstract mixin class _$OutboundOverrideCopyWith<$Res> implements $OutboundOverrideCopyWith<$Res> {
+  factory _$OutboundOverrideCopyWith(_OutboundOverride value, $Res Function(_OutboundOverride) _then) = __$OutboundOverrideCopyWithImpl;
+@override @useResult
+$Res call({
+ bool? udp,@JsonKey(name: 'udp-over-tcp') bool? udpOverTcp,@JsonKey(fromJson: SmuxOverride.safeFromJson) SmuxOverride smux
+});
+
+
+@override $SmuxOverrideCopyWith<$Res> get smux;
+
+}
+/// @nodoc
+class __$OutboundOverrideCopyWithImpl<$Res>
+    implements _$OutboundOverrideCopyWith<$Res> {
+  __$OutboundOverrideCopyWithImpl(this._self, this._then);
+
+  final _OutboundOverride _self;
+  final $Res Function(_OutboundOverride) _then;
+
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@override @pragma('vm:prefer-inline') $Res call({Object? udp = freezed,Object? udpOverTcp = freezed,Object? smux = null,}) {
+  return _then(_OutboundOverride(
+udp: freezed == udp ? _self.udp : udp // ignore: cast_nullable_to_non_nullable
+as bool?,udpOverTcp: freezed == udpOverTcp ? _self.udpOverTcp : udpOverTcp // ignore: cast_nullable_to_non_nullable
+as bool?,smux: null == smux ? _self.smux : smux // ignore: cast_nullable_to_non_nullable
+as SmuxOverride,
+  ));
+}
+
+/// Create a copy of OutboundOverride
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$SmuxOverrideCopyWith<$Res> get smux {
+  
+  return $SmuxOverrideCopyWith<$Res>(_self.smux, (value) {
+    return _then(_self.copyWith(smux: value));
+  });
+}
+}
+
+
+/// @nodoc
 mixin _$ProfileOverrides {
 
-@JsonKey(fromJson: Dns.safeDnsFromJson) Dns get dns;@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> get dnsOverrideKeys;@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp get ntp;@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> get ntpOverrideKeys;@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer get sniffer;@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> get snifferOverrideKeys;@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun get tun;@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> get tunOverrideKeys;@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> get proxyProviders;
+@JsonKey(fromJson: Dns.safeDnsFromJson) Dns get dns;@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> get dnsOverrideKeys;@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp get ntp;@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> get ntpOverrideKeys;@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer get sniffer;@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> get snifferOverrideKeys;@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun get tun;@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> get tunOverrideKeys;@JsonKey(fromJson: OutboundOverride.safeFromJson) OutboundOverride get outbound;@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> get proxyProviders;
 /// Create a copy of ProfileOverrides
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -5919,20 +6501,20 @@ $ProfileOverridesCopyWith<ProfileOverrides> get copyWith => _$ProfileOverridesCo
 @override
 bool operator ==(Object other) {
   final _this = this as ProfileOverrides;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileOverrides&&(identical(other.dns, _this.dns) || other.dns == _this.dns)&&const DeepCollectionEquality().equals(other.dnsOverrideKeys, _this.dnsOverrideKeys)&&(identical(other.ntp, _this.ntp) || other.ntp == _this.ntp)&&const DeepCollectionEquality().equals(other.ntpOverrideKeys, _this.ntpOverrideKeys)&&(identical(other.sniffer, _this.sniffer) || other.sniffer == _this.sniffer)&&const DeepCollectionEquality().equals(other.snifferOverrideKeys, _this.snifferOverrideKeys)&&(identical(other.tun, _this.tun) || other.tun == _this.tun)&&const DeepCollectionEquality().equals(other.tunOverrideKeys, _this.tunOverrideKeys)&&const DeepCollectionEquality().equals(other.proxyProviders, _this.proxyProviders));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ProfileOverrides&&(identical(other.dns, _this.dns) || other.dns == _this.dns)&&const DeepCollectionEquality().equals(other.dnsOverrideKeys, _this.dnsOverrideKeys)&&(identical(other.ntp, _this.ntp) || other.ntp == _this.ntp)&&const DeepCollectionEquality().equals(other.ntpOverrideKeys, _this.ntpOverrideKeys)&&(identical(other.sniffer, _this.sniffer) || other.sniffer == _this.sniffer)&&const DeepCollectionEquality().equals(other.snifferOverrideKeys, _this.snifferOverrideKeys)&&(identical(other.tun, _this.tun) || other.tun == _this.tun)&&const DeepCollectionEquality().equals(other.tunOverrideKeys, _this.tunOverrideKeys)&&(identical(other.outbound, _this.outbound) || other.outbound == _this.outbound)&&const DeepCollectionEquality().equals(other.proxyProviders, _this.proxyProviders));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
   final _this = this as ProfileOverrides;
-  return Object.hash(runtimeType,_this.dns,const DeepCollectionEquality().hash(_this.dnsOverrideKeys),_this.ntp,const DeepCollectionEquality().hash(_this.ntpOverrideKeys),_this.sniffer,const DeepCollectionEquality().hash(_this.snifferOverrideKeys),_this.tun,const DeepCollectionEquality().hash(_this.tunOverrideKeys),const DeepCollectionEquality().hash(_this.proxyProviders));
+  return Object.hash(runtimeType,_this.dns,const DeepCollectionEquality().hash(_this.dnsOverrideKeys),_this.ntp,const DeepCollectionEquality().hash(_this.ntpOverrideKeys),_this.sniffer,const DeepCollectionEquality().hash(_this.snifferOverrideKeys),_this.tun,const DeepCollectionEquality().hash(_this.tunOverrideKeys),_this.outbound,const DeepCollectionEquality().hash(_this.proxyProviders));
 }
 
 @override
 String toString() {
   final _this = this as ProfileOverrides;
-  return 'ProfileOverrides(dns: ${_this.dns}, dnsOverrideKeys: ${_this.dnsOverrideKeys}, ntp: ${_this.ntp}, ntpOverrideKeys: ${_this.ntpOverrideKeys}, sniffer: ${_this.sniffer}, snifferOverrideKeys: ${_this.snifferOverrideKeys}, tun: ${_this.tun}, tunOverrideKeys: ${_this.tunOverrideKeys}, proxyProviders: ${_this.proxyProviders})';
+  return 'ProfileOverrides(dns: ${_this.dns}, dnsOverrideKeys: ${_this.dnsOverrideKeys}, ntp: ${_this.ntp}, ntpOverrideKeys: ${_this.ntpOverrideKeys}, sniffer: ${_this.sniffer}, snifferOverrideKeys: ${_this.snifferOverrideKeys}, tun: ${_this.tun}, tunOverrideKeys: ${_this.tunOverrideKeys}, outbound: ${_this.outbound}, proxyProviders: ${_this.proxyProviders})';
 }
 
 
@@ -5943,11 +6525,11 @@ abstract mixin class $ProfileOverridesCopyWith<$Res>  {
   factory $ProfileOverridesCopyWith(ProfileOverrides value, $Res Function(ProfileOverrides) _then) = _$ProfileOverridesCopyWithImpl;
 @useResult
 $Res call({
-@JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> dnsOverrideKeys,@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp ntp,@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> ntpOverrideKeys,@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer sniffer,@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> snifferOverrideKeys,@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun tun,@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> tunOverrideKeys,@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> proxyProviders
+@JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> dnsOverrideKeys,@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp ntp,@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> ntpOverrideKeys,@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer sniffer,@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> snifferOverrideKeys,@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun tun,@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> tunOverrideKeys,@JsonKey(fromJson: OutboundOverride.safeFromJson) OutboundOverride outbound,@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> proxyProviders
 });
 
 
-$DnsCopyWith<$Res> get dns;$NtpCopyWith<$Res> get ntp;$SnifferCopyWith<$Res> get sniffer;$ProfileTunCopyWith<$Res> get tun;
+$DnsCopyWith<$Res> get dns;$NtpCopyWith<$Res> get ntp;$SnifferCopyWith<$Res> get sniffer;$ProfileTunCopyWith<$Res> get tun;$OutboundOverrideCopyWith<$Res> get outbound;
 
 }
 /// @nodoc
@@ -5960,7 +6542,7 @@ class _$ProfileOverridesCopyWithImpl<$Res>
 
 /// Create a copy of ProfileOverrides
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? dns = null,Object? dnsOverrideKeys = null,Object? ntp = null,Object? ntpOverrideKeys = null,Object? sniffer = null,Object? snifferOverrideKeys = null,Object? tun = null,Object? tunOverrideKeys = null,Object? proxyProviders = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? dns = null,Object? dnsOverrideKeys = null,Object? ntp = null,Object? ntpOverrideKeys = null,Object? sniffer = null,Object? snifferOverrideKeys = null,Object? tun = null,Object? tunOverrideKeys = null,Object? outbound = null,Object? proxyProviders = null,}) {
   return _then(ProfileOverrides(
 dns: null == dns ? _self.dns : dns // ignore: cast_nullable_to_non_nullable
 as Dns,dnsOverrideKeys: null == dnsOverrideKeys ? _self.dnsOverrideKeys : dnsOverrideKeys // ignore: cast_nullable_to_non_nullable
@@ -5970,7 +6552,8 @@ as Set<NtpOverrideKey>,sniffer: null == sniffer ? _self.sniffer : sniffer // ign
 as Sniffer,snifferOverrideKeys: null == snifferOverrideKeys ? _self.snifferOverrideKeys : snifferOverrideKeys // ignore: cast_nullable_to_non_nullable
 as Set<SnifferOverrideKey>,tun: null == tun ? _self.tun : tun // ignore: cast_nullable_to_non_nullable
 as ProfileTun,tunOverrideKeys: null == tunOverrideKeys ? _self.tunOverrideKeys : tunOverrideKeys // ignore: cast_nullable_to_non_nullable
-as Set<TunOverrideKey>,proxyProviders: null == proxyProviders ? _self.proxyProviders : proxyProviders // ignore: cast_nullable_to_non_nullable
+as Set<TunOverrideKey>,outbound: null == outbound ? _self.outbound : outbound // ignore: cast_nullable_to_non_nullable
+as OutboundOverride,proxyProviders: null == proxyProviders ? _self.proxyProviders : proxyProviders // ignore: cast_nullable_to_non_nullable
 as Map<String, ProxyProviderOptions>,
   ));
 }
@@ -6009,6 +6592,15 @@ $ProfileTunCopyWith<$Res> get tun {
   
   return $ProfileTunCopyWith<$Res>(_self.tun, (value) {
     return _then(_self.copyWith(tun: value));
+  });
+}/// Create a copy of ProfileOverrides
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$OutboundOverrideCopyWith<$Res> get outbound {
+  
+  return $OutboundOverrideCopyWith<$Res>(_self.outbound, (value) {
+    return _then(_self.copyWith(outbound: value));
   });
 }
 }
@@ -6092,10 +6684,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(fromJson: OutboundOverride.safeFromJson)  OutboundOverride outbound, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ProfileOverrides() when $default != null:
-return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.proxyProviders);case _:
+return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.outbound,_that.proxyProviders);case _:
   return orElse();
 
 }
@@ -6113,10 +6705,10 @@ return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(fromJson: OutboundOverride.safeFromJson)  OutboundOverride outbound, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)  $default,) {final _that = this;
 switch (_that) {
 case _ProfileOverrides():
-return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.proxyProviders);case _:
+return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.outbound,_that.proxyProviders);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -6133,10 +6725,10 @@ return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function(@JsonKey(fromJson: Dns.safeDnsFromJson)  Dns dns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys, @JsonKey(fromJson: Ntp.safeNtpFromJson)  Ntp ntp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys, @JsonKey(fromJson: Sniffer.safeSnifferFromJson)  Sniffer sniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys, @JsonKey(fromJson: ProfileTun.safeFromJson)  ProfileTun tun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys, @JsonKey(fromJson: OutboundOverride.safeFromJson)  OutboundOverride outbound, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders)?  $default,) {final _that = this;
 switch (_that) {
 case _ProfileOverrides() when $default != null:
-return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.proxyProviders);case _:
+return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,_that.sniffer,_that.snifferOverrideKeys,_that.tun,_that.tunOverrideKeys,_that.outbound,_that.proxyProviders);case _:
   return null;
 
 }
@@ -6148,7 +6740,7 @@ return $default(_that.dns,_that.dnsOverrideKeys,_that.ntp,_that.ntpOverrideKeys,
 @JsonSerializable()
 
 class _ProfileOverrides implements ProfileOverrides {
-  const _ProfileOverrides({@JsonKey(fromJson: Dns.safeDnsFromJson) this.dns = defaultDns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys = const {}, @JsonKey(fromJson: Ntp.safeNtpFromJson) this.ntp = defaultNtp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys = const {}, @JsonKey(fromJson: Sniffer.safeSnifferFromJson) this.sniffer = defaultSniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys = const {}, @JsonKey(fromJson: ProfileTun.safeFromJson) this.tun = defaultProfileTun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys = const {}, @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders = const {}}): _dnsOverrideKeys = dnsOverrideKeys,_ntpOverrideKeys = ntpOverrideKeys,_snifferOverrideKeys = snifferOverrideKeys,_tunOverrideKeys = tunOverrideKeys,_proxyProviders = proxyProviders;
+  const _ProfileOverrides({@JsonKey(fromJson: Dns.safeDnsFromJson) this.dns = defaultDns, @JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson)  Set<DnsOverrideKey> dnsOverrideKeys = const {}, @JsonKey(fromJson: Ntp.safeNtpFromJson) this.ntp = defaultNtp, @JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson)  Set<NtpOverrideKey> ntpOverrideKeys = const {}, @JsonKey(fromJson: Sniffer.safeSnifferFromJson) this.sniffer = defaultSniffer, @JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson)  Set<SnifferOverrideKey> snifferOverrideKeys = const {}, @JsonKey(fromJson: ProfileTun.safeFromJson) this.tun = defaultProfileTun, @JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson)  Set<TunOverrideKey> tunOverrideKeys = const {}, @JsonKey(fromJson: OutboundOverride.safeFromJson) this.outbound = const OutboundOverride(), @JsonKey(name: 'proxy-providers')  Map<String, ProxyProviderOptions> proxyProviders = const {}}): _dnsOverrideKeys = dnsOverrideKeys,_ntpOverrideKeys = ntpOverrideKeys,_snifferOverrideKeys = snifferOverrideKeys,_tunOverrideKeys = tunOverrideKeys,_proxyProviders = proxyProviders;
   factory _ProfileOverrides.fromJson(Map<String, dynamic> json) => _$ProfileOverridesFromJson(json);
 
 @override@JsonKey(fromJson: Dns.safeDnsFromJson) final  Dns dns;
@@ -6183,6 +6775,7 @@ class _ProfileOverrides implements ProfileOverrides {
   return EqualUnmodifiableSetView(_tunOverrideKeys);
 }
 
+@override@JsonKey(fromJson: OutboundOverride.safeFromJson) final  OutboundOverride outbound;
  final  Map<String, ProxyProviderOptions> _proxyProviders;
 @override@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> get proxyProviders {
   if (_proxyProviders is EqualUnmodifiableMapView) return _proxyProviders;
@@ -6204,18 +6797,18 @@ Map<String, dynamic> toJson() {
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileOverrides&&(identical(other.dns, dns) || other.dns == dns)&&const DeepCollectionEquality().equals(other.dnsOverrideKeys, _dnsOverrideKeys)&&(identical(other.ntp, ntp) || other.ntp == ntp)&&const DeepCollectionEquality().equals(other.ntpOverrideKeys, _ntpOverrideKeys)&&(identical(other.sniffer, sniffer) || other.sniffer == sniffer)&&const DeepCollectionEquality().equals(other.snifferOverrideKeys, _snifferOverrideKeys)&&(identical(other.tun, tun) || other.tun == tun)&&const DeepCollectionEquality().equals(other.tunOverrideKeys, _tunOverrideKeys)&&const DeepCollectionEquality().equals(other.proxyProviders, _proxyProviders));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ProfileOverrides&&(identical(other.dns, dns) || other.dns == dns)&&const DeepCollectionEquality().equals(other.dnsOverrideKeys, _dnsOverrideKeys)&&(identical(other.ntp, ntp) || other.ntp == ntp)&&const DeepCollectionEquality().equals(other.ntpOverrideKeys, _ntpOverrideKeys)&&(identical(other.sniffer, sniffer) || other.sniffer == sniffer)&&const DeepCollectionEquality().equals(other.snifferOverrideKeys, _snifferOverrideKeys)&&(identical(other.tun, tun) || other.tun == tun)&&const DeepCollectionEquality().equals(other.tunOverrideKeys, _tunOverrideKeys)&&(identical(other.outbound, outbound) || other.outbound == outbound)&&const DeepCollectionEquality().equals(other.proxyProviders, _proxyProviders));
 }
 
 @JsonKey(includeFromJson: false, includeToJson: false)
 @override
 int get hashCode {
-    return Object.hash(runtimeType,dns,const DeepCollectionEquality().hash(_dnsOverrideKeys),ntp,const DeepCollectionEquality().hash(_ntpOverrideKeys),sniffer,const DeepCollectionEquality().hash(_snifferOverrideKeys),tun,const DeepCollectionEquality().hash(_tunOverrideKeys),const DeepCollectionEquality().hash(_proxyProviders));
+    return Object.hash(runtimeType,dns,const DeepCollectionEquality().hash(_dnsOverrideKeys),ntp,const DeepCollectionEquality().hash(_ntpOverrideKeys),sniffer,const DeepCollectionEquality().hash(_snifferOverrideKeys),tun,const DeepCollectionEquality().hash(_tunOverrideKeys),outbound,const DeepCollectionEquality().hash(_proxyProviders));
 }
 
 @override
 String toString() {
-    return 'ProfileOverrides(dns: $dns, dnsOverrideKeys: $dnsOverrideKeys, ntp: $ntp, ntpOverrideKeys: $ntpOverrideKeys, sniffer: $sniffer, snifferOverrideKeys: $snifferOverrideKeys, tun: $tun, tunOverrideKeys: $tunOverrideKeys, proxyProviders: $proxyProviders)';
+    return 'ProfileOverrides(dns: $dns, dnsOverrideKeys: $dnsOverrideKeys, ntp: $ntp, ntpOverrideKeys: $ntpOverrideKeys, sniffer: $sniffer, snifferOverrideKeys: $snifferOverrideKeys, tun: $tun, tunOverrideKeys: $tunOverrideKeys, outbound: $outbound, proxyProviders: $proxyProviders)';
 }
 
 
@@ -6226,11 +6819,11 @@ abstract mixin class _$ProfileOverridesCopyWith<$Res> implements $ProfileOverrid
   factory _$ProfileOverridesCopyWith(_ProfileOverrides value, $Res Function(_ProfileOverrides) _then) = __$ProfileOverridesCopyWithImpl;
 @override @useResult
 $Res call({
-@JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> dnsOverrideKeys,@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp ntp,@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> ntpOverrideKeys,@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer sniffer,@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> snifferOverrideKeys,@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun tun,@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> tunOverrideKeys,@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> proxyProviders
+@JsonKey(fromJson: Dns.safeDnsFromJson) Dns dns,@JsonKey(name: _dnsOverrideKeysJsonKey, fromJson: _dnsOverrideKeysFromJson) Set<DnsOverrideKey> dnsOverrideKeys,@JsonKey(fromJson: Ntp.safeNtpFromJson) Ntp ntp,@JsonKey(name: _ntpOverrideKeysJsonKey, fromJson: _ntpOverrideKeysFromJson) Set<NtpOverrideKey> ntpOverrideKeys,@JsonKey(fromJson: Sniffer.safeSnifferFromJson) Sniffer sniffer,@JsonKey(name: _snifferOverrideKeysJsonKey, fromJson: _snifferOverrideKeysFromJson) Set<SnifferOverrideKey> snifferOverrideKeys,@JsonKey(fromJson: ProfileTun.safeFromJson) ProfileTun tun,@JsonKey(name: _tunOverrideKeysJsonKey, fromJson: _tunOverrideKeysFromJson) Set<TunOverrideKey> tunOverrideKeys,@JsonKey(fromJson: OutboundOverride.safeFromJson) OutboundOverride outbound,@JsonKey(name: 'proxy-providers') Map<String, ProxyProviderOptions> proxyProviders
 });
 
 
-@override $DnsCopyWith<$Res> get dns;@override $NtpCopyWith<$Res> get ntp;@override $SnifferCopyWith<$Res> get sniffer;@override $ProfileTunCopyWith<$Res> get tun;
+@override $DnsCopyWith<$Res> get dns;@override $NtpCopyWith<$Res> get ntp;@override $SnifferCopyWith<$Res> get sniffer;@override $ProfileTunCopyWith<$Res> get tun;@override $OutboundOverrideCopyWith<$Res> get outbound;
 
 }
 /// @nodoc
@@ -6243,7 +6836,7 @@ class __$ProfileOverridesCopyWithImpl<$Res>
 
 /// Create a copy of ProfileOverrides
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? dns = null,Object? dnsOverrideKeys = null,Object? ntp = null,Object? ntpOverrideKeys = null,Object? sniffer = null,Object? snifferOverrideKeys = null,Object? tun = null,Object? tunOverrideKeys = null,Object? proxyProviders = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? dns = null,Object? dnsOverrideKeys = null,Object? ntp = null,Object? ntpOverrideKeys = null,Object? sniffer = null,Object? snifferOverrideKeys = null,Object? tun = null,Object? tunOverrideKeys = null,Object? outbound = null,Object? proxyProviders = null,}) {
   return _then(_ProfileOverrides(
 dns: null == dns ? _self.dns : dns // ignore: cast_nullable_to_non_nullable
 as Dns,dnsOverrideKeys: null == dnsOverrideKeys ? _self._dnsOverrideKeys : dnsOverrideKeys // ignore: cast_nullable_to_non_nullable
@@ -6253,7 +6846,8 @@ as Set<NtpOverrideKey>,sniffer: null == sniffer ? _self.sniffer : sniffer // ign
 as Sniffer,snifferOverrideKeys: null == snifferOverrideKeys ? _self._snifferOverrideKeys : snifferOverrideKeys // ignore: cast_nullable_to_non_nullable
 as Set<SnifferOverrideKey>,tun: null == tun ? _self.tun : tun // ignore: cast_nullable_to_non_nullable
 as ProfileTun,tunOverrideKeys: null == tunOverrideKeys ? _self._tunOverrideKeys : tunOverrideKeys // ignore: cast_nullable_to_non_nullable
-as Set<TunOverrideKey>,proxyProviders: null == proxyProviders ? _self._proxyProviders : proxyProviders // ignore: cast_nullable_to_non_nullable
+as Set<TunOverrideKey>,outbound: null == outbound ? _self.outbound : outbound // ignore: cast_nullable_to_non_nullable
+as OutboundOverride,proxyProviders: null == proxyProviders ? _self._proxyProviders : proxyProviders // ignore: cast_nullable_to_non_nullable
 as Map<String, ProxyProviderOptions>,
   ));
 }
@@ -6293,6 +6887,15 @@ $ProfileTunCopyWith<$Res> get tun {
   
   return $ProfileTunCopyWith<$Res>(_self.tun, (value) {
     return _then(_self.copyWith(tun: value));
+  });
+}/// Create a copy of ProfileOverrides
+/// with the given fields replaced by the non-null parameter values.
+@override
+@pragma('vm:prefer-inline')
+$OutboundOverrideCopyWith<$Res> get outbound {
+  
+  return $OutboundOverrideCopyWith<$Res>(_self.outbound, (value) {
+    return _then(_self.copyWith(outbound: value));
   });
 }
 }
