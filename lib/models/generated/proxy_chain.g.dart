@@ -39,7 +39,6 @@ _ProxyChain _$ProxyChainFromJson(Map<String, dynamic> json) => _ProxyChain(
       (json['tolerance'] as num?)?.toInt() ?? proxyChainDefaultToleranceMillis,
   expectedStatus:
       json['expectedStatus'] as String? ?? proxyChainDefaultExpectedStatus,
-  disableUdp: json['disableUdp'] as bool? ?? false,
   order: (json['order'] as num?)?.toInt(),
 );
 
@@ -59,7 +58,6 @@ Map<String, dynamic> _$ProxyChainToJson(_ProxyChain instance) =>
       'lazy': instance.lazy,
       'tolerance': instance.tolerance,
       'expectedStatus': instance.expectedStatus,
-      'disableUdp': instance.disableUdp,
       'order': instance.order,
     };
 

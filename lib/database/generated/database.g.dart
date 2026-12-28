@@ -4605,20 +4605,6 @@ class $ProxyChainsTable extends ProxyChains
     type: DriftSqlType.string,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _disableUdpMeta = const VerificationMeta(
-    'disableUdp',
-  );
-  @override
-  late final GeneratedColumn<bool> disableUdp = GeneratedColumn<bool>(
-    'disable_udp',
-    aliasedName,
-    false,
-    type: DriftSqlType.bool,
-    requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'CHECK ("disable_udp" IN (0, 1))',
-    ),
-  );
   static const VerificationMeta _orderMeta = const VerificationMeta('order');
   @override
   late final GeneratedColumn<int> order = GeneratedColumn<int>(
@@ -4644,7 +4630,6 @@ class $ProxyChainsTable extends ProxyChains
     lazy,
     tolerance,
     expectedStatus,
-    disableUdp,
     order,
   ];
   @override
@@ -4740,14 +4725,6 @@ class $ProxyChainsTable extends ProxyChains
     } else if (isInserting) {
       context.missing(_expectedStatusMeta);
     }
-    if (data.containsKey('disable_udp')) {
-      context.handle(
-        _disableUdpMeta,
-        disableUdp.isAcceptableOrUnknown(data['disable_udp']!, _disableUdpMeta),
-      );
-    } else if (isInserting) {
-      context.missing(_disableUdpMeta);
-    }
     if (data.containsKey('order')) {
       context.handle(
         _orderMeta,
@@ -4831,10 +4808,6 @@ class $ProxyChainsTable extends ProxyChains
         DriftSqlType.string,
         data['${effectivePrefix}expected_status'],
       )!,
-      disableUdp: attachedDatabase.typeMapping.read(
-        DriftSqlType.bool,
-        data['${effectivePrefix}disable_udp'],
-      )!,
       order: attachedDatabase.typeMapping.read(
         DriftSqlType.int,
         data['${effectivePrefix}order'],
@@ -4874,7 +4847,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
   final bool lazy;
   final int tolerance;
   final String expectedStatus;
-  final bool disableUdp;
   final int? order;
   const RawProxyChain({
     required this.id,
@@ -4891,7 +4863,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     required this.lazy,
     required this.tolerance,
     required this.expectedStatus,
-    required this.disableUdp,
     this.order,
   });
   @override
@@ -4927,7 +4898,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     map['lazy'] = Variable<bool>(lazy);
     map['tolerance'] = Variable<int>(tolerance);
     map['expected_status'] = Variable<String>(expectedStatus);
-    map['disable_udp'] = Variable<bool>(disableUdp);
     if (!nullToAbsent || order != null) {
       map['order'] = Variable<int>(order);
     }
@@ -4950,7 +4920,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       lazy: Value(lazy),
       tolerance: Value(tolerance),
       expectedStatus: Value(expectedStatus),
-      disableUdp: Value(disableUdp),
       order: order == null && nullToAbsent
           ? const Value.absent()
           : Value(order),
@@ -4981,7 +4950,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       lazy: serializer.fromJson<bool>(json['lazy']),
       tolerance: serializer.fromJson<int>(json['tolerance']),
       expectedStatus: serializer.fromJson<String>(json['expectedStatus']),
-      disableUdp: serializer.fromJson<bool>(json['disableUdp']),
       order: serializer.fromJson<int?>(json['order']),
     );
   }
@@ -5005,7 +4973,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       'lazy': serializer.toJson<bool>(lazy),
       'tolerance': serializer.toJson<int>(tolerance),
       'expectedStatus': serializer.toJson<String>(expectedStatus),
-      'disableUdp': serializer.toJson<bool>(disableUdp),
       'order': serializer.toJson<int?>(order),
     };
   }
@@ -5025,7 +4992,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     bool? lazy,
     int? tolerance,
     String? expectedStatus,
-    bool? disableUdp,
     Value<int?> order = const Value.absent(),
   }) => RawProxyChain(
     id: id ?? this.id,
@@ -5042,7 +5008,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     lazy: lazy ?? this.lazy,
     tolerance: tolerance ?? this.tolerance,
     expectedStatus: expectedStatus ?? this.expectedStatus,
-    disableUdp: disableUdp ?? this.disableUdp,
     order: order.present ? order.value : this.order,
   );
   RawProxyChain copyWithCompanion(ProxyChainsCompanion data) {
@@ -5071,9 +5036,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
       expectedStatus: data.expectedStatus.present
           ? data.expectedStatus.value
           : this.expectedStatus,
-      disableUdp: data.disableUdp.present
-          ? data.disableUdp.value
-          : this.disableUdp,
       order: data.order.present ? data.order.value : this.order,
     );
   }
@@ -5095,7 +5057,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
           ..write('lazy: $lazy, ')
           ..write('tolerance: $tolerance, ')
           ..write('expectedStatus: $expectedStatus, ')
-          ..write('disableUdp: $disableUdp, ')
           ..write('order: $order')
           ..write(')'))
         .toString();
@@ -5117,7 +5078,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
     lazy,
     tolerance,
     expectedStatus,
-    disableUdp,
     order,
   );
   @override
@@ -5138,7 +5098,6 @@ class RawProxyChain extends DataClass implements Insertable<RawProxyChain> {
           other.lazy == this.lazy &&
           other.tolerance == this.tolerance &&
           other.expectedStatus == this.expectedStatus &&
-          other.disableUdp == this.disableUdp &&
           other.order == this.order);
 }
 
@@ -5157,7 +5116,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
   final Value<bool> lazy;
   final Value<int> tolerance;
   final Value<String> expectedStatus;
-  final Value<bool> disableUdp;
   final Value<int?> order;
   const ProxyChainsCompanion({
     this.id = const Value.absent(),
@@ -5174,7 +5132,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     this.lazy = const Value.absent(),
     this.tolerance = const Value.absent(),
     this.expectedStatus = const Value.absent(),
-    this.disableUdp = const Value.absent(),
     this.order = const Value.absent(),
   });
   ProxyChainsCompanion.insert({
@@ -5192,7 +5149,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     required bool lazy,
     required int tolerance,
     required String expectedStatus,
-    required bool disableUdp,
     this.order = const Value.absent(),
   }) : profileId = Value(profileId),
        name = Value(name),
@@ -5205,8 +5161,7 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
        maxFailedTimes = Value(maxFailedTimes),
        lazy = Value(lazy),
        tolerance = Value(tolerance),
-       expectedStatus = Value(expectedStatus),
-       disableUdp = Value(disableUdp);
+       expectedStatus = Value(expectedStatus);
   static Insertable<RawProxyChain> custom({
     Expression<int>? id,
     Expression<int>? profileId,
@@ -5222,7 +5177,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     Expression<bool>? lazy,
     Expression<int>? tolerance,
     Expression<String>? expectedStatus,
-    Expression<bool>? disableUdp,
     Expression<int>? order,
   }) {
     return RawValuesInsertable({
@@ -5240,7 +5194,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
       if (lazy != null) 'lazy': lazy,
       if (tolerance != null) 'tolerance': tolerance,
       if (expectedStatus != null) 'expected_status': expectedStatus,
-      if (disableUdp != null) 'disable_udp': disableUdp,
       if (order != null) 'order': order,
     });
   }
@@ -5260,7 +5213,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     Value<bool>? lazy,
     Value<int>? tolerance,
     Value<String>? expectedStatus,
-    Value<bool>? disableUdp,
     Value<int?>? order,
   }) {
     return ProxyChainsCompanion(
@@ -5278,7 +5230,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
       lazy: lazy ?? this.lazy,
       tolerance: tolerance ?? this.tolerance,
       expectedStatus: expectedStatus ?? this.expectedStatus,
-      disableUdp: disableUdp ?? this.disableUdp,
       order: order ?? this.order,
     );
   }
@@ -5336,9 +5287,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
     if (expectedStatus.present) {
       map['expected_status'] = Variable<String>(expectedStatus.value);
     }
-    if (disableUdp.present) {
-      map['disable_udp'] = Variable<bool>(disableUdp.value);
-    }
     if (order.present) {
       map['order'] = Variable<int>(order.value);
     }
@@ -5362,7 +5310,6 @@ class ProxyChainsCompanion extends UpdateCompanion<RawProxyChain> {
           ..write('lazy: $lazy, ')
           ..write('tolerance: $tolerance, ')
           ..write('expectedStatus: $expectedStatus, ')
-          ..write('disableUdp: $disableUdp, ')
           ..write('order: $order')
           ..write(')'))
         .toString();
@@ -9866,7 +9813,6 @@ typedef $$ProxyChainsTableCreateCompanionBuilder =
       required bool lazy,
       required int tolerance,
       required String expectedStatus,
-      required bool disableUdp,
       Value<int?> order,
     });
 typedef $$ProxyChainsTableUpdateCompanionBuilder =
@@ -9885,7 +9831,6 @@ typedef $$ProxyChainsTableUpdateCompanionBuilder =
       Value<bool> lazy,
       Value<int> tolerance,
       Value<String> expectedStatus,
-      Value<bool> disableUdp,
       Value<int?> order,
     });
 
@@ -9986,11 +9931,6 @@ class $$ProxyChainsTableFilterComposer
 
   ColumnFilters<String> get expectedStatus => $composableBuilder(
     column: $table.expectedStatus,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<bool> get disableUdp => $composableBuilder(
-    column: $table.disableUdp,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -10097,11 +10037,6 @@ class $$ProxyChainsTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  ColumnOrderings<bool> get disableUdp => $composableBuilder(
-    column: $table.disableUdp,
-    builder: (column) => ColumnOrderings(column),
-  );
-
   ColumnOrderings<int> get order => $composableBuilder(
     column: $table.order,
     builder: (column) => ColumnOrderings(column),
@@ -10192,11 +10127,6 @@ class $$ProxyChainsTableAnnotationComposer
     builder: (column) => column,
   );
 
-  GeneratedColumn<bool> get disableUdp => $composableBuilder(
-    column: $table.disableUdp,
-    builder: (column) => column,
-  );
-
   GeneratedColumn<int> get order =>
       $composableBuilder(column: $table.order, builder: (column) => column);
 
@@ -10266,7 +10196,6 @@ class $$ProxyChainsTableTableManager
                 Value<bool> lazy = const Value.absent(),
                 Value<int> tolerance = const Value.absent(),
                 Value<String> expectedStatus = const Value.absent(),
-                Value<bool> disableUdp = const Value.absent(),
                 Value<int?> order = const Value.absent(),
               }) => ProxyChainsCompanion(
                 id: id,
@@ -10283,7 +10212,6 @@ class $$ProxyChainsTableTableManager
                 lazy: lazy,
                 tolerance: tolerance,
                 expectedStatus: expectedStatus,
-                disableUdp: disableUdp,
                 order: order,
               ),
           createCompanionCallback:
@@ -10302,7 +10230,6 @@ class $$ProxyChainsTableTableManager
                 required bool lazy,
                 required int tolerance,
                 required String expectedStatus,
-                required bool disableUdp,
                 Value<int?> order = const Value.absent(),
               }) => ProxyChainsCompanion.insert(
                 id: id,
@@ -10319,7 +10246,6 @@ class $$ProxyChainsTableTableManager
                 lazy: lazy,
                 tolerance: tolerance,
                 expectedStatus: expectedStatus,
-                disableUdp: disableUdp,
                 order: order,
               ),
           withReferenceMapper: (p0) => p0
