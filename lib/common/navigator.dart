@@ -273,7 +273,7 @@ class CommonPageTransition extends StatefulWidget {
   ) {
     final Animation<Offset> delegatedPositionAnimation = secondaryAnimation
         .drive(
-          CurveTween(curve: Curves.linearToEaseOut).chain(_kMiddleLeftTween),
+          _kMiddleLeftTween.chain(CurveTween(curve: Curves.linearToEaseOut)),
         );
 
     assert(debugCheckHasDirectionality(context));

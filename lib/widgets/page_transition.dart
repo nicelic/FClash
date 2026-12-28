@@ -203,8 +203,8 @@ class PageFade extends SingleChildRenderObjectWidget {
   }
 
   @override
-  void updateRenderObject(BuildContext context, _RenderPageFade renderObject) {
-    renderObject
+  void updateRenderObject(BuildContext context, RenderObject renderObject) {
+    (renderObject as _RenderPageFade)
       ..opacity = opacity
       ..color = color
       ..opaque = opaque;

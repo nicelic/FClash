@@ -61,13 +61,13 @@ class GlyphPainter extends CustomPainter {
     }
     for (final shape in glyph.shapes) {
       if (shape.role == GlyphRole.body) {
-        _paintFill(canvas, shape.path, opaque);
+        _paintFill(canvas, shape.path, paintColor);
       }
     }
     if (detailScale > 0) {
       for (final shape in glyph.shapes) {
         if (shape.role == GlyphRole.detail) {
-          _paintDetail(canvas, shape, opaque, detailScale, cut: cut);
+          _paintDetail(canvas, shape, paintColor, detailScale, cut: cut);
         }
       }
     }
