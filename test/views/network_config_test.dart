@@ -278,9 +278,13 @@ void main() {
     });
 
     test('keep-alive rows stay off Android and the mark is Linux only', () {
-      expect(outboundItems(isDesktop: false, isLinux: false), isEmpty);
-      expect(outboundItems(isDesktop: true, isLinux: false), hasLength(3));
-      expect(outboundItems(isDesktop: true, isLinux: true), hasLength(4));
+      final android = outboundItems(isDesktop: false, isLinux: false);
+      expect(android, hasLength(3));
+      expect(android[0], isA<OutboundUdpOverrideItem>());
+      expect(android[1], isA<OutboundUdpOverTcpOverrideItem>());
+      expect(android[2], isA<OutboundSmuxOverrideItem>());
+      expect(outboundItems(isDesktop: true, isLinux: false), hasLength(6));
+      expect(outboundItems(isDesktop: true, isLinux: true), hasLength(7));
     });
   });
 }
