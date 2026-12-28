@@ -1,6 +1,5 @@
 import 'dart:math' as math;
-import 'dart:ui' as ui show Image;
-import 'dart:ui' show ImageFilter, lerpDouble;
+import 'dart:ui' show lerpDouble;
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/icons/icons.dart';
@@ -58,11 +57,9 @@ List<BoxShadow> _cardShadows(ColorScheme colorScheme, [double depth = 1]) {
   ];
 }
 
-const _maxContentBlur = 8.0;
+const _openDuration = Duration(milliseconds: 320);
 
-const _openDuration = Duration(milliseconds: 750);
-
-const _closeDuration = Duration(milliseconds: 400);
+const _closeDuration = Duration(milliseconds: 200);
 
 const _unfoldDuration = Duration(milliseconds: 480);
 
@@ -77,45 +74,42 @@ final _closeSeconds = _secondsOf(_closeDuration);
 
 final _growSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 500),
-    bounce: 0.3,
+    duration: const Duration(milliseconds: 260),
   ),
   seconds: _openSeconds,
 );
 
 final _moveYSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 340),
-    bounce: 0.12,
+    duration: const Duration(milliseconds: 180),
   ),
   seconds: _openSeconds,
 );
 
 final _moveXSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 520),
-    bounce: 0.2,
+    duration: const Duration(milliseconds: 280),
   ),
   seconds: _openSeconds,
 );
 
 final _shrinkSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 340),
+    duration: const Duration(milliseconds: 170),
   ),
   seconds: _closeSeconds,
 ).flipped;
 
 final _returnXSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 300),
+    duration: const Duration(milliseconds: 140),
   ),
   seconds: _closeSeconds,
 ).flipped;
 
 final _returnYSpring = SpringCurve(
   SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 440),
+    duration: const Duration(milliseconds: 240),
   ),
   seconds: _closeSeconds,
 ).flipped;
@@ -143,7 +137,6 @@ class CommonPopupRoute<T> extends PopupRoute<T> {
     this.placement = PopupPlacement.overAnchorEnd,
     this.anchorShift = Offset.zero,
     this.sourceColor = Colors.transparent,
-    this.sourceImage,
     this.modal = true,
     this.avoid,
   }) : super(requestFocus: modal ? null : false);
@@ -159,10 +152,6 @@ class CommonPopupRoute<T> extends PopupRoute<T> {
 
   /// The background of the source control, which the platter starts from.
   final Color sourceColor;
-
-  /// A snapshot of the source control, drawn inside the platter while the
-  /// control itself is hidden; null while it is still being taken.
-  final ValueListenable<ui.Image?>? sourceImage;
 
   /// Off, focus stays on the page and touches outside pass through to it.
   final bool modal;
@@ -205,8 +194,8 @@ class CommonPopupRoute<T> extends PopupRoute<T> {
 
   late final CurvedAnimation _content = CurvedAnimation(
     parent: animation!,
-    curve: const Interval(0.04, 0.45, curve: Curves.easeOutCubic),
-    reverseCurve: const Interval(0.5, 1, curve: Curves.easeIn),
+    curve: const Interval(0, 0.55, curve: Curves.easeOutCubic),
+    reverseCurve: const Interval(0.25, 1, curve: Curves.easeIn),
   );
 
   final _unfolded = ValueNotifier<bool>(false);
@@ -289,7 +278,6 @@ class CommonPopupRoute<T> extends PopupRoute<T> {
               content: _content,
               unfolded: _unfolded,
               sourceColor: sourceColor,
-              sourceImage: sourceImage,
               surfaceColor: colorScheme.surfaceContainer,
               shadows: _cardShadows(colorScheme),
               child: child,
@@ -322,7 +310,6 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
     required this.content,
     required this.unfolded,
     required this.sourceColor,
-    required this.sourceImage,
     required this.surfaceColor,
     required this.shadows,
     super.child,
@@ -336,7 +323,6 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
   final Animation<double> content;
   final ValueListenable<bool> unfolded;
   final Color sourceColor;
-  final ValueListenable<ui.Image?>? sourceImage;
   final Color surfaceColor;
   final List<BoxShadow> shadows;
 
@@ -351,7 +337,6 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
       content: content,
       unfolded: unfolded,
       sourceColor: sourceColor,
-      sourceImage: sourceImage,
       surfaceColor: surfaceColor,
       shadows: shadows,
     );
@@ -371,16 +356,12 @@ class _PopupMorph extends SingleChildRenderObjectWidget {
       ..content = content
       ..unfolded = unfolded
       ..sourceColor = sourceColor
-      ..sourceImage = sourceImage
       ..surfaceColor = surfaceColor
       ..shadows = shadows;
   }
 }
 
-/// Grows the popup out of its anchor the way iOS 26 menus leave their button:
-/// a platter flies from the anchor's capsule to the card's center on an arc,
-/// growing on its own spring, while the content rides inside it, scaling,
-/// fading and sharpening in; closing shrinks it first and flies it back.
+/// Grows the popup out of its anchor on an arc while content fades in.
 class _RenderPopupMorph extends RenderProxyBox {
   _RenderPopupMorph({
     required Rect anchor,
@@ -391,14 +372,12 @@ class _RenderPopupMorph extends RenderProxyBox {
     required this.content,
     required ValueListenable<bool> unfolded,
     required Color sourceColor,
-    required ValueListenable<ui.Image?>? sourceImage,
     required Color surfaceColor,
     required List<BoxShadow> shadows,
   }) : _anchor = anchor,
        _animation = animation,
        _unfolded = unfolded,
        _sourceColor = sourceColor,
-       _sourceImage = sourceImage,
        _surfaceColor = surfaceColor,
        _shadows = shadows;
 
@@ -455,18 +434,31 @@ class _RenderPopupMorph extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  ValueListenable<ui.Image?>? _sourceImage;
+  Rect? _cachedClipRect;
+  double? _cachedClipRadius;
+  Path? _cachedClipPath;
 
-  set sourceImage(ValueListenable<ui.Image?>? value) {
-    if (value == _sourceImage) {
-      return;
+  Path _clipPathFor(Rect rect, double radius) {
+    if (_cachedClipRect == rect &&
+        _cachedClipRadius == radius &&
+        _cachedClipPath != null) {
+      return _cachedClipPath!;
     }
-    if (attached) {
-      _sourceImage?.removeListener(markNeedsPaint);
-      value?.addListener(markNeedsPaint);
+    final path = AppShape.all(radius).getOuterPath(rect);
+    _cachedClipRect = rect;
+    _cachedClipRadius = radius;
+    _cachedClipPath = path;
+    return path;
+  }
+
+  void _paintShadows(Canvas canvas, Path path, double depth) {
+    for (final shadow in _shadows) {
+      canvas.drawPath(
+        path.shift(shadow.offset),
+        shadow.toPaint()
+          ..color = shadow.color.withValues(alpha: shadow.color.a * depth),
+      );
     }
-    _sourceImage = value;
-    markNeedsPaint();
   }
 
   Color _surfaceColor;
@@ -494,14 +486,12 @@ class _RenderPopupMorph extends RenderProxyBox {
     super.attach(owner);
     _animation.addListener(markNeedsPaint);
     _unfolded.addListener(markNeedsPaint);
-    _sourceImage?.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
     _animation.removeListener(markNeedsPaint);
     _unfolded.removeListener(markNeedsPaint);
-    _sourceImage?.removeListener(markNeedsPaint);
     super.detach();
   }
 
@@ -536,93 +526,67 @@ class _RenderPopupMorph extends RenderProxyBox {
       height: math.max(0.0, extent.height),
     );
     final radius = lerpDouble(from.shortestSide / 2, _cardRadius, progress)!;
-    final clip = AppShape.all(math.max(0.0, radius)).getOuterPath(rect);
-    final sourceImage = _sourceImage;
-    final image = sourceImage?.value;
-    // The source control stays visible until its snapshot exists, so the
-    // platter would only cover it.
-    if (sourceImage != null && image == null && !_closing) {
-      return;
-    }
+    final clip = _clipPathFor(rect, math.max(0.0, radius));
     final reveal = content.value;
+    final closing = _closing;
     // The card paints the same surface and shadow as the platter, so once it
     // is revealed, or a sub menu leaves the root's bounds, the platter steps
     // aside instead of clipping the levels until the spring settles.
-    if ((reveal >= 1 || _unfolded.value) && !_closing && !size.isEmpty) {
+    if ((reveal >= 1 || (_unfolded.value && !closing)) && !size.isEmpty) {
       context.pushTransform(
         needsCompositing,
         offset,
-        _contentTransform(rect),
+        _contentTransform(rect, fit: closing),
         (context, offset) => context.paintChild(child, offset),
       );
       return;
     }
-    final closing = _closing;
     // Closing levels keep their own shadows as they fade into the platter.
     final platter = closing ? 1 - reveal : 1.0;
     final settled = progress.clamp(0.0, 1.0);
-    final path = clip.shift(offset);
+    final path = offset == Offset.zero ? clip : clip.shift(offset);
     final canvas = context.canvas;
     final depth = settled * platter;
-    final reach = _shadows.fold(
-      0.0,
-      (reach, shadow) =>
-          math.max(reach, shadow.blurSigma * 3 + shadow.offset.distance),
-    );
-    // The blur shades under the platter too; keep that out of fading content.
-    canvas
-      ..save()
-      ..clipPath(
-        Path()
-          ..fillType = PathFillType.evenOdd
-          ..addRect(path.getBounds().inflate(reach))
-          ..addPath(path, Offset.zero),
-      );
-    for (final shadow in _shadows) {
-      canvas.drawPath(
-        path.shift(shadow.offset),
-        shadow.toPaint()
-          ..color = shadow.color.withValues(alpha: shadow.color.a * depth),
-      );
-    }
-    canvas.restore();
     final fill = Color.lerp(_sourceColor, _surfaceColor, settled)!;
-    canvas.drawPath(
-      path,
-      Paint()..color = fill.withValues(alpha: fill.a * platter),
-    );
-    final glyph = 1 - reveal;
-    if (image != null && glyph > 0) {
-      final source = from.shift(rect.center - from.center + offset);
-      canvas.drawImageRect(
-        image,
-        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
-        source,
-        Paint()
-          ..color = Color.fromRGBO(0, 0, 0, glyph)
-          ..filterQuality = FilterQuality.medium,
-      );
+    final fillColor = fill.withValues(alpha: fill.a * platter);
+    if (depth > 0) {
+      if (fillColor.a < 1) {
+        final reach = _shadows.fold(
+          0.0,
+          (reach, shadow) =>
+              math.max(reach, shadow.blurSigma * 3 + shadow.offset.distance),
+        );
+        // Shadow blur shades under the platter; exclude fading content.
+        canvas
+          ..save()
+          ..clipPath(
+            Path()
+              ..fillType = PathFillType.evenOdd
+              ..addRect(path.getBounds().inflate(reach))
+              ..addPath(path, Offset.zero),
+          );
+        _paintShadows(canvas, path, depth);
+        canvas.restore();
+      } else {
+        _paintShadows(canvas, path, depth);
+      }
+    }
+    if (fillColor.a > 0) {
+      canvas.drawPath(path, Paint()..color = fillColor);
     }
     if (reveal <= 0 || size.isEmpty) {
       return;
     }
     final transform = _contentTransform(rect, fit: closing);
-    final sigma = _maxContentBlur * (1 - reveal);
     void paintContent(PaintingContext context, Offset offset) =>
         context.pushOpacity(
           offset,
           Color.getAlphaFromOpacity(reveal),
-          (context, offset) => context.pushLayer(
-            ImageFilterLayer(
-              imageFilter: ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
-            ),
-            (context, offset) => context.pushTransform(
-              needsCompositing,
-              offset,
-              transform,
-              (context, offset) => context.paintChild(child, offset),
-            ),
+          (context, offset) => context.pushTransform(
+            needsCompositing,
             offset,
+            transform,
+            (context, offset) => context.paintChild(child, offset),
           ),
         );
     if (closing) {
@@ -831,7 +795,6 @@ class CommonPopupBox extends StatefulWidget {
 }
 
 class _CommonPopupBoxState extends State<CommonPopupBox> {
-  final _sourceKey = GlobalKey();
   final _sourceHidden = ValueNotifier<bool>(false);
 
   @override
@@ -877,55 +840,28 @@ class _CommonPopupBoxState extends State<CommonPopupBox> {
     return resolved;
   }
 
-  void _captureSource(
-    CommonPopupRoute<void> route,
-    ValueNotifier<ui.Image?> snapshot,
-  ) {
-    if (!mounted || !route.isActive) {
-      return;
-    }
-    final boundary = _sourceKey.currentContext?.findRenderObject();
-    if (boundary is! RenderRepaintBoundary || !boundary.hasSize) {
-      return;
-    }
-    snapshot.value = boundary.toImageSync(
-      pixelRatio: MediaQuery.devicePixelRatioOf(context),
-    );
-    _sourceHidden.value = true;
-  }
-
   void _open({Offset offset = Offset.zero}) {
-    final snapshot = ValueNotifier<ui.Image?>(null);
     final route = CommonPopupRoute<void>(
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       builder: (context) => widget.popupBuilder(context),
       anchorOf: _sourceRect,
       anchorShift: offset,
       sourceColor: _sourceColor(),
-      sourceImage: snapshot,
     );
-    Navigator.of(context).push(route);
     void reveal() {
       if (mounted) {
         _sourceHidden.value = false;
       }
     }
 
+    Navigator.of(context).push(route);
+    _sourceHidden.value = true;
     route.animation!.addStatusListener((status) {
       if (status.isDismissed) {
         reveal();
       }
     });
-    route.completed.whenComplete(() {
-      reveal();
-      snapshot.value?.dispose();
-      snapshot.dispose();
-    });
-    // The control repaints its ink as it is tapped, so it can only be
-    // captured once that frame has been painted.
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _captureSource(route, snapshot),
-    );
+    route.completed.whenComplete(reveal);
   }
 
   @override
@@ -934,10 +870,7 @@ class _CommonPopupBoxState extends State<CommonPopupBox> {
       valueListenable: _sourceHidden,
       builder: (_, hidden, child) =>
           Opacity(opacity: hidden ? 0 : 1, child: child),
-      child: RepaintBoundary(
-        key: _sourceKey,
-        child: widget.targetBuilder(_open),
-      ),
+      child: widget.targetBuilder(_open),
     );
   }
 }

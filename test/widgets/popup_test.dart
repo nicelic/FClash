@@ -32,8 +32,11 @@ void main() {
     return shadows.fold(0.0, (sum, shadow) => sum + shadow.color.a);
   }
 
+  bool isContentLayer(Layer layer) =>
+      layer is OpacityLayer && layer.firstChild is TransformLayer;
+
   Rect shrinkingContent(WidgetTester tester) {
-    final content = tester.layers.whereType<ImageFilterLayer>().last;
+    final content = tester.layers.lastWhere(isContentLayer) as OpacityLayer;
     final transform = content.firstChild! as TransformLayer;
     final popup = tester.getRect(find.byKey(const Key('popup')));
     return MatrixUtils.transformRect(
@@ -456,7 +459,7 @@ void main() {
         subItems: [CommonPopupMenuItem(label: 'child')],
       ),
     ]);
-    bool inPlatter() => tester.layers.whereType<ImageFilterLayer>().isNotEmpty;
+    bool inPlatter() => tester.layers.any(isContentLayer);
 
     open();
     await tester.pump();
