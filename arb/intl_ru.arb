@@ -1180,5 +1180,14 @@
   "outboundOverrideRolledBack": "Не удалось применить переопределение исходящих; настройки откачены",
   "outboundOverrideSaved": "Применено к {profile} (изменено {modified} / совпало {matched})",
   "outboundOverrideCleared": "Переопределение исходящих для {profile} сброшено и перезагружено",
-  "outboundOverrideInvalidInt": "Введите целое число от 0 до {max}"
+  "outboundOverrideInvalidInt": "Введите целое число от 0 до {max}",
+  "directIpVersion": "Прямой трафик",
+  "directIpVersionShort": "Прямой",
+  "directIpVersionIpv4Prefer": "v4 приорит.",
+  "directIpVersionIpv6Prefer": "v6 приорит.",
+  "directIpVersionIpv4Only": "только v4",
+  "directIpVersionIpv6Only": "только v6",
+  "directIpVersionDesc": "Добавляет отдельный исходящий DIRECT с выбранной версией IP для правил и групп без изменения исходного профиля (автоматически применяется при ручном и автообновлении). Не затрагивает глобальный режим direct, адреса прокси-серверов и запросы к вышестоящим DNS; «только v4» / «только v6» блокирует прямые соединения по другому стеку.",
+  "directIpVersionIpv6OffOnlyV6Hint": "Внимание: верхнеуровневый IPv6 выключен, поэтому «только v6» сломает разрешение прямых доменов.",
+  "directIpVersionIpv6OffPreferV6Hint": "Подсказка: верхнеуровневый IPv6 выключен, поэтому «v6 приорит.» сразу переходит на IPv4."
 }

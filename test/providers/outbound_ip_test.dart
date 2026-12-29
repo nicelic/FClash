@@ -1,10 +1,12 @@
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/direct_ip_version.dart';
 import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/core.dart';
+import 'package:fl_clash/providers/direct_outbound.dart';
 import 'package:fl_clash/providers/outbound_ip.dart';
 import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/providers/routed_probe.dart';
@@ -103,6 +105,34 @@ void main() {
 
       final params = await asked();
       expect(params.proxyName, directOutbound);
+      expect(params.urls, [outboundIpDirectSources.first]);
+    },
+  );
+
+  test(
+    'pins injected direct outbound when active direct policy is set',
+    () async {
+      when(() => core.outboundIp(any())).thenAnswer(
+        (_) async => const OutboundIpResult(
+          url: 'https://myip.ipip.net',
+          body: '当前 IP：203.0.113.11  来自于：中国 江苏 南京  电信',
+          chains: ['DIRECT-V4-PREFER'],
+          coreEpoch: 1,
+          picksVersion: 1,
+        ),
+      );
+      final container = build(proxied: false);
+      container.read(activeDirectOutboundProvider.notifier).setSnapshot(
+        const ActiveDirectOutboundSnapshot(
+          profileId: 1,
+          outboundName: 'DIRECT-V4-PREFER',
+        ),
+      );
+
+      container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
+
+      final params = await asked();
+      expect(params.proxyName, 'DIRECT-V4-PREFER');
       expect(params.urls, [outboundIpDirectSources.first]);
     },
   );

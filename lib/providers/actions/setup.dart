@@ -116,8 +116,17 @@ class SetupAction extends _$SetupAction {
     return _TrafficTickerMode.stopped;
   }
 
-  SetupParams get _setupParams {
-    final selectedMap = ref.read(selectedMapProvider);
+  SetupParams _setupParamsFor(
+    ActiveDirectOutboundSnapshot? directOutbound, {
+    int? profileId,
+  }) {
+    final rawSelectedMap =
+        ref.read(currentProfileProvider)?.selectedMap ?? const {};
+    final selectedMap = translateSelectedMapForDirectOutbound(
+      rawSelectedMap,
+      directOutbound,
+      profileId: profileId,
+    );
     final appSetting = ref.read(appSettingProvider);
     return SetupParams(
       selectedMap: selectedMap,
@@ -580,6 +589,7 @@ class SetupAction extends _$SetupAction {
       bool hasProxyAccessEntries,
       List<String> accessCandidates,
       String? accessAutoGroup,
+      ActiveDirectOutboundSnapshot? directOutbound,
     })
   >
   getProfile({
@@ -597,6 +607,7 @@ class SetupAction extends _$SetupAction {
         hasProxyAccessEntries: false,
         accessCandidates: const <String>[],
         accessAutoGroup: null,
+        directOutbound: null,
       );
     }
     final defaultUA = globalState.packageInfo.ua;
@@ -700,6 +711,7 @@ class SetupAction extends _$SetupAction {
       hasProxyAccessEntries: res.hasProxyAccessEntries,
       accessCandidates: res.accessCandidates,
       accessAutoGroup: res.accessAutoGroup,
+      directOutbound: res.directOutbound,
     );
   }
 
@@ -926,6 +938,9 @@ class SetupAction extends _$SetupAction {
     final yamlString = realProfile?.yaml ?? '';
     final yamlMd5 = realProfile?.md5 ?? '';
     if (!profileFailed && yamlMd5 == globalState.lastConfigMd5 && !force) {
+      ref
+          .read(activeDirectOutboundProvider.notifier)
+          .setSnapshot(realProfile.directOutbound);
       _appliedInputs = inputs;
       unawaited(
         flushPendingConnectionCloses(_core, upToRevision: closeRevision),
@@ -936,9 +951,15 @@ class SetupAction extends _$SetupAction {
     // has no proxies, so until this push succeeds no applied config is known.
     _appliedInputs = null;
     globalState.lastConfigMd5 = null;
+    final setupParams = _setupParamsFor(
+      realProfile?.directOutbound,
+      profileId: setupState?.profileId ?? profile?.id,
+    );
     if (system.isAndroid) {
       await ref.read(vpnOptionsProvider.future);
-      await preferences.saveShareState(ref.read(sharedStateProvider));
+      await preferences.saveShareState(
+        ref.read(sharedStateProvider).copyWith(setupParams: setupParams),
+      );
     }
     // Recaptured so _start's catch can roll back after safeRun swallows it.
     (Object, StackTrace)? handoffFailure;
@@ -961,7 +982,7 @@ class SetupAction extends _$SetupAction {
           }
           final coreWatch = Stopwatch()..start();
           final message = await _core.setupConfig(
-            params: _setupParams,
+            params: setupParams,
             preloadInvoke: preloadInvoke,
           );
           final totalMs = setupWatch.elapsedMilliseconds;
@@ -975,8 +996,12 @@ class SetupAction extends _$SetupAction {
             await globalState.safeRun(() => onUpdated?.call());
             throw MessageException(message);
           }
+          ref
+              .read(activeDirectOutboundProvider.notifier)
+              .setSnapshot(realProfile?.directOutbound);
         } catch (e, s) {
           setupFailed = true;
+          ref.read(activeDirectOutboundProvider.notifier).setSnapshot(null);
           if (preloadInvoke != null) {
             handoffFailure = (e, s);
           }

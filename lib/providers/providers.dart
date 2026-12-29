@@ -5,6 +5,7 @@ export 'config.dart';
 export 'connection.dart';
 export 'core.dart';
 export 'database.dart';
+export 'direct_outbound.dart';
 export 'node_region.dart';
 export 'node_server.dart';
 export 'on_demand.dart';

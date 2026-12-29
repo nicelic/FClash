@@ -1180,5 +1180,14 @@
   "outboundOverrideRolledBack": "アウトバウンド上書きの適用に失敗したため元に戻しました",
   "outboundOverrideSaved": "{profile} に適用しました（変更 {modified} / 一致 {matched}）",
   "outboundOverrideCleared": "{profile} のアウトバウンド上書きを解除して再読み込みしました",
-  "outboundOverrideInvalidInt": "0〜{max} の整数を入力してください"
+  "outboundOverrideInvalidInt": "0〜{max} の整数を入力してください",
+  "directIpVersion": "直接接続トラフィック",
+  "directIpVersionShort": "直接",
+  "directIpVersionIpv4Prefer": "v4優先",
+  "directIpVersionIpv6Prefer": "v6優先",
+  "directIpVersionIpv4Only": "v4のみ",
+  "directIpVersionIpv6Only": "v6のみ",
+  "directIpVersionDesc": "元のプロファイルを変更せず、ルールとプロキシグループ内の直接接続に IP バージョン指定のアウトバウンドを適用します（手動・自動更新時も自動で再適用）。グローバル直接接続モード、プロキシサーバーの名前解決、DNS 上流クエリは対象外です。v4のみ/v6のみ はもう一方のスタックの直接接続を遮断します。",
+  "directIpVersionIpv6OffOnlyV6Hint": "注意：トップレベルの IPv6 がオフのため、v6のみ では直接接続の名前解決に失敗します。",
+  "directIpVersionIpv6OffPreferV6Hint": "ヒント：トップレベルの IPv6 がオフのため、v6優先 はそのまま IPv4 にフォールバックします。"
 }

@@ -103,7 +103,10 @@ class ProxiesAction extends _$ProxiesAction {
     );
     ref
         .read(profilesActionProvider.notifier)
-        .updateCurrentSelectedMap(groupName, proxyName);
+        .updateCurrentSelectedMap(
+          groupName,
+          _canonicalSelectedName(groupName, proxyName),
+        );
     debouncer.call((FunctionTag.changeProxy, groupName), (
       String groupName,
       String proxyName,
@@ -111,6 +114,15 @@ class ProxiesAction extends _$ProxiesAction {
       await changeProxy(groupName: groupName, proxyName: proxyName);
       updateGroupsDebounce();
     }, args: [groupName, proxyName]);
+  }
+
+  String _canonicalSelectedName(String groupName, String proxyName) {
+    return canonicalizeDirectSelection(
+      groupName,
+      proxyName,
+      ref.read(activeDirectOutboundProvider),
+      profileId: ref.read(currentProfileIdProvider),
+    );
   }
 
   String _currentSelectedName(String groupName) {
@@ -131,9 +143,7 @@ class ProxiesAction extends _$ProxiesAction {
                   (testUrl: state.testUrl, override: state.overrideTestUrl),
             ),
           );
-          final selectedMap = ref.read(
-            currentProfileProvider.select((state) => state?.selectedMap ?? {}),
-          );
+          final selectedMap = ref.read(selectedMapProvider);
           try {
             return await _core.getProxiesGroups(
               selectedMap: selectedMap,
@@ -192,7 +202,10 @@ class ProxiesAction extends _$ProxiesAction {
     final rollbackName =
         _pendingSelectedRollback.remove(groupName) ??
         _currentSelectedName(groupName);
-    profilesAction.updateCurrentSelectedMap(groupName, proxyName);
+    profilesAction.updateCurrentSelectedMap(
+      groupName,
+      _canonicalSelectedName(groupName, proxyName),
+    );
     final ChangeProxyResult result;
     try {
       result = await _core.changeProxy(
@@ -363,9 +376,7 @@ class ProxiesAction extends _$ProxiesAction {
     List<_DelayTestBatch> batches,
   ) {
     final groups = ref.read(groupsProvider);
-    final selectedMap = ref.read(
-      currentProfileProvider.select((state) => state?.selectedMap ?? {}),
-    );
+    final selectedMap = ref.read(selectedMapProvider);
     final overrideTestUrl = ref.read(
       appSettingProvider.select((state) => state.overrideTestUrl),
     );

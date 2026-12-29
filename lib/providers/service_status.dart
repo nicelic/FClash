@@ -5,6 +5,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'config.dart';
 import 'core.dart';
+import 'direct_outbound.dart';
 import 'route_state.dart';
 import 'routed_probe.dart';
 
@@ -26,9 +27,12 @@ class ServiceStatus extends _$ServiceStatus
     ServiceTarget target,
     RouteState route,
   ) async {
+    final activeDirect = ref.read(activeDirectOutboundProvider);
     final checks = await checkServices(
       ref.read(coreHandlerProvider),
-      proxyName: route.proxied ? '' : directOutbound,
+      proxyName: route.proxied
+          ? ''
+          : (activeDirect?.outboundName ?? directOutbound),
       targets: [target],
     );
     final check = checks[target];

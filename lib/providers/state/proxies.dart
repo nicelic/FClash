@@ -257,10 +257,16 @@ DelayTestPhase? delayTestPhase(
 
 @riverpod
 Map<String, String> selectedMap(Ref ref) {
+  final profileId = ref.watch(currentProfileIdProvider);
   final selectedMap = ref.watch(
-    currentProfileProvider.select((state) => state?.selectedMap ?? {}),
+    currentProfileProvider.select((state) => state?.selectedMap ?? const {}),
   );
-  return selectedMap;
+  final activeDirect = ref.watch(activeDirectOutboundProvider);
+  return translateSelectedMapForDirectOutbound(
+    selectedMap,
+    activeDirect,
+    profileId: profileId,
+  );
 }
 
 @riverpod

@@ -1339,7 +1339,7 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
     }
     final group = Map<String, dynamic>.from(rawGroup);
     if (group['include-all'] == true || group['include-all-proxies'] == true) {
-      group['exclude-filter'] = _mergeExcludeFilter(
+      group['exclude-filter'] = mergeExcludeFilter(
         group['exclude-filter'],
         _proxyChainExcludePattern,
       );
@@ -1380,7 +1380,7 @@ ProxyChainApplyResult applyProxyChainsWithMetadata(
   );
 }
 
-String _mergeExcludeFilter(Object? current, String pattern) {
+String mergeExcludeFilter(Object? current, String pattern) {
   if (current is! String || current.trim().isEmpty) {
     return pattern;
   }

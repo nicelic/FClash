@@ -256,6 +256,19 @@ String ipv6OptionLabel(AppLocalizations appLocalizations, {bool? value}) {
   };
 }
 
+String directIpVersionOptionLabel(
+  AppLocalizations appLocalizations, {
+  IpVersion? value,
+}) {
+  return switch (value) {
+    null || IpVersion.dual => appLocalizations.outboundUnset,
+    IpVersion.ipv4Prefer => appLocalizations.directIpVersionIpv4Prefer,
+    IpVersion.ipv6Prefer => appLocalizations.directIpVersionIpv6Prefer,
+    IpVersion.ipv4 => appLocalizations.directIpVersionIpv4Only,
+    IpVersion.ipv6 => appLocalizations.directIpVersionIpv6Only,
+  };
+}
+
 class CoreIpv6Item extends ConsumerWidget {
   const CoreIpv6Item({super.key});
 
@@ -297,6 +310,56 @@ class DnsIpv6Item extends ConsumerWidget {
   }
 }
 
+class DirectIpVersionItem extends ConsumerWidget {
+  const DirectIpVersionItem({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.appLocalizations;
+    final state = ref.watch(
+      patchClashConfigProvider.select(
+        (config) => (direct: config.directIpVersion, ipv6: config.ipv6),
+      ),
+    );
+    final selected = state.direct == IpVersion.dual ? null : state.direct;
+    final subtitle = switch ((state.ipv6, selected)) {
+      (false, IpVersion.ipv6) =>
+        '${l10n.directIpVersionDesc}\n${l10n.directIpVersionIpv6OffOnlyV6Hint}',
+      (false, IpVersion.ipv6Prefer) =>
+        '${l10n.directIpVersionDesc}\n${l10n.directIpVersionIpv6OffPreferV6Hint}',
+      _ => l10n.directIpVersionDesc,
+    };
+    return _PillConfigItem<IpVersion?>(
+      title: l10n.directIpVersion,
+      subtitle: subtitle,
+      selected: selected,
+      enabled: true,
+      onSelected: (value) => ref
+          .read(patchClashConfigProvider.notifier)
+          .update((config) => config.copyWith(directIpVersion: value)),
+      options: [
+        PillChoiceOption(value: null, label: l10n.outboundUnset),
+        PillChoiceOption(
+          value: IpVersion.ipv4Prefer,
+          label: l10n.directIpVersionIpv4Prefer,
+        ),
+        PillChoiceOption(
+          value: IpVersion.ipv6Prefer,
+          label: l10n.directIpVersionIpv6Prefer,
+        ),
+        PillChoiceOption(
+          value: IpVersion.ipv4,
+          label: l10n.directIpVersionIpv4Only,
+        ),
+        PillChoiceOption(
+          value: IpVersion.ipv6,
+          label: l10n.directIpVersionIpv6Only,
+        ),
+      ],
+    );
+  }
+}
+
 class _TriStateIpv6Item extends StatelessWidget {
   const _TriStateIpv6Item({
     required this.title,
@@ -314,7 +377,43 @@ class _TriStateIpv6Item extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final appLocalizations = context.appLocalizations;
+    return _PillConfigItem<bool?>(
+      title: title,
+      subtitle: subtitle,
+      selected: selected,
+      enabled: enabled,
+      onSelected: onSelected,
+      options: [
+        PillChoiceOption(
+          value: null,
+          label: context.appLocalizations.outboundUnset,
+        ),
+        const PillChoiceOption(value: true, label: 'true'),
+        const PillChoiceOption(value: false, label: 'false'),
+      ],
+    );
+  }
+}
+
+class _PillConfigItem<T> extends StatelessWidget {
+  const _PillConfigItem({
+    required this.title,
+    required this.subtitle,
+    required this.selected,
+    required this.enabled,
+    required this.options,
+    required this.onSelected,
+  });
+
+  final String title;
+  final String subtitle;
+  final T selected;
+  final bool enabled;
+  final List<PillChoiceOption<T>> options;
+  final ValueChanged<T> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
     final position = ItemPositionProvider.of(context)?.position;
     final isStart =
         position == ItemPosition.start || position == ItemPosition.startAndEnd;
@@ -354,20 +453,10 @@ class _TriStateIpv6Item extends StatelessWidget {
                           opacity: enabled ? 1 : 0.45,
                           child: Text(title, style: context.listTitleStyle),
                         ),
-                        PillChoiceGroup<bool?>(
+                        PillChoiceGroup<T>(
                           selected: selected,
                           onSelected: enabled ? onSelected : null,
-                          options: [
-                            PillChoiceOption(
-                              value: null,
-                              label: appLocalizations.outboundUnset,
-                            ),
-                            const PillChoiceOption(value: true, label: 'true'),
-                            const PillChoiceOption(
-                              value: false,
-                              label: 'false',
-                            ),
-                          ],
+                          options: options,
                         ),
                       ],
                     ),
@@ -536,6 +625,7 @@ class GeneralView extends ConsumerWidget {
     return [
       const CoreIpv6Item(),
       const DnsIpv6Item(),
+      const DirectIpVersionItem(),
       const HostsItem(),
       ConfigToggleItem(
         title: (l) => l.appendSystemDns,

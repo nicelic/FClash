@@ -194,14 +194,10 @@ bool shouldPatchSystemDns(Ref ref) {
 @riverpod
 SharedState sharedState(Ref ref) {
   ref.watch(loadedLocaleProvider);
-  final currentProfile = ref.watch(
-    currentProfileProvider.select(
-      (state) => CurrentProfileSelectorState(
-        label: state?.label ?? '',
-        selectedMap: state?.selectedMap ?? {},
-      ),
-    ),
+  final currentProfileName = ref.watch(
+    currentProfileProvider.select((state) => state?.label ?? ''),
   );
+  final selectedMap = ref.watch(selectedMapProvider);
   final appSetting = ref.watch(
     appSettingProvider.select(
       (state) => (
@@ -212,8 +208,6 @@ SharedState sharedState(Ref ref) {
       ),
     ),
   );
-  final currentProfileName = currentProfile.label;
-  final selectedMap = currentProfile.selectedMap;
   final onlyStatisticsProxy = appSetting.onlyStatisticsProxy;
   final testUrl = appSetting.testUrl;
   return SharedState(

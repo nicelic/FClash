@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -209,7 +210,7 @@ class _Ipv6OptionsSection extends StatelessWidget {
       children: [
         generateSectionV3(
           title: appLocalizations.core,
-          items: const [CoreIpv6Item(), DnsIpv6Item()],
+          items: const [CoreIpv6Item(), DnsIpv6Item(), DirectIpVersionItem()],
         ),
         if (includeVpn)
           generateSectionV3(
@@ -269,10 +270,21 @@ class Ipv6Button extends StatelessWidget {
                           (state) => state.dnsIpv6,
                         ),
                       );
+                final directIpVersion = ref.watch(
+                  patchClashConfigProvider.select(
+                    (state) => state.directIpVersion,
+                  ),
+                );
+                final hasDirectPolicy =
+                    directIpVersion != null &&
+                    directIpVersion != IpVersion.dual;
+                final label =
+                    'V6 ${ipv6OptionLabel(appLocalizations, value: coreIpv6)}'
+                    ' · DNS ${ipv6OptionLabel(appLocalizations, value: dnsIpv6)}'
+                    '${hasDirectPolicy ? ' · ${appLocalizations.directIpVersionShort} ${directIpVersionOptionLabel(appLocalizations, value: directIpVersion)}' : ''}';
                 return TooltipText(
                   text: Text(
-                    'V6 ${ipv6OptionLabel(appLocalizations, value: coreIpv6)}'
-                    ' · DNS ${ipv6OptionLabel(appLocalizations, value: dnsIpv6)}',
+                    label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: context.textTheme.titleSmall?.adjustSize(-2).toLight,

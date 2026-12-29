@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/direct_ip_version.dart';
 import 'package:fl_clash/common/outbound_ip_seal.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/service_probe.dart';
@@ -6,6 +7,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
 import 'core.dart';
+import 'direct_outbound.dart';
 import 'route_state.dart';
 import 'routed_probe.dart';
 
@@ -58,11 +60,12 @@ class OutboundIpProbe extends _$OutboundIpProbe
   ) async {
     final startedAt = DateTime.now();
     _lastAttemptAt[target] = startedAt;
+    final activeDirect = ref.read(activeDirectOutboundProvider);
     final isDirect =
         target == directOutbound ||
         (target == routedOutbound && !route.proxied);
-    final proxyName = target == routedOutbound && !route.proxied
-        ? directOutbound
+    final proxyName = isDirect
+        ? (activeDirect?.outboundName ?? directOutbound)
         : target;
     final pool = isDirect ? outboundIpDirectSources : outboundIpProxySources;
     final candidates = _rotator.orderedCandidates(
@@ -101,9 +104,9 @@ class OutboundIpProbe extends _$OutboundIpProbe
       final exit = chains.firstOrNull;
       if (target == routedOutbound &&
           route.proxied &&
-          exit == directOutbound &&
+          isDirectOutboundTarget(exit, activeDirect) &&
           previousExit != null &&
-          previousExit != directOutbound) {
+          !isDirectOutboundTarget(previousExit, activeDirect)) {
         commonPrint.log(
           'outbound ip probe routed DIRECT via $url while previous exit was $previousExit',
           logLevel: LogLevel.warning,

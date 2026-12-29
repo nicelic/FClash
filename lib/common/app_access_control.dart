@@ -1,51 +1,10 @@
 import 'dart:io';
 
+import 'package:fl_clash/common/rule_fields.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
 const defaultForceProxySubRuleName = 'flclash_force_proxy';
-
-const _knownStandardRuleActions = {
-  'DOMAIN',
-  'DOMAIN-SUFFIX',
-  'DOMAIN-KEYWORD',
-  'DOMAIN-WILDCARD',
-  'GEOSITE',
-  'IP-CIDR',
-  'IP-CIDR6',
-  'IP-SUFFIX',
-  'IP-ASN',
-  'GEOIP',
-  'SRC-GEOIP',
-  'SRC-IP-ASN',
-  'SRC-IP-CIDR',
-  'SRC-IP-SUFFIX',
-  'DST-PORT',
-  'SRC-PORT',
-  'IN-PORT',
-  'IN-TYPE',
-  'IN-USER',
-  'IN-NAME',
-  'REMATCH-NAME',
-  'PROCESS-PATH',
-  'PROCESS-PATH-WILDCARD',
-  'PROCESS-NAME',
-  'PROCESS-NAME-WILDCARD',
-  'UID',
-  'NETWORK',
-  'DSCP',
-  'RULE-SET',
-};
-
-const _commaPayloadRuleActions = {
-  'AND',
-  'OR',
-  'NOT',
-  'SUB-RULE',
-  'DOMAIN-REGEX',
-  'PROCESS-NAME-REGEX',
-  'PROCESS-PATH-REGEX',
-};
 
 const _privateDomainSuffixes = [
   'localhost',
@@ -182,36 +141,6 @@ class SeenProcessEntry {
       hitCount: hitCount < 1 ? 1 : hitCount,
       manual: manual,
     );
-  }
-}
-
-class _RawRuleFields {
-  final String rawAction;
-  final String upperAction;
-  final String payload;
-  final String target;
-  final List<String> tail;
-  final bool isMatch;
-  final bool isSubRule;
-
-  const _RawRuleFields({
-    required this.rawAction,
-    required this.upperAction,
-    required this.payload,
-    required this.target,
-    required this.tail,
-    required this.isMatch,
-    required this.isSubRule,
-  });
-
-  String rebuildWithTarget(String nextTarget) {
-    if (isMatch) {
-      return '$rawAction,$nextTarget';
-    }
-    if (tail.isEmpty) {
-      return '$rawAction,$payload,$nextTarget';
-    }
-    return '$rawAction,$payload,$nextTarget,${tail.join(',')}';
   }
 }
 
@@ -414,7 +343,7 @@ bool _isPrivateIpv6Cidr(String cidr) {
 }
 
 bool isPrivateDirectRule(String rawRule) {
-  final parsed = _parseRawRuleFields(rawRule);
+  final parsed = parseRawRuleFields(rawRule);
   if (parsed == null || parsed.isMatch) {
     return false;
   }
@@ -430,64 +359,6 @@ bool isPrivateDirectRule(String rawRule) {
     'IP-CIDR6' => _isPrivateIpv6Cidr(payload),
     _ => false,
   };
-}
-
-_RawRuleFields? _parseRawRuleFields(String raw) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) {
-    return null;
-  }
-  final fields = trimmed.split(',').map((item) => item.trim()).toList();
-  if (fields.length < 2) {
-    return null;
-  }
-  final rawAction = fields.first;
-  final upperAction = rawAction.toUpperCase();
-  if (upperAction == 'MATCH') {
-    final target = fields[1];
-    if (target.isEmpty) return null;
-    return _RawRuleFields(
-      rawAction: rawAction,
-      upperAction: upperAction,
-      payload: '',
-      target: target,
-      tail: const [],
-      isMatch: true,
-      isSubRule: false,
-    );
-  }
-  if (fields.length < 3) {
-    return null;
-  }
-  if (_commaPayloadRuleActions.contains(upperAction)) {
-    final target = fields.last;
-    final payload = fields.sublist(1, fields.length - 1).join(',');
-    if (target.isEmpty || payload.isEmpty) return null;
-    return _RawRuleFields(
-      rawAction: rawAction,
-      upperAction: upperAction,
-      payload: payload,
-      target: target,
-      tail: const [],
-      isMatch: false,
-      isSubRule: upperAction == 'SUB-RULE',
-    );
-  }
-  if (!_knownStandardRuleActions.contains(upperAction)) {
-    return null;
-  }
-  final payload = fields[1];
-  final target = fields[2];
-  if (target.isEmpty) return null;
-  return _RawRuleFields(
-    rawAction: rawAction,
-    upperAction: upperAction,
-    payload: payload,
-    target: target,
-    tail: fields.skip(3).toList(),
-    isMatch: false,
-    isSubRule: false,
-  );
 }
 
 List<Map<String, dynamic>> extractProxyGroupDefs(
@@ -1452,7 +1323,7 @@ String? _detectAutoFallbackGroup({
   }
 
   for (var i = rules.length - 1; i >= 0; i--) {
-    final parsed = _parseRawRuleFields(rules[i]);
+    final parsed = parseRawRuleFields(rules[i]);
     if (parsed == null || !parsed.isMatch) continue;
     if (classifier.isUsableProxyTarget(parsed.target) &&
         !classifier.defaultsToDirectLike(parsed.target)) {
@@ -1463,7 +1334,7 @@ String? _detectAutoFallbackGroup({
 
   final ruleCounts = <String, int>{};
   for (final rule in rules) {
-    final parsed = _parseRawRuleFields(rule);
+    final parsed = parseRawRuleFields(rule);
     if (parsed == null || parsed.isMatch || parsed.isSubRule) continue;
     if (!classifier.isUsableProxyTarget(parsed.target)) continue;
     ruleCounts[parsed.target] = (ruleCounts[parsed.target] ?? 0) + 1;
@@ -2001,7 +1872,7 @@ BuiltAppAccessRules buildAppAccessControlRules({
       final out = <String>[];
       var hasMatch = false;
       for (final rawRule in sourceRules) {
-        final parsed = _parseRawRuleFields(rawRule);
+        final parsed = parseRawRuleFields(rawRule);
         if (parsed == null) {
           out.add(rawRule);
           continue;

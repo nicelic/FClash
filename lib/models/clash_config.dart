@@ -2031,6 +2031,7 @@ abstract class PatchClashConfig with _$PatchClashConfig {
     @Default(LogLevel.error) @JsonKey(name: 'log-level') LogLevel logLevel,
     bool? ipv6,
     @JsonKey(name: 'dns-ipv6') bool? dnsIpv6,
+    @JsonKey(name: 'direct-ip-version') IpVersion? directIpVersion,
     @Default(FindProcessMode.always)
     @JsonKey(name: 'find-process-mode', unknownEnumValue: FindProcessMode.off)
     FindProcessMode findProcessMode,

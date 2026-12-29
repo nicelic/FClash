@@ -127,6 +127,7 @@ Future<
     List<String> accessCandidates,
     String? accessAutoGroup,
     List<ProxyChainConflict> chainConflicts,
+    ActiveDirectOutboundSnapshot? directOutbound,
   })
 >
 makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -142,6 +143,7 @@ Future<
     List<String> accessCandidates,
     String? accessAutoGroup,
     List<ProxyChainConflict> chainConflicts,
+    ActiveDirectOutboundSnapshot? directOutbound,
   })
 >
 _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
@@ -450,7 +452,18 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
   if (accessBuild.prependRules.isNotEmpty) {
     nextConfig['rules'] = [...accessBuild.prependRules, ...effectiveRules];
   }
-  final yaml = await _encodeYaml(nextConfig);
+  final directResult = applyDirectIpVersion(
+    nextConfig,
+    realPatchConfig.directIpVersion,
+  );
+  final directOutbound = directResult.outboundName == null
+      ? null
+      : ActiveDirectOutboundSnapshot(
+          profileId: profileId,
+          outboundName: directResult.outboundName!,
+          rewrittenGroups: directResult.rewrittenGroups,
+        );
+  final yaml = await _encodeYaml(directResult.config);
   return (
     yaml: yaml,
     md5: yaml.toMd5(),
@@ -459,6 +472,7 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
     accessCandidates: accessBuild.candidates,
     accessAutoGroup: accessBuild.autoFallbackGroup,
     chainConflicts: chainResult.conflicts,
+    directOutbound: directOutbound,
   );
 }
 

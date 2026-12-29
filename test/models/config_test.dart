@@ -537,6 +537,8 @@ void main() {
         defaultClashConfig.copyWith(ipv6: null),
         defaultClashConfig.copyWith(dnsIpv6: true),
         defaultClashConfig.copyWith(dnsIpv6: null),
+        defaultClashConfig.copyWith(directIpVersion: IpVersion.ipv4Prefer),
+        defaultClashConfig.copyWith(directIpVersion: IpVersion.ipv6),
         defaultClashConfig.copyWith(socksPort: 7891),
         defaultClashConfig.copyWith(redirPort: 7892),
         defaultClashConfig.copyWith(keepAliveInterval: 60),
@@ -550,6 +552,11 @@ void main() {
         expect(liveParams(config), liveParams(defaultClashConfig));
         expect(config.setupOnly, isNot(defaultClashConfig.setupOnly));
       }
+      final encoded = defaultClashConfig
+          .copyWith(directIpVersion: IpVersion.ipv4Prefer)
+          .toJson();
+      expect(encoded['direct-ip-version'], 'ipv4-prefer');
+      expect(PatchClashConfig.fromJson(encoded).directIpVersion, IpVersion.ipv4Prefer);
     });
   });
 

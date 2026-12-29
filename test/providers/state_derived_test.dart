@@ -1,12 +1,14 @@
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/cidr.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/direct_ip_version.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/direct_outbound.dart';
 import 'package:fl_clash/providers/state.dart';
 import 'package:fl_clash/views/navigation.dart';
 import 'package:material_ui/material_ui.dart';
@@ -1019,6 +1021,14 @@ void main() {
     expect(withDnsIpv6, isNot(withUnsetIpv6));
 
     container
+        .read(patchClashConfigProvider.notifier)
+        .update(
+          (state) => state.copyWith(directIpVersion: IpVersion.ipv4Prefer),
+        );
+    final withDirectIpVersion = container.read(setupPatchProvider);
+    expect(withDirectIpVersion, isNot(withDnsIpv6));
+
+    container
         .read(networkSettingProvider.notifier)
         .update(
           (state) => state.copyWith(appendSystemDns: !state.appendSystemDns),
@@ -1069,6 +1079,40 @@ void main() {
     expect(zh.stopTip, isNot(en.stopTip));
     expect(zh.startTip, isNot(en.startTip));
   });
+
+  test(
+    'shared state translates selectedMap for active direct outbound',
+    () async {
+      await AppLocalizations.load(const Locale('en'));
+      const profile = Profile(
+        id: 42,
+        label: 'Main',
+        type: ProfileType.url,
+        autoUpdateDuration: Duration.zero,
+        selectedMap: {'Domestic': 'DIRECT', 'GLOBAL': 'DIRECT'},
+      );
+      container.read(profilesProvider.notifier).put(profile);
+      container.read(currentProfileIdProvider.notifier).value = profile.id;
+      container
+          .read(activeDirectOutboundProvider.notifier)
+          .setSnapshot(
+            const ActiveDirectOutboundSnapshot(
+              profileId: 42,
+              outboundName: 'DIRECT-V4-PREFER',
+              rewrittenGroups: {'Domestic'},
+            ),
+          );
+
+      expect(
+        container.read(sharedStateProvider).setupParams?.selectedMap,
+        {'Domestic': 'DIRECT-V4-PREFER', 'GLOBAL': 'DIRECT'},
+      );
+      expect(
+        container.read(currentProfileProvider)?.selectedMap,
+        {'Domestic': 'DIRECT', 'GLOBAL': 'DIRECT'},
+      );
+    },
+  );
 }
 
 TestProfiles _profiles(ProviderContainer container) {

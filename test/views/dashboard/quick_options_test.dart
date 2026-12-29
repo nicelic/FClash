@@ -186,8 +186,10 @@ void main() {
 
     expect(find.byType(CoreIpv6Item), findsOneWidget);
     expect(find.byType(DnsIpv6Item), findsOneWidget);
+    expect(find.byType(DirectIpVersionItem), findsOneWidget);
     expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
     expect(find.text(currentAppLocalizations.dnsIpv6Desc), findsOneWidget);
+    expect(find.text(currentAppLocalizations.directIpVersionDesc), findsOneWidget);
     expect(find.byType(Ipv6Item), findsNothing);
     expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsNothing);
 
@@ -209,10 +211,36 @@ void main() {
     await tester.pumpAndSettle();
     expect(container.read(patchClashConfigProvider).dnsIpv6, isTrue);
 
+    await tester.tap(
+      find.descendant(
+        of: find.byType(DirectIpVersionItem),
+        matching: find.text(currentAppLocalizations.directIpVersionIpv6Only),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      container.read(patchClashConfigProvider).directIpVersion,
+      IpVersion.ipv6,
+    );
+
+    await tester.tap(
+      find.descendant(
+        of: find.byType(CoreIpv6Item),
+        matching: find.text('false'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.textContaining(currentAppLocalizations.directIpVersionIpv6OffOnlyV6Hint),
+      findsOneWidget,
+    );
+
     Navigator.of(tester.element(find.byType(CommonScaffold))).pop();
     await tester.pumpAndSettle();
     expect(
-      find.text('V6 ${currentAppLocalizations.outboundUnset} · DNS true'),
+      find.text(
+        'V6 false · DNS true · ${currentAppLocalizations.directIpVersionShort} ${currentAppLocalizations.directIpVersionIpv6Only}',
+      ),
       findsOneWidget,
     );
   });

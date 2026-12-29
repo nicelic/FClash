@@ -1180,5 +1180,14 @@
   "outboundOverrideRolledBack": "应用出站覆写失败，已回滚为原配置",
   "outboundOverrideSaved": "已应用到 {profile}（修改 {modified} / 匹配 {matched}）",
   "outboundOverrideCleared": "已清除 {profile} 的对应出站覆写并热重载",
-  "outboundOverrideInvalidInt": "请输入 0–{max} 的整数"
+  "outboundOverrideInvalidInt": "请输入 0–{max} 的整数",
+  "directIpVersion": "直连流量",
+  "directIpVersionShort": "直连",
+  "directIpVersionIpv4Prefer": "v4优先",
+  "directIpVersionIpv6Prefer": "v6优先",
+  "directIpVersionIpv4Only": "仅v4",
+  "directIpVersionIpv6Only": "仅v6",
+  "directIpVersionDesc": "为规则与策略组中的直连流量注入自定义 IP 版本出站（不修改原始订阅，订阅手动/自动更新会自动生效）。不含全局直连模式、节点域名连接与 DNS 上游查询；仅v4/仅v6 会阻断另一协议栈的直连连接。",
+  "directIpVersionIpv6OffOnlyV6Hint": "注意：顶层 IPv6 已关闭，当前“仅v6”会导致直连域名解析失败。",
+  "directIpVersionIpv6OffPreferV6Hint": "提示：顶层 IPv6 已关闭，当前“v6优先”会直接退回 IPv4。"
 }
