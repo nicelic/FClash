@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:fl_clash/common/live_polling.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -218,7 +219,9 @@ void main() {
   });
 
   group('ProcessTrafficStore activity', () {
-    test('polls only when active and reclaims maps on hibernate', () async {
+    testWidgets('polls only when active and reclaims maps after delay', (
+      tester,
+    ) async {
       final core = _MockCoreHandlerInterface();
       final requests = <int>[];
       when(() => core.getProcessTraffic(any())).thenAnswer((invocation) async {
@@ -238,71 +241,96 @@ void main() {
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
         ],
       );
-      addTearDown(container.dispose);
+      try {
+        final store = container.read(processTrafficProvider.notifier);
+        final client = Object();
 
-      final store = container.read(processTrafficProvider.notifier);
-      final client = Object();
+        store.attach(client, active: false, hibernate: true);
+        await tester.pump();
+        expect(requests, isEmpty);
 
-      store.attach(client, active: false, hibernate: true);
-      await pumpEventQueue();
-      expect(requests, isEmpty);
+        store.setClientActive(client, true, hibernate: false);
+        await tester.pump();
+        expect(requests, [0]);
+        expect(container.read(processTrafficProvider).byKey, hasLength(1));
 
-      store.setClientActive(client, true, hibernate: false);
-      await pumpEventQueue();
-      expect(requests, [0]);
-      expect(container.read(processTrafficProvider).byKey, hasLength(1));
+        store.setClientActive(client, false, hibernate: false);
+        await tester.pump(backgroundReclaimDelay);
+        expect(container.read(processTrafficProvider).byKey, hasLength(1));
 
-      store.setClientActive(client, false, hibernate: false);
-      await pumpEventQueue();
-      expect(container.read(processTrafficProvider).byKey, hasLength(1));
+        store.setClientActive(client, false, hibernate: true);
+        await tester.pump(backgroundReclaimDelay - const Duration(seconds: 1));
+        expect(container.read(processTrafficProvider).byKey, hasLength(1));
+        expect(container.read(processTrafficProvider).rev, 7);
 
-      store.setClientActive(client, false, hibernate: true);
-      await pumpEventQueue();
-      final reclaimed = container.read(processTrafficProvider);
-      expect(reclaimed.byKey, isEmpty);
-      expect(reclaimed.rev, 0);
-      expect(reclaimed.resetDays, 30);
-      expect(reclaimed.cycleStartMillis, 123);
+        store.setClientActive(client, true, hibernate: false);
+        await tester.pump();
+        expect(requests.last, 7);
 
-      store.setClientActive(client, true, hibernate: false);
-      await pumpEventQueue();
-      expect(requests.last, 0);
-      expect(container.read(processTrafficProvider).byKey, hasLength(1));
+        store.setClientActive(client, false, hibernate: true);
+        await tester.pump(backgroundReclaimDelay);
+        final reclaimed = container.read(processTrafficProvider);
+        expect(reclaimed.byKey, isEmpty);
+        expect(reclaimed.rev, 0);
+        expect(reclaimed.resetDays, 30);
+        expect(reclaimed.cycleStartMillis, 123);
 
-      store.detach(client);
+        store.setClientActive(client, true, hibernate: false);
+        await tester.pump();
+        expect(requests.last, 0);
+        expect(container.read(processTrafficProvider).byKey, hasLength(1));
+
+        store.detach(client);
+      } finally {
+        container.dispose();
+      }
     });
   });
 
   group('SeenProcessesStore activity', () {
-    test('skips emitting while idle and flushes on activation', () async {
+    testWidgets('skips emitting while idle, flushes on wake, coalesces at 1s', (
+      tester,
+    ) async {
       final container = ProviderContainer();
-      addTearDown(container.dispose);
+      try {
+        var notifications = 0;
+        container.listen(seenProcessesProvider, (_, _) => notifications++);
 
-      var notifications = 0;
-      container.listen(seenProcessesProvider, (_, _) => notifications++);
+        final store = container.read(seenProcessesProvider.notifier);
+        store.recordTrackerInfo(_tracker('1', 'curl'));
+        await tester.pump();
+        expect(notifications, 0);
 
-      final store = container.read(seenProcessesProvider.notifier);
-      store.recordTrackerInfo(_tracker('1', 'curl'));
-      await pumpEventQueue();
-      expect(notifications, 0);
+        final client = Object();
+        store.attach(client, active: true);
+        await tester.pump();
+        expect(notifications, 1);
+        expect(container.read(seenProcessesProvider), hasLength(1));
 
-      final client = Object();
-      store.attach(client, active: true);
-      await pumpEventQueue();
-      expect(notifications, 1);
-      expect(container.read(seenProcessesProvider), hasLength(1));
+        store.recordTrackerInfo(_tracker('2', 'curl'));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(notifications, 1);
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(notifications, 2);
 
-      store.detach(client);
+        store.detach(client);
+      } finally {
+        container.dispose();
+      }
     });
   });
 
   group('ConnectionStore hibernation', () {
-    test('keeps list when covered and reclaims on hibernate', () async {
+    testWidgets('releases delta immediately and reclaims UI after delay', (
+      tester,
+    ) async {
       final core = _MockCoreHandlerInterface();
+      var releases = 0;
       when(() => core.getConnectionsDelta(any())).thenAnswer((call) async {
         final request =
             call.positionalArguments.single as ConnectionsDeltaRequest;
         if (request.release) {
+          releases++;
           return const ConnectionsDelta(epoch: 0);
         }
         return ConnectionsDelta(
@@ -318,30 +346,39 @@ void main() {
           coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
         ],
       );
-      addTearDown(container.dispose);
+      try {
+        final store = container.read(connectionStoreProvider.notifier);
+        final client = Object();
 
-      final store = container.read(connectionStoreProvider.notifier);
-      final client = Object();
+        store.attach(client, active: true);
+        await tester.pump();
+        expect(
+          container.read(connectionStoreProvider).trackerInfos,
+          hasLength(1),
+        );
 
-      store.attach(client, active: true);
-      await pumpEventQueue();
-      expect(
-        container.read(connectionStoreProvider).trackerInfos,
-        hasLength(1),
-      );
+        store.setClientActive(client, false, hibernate: false);
+        await tester.pump(backgroundReclaimDelay);
+        expect(releases, 1);
+        expect(
+          container.read(connectionStoreProvider).trackerInfos,
+          hasLength(1),
+        );
 
-      store.setClientActive(client, false, hibernate: false);
-      await pumpEventQueue();
-      expect(
-        container.read(connectionStoreProvider).trackerInfos,
-        hasLength(1),
-      );
+        store.setClientActive(client, false, hibernate: true);
+        await tester.pump(backgroundReclaimDelay - const Duration(seconds: 1));
+        expect(
+          container.read(connectionStoreProvider).trackerInfos,
+          hasLength(1),
+        );
 
-      store.setClientActive(client, false, hibernate: true);
-      await pumpEventQueue();
-      expect(container.read(connectionStoreProvider).trackerInfos, isEmpty);
+        await tester.pump(const Duration(seconds: 1));
+        expect(container.read(connectionStoreProvider).trackerInfos, isEmpty);
 
-      store.detach(client);
+        store.detach(client);
+      } finally {
+        container.dispose();
+      }
     });
   });
 

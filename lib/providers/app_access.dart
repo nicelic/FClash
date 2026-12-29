@@ -21,7 +21,7 @@ import 'state.dart';
 
 const _maxAutoSeenProcesses = 500;
 const _maxSeenConnectionIds = 2000;
-const _seenEmitInterval = Duration(seconds: 2);
+const _seenEmitInterval = Duration(seconds: 1);
 const _seenPersistInterval = Duration(seconds: 30);
 const _seenManualPersistDelay = Duration(milliseconds: 500);
 const _processTrafficPollInterval = Duration(seconds: 1);
@@ -249,6 +249,7 @@ class ProcessTrafficState {
 class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     with WidgetsBindingObserver {
   final _clients = <Object, ({bool active, bool hibernate})>{};
+  final _reclaimer = DeferredReclaimer();
   Timer? _pollTimer;
   var _pollInFlight = false;
   var _refreshRequested = false;
@@ -271,6 +272,7 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
       WidgetsBinding.instance.removeObserver(this);
       _pollTimer?.cancel();
       _pollTimer = null;
+      _reclaimer.cancel();
     });
     return const ProcessTrafficState();
   }
@@ -358,9 +360,12 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
       _refreshRequested = false;
       if (_shouldReclaim) {
         _scheduleReclaimState();
+      } else {
+        _reclaimer.cancel();
       }
       return;
     }
+    _reclaimer.cancel();
     if (immediate && !_pollInFlight && _pollTimer == null) {
       unawaited(_runPoll());
       return;
@@ -374,7 +379,7 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
     if (state.rev == 0 && state.byKey.isEmpty && state.byBasename.isEmpty) {
       return;
     }
-    scheduleMicrotask(() {
+    _reclaimer.schedule(() {
       if (!ref.mounted || _shouldPoll || !_shouldReclaim) {
         return;
       }

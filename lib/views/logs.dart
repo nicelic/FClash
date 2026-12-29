@@ -60,6 +60,7 @@ class LogsView extends ConsumerStatefulWidget {
 class _LogsViewState extends ConsumerState<LogsView>
     with RouteMotionHoldMixin<LogsView> {
   final _listController = LogListController();
+  final _reclaimer = DeferredReclaimer();
   late final ScrollController _scrollController;
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
@@ -83,9 +84,14 @@ class _LogsViewState extends ConsumerState<LogsView>
         return;
       }
       _isVisible = next;
-      if (next && _isPageActive && _pendingRefresh) {
-        _flushPendingLogs();
-      } else if (!next) {
+      if (next) {
+        if (_isTabActive) {
+          _reclaimer.cancel();
+        }
+        if (_isPageActive && _pendingRefresh) {
+          _flushPendingLogs();
+        }
+      } else {
         _pauseAndMaybeHibernate(hibernate: true);
       }
     });
@@ -104,8 +110,11 @@ class _LogsViewState extends ConsumerState<LogsView>
     }
     _isTabActive = isTabActive;
     _isPageActive = isPageActive;
-    if (_isPageActive && _isVisible && _pendingRefresh) {
-      _flushPendingLogs();
+    if (_isPageActive && _isVisible) {
+      _reclaimer.cancel();
+      if (_pendingRefresh) {
+        _flushPendingLogs();
+      }
     } else if (!_isPageActive) {
       _pauseAndMaybeHibernate(hibernate: !_isTabActive || !_isVisible);
     }
@@ -114,9 +123,16 @@ class _LogsViewState extends ConsumerState<LogsView>
   void _pauseAndMaybeHibernate({required bool hibernate}) {
     throttler.cancel(FunctionTag.logs);
     _pendingRefresh = true;
-    scheduleMicrotask(() {
+    if (!hibernate) {
+      _reclaimer.cancel();
+      return;
+    }
+    if ((_isTabActive && _isVisible) ||
+        !_listController.value.autoScrollToEnd) {
+      return;
+    }
+    _reclaimer.schedule(() {
       if (!mounted ||
-          !hibernate ||
           (_isTabActive && _isVisible) ||
           !_listController.value.autoScrollToEnd) {
         return;
@@ -137,6 +153,7 @@ class _LogsViewState extends ConsumerState<LogsView>
 
   @override
   void dispose() {
+    _reclaimer.cancel();
     throttler.cancel(FunctionTag.logs);
     _listController.dispose();
     _scrollController.dispose();

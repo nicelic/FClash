@@ -55,18 +55,20 @@ String _nextDeltaSessionId() {
 class ConnectionStore extends Notifier<ConnectionStoreState>
     with WidgetsBindingObserver {
   static const _pollInterval = Duration(seconds: 1);
-  static const _inactivePollInterval = Duration(seconds: 2);
   static const _minPollDelay = Duration(milliseconds: 50);
 
   final _ranker = TrackerSpeedRanker();
+  final _reclaimer = DeferredReclaimer();
   final _clients = <Object, ({bool active, bool hibernate})>{};
   final _sessionId = _nextDeltaSessionId();
   final _clock = Stopwatch()..start();
   late final DateTime _clockBase = DateTime.now();
   Timer? _pollTimer;
+  DateTime? _lastPollFinishedAt;
   Future<List<TrackerInfo>> Function()? _reader;
   bool _pollInFlight = false;
   bool _refreshRequested = false;
+  bool _needsSpeedRebaseline = false;
   bool _allowsPolling = true;
   bool _isFocused = true;
   bool _deltaSupported = true;
@@ -95,6 +97,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       WidgetsBinding.instance.removeObserver(this);
       _pollTimer?.cancel();
       _pollTimer = null;
+      _reclaimer.cancel();
       _releaseDeltaSession();
       _ranker.clear();
     });
@@ -179,29 +182,49 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       _pollTimer?.cancel();
       _pollTimer = null;
       _refreshRequested = false;
-      if (hadTimer || _deltaEpoch != 0 || !_ranker.isEmpty) {
-        _releaseDeltaSession();
-        _ranker.clear();
+      if (!_ranker.isEmpty) {
+        _needsSpeedRebaseline = true;
       }
-      if (_shouldReclaim && state.trackerInfos.isNotEmpty) {
-        scheduleMicrotask(() {
-          if (!ref.mounted ||
-              _shouldPoll ||
-              !_shouldReclaim ||
-              state.trackerInfos.isEmpty) {
-            return;
-          }
-          state = state.copyWith(trackerInfos: const []);
-        });
+      if (hadTimer || _deltaEpoch != 0) {
+        _releaseDeltaSession();
+      }
+      if (_shouldReclaim) {
+        if (!_ranker.isEmpty || state.trackerInfos.isNotEmpty) {
+          _reclaimer.schedule(_reclaimUiState);
+        }
+      } else {
+        _reclaimer.cancel();
       }
       return;
     }
-    if (immediate && !_pollInFlight && _pollTimer == null) {
+    _reclaimer.cancel();
+    if (_pollInFlight || _pollTimer != null) {
+      return;
+    }
+    if (immediate) {
+      final lastFinishedAt = _lastPollFinishedAt;
+      if (state.trackerInfos.isNotEmpty && lastFinishedAt != null) {
+        final elapsed = _monotonicNow().difference(lastFinishedAt);
+        if (elapsed < _pollInterval) {
+          _schedulePoll(elapsed: elapsed);
+          return;
+        }
+      }
       unawaited(_runPoll());
       return;
     }
-    if (!_pollInFlight && _pollTimer == null) {
-      _schedulePoll();
+    _schedulePoll();
+  }
+
+  void _reclaimUiState() {
+    if (!ref.mounted || _shouldPoll || !_shouldReclaim) {
+      return;
+    }
+    _ranker.clear();
+    _needsSpeedRebaseline = false;
+    _lastPollFinishedAt = null;
+    if (state.trackerInfos.isNotEmpty) {
+      state = state.copyWith(trackerInfos: const []);
     }
   }
 
@@ -222,16 +245,19 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     );
   }
 
-  DateTime _monotonicNow() => _clockBase.add(_clock.elapsed);
+  @protected
+  Duration readClockElapsed() => _clock.elapsed;
+
+  DateTime _monotonicNow() => _clockBase.add(readClockElapsed());
 
   void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    final interval = _isFocused ? _pollInterval : _inactivePollInterval;
-    final remaining = interval - elapsed;
+    // Desktop unfocused stays at 1s; _isFocused only gates list animations.
+    final remaining = _pollInterval - elapsed;
     final delay = remaining < _minPollDelay
         ? _minPollDelay
-        : remaining > interval
-        ? interval
+        : remaining > _pollInterval
+        ? _pollInterval
         : remaining;
     _pollTimer = Timer(delay, () {
       _pollTimer = null;
@@ -252,14 +278,15 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
     final pollWatch = Stopwatch()..start();
     try {
       final update = await _fetchUpdate(generation);
-      if (update != null &&
-          update.changed &&
-          _shouldPoll &&
-          generation == _pollGeneration) {
-        ref
-            .read(seenProcessesProvider.notifier)
-            .recordTrackerInfos(update.trackerInfos);
-        state = state.copyWith(trackerInfos: update.trackerInfos);
+      if (update != null && _shouldPoll && generation == _pollGeneration) {
+        _lastPollFinishedAt = _monotonicNow();
+        _needsSpeedRebaseline = false;
+        if (update.changed) {
+          ref
+              .read(seenProcessesProvider.notifier)
+              .recordTrackerInfos(update.trackerInfos);
+          state = state.copyWith(trackerInfos: update.trackerInfos);
+        }
       }
     } catch (error) {
       commonPrint.log(
@@ -290,6 +317,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
         trackerInfos,
         _monotonicNow(),
         sortOrder: state.sortOrder,
+        rebaseline: _needsSpeedRebaseline,
       );
     }
     if (_deltaSupported) {
@@ -317,6 +345,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
           delta,
           _monotonicNow(),
           sortOrder: state.sortOrder,
+          rebaseline: _needsSpeedRebaseline,
         );
       } on CoreMethodException catch (error) {
         if (error.code != 'not_implemented') {
@@ -334,6 +363,7 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
       trackerInfos,
       _monotonicNow(),
       sortOrder: state.sortOrder,
+      rebaseline: _needsSpeedRebaseline,
     );
   }
 

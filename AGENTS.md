@@ -17,6 +17,8 @@ Read these only when the task touches their area:
   local plugins.
 - [.agents/setting-changes.md](.agents/setting-changes.md): whether a changed setting is patched live, re-applies the
   profile, or asks for an Android VPN restart.
+- [.agents/polling-and-activity.md](.agents/polling-and-activity.md): page activity center, 1s refresh intervals,
+  background statistics, and deferred UI reclamation.
 - [.agents/agent-config.md](.agents/agent-config.md): how to choose between `AGENTS.md`, `.agents`, skills, Codex config,
   command rules, and hooks.
 - [.agents/worktrees.md](.agents/worktrees.md): worktree hygiene across Claude Code, Codex, and Gemini.

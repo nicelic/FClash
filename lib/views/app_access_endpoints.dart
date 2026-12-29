@@ -16,7 +16,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 const _pollInterval = Duration(seconds: 1);
-const _inactivePollInterval = Duration(seconds: 2);
 const _resizeDebounce = Duration(milliseconds: 100);
 const _longPressCopyDuration = Duration(seconds: 2);
 const _copyPopupAutoDismiss = Duration(seconds: 3);
@@ -85,6 +84,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   final _pageInputController = TextEditingController();
   final _pageInputFocusNode = FocusNode();
 
+  final _reclaimer = DeferredReclaimer();
   Timer? _pollTimer;
   Timer? _resizeTimer;
   Timer? _copyDismissTimer;
@@ -114,11 +114,15 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   String get _matchTypeWire => widget.isAndroid ? '' : widget.matchType.name;
 
   bool get _shouldPoll =>
+      routeSettled &&
       _allowsPolling &&
       _isRouteVisible &&
       _isTabActive &&
       ref.read(appVisibleProvider) &&
       _layoutMetrics != null;
+
+  bool get _shouldReclaimSnapshot =>
+      !_allowsPolling || !_isTabActive || !ref.read(appVisibleProvider);
 
   @override
   void initState() {
@@ -137,6 +141,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   @override
   void dispose() {
     _dismissCopyOverlay();
+    _reclaimer.cancel();
     _pollTimer?.cancel();
     _pollTimer = null;
     _resizeTimer?.cancel();
@@ -151,6 +156,25 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final isTabActive = PageActivityScope.isActiveOf(context);
+    final isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
+    if (!routeSettled) {
+      _isTabActive = isTabActive;
+      _isRouteVisible = isRouteVisible;
+      return;
+    }
+    if (_isTabActive == isTabActive && _isRouteVisible == isRouteVisible) {
+      return;
+    }
+    final wasRouteVisible = _isRouteVisible;
+    _isTabActive = isTabActive;
+    _isRouteVisible = isRouteVisible;
+    _syncPolling(immediate: isRouteVisible && !wasRouteVisible);
+  }
+
+  @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     final wasAllowed = _allowsPolling;
     _allowsPolling = allowsLivePolling(state, isWindows: system.isDesktop);
@@ -161,7 +185,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   void didSettleRoute() {
     _isTabActive = PageActivityScope.isActiveOf(context);
     _isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
-    _syncPolling(immediate: true);
+    _syncPolling(immediate: _shouldPoll);
   }
 
   void _syncPolling({bool immediate = false}) {
@@ -170,8 +194,16 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       _pollTimer?.cancel();
       _pollTimer = null;
       _forceRefreshQueued = false;
+      if (_shouldReclaimSnapshot) {
+        if (_hasLoadedOnce || _snapshot.rev != 0 || _snapshot.hasAnyData) {
+          _reclaimer.schedule(_reclaimSnapshot);
+        }
+      } else {
+        _reclaimer.cancel();
+      }
       return;
     }
+    _reclaimer.cancel();
     if (immediate) {
       _pollTimer?.cancel();
       _pollTimer = null;
@@ -183,16 +215,21 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     }
   }
 
+  void _reclaimSnapshot() {
+    if (!mounted || _shouldPoll || !_shouldReclaimSnapshot) {
+      return;
+    }
+    _hasLoadedOnce = false;
+    _snapshot = const ProcessEndpointsSnapshot();
+  }
+
   void _schedulePoll({Duration elapsed = Duration.zero}) {
     _pollTimer?.cancel();
-    final interval = isWindowFocused(WidgetsBinding.instance.lifecycleState)
-        ? _pollInterval
-        : _inactivePollInterval;
-    final remaining = interval - elapsed;
+    final remaining = _pollInterval - elapsed;
     final delay = remaining < const Duration(milliseconds: 50)
         ? const Duration(milliseconds: 50)
-        : remaining > interval
-        ? interval
+        : remaining > _pollInterval
+        ? _pollInterval
         : remaining;
     _pollTimer = Timer(delay, () {
       _pollTimer = null;

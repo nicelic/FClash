@@ -16,6 +16,13 @@ import 'package:mocktail/mocktail.dart';
 
 class _MockCoreHandlerInterface extends Mock implements CoreHandlerInterface {}
 
+class _FakeClockConnectionStore extends ConnectionStore {
+  Duration elapsed = Duration.zero;
+
+  @override
+  Duration readClockElapsed() => elapsed;
+}
+
 TrackerInfo _tracker({
   required String id,
   String host = 'example.com',
@@ -239,6 +246,73 @@ void main() {
       );
       expect(next.trackerInfos.single.downloadSpeed, 1000);
     });
+
+    test('rebaseline holds prior speed and resets sampling clock', () {
+      final ranker = TrackerSpeedRanker();
+      final t0 = DateTime.utc(2026);
+      final t1 = t0.add(const Duration(seconds: 1));
+      final tResume = t1.add(const Duration(seconds: 15));
+      final tNext = tResume.add(const Duration(seconds: 1));
+
+      ranker.rankDelta(
+        ConnectionsDelta(
+          epoch: 1,
+          full: true,
+          total: 1,
+          added: [_tracker(id: 'a', download: 100)],
+        ),
+        t0,
+      );
+      final active = ranker.rankDelta(
+        const ConnectionsDelta(
+          epoch: 1,
+          total: 1,
+          elapsedUs: 1000000,
+          updates: [ConnectionCounterDelta(id: 'a', upload: 0, download: 1100)],
+        ),
+        t1,
+      );
+      expect(active.trackerInfos.single.downloadSpeed, 1000);
+
+      final resumed = ranker.rankDelta(
+        ConnectionsDelta(
+          epoch: 2,
+          full: true,
+          total: 2,
+          added: [
+            _tracker(id: 'a', download: 31100),
+            _tracker(id: 'b', download: 500),
+          ],
+        ),
+        tResume,
+        rebaseline: true,
+      );
+      final resumedA = resumed.trackerInfos.firstWhere(
+        (item) => item.id == 'a',
+      );
+      final resumedB = resumed.trackerInfos.firstWhere(
+        (item) => item.id == 'b',
+      );
+      expect(resumedA.download, 31100);
+      expect(resumedA.downloadSpeed, 1000);
+      expect(resumedB.downloadSpeed, 0);
+
+      final next = ranker.rankDelta(
+        const ConnectionsDelta(
+          epoch: 2,
+          total: 2,
+          elapsedUs: 1000000,
+          updates: [
+            ConnectionCounterDelta(id: 'a', upload: 0, download: 32600),
+          ],
+        ),
+        tNext,
+      );
+      expect(
+        next.trackerInfos.firstWhere((item) => item.id == 'a').downloadSpeed,
+        1500,
+      );
+    });
   });
 
   group('TrackerInfoListController search cache', () {
@@ -399,5 +473,147 @@ void main() {
       expect(requests[2].full, isTrue);
       store.detach(client);
     });
+
+    testWidgets(
+      'keeps 1s polling while desktop inactive, rebaselines, and cools down '
+      'rapid resume',
+      (tester) async {
+        final core = _MockCoreHandlerInterface();
+        final fakeStore = _FakeClockConnectionStore();
+        final dataRequests = <ConnectionsDeltaRequest>[];
+        var call = 0;
+
+        when(() => core.getConnectionsDelta(any())).thenAnswer((
+          invocation,
+        ) async {
+          final req =
+              invocation.positionalArguments.single as ConnectionsDeltaRequest;
+          if (req.release) {
+            return const ConnectionsDelta();
+          }
+          dataRequests.add(req);
+          call++;
+          return switch (call) {
+            1 => ConnectionsDelta(
+              epoch: 1,
+              full: true,
+              total: 1,
+              added: [_tracker(id: 'a', download: 0)],
+            ),
+            2 => const ConnectionsDelta(
+              epoch: 1,
+              total: 1,
+              elapsedUs: 1000000,
+              updates: [
+                ConnectionCounterDelta(id: 'a', upload: 0, download: 1000),
+              ],
+            ),
+            3 => ConnectionsDelta(
+              epoch: 2,
+              full: true,
+              total: 1,
+              added: [_tracker(id: 'a', download: 31000)],
+            ),
+            4 => const ConnectionsDelta(
+              epoch: 2,
+              total: 1,
+              elapsedUs: 1000000,
+              updates: [
+                ConnectionCounterDelta(id: 'a', upload: 0, download: 32500),
+              ],
+            ),
+            _ => ConnectionsDelta(
+              epoch: 3,
+              full: true,
+              total: 1,
+              added: [_tracker(id: 'a', download: 33000)],
+            ),
+          };
+        });
+
+        final container = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+            connectionStoreProvider.overrideWith(() => fakeStore),
+          ],
+        );
+        try {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          final client = Object();
+          final store = container.read(connectionStoreProvider.notifier);
+          store.attach(client, active: true);
+          await tester.pump();
+          expect(dataRequests, hasLength(1));
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          expect(container.read(connectionStoreProvider).isFocused, isFalse);
+
+          fakeStore.elapsed = const Duration(seconds: 1);
+          await tester.pump(const Duration(seconds: 1));
+          expect(dataRequests, hasLength(2));
+          expect(
+            container
+                .read(connectionStoreProvider)
+                .trackerInfos
+                .single
+                .downloadSpeed,
+            1000,
+          );
+
+          store.setClientActive(client, false, hibernate: true);
+          await tester.pump();
+          fakeStore.elapsed = const Duration(seconds: 16);
+          await tester.pump(const Duration(seconds: 15));
+          expect(
+            container.read(connectionStoreProvider).trackerInfos,
+            hasLength(1),
+          );
+
+          store.setClientActive(client, true, hibernate: false);
+          await tester.pump();
+          expect(dataRequests, hasLength(3));
+          expect(dataRequests.last.full, isTrue);
+          final resumed = container
+              .read(connectionStoreProvider)
+              .trackerInfos
+              .single;
+          expect(resumed.download, 31000);
+          expect(resumed.downloadSpeed, 1000);
+
+          fakeStore.elapsed = const Duration(seconds: 17);
+          await tester.pump(const Duration(seconds: 1));
+          expect(dataRequests, hasLength(4));
+          expect(
+            container
+                .read(connectionStoreProvider)
+                .trackerInfos
+                .single
+                .downloadSpeed,
+            1500,
+          );
+
+          store.setClientActive(client, false, hibernate: true);
+          fakeStore.elapsed = const Duration(milliseconds: 17300);
+          await tester.pump(const Duration(milliseconds: 300));
+          store.setClientActive(client, true, hibernate: false);
+          await tester.pump();
+          expect(dataRequests, hasLength(4));
+
+          await store.refresh();
+          expect(dataRequests, hasLength(5));
+
+          store.detach(client);
+        } finally {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+          container.dispose();
+        }
+      },
+    );
   });
 }

@@ -22,6 +22,7 @@ class RequestsView extends ConsumerStatefulWidget {
 class _RequestsViewState extends ConsumerState<RequestsView>
     with RouteMotionHoldMixin<RequestsView> {
   final _listController = TrackerInfoListController();
+  final _reclaimer = DeferredReclaimer();
   late final ScrollController _scrollController;
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
@@ -44,9 +45,14 @@ class _RequestsViewState extends ConsumerState<RequestsView>
         return;
       }
       _isVisible = next;
-      if (next && _isPageActive && _pendingRefresh) {
-        _flushPendingRequests();
-      } else if (!next) {
+      if (next) {
+        if (_isTabActive) {
+          _reclaimer.cancel();
+        }
+        if (_isPageActive && _pendingRefresh) {
+          _flushPendingRequests();
+        }
+      } else {
         _pauseAndMaybeHibernate(hibernate: true);
       }
     });
@@ -68,8 +74,11 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     }
     _isTabActive = isTabActive;
     _isPageActive = isPageActive;
-    if (_isPageActive && _isVisible && _pendingRefresh) {
-      _flushPendingRequests();
+    if (_isPageActive && _isVisible) {
+      _reclaimer.cancel();
+      if (_pendingRefresh) {
+        _flushPendingRequests();
+      }
     } else if (!_isPageActive) {
       _pauseAndMaybeHibernate(hibernate: !_isTabActive || !_isVisible);
     }
@@ -78,23 +87,27 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   void _pauseAndMaybeHibernate({required bool hibernate}) {
     throttler.cancel(FunctionTag.requests);
     _pendingRefresh = true;
-    scheduleMicrotask(() {
-      if (!mounted) {
+    if (!hibernate) {
+      _reclaimer.cancel();
+      return;
+    }
+    if ((_isTabActive && _isVisible) ||
+        !_listController.value.autoScrollToEnd) {
+      return;
+    }
+    _reclaimer.schedule(() {
+      if (!mounted ||
+          (_isTabActive && _isVisible) ||
+          !_listController.value.autoScrollToEnd) {
         return;
       }
-      if (!_isPageActive || !_isVisible) {
-        _listController.clearSearchCache();
-      }
-      if (hibernate &&
-          (!_isTabActive || !_isVisible) &&
-          _listController.value.autoScrollToEnd) {
-        _listController.clearItems();
-      }
+      _listController.clearItems();
     });
   }
 
   @override
   void dispose() {
+    _reclaimer.cancel();
     throttler.cancel(FunctionTag.requests);
     _listController.dispose();
     if (widget.scrollController == null) {

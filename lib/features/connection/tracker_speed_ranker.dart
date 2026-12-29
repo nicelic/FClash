@@ -75,6 +75,7 @@ class TrackerSpeedRanker {
     List<TrackerInfo> trackerInfos,
     DateTime now, {
     ConnectionSortOrder sortOrder = ConnectionSortOrder.timeDesc,
+    bool rebaseline = false,
   }) {
     _stamp++;
     _lastDeltaAt = now;
@@ -82,7 +83,7 @@ class TrackerSpeedRanker {
     var changed = false;
 
     for (final trackerInfo in trackerInfos) {
-      if (_upsertFull(trackerInfo, now, stamp)) {
+      if (_upsertFull(trackerInfo, now, stamp, rebaseline: rebaseline)) {
         changed = true;
       }
     }
@@ -106,9 +107,15 @@ class TrackerSpeedRanker {
     ConnectionsDelta delta,
     DateTime now, {
     ConnectionSortOrder sortOrder = ConnectionSortOrder.timeDesc,
+    bool rebaseline = false,
   }) {
     if (delta.full) {
-      return rankFull(delta.added, now, sortOrder: sortOrder);
+      return rankFull(
+        delta.added,
+        now,
+        sortOrder: sortOrder,
+        rebaseline: rebaseline,
+      );
     }
 
     final sampleAt = delta.elapsedUs > 0 && _lastDeltaAt != null
@@ -204,7 +211,12 @@ class TrackerSpeedRanker {
     return _publish(sortOrder);
   }
 
-  bool _upsertFull(TrackerInfo trackerInfo, DateTime now, int stamp) {
+  bool _upsertFull(
+    TrackerInfo trackerInfo,
+    DateTime now,
+    int stamp, {
+    bool rebaseline = false,
+  }) {
     final previous = _entries[trackerInfo.id];
     if (previous == null) {
       final normalized =
@@ -228,14 +240,20 @@ class TrackerSpeedRanker {
     var uploadSpeed = previous.uploadSpeed;
     var downloadSpeed = previous.downloadSpeed;
     var at = previous.at;
-    final elapsed = now.difference(previous.at);
-    if (elapsed >= _minSampleGap) {
-      final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-      uploadSpeed = (max(0, trackerInfo.upload - previous.upload) / seconds)
-          .round();
-      downloadSpeed =
-          (max(0, trackerInfo.download - previous.download) / seconds).round();
+    // Preserve prior speed on resume instead of averaging over the pause gap.
+    if (rebaseline) {
       at = now;
+    } else {
+      final elapsed = now.difference(previous.at);
+      if (elapsed >= _minSampleGap) {
+        final seconds = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+        uploadSpeed = (max(0, trackerInfo.upload - previous.upload) / seconds)
+            .round();
+        downloadSpeed =
+            (max(0, trackerInfo.download - previous.download) / seconds)
+                .round();
+        at = now;
+      }
     }
 
     final metadataSame =

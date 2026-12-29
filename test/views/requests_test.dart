@@ -3,6 +3,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/connection/requests.dart';
+import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/null_status.dart';
 import 'package:fl_clash/widgets/scroll.dart';
 import 'package:material_ui/material_ui.dart';
@@ -200,6 +201,51 @@ void main() {
     await tester.drag(box, const Offset(0, 600));
     await tester.pumpAndSettle();
     expect(following(), isTrue);
+
+    await teardownView(tester);
+  });
+
+  testWidgets(
+    'defers clearing auto-scroll list until reclaim delay on tab hide',
+    (tester) async {
+    seedRequests([_tracker(id: 'a', host: 'alpha.test')]);
+    tester.view.physicalSize = const Size(1400, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget buildScoped({required bool isActive, required bool isRouteVisible}) {
+      return UncontrolledProviderScope(
+        container: container,
+        child: TestApp(
+          homeBuilder: (child) => PageActivityScope(
+            isActive: isActive,
+            isRouteVisible: isRouteVisible,
+            child: child,
+          ),
+          child: const RequestsView(),
+        ),
+      );
+    }
+
+    await tester.pumpWidget(buildScoped(isActive: true, isRouteVisible: true));
+    await tester.pump();
+    expect(find.byType(NullStatus), findsNothing);
+
+    await tester.pumpWidget(
+      buildScoped(isActive: false, isRouteVisible: false),
+    );
+    await tester.pump(backgroundReclaimDelay - const Duration(seconds: 1));
+    expect(find.byType(NullStatus), findsNothing);
+
+    await tester.pump(const Duration(seconds: 1));
+    await tester.pump();
+    expect(find.byType(NullStatus), findsOneWidget);
+
+    await tester.pumpWidget(buildScoped(isActive: true, isRouteVisible: true));
+    await tester.pump();
+    expect(find.byType(NullStatus), findsNothing);
+    expect(find.textContaining('alpha.test'), findsWidgets);
 
     await teardownView(tester);
   });

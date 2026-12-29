@@ -28,9 +28,6 @@ class AppStateManager extends ConsumerStatefulWidget {
 
 class _AppStateManagerState extends ConsumerState<AppStateManager>
     with WidgetsBindingObserver {
-  static final _backgroundReclaimDelay = Duration(
-    seconds: system.isAndroid ? 20 : 60,
-  );
   static const _backgroundCoreGcCooldown = Duration(minutes: 10);
 
   AppLifecycleState? _lifecycleState;
@@ -111,7 +108,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       return;
     }
     _backgroundReclaimTimer = Timer(
-      _backgroundReclaimDelay,
+      backgroundReclaimDelay,
       _runBackgroundReclaim,
     );
   }

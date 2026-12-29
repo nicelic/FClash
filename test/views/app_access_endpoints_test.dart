@@ -6,6 +6,8 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/views/app_access_endpoints.dart';
+import 'package:fl_clash/widgets/inherited.dart';
+import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -329,5 +331,163 @@ void main() {
         expect(find.text(l10n.accessControlEndpointsLimitBoth), findsNothing);
       },
     );
+
+    testWidgets(
+      'stops polling on tab hide and covering route, reclaims only on tab '
+      'hide, and keeps 1s while inactive',
+      (tester) async {
+        tester.view.physicalSize = const Size(900, 640);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+
+        Widget buildScoped({
+          required bool isActive,
+          required bool isRouteVisible,
+        }) {
+          return TestApp(
+            locale: const Locale('zh', 'CN'),
+            withStatusManager: true,
+            overrides: [
+              coreHandlerProvider.overrideWithValue(
+                CoreController.scoped(core),
+              ),
+            ],
+            homeBuilder: (child) => PageActivityScope(
+              isActive: isActive,
+              isRouteVisible: isRouteVisible,
+              child: child,
+            ),
+            child: const AppAccessEndpointsView(
+              targetKey: 'msedge.exe',
+              displayName: 'msedge.exe',
+              matchType: AppAccessMatchType.processName,
+              isAndroid: false,
+              isWindows: true,
+            ),
+          );
+        }
+
+        try {
+          await tester.pumpWidget(
+            buildScoped(isActive: true, isRouteVisible: true),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(requests, hasLength(1));
+
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.inactive,
+          );
+          await tester.pump(const Duration(seconds: 1));
+          await tester.pump();
+          expect(requests, hasLength(2));
+          expect(requests.last.sinceRev, 1);
+
+          await tester.pumpWidget(
+            buildScoped(isActive: true, isRouteVisible: false),
+          );
+          await tester.pump();
+          await tester.pump(backgroundReclaimDelay);
+          expect(requests, hasLength(2));
+
+          await tester.pumpWidget(
+            buildScoped(isActive: true, isRouteVisible: true),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(requests, hasLength(3));
+          expect(requests.last.sinceRev, 1);
+
+          await tester.pumpWidget(
+            buildScoped(isActive: false, isRouteVisible: false),
+          );
+          await tester.pump();
+          await tester.pump(
+            backgroundReclaimDelay - const Duration(seconds: 1),
+          );
+          expect(requests, hasLength(3));
+
+          await tester.pumpWidget(
+            buildScoped(isActive: true, isRouteVisible: true),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(requests, hasLength(4));
+          expect(requests.last.sinceRev, 1);
+
+          await tester.pumpWidget(
+            buildScoped(isActive: false, isRouteVisible: false),
+          );
+          await tester.pump();
+          await tester.pump(backgroundReclaimDelay);
+          expect(requests, hasLength(4));
+
+          await tester.pumpWidget(
+            buildScoped(isActive: true, isRouteVisible: true),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(requests, hasLength(5));
+          expect(requests.last.sinceRev, 0);
+        } finally {
+          tester.binding.handleAppLifecycleStateChanged(
+            AppLifecycleState.resumed,
+          );
+        }
+      },
+    );
+
+    testWidgets('waits for pushed route settle before first fetch', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(900, 640);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        TestApp(
+          locale: const Locale('zh', 'CN'),
+          withStatusManager: true,
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          ],
+          child: Builder(
+            builder: (context) => TextButton(
+              onPressed: () {
+                Navigator.of(context).push(
+                  PageRouteBuilder<void>(
+                    transitionDuration: const Duration(milliseconds: 300),
+                    pageBuilder: (_, _, _) => const PageActivityRouteScope(
+                      child: AppAccessEndpointsView(
+                        targetKey: 'msedge.exe',
+                        displayName: 'msedge.exe',
+                        matchType: AppAccessMatchType.processName,
+                        isAndroid: false,
+                        isWindows: true,
+                      ),
+                    ),
+                  ),
+                );
+              },
+              child: const Text('open'),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.tap(find.text('open'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(requests, isEmpty);
+
+      await tester.pump(const Duration(milliseconds: 250));
+      await tester.pump();
+      expect(requests, hasLength(1));
+    });
   });
 }
