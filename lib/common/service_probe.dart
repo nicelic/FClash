@@ -244,20 +244,6 @@ OutboundIpSnapshot? _parseIpSb(Map<String, dynamic> json, String url) {
   );
 }
 
-OutboundIpSnapshot? _parseIpInfoIo(Map<String, dynamic> json, String url) {
-  final info = IpInfo.fromIpInfoIoJson(json);
-  final (asn, asName) = _splitAsnAndName(json['org']);
-  return OutboundIpSnapshot(
-    ip: info.ip,
-    countryCode: info.countryCode,
-    province: _str(json['region']),
-    city: _str(json['city']),
-    asn: asn,
-    asName: asName,
-    sourceUrl: url,
-  );
-}
-
 OutboundIpSnapshot? _parseIpWhoIs(Map<String, dynamic> json, String url) {
   if (json['success'] == false) {
     return null;
@@ -386,27 +372,6 @@ OutboundIpSnapshot? _parseIp2Location(Map<String, dynamic> json, String url) {
   );
 }
 
-OutboundIpSnapshot? _parseIpApiCo(Map<String, dynamic> json, String url) {
-  if (json['error'] == true) {
-    return null;
-  }
-  final ip = _str(json['ip']);
-  final countryCode = _str(json['country_code']);
-  if (ip == null || countryCode == null) {
-    return null;
-  }
-  return OutboundIpSnapshot(
-    ip: ip,
-    countryCode: countryCode,
-    country: _str(json['country_name']),
-    province: _str(json['region']),
-    city: _str(json['city']),
-    asn: _formatAsn(json['asn']),
-    asName: _str(json['org']),
-    sourceUrl: url,
-  );
-}
-
 OutboundIpSnapshot? _parseSeeIp(Map<String, dynamic> json, String url) {
   final ip = _str(json['ip']);
   final countryCode = _str(json['country_code']);
@@ -443,29 +408,6 @@ OutboundIpSnapshot? _parseIfconfigCo(Map<String, dynamic> json, String url) {
   );
 }
 
-OutboundIpSnapshot? _parseMyIpIo(Map<String, dynamic> json, String url) {
-  if (json['success'] == false) {
-    return null;
-  }
-  final ip = _str(json['ip']);
-  final country = _map(json['country']);
-  final countryCode = _str(country['code']);
-  if (ip == null || countryCode == null) {
-    return null;
-  }
-  final asn = _map(json['asn']);
-  return OutboundIpSnapshot(
-    ip: ip,
-    countryCode: countryCode,
-    country: _str(country['name']),
-    province: _str(json['region']),
-    city: _str(json['city']),
-    asn: _formatAsn(asn['number']),
-    asName: _str(asn['name']),
-    sourceUrl: url,
-  );
-}
-
 OutboundIpSnapshot? _parseMyIpLa(Map<String, dynamic> json, String url) {
   final ip = _str(json['ip']);
   final location = _map(json['location']);
@@ -479,41 +421,6 @@ OutboundIpSnapshot? _parseMyIpLa(Map<String, dynamic> json, String url) {
     country: _str(location['country_name']),
     province: _str(location['province']),
     city: _str(location['city']),
-    sourceUrl: url,
-  );
-}
-
-OutboundIpSnapshot? _parseIpGs(Map<String, dynamic> json, String url) {
-  final ip = _str(json['ip']);
-  final countryCode = _str(json['country_code']);
-  if (ip == null || countryCode == null) {
-    return null;
-  }
-  return OutboundIpSnapshot(
-    ip: ip,
-    countryCode: countryCode,
-    country: _str(json['country']),
-    city: _str(json['city']),
-    asName: _str(json['asn_org']),
-    sourceUrl: url,
-  );
-}
-
-OutboundIpSnapshot? _parseReallyFreeGeoIp(
-  Map<String, dynamic> json,
-  String url,
-) {
-  final ip = _str(json['ip']);
-  final countryCode = _str(json['country_code']);
-  if (ip == null || countryCode == null) {
-    return null;
-  }
-  return OutboundIpSnapshot(
-    ip: ip,
-    countryCode: countryCode,
-    country: _str(json['country_name']),
-    province: _str(json['region_name']),
-    city: _str(json['city']),
     sourceUrl: url,
   );
 }
@@ -561,7 +468,6 @@ OutboundIpSnapshot? _parseMyIpIpipNet(String body, String url) {
 final Map<String, _SnapshotParser> _proxySourceParsers = {
   'https://www.cloudflare.com/cdn-cgi/trace': _parseCloudflareTrace,
   'https://api.ip.sb/geoip': _jsonSnapshot(_parseIpSb),
-  'https://ipinfo.io/json': _jsonSnapshot(_parseIpInfoIo),
   'https://ipwho.is': _jsonSnapshot(_parseIpWhoIs),
   'http://ip-api.com/json': _jsonSnapshot(_parseIpApi),
   'https://get.geojs.io/v1/ip/geo.json': _jsonSnapshot(_parseGeoJs),
@@ -570,17 +476,13 @@ final Map<String, _SnapshotParser> _proxySourceParsers = {
   'https://ident.me/json': _jsonSnapshot(_parseIdentMe),
   'https://free.freeipapi.com/api/json': _jsonSnapshot(_parseFreeIpApi),
   'https://api.ip2location.io/': _jsonSnapshot(_parseIp2Location),
-  'https://ipapi.co/json/': _jsonSnapshot(_parseIpApiCo),
   'https://api.seeip.org/geoip': _jsonSnapshot(_parseSeeIp),
   'https://ifconfig.co/json': _jsonSnapshot(_parseIfconfigCo),
-  'https://api.my-ip.io/v2/ip.json': _jsonSnapshot(_parseMyIpIo),
-  'https://api.myip.la/en?json': _jsonSnapshot(_parseMyIpLa),
-  'https://ip.gs/json': _jsonSnapshot(_parseIpGs),
-  'https://reallyfreegeoip.org/json/': _jsonSnapshot(_parseReallyFreeGeoIp),
 };
 
 final Map<String, _SnapshotParser> _directSourceParsers = {
   'https://myip.ipip.net': _parseMyIpIpipNet,
+  'https://api.myip.la/en?json': _jsonSnapshot(_parseMyIpLa),
   ..._proxySourceParsers,
 };
 

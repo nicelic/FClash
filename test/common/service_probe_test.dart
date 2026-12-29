@@ -173,10 +173,13 @@ void main() {
 
   group('lookupSingleOutboundIp', () {
     test('exposes distinct proxy and direct source tables', () {
-      expect(outboundIpProxySources, hasLength(18));
-      expect(outboundIpProxySources.toSet(), hasLength(18));
-      expect(outboundIpDirectSources.first, 'https://myip.ipip.net');
-      expect(outboundIpDirectSources.skip(1).toList(), outboundIpProxySources);
+      expect(outboundIpProxySources, hasLength(12));
+      expect(outboundIpProxySources.toSet(), hasLength(12));
+      expect(outboundIpDirectSources.take(2).toList(), [
+        'https://myip.ipip.net',
+        'https://api.myip.la/en?json',
+      ]);
+      expect(outboundIpDirectSources.skip(2).toList(), outboundIpProxySources);
     });
 
     test('requests a single URL with the 3s timeout', () async {
@@ -241,21 +244,23 @@ void main() {
       expect(ifconfigCo?.asn, 'AS24940');
       expect(ifconfigCo?.asName, 'Hetzner');
 
-      final myIpIo = parseOutboundIpSnapshot(
+      final myIpLa = parseOutboundIpSnapshot(
         OutboundIpResult(
-          url: 'https://api.my-ip.io/v2/ip.json',
+          url: 'https://api.myip.la/en?json',
           body: jsonEncode({
-            'success': true,
             'ip': '192.0.2.9',
-            'country': {'code': 'JP', 'name': 'Japan'},
-            'region': 'Tokyo',
-            'city': 'Tokyo',
-            'asn': {'number': 15169, 'name': 'Google'},
+            'location': {
+              'country_code': 'CN',
+              'country_name': 'China',
+              'province': 'Guangdong',
+              'city': 'Shenzhen',
+            },
           }),
         ),
       );
-      expect(myIpIo?.countryCode, 'JP');
-      expect(myIpIo?.asn, 'AS15169');
+      expect(myIpLa?.countryCode, 'CN');
+      expect(myIpLa?.province, 'Guangdong');
+      expect(myIpLa?.city, 'Shenzhen');
 
       final ipip = parseOutboundIpSnapshot(
         const OutboundIpResult(
