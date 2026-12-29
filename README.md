@@ -44,10 +44,10 @@ Get the latest build from [GitHub Releases](https://github.com/nicelic/FClash/re
 
 | Platform | Packages | Notes |
 | --- | --- | --- |
-| Android | APK for `arm64-v8a`, `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`. |
-| Windows 10 and later | Installer (`.exe`) or portable `.zip`, for x64 and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. |
-| macOS 12 and later | DMG for Apple Silicon and Intel | |
-| Linux | `.deb`, `.rpm` and AppImage, for x64 and ARM64 | See the tray note below. |
+| Android | APK for `arm64-v8a` (`v8a`, `v8.1a`, `v8.2a`, `v8.5a`), `armeabi-v7a` and `x86_64` | Most phones use `arm64-v8a`; `v8.1a`/`v8.2a`/`v8.5a` enable LSE and Crypto for newer ARM64 CPUs. |
+| Windows 10 and later | Installer (`.exe`) or portable `.zip`, for x64 (`GOAMD64=v3`) and ARM64 | Pick ARM64 on Snapdragon and other ARM laptops. |
+| macOS 12 and later | DMG for Apple Silicon (`arm64`, `arm64-v8.5a`) and Intel (`amd64`, `GOAMD64=v3`) | `arm64-v8.5a` enables LSE and Crypto for Apple Silicon. |
+| Linux | `.deb`, `.rpm` and AppImage, for x64 (`GOAMD64=v3`) and ARM64 | See the tray note below. |
 
 <p>
 

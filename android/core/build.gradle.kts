@@ -103,6 +103,9 @@ abstract class BuildCoreCShared : DefaultTask() {
     abstract val targets: ListProperty<String>
 
     @get:Input
+    abstract val goarm64: Property<String>
+
+    @get:Input
     abstract val androidApi: Property<Int>
 
     @get:Input
@@ -174,6 +177,9 @@ abstract class BuildCoreCShared : DefaultTask() {
                 if (goarm.isNotEmpty()) {
                     environment("GOARM", goarm)
                 }
+                if (goarch == "arm64" && goarm64.get().isNotEmpty()) {
+                    environment("GOARM64", goarm64.get())
+                }
                 environment("CC", cc)
                 environment("CGO_LDFLAGS", "-Wl,-z,max-page-size=16384")
                 commandLine(
@@ -211,6 +217,7 @@ val buildCore =
                 .map { it.trim() },
         )
         targets.set(selectedTargets)
+        goarm64.set(providers.gradleProperty("goarm64").orElse(""))
         androidApi.set(libs.versions.minSdk.get().toInt())
         tags.set(buildConfig.map { config ->
             val configured = config["tags"].orEmpty()

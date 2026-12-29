@@ -19,6 +19,9 @@
         <td>Android</td>
             <td>
                 <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-arm64-v8a.apk"><img src="https://img.shields.io/badge/APK-ARMv8-168039.svg?logo=android"></a><br>
+                <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-arm64-v8.1a.apk"><img src="https://img.shields.io/badge/APK-ARMv8.1-1d8f44.svg?logo=android"></a><br>
+                <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-arm64-v8.2a.apk"><img src="https://img.shields.io/badge/APK-ARMv8.2-269d4c.svg?logo=android"></a><br>
+                <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-arm64-v8.5a.apk"><img src="https://img.shields.io/badge/APK-ARMv8.5-2fab54.svg?logo=android"></a><br>
                 <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-armeabi-v7a.apk"><img src="https://img.shields.io/badge/APK-ARMv7-45bf55.svg?logo=android"></a><br>
                 <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-android-x86_64.apk"><img src="https://img.shields.io/badge/APK-x64-96ed89.svg?logo=android"></a>
             </td>
@@ -34,6 +37,7 @@
             <td>macOS</td>
             <td>
                 <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-macos-arm64.dmg"><img src="https://img.shields.io/badge/DMG-Apple%20Silicon-000000.svg?logo=apple"></a><br>
+                <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-macos-arm64-v8.5a.dmg"><img src="https://img.shields.io/badge/DMG-Apple%20Silicon%20v8.5-222222.svg?logo=apple"></a><br>
                 <a href="https://github.com/REPOSITORY/releases/download/vVERSION/FlClash-VERSION-macos-amd64.dmg"><img src="https://img.shields.io/badge/DMG-Intel%20X64-%2300A9E0.svg?logo=apple"></a>
             </td>
         </tr>

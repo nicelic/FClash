@@ -77,6 +77,7 @@ class GoBuilder {
     'GOOS': target.goos,
     'GOARCH': target.goarch,
     'CGO_ENABLED': '0',
+    if (target.goarch == 'amd64') 'GOAMD64': 'v3',
   };
 
   // Package-level vars in mihomo copy constant.Version during init, so only the
@@ -119,6 +120,7 @@ class GoBuilder {
         'GOFLAGS',
         'GOEXPERIMENT',
         'GOAMD64',
+        'GOARM64',
         'GOARM',
         'GO386',
         'GOMIPS',

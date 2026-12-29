@@ -196,7 +196,7 @@ jobs:
     permissions:
       contents: write
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 45
+    timeout-minutes: 75
     strategy:
       fail-fast: false
       matrix: ${{ fromJson(needs.preflight.outputs.matrix) }}
@@ -404,7 +404,7 @@ jobs:
           fi
 
       - name: Package ${{ matrix.id }}
-        timeout-minutes: 35
+        timeout-minutes: 60
         shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
@@ -417,23 +417,245 @@ jobs:
             app_env='stable'
           fi
           run_setup() {
-            dart setup.dart "${{ matrix.platform }}" --env "${app_env}" -v 2>&1 |
-              tee "setup-${{ matrix.id }}.log"
+            local log_name="$1"
+            shift
+            dart setup.dart "${{ matrix.platform }}" --env "${app_env}" "$@" -v 2>&1 |
+              tee "${log_name}"
           }
-          if [[ '${{ matrix.platform }}' != 'android' ]]; then
-            run_setup
-            exit $?
+          run_with_retry() {
+            local log_name="$1"
+            shift
+            for attempt in 1 2; do
+              if run_setup "${log_name}" "$@"; then
+                return 0
+              fi
+              if [[ "${attempt}" -lt 2 ]]; then
+                echo "::warning::${{ matrix.id }} setup failed on attempt ${attempt}; retrying in 20s"
+                sleep 20
+              fi
+            done
+            return 1
+          }
+          move_single() {
+            local pattern="$1"
+            local dest="$2"
+            local count=0
+            local found=''
+            for item in ${pattern}; do
+              if [[ -f "${item}" ]]; then
+                found="${item}"
+                count=$((count + 1))
+              fi
+            done
+            if (( count != 1 )); then
+              echo "::error::Expected 1 artifact matching ${pattern}, found ${count}." >&2
+              ls -la dist >&2 || true
+              exit 1
+            fi
+            mv "${found}" "${dest}"
+          }
+          if [[ '${{ matrix.platform }}' == 'android' ]]; then
+            staged_dir='.release-staged'
+            rm -rf "${staged_dir}" dist
+            mkdir -p "${staged_dir}" dist
+
+            unset ORG_GRADLE_PROJECT_goarm64 GOARM64
+            run_with_retry 'setup-android.log'
+            apk_count=0
+            for apk in dist/*.apk; do
+              if [[ -f "${apk}" ]]; then
+                mv "${apk}" "${staged_dir}/$(basename "${apk}")"
+                apk_count=$((apk_count + 1))
+              fi
+            done
+            if (( apk_count == 0 )); then
+              echo '::error::No baseline Android APK was produced.' >&2
+              exit 1
+            fi
+            base_apk_name=''
+            for item in "${staged_dir}"/*-android-arm64-v8a.apk; do
+              if [[ -f "${item}" ]]; then
+                base_apk_name="$(basename "${item}")"
+              fi
+            done
+            if [[ -z "${base_apk_name}" ]]; then
+              echo '::error::Baseline arm64-v8a APK was not produced.' >&2
+              exit 1
+            fi
+
+            for spec in \
+              'v8.1a:v8.1,lse,crypto' \
+              'v8.2a:v8.2,lse,crypto' \
+              'v8.5a:v8.5,lse,crypto'; do
+              suffix="${spec%%:*}"
+              goarm64="${spec#*:}"
+              rm -rf dist
+              mkdir -p dist
+              ORG_GRADLE_PROJECT_goarm64="${goarm64}" \
+                run_with_retry "setup-android-${suffix}.log" --arch arm64
+              target_name="${base_apk_name%-android-arm64-v8a.apk}-android-arm64-${suffix}.apk"
+              move_single 'dist/*-android-arm64-v8a.apk' "${staged_dir}/${target_name}"
+            done
+
+            rm -rf dist
+            mkdir -p dist
+            mv "${staged_dir}"/*.apk dist/
+            rm -rf "${staged_dir}"
+            exit 0
           fi
-          for attempt in 1 2; do
-            if run_setup; then
-              exit 0
+
+          if [[ '${{ matrix.platform }}' == 'macos' && '${{ matrix.arch }}' == 'arm64' ]]; then
+            staged_dir='.release-staged'
+            rm -rf "${staged_dir}" dist
+            mkdir -p "${staged_dir}" dist
+
+            unset GOARM64
+            run_setup 'setup-macos-arm64.log'
+            base_dmg=''
+            for dmg in dist/*-macos-arm64.dmg; do
+              if [[ -f "${dmg}" ]]; then
+                base_dmg="$(basename "${dmg}")"
+              fi
+            done
+            if [[ -z "${base_dmg}" ]]; then
+              echo '::error::No baseline macOS arm64 DMG was produced.' >&2
+              exit 1
             fi
-            if [[ "$attempt" -lt 2 ]]; then
-              echo "::warning::Android release setup failed on attempt $attempt; retrying in 20s"
-              sleep 20
+            move_single 'dist/*-macos-arm64.dmg' "${staged_dir}/${base_dmg}"
+
+            rm -rf dist
+            mkdir -p dist
+            GOARM64='v8.5,lse,crypto' run_setup 'setup-macos-arm64-v8.5a.log'
+            move_single 'dist/*-macos-arm64.dmg' \
+              "${staged_dir}/${base_dmg%-macos-arm64.dmg}-macos-arm64-v8.5a.dmg"
+
+            rm -rf dist
+            mkdir -p dist
+            mv "${staged_dir}"/*.dmg dist/
+            rm -rf "${staged_dir}"
+            exit 0
+          fi
+
+          run_setup "setup-${{ matrix.id }}.log"
+
+      - name: Verify Go architecture build settings
+        shell: bash
+        run: |
+          set -euo pipefail
+          tmp_dir="$(mktemp -d)"
+          mounted=''
+          cleanup() {
+            if [[ -n "${mounted}" ]]; then
+              hdiutil detach "${mounted}" -force -quiet >/dev/null 2>&1 || true
             fi
-          done
-          exit 1
+            rm -rf "${tmp_dir}"
+          }
+          trap cleanup EXIT
+
+          find_single() {
+            local pattern="$1"
+            local count=0
+            local found=''
+            for item in ${pattern}; do
+              if [[ -f "${item}" ]]; then
+                found="${item}"
+                count=$((count + 1))
+              fi
+            done
+            if (( count != 1 )); then
+              echo "::error::Expected 1 file matching ${pattern}, found ${count}." >&2
+              exit 1
+            fi
+            printf '%s\n' "${found}"
+          }
+
+          check_go_setting() {
+            local binary="$1"
+            local key="$2"
+            local expected="$3"
+            local info actual
+            info="$(go version -m "${binary}")"
+            actual="$(printf '%s\n' "${info}" | tr -d '\r' | awk -v k="${key}" '$1 == "build" && index($2, k "=") == 1 { sub("^" k "=", "", $2); print $2 }')"
+            echo "$(basename "${binary}"): ${key}=${actual}"
+            case "${expected}" in
+              exact:*)
+                local want="${expected#exact:}"
+                if [[ "${actual}" != "${want}" ]]; then
+                  echo "::error::Expected ${key}=${want} in ${binary}, got '${actual}'" >&2
+                  exit 1
+                fi
+                ;;
+              arm64:*)
+                local want_ver="${expected#arm64:}"
+                case "${actual}" in
+                  "${want_ver},lse,crypto"|"${want_ver},crypto,lse"|"${want_ver},crypto")
+                    ;;
+                  *)
+                    echo "::error::Expected ${key}=${want_ver} with LSE and Crypto in ${binary}, got '${actual}'" >&2
+                    exit 1
+                    ;;
+                esac
+                ;;
+            esac
+          }
+
+          check_android_apk() {
+            local pattern="$1"
+            local entry="$2"
+            local key="$3"
+            local expected="$4"
+            local apk out
+            apk="$(find_single "${pattern}")"
+            out="${tmp_dir}/$(basename "${apk}").so"
+            unzip -p "${apk}" "${entry}" > "${out}"
+            echo "Checking $(basename "${apk}") (${entry})"
+            check_go_setting "${out}" "${key}" "${expected}"
+          }
+
+          check_macos_dmg() {
+            local pattern="$1"
+            local key="$2"
+            local expected="$3"
+            local dmg mnt core
+            dmg="$(find_single "${pattern}")"
+            mnt="${tmp_dir}/mnt-$(basename "${dmg}" .dmg)"
+            mkdir -p "${mnt}"
+            hdiutil attach -readonly -nobrowse -mountpoint "${mnt}" "${dmg}" >/dev/null
+            mounted="${mnt}"
+            core="$(find "${mnt}" -maxdepth 5 -type f -path '*/Contents/MacOS/FlClashCore' -print -quit)"
+            if [[ -z "${core}" ]]; then
+              echo "::error::FlClashCore not found inside ${dmg}" >&2
+              exit 1
+            fi
+            echo "Checking $(basename "${dmg}")"
+            check_go_setting "${core}" "${key}" "${expected}"
+            hdiutil detach "${mounted}" -quiet >/dev/null
+            mounted=''
+          }
+
+          case '${{ matrix.platform }}' in
+            android)
+              check_android_apk 'dist/*-android-arm64-v8a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'exact:v8.0'
+              check_android_apk 'dist/*-android-arm64-v8.1a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.1'
+              check_android_apk 'dist/*-android-arm64-v8.2a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.2'
+              check_android_apk 'dist/*-android-arm64-v8.5a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.5'
+              check_android_apk 'dist/*-android-x86_64.apk' 'lib/x86_64/libclash.so' 'GOAMD64' 'exact:v1'
+              ;;
+            macos)
+              if [[ '${{ matrix.arch }}' == 'arm64' ]]; then
+                check_macos_dmg 'dist/*-macos-arm64.dmg' 'GOARM64' 'exact:v8.0'
+                check_macos_dmg 'dist/*-macos-arm64-v8.5a.dmg' 'GOARM64' 'arm64:v8.5'
+              else
+                check_macos_dmg 'dist/*-macos-amd64.dmg' 'GOAMD64' 'exact:v3'
+              fi
+              ;;
+            linux)
+              check_go_setting 'libclash/linux/FlClashCore' 'GOAMD64' 'exact:v3'
+              ;;
+            windows)
+              check_go_setting 'libclash/windows/FlClashCore.exe' 'GOAMD64' 'exact:v3'
+              ;;
+          esac
 
       - name: Validate Android release identity
         if: matrix.platform == 'android'
@@ -552,7 +774,14 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if ! compgen -G "dist/*macos-${{ matrix.arch }}.dmg" > /dev/null; then
+          if [[ '${{ matrix.arch }}' == 'arm64' ]]; then
+            for pattern in 'dist/*macos-arm64.dmg' 'dist/*macos-arm64-v8.5a.dmg'; do
+              if ! compgen -G "${pattern}" > /dev/null; then
+                echo "::error::Missing macOS artifact matching ${pattern}"
+                exit 1
+              fi
+            done
+          elif ! compgen -G "dist/*macos-${{ matrix.arch }}.dmg" > /dev/null; then
             echo "::error::Missing macOS ${{ matrix.arch }} DMG artifact in dist/"
             exit 1
           fi
@@ -627,7 +856,7 @@ jobs:
         with:
           name: diagnostics-${{ matrix.id }}
           path: |
-            setup-${{ matrix.id }}.log
+            setup-${{ matrix.id }}*.log
             .dart_tool/setup_build_cache/hook.log
             .dart_tool/setup_build_cache/hook.log.1
             build/macos/**/Logs/Build/*.xcactivitylog
@@ -668,35 +897,40 @@ jobs:
           set -euo pipefail
           release_tmp='.release-info.tmp.json'
           assets_tmp='.release-assets.tmp.json'
+          missing_tmp='.release-missing-count.tmp'
           notes_tmp='.release-notes.tmp.md'
           sums_tmp='SHA256SUMS'
           dl_tmp='.sum-downloads.tmp'
-          trap 'rm -rf "$release_tmp" "$assets_tmp" "$notes_tmp" "$sums_tmp" "$dl_tmp"' EXIT
+          trap 'rm -rf "$release_tmp" "$assets_tmp" "$missing_tmp" "$notes_tmp" "$sums_tmp" "$dl_tmp"' EXIT
 
           if ! gh api "repos/${REPO}/releases/tags/${TAG}" > "$release_tmp" 2>/dev/null; then
             echo "Release ${TAG} does not exist yet; nothing to finalize."
             exit 0
           fi
 
-          python3 - "$release_tmp" "$assets_tmp" "$sums_tmp" "$dl_tmp" <<'PY'
+          python3 - "$release_tmp" "$assets_tmp" "$missing_tmp" "$sums_tmp" "$dl_tmp" <<'PY'
           import hashlib
           import json
           import os
           import subprocess
           import sys
 
-          release_path, assets_path, sums_path, dl_dir = sys.argv[1:5]
+          release_path, assets_path, missing_path, sums_path, dl_dir = sys.argv[1:6]
           version = os.environ['VERSION']
           tag = os.environ['TAG']
           repo = os.environ['REPO']
 
           expected = [
               f'FlClash-{version}-android-arm64-v8a.apk',
+              f'FlClash-{version}-android-arm64-v8.1a.apk',
+              f'FlClash-{version}-android-arm64-v8.2a.apk',
+              f'FlClash-{version}-android-arm64-v8.5a.apk',
               f'FlClash-{version}-android-armeabi-v7a.apk',
               f'FlClash-{version}-android-x86_64.apk',
               f'FlClash-{version}-windows-amd64-setup.exe',
               f'FlClash-{version}-windows-amd64.zip',
               f'FlClash-{version}-macos-arm64.dmg',
+              f'FlClash-{version}-macos-arm64-v8.5a.dmg',
               f'FlClash-{version}-macos-amd64.dmg',
               f'FlClash-{version}-linux-amd64.AppImage',
               f'FlClash-{version}-linux-amd64.deb',
@@ -713,6 +947,8 @@ jobs:
           missing = [name for name in expected if name not in assets_by_name]
           with open(assets_path, 'w', encoding='utf-8') as f:
               json.dump(present, f)
+          with open(missing_path, 'w', encoding='utf-8') as f:
+              f.write(str(len(missing)))
 
           lines = []
           for name in sorted(present):
@@ -756,30 +992,7 @@ jobs:
           fi
 
           python3 .github/scripts/generate_release_notes.py "$TAG" "$IS_STABLE" "$notes_tmp" --assets-json "$assets_tmp"
-
-          missing_count="$(python3 - "$assets_tmp" <<'PY'
-          import json
-          import os
-          import sys
-
-          version = os.environ['VERSION']
-          expected = {
-              f'FlClash-{version}-android-arm64-v8a.apk',
-              f'FlClash-{version}-android-armeabi-v7a.apk',
-              f'FlClash-{version}-android-x86_64.apk',
-              f'FlClash-{version}-windows-amd64-setup.exe',
-              f'FlClash-{version}-windows-amd64.zip',
-              f'FlClash-{version}-macos-arm64.dmg',
-              f'FlClash-{version}-macos-amd64.dmg',
-              f'FlClash-{version}-linux-amd64.AppImage',
-              f'FlClash-{version}-linux-amd64.deb',
-              f'FlClash-{version}-linux-amd64.rpm',
-          }
-          with open(sys.argv[1], 'r', encoding='utf-8') as f:
-              present = set(json.load(f))
-          print(len(expected - present))
-          PY
-          )"
+          missing_count="$(cat "$missing_tmp")"
 
           make_latest='false'
           prerelease='true'
