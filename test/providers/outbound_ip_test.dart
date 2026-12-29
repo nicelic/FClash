@@ -212,7 +212,7 @@ void main() {
         }
         return OutboundIpResult(
           url: url,
-          body: '{"ip":"203.0.113.6","country":"TW"}',
+          body: '{"ip":"203.0.113.6","country_code":"TW","success":true}',
           chains: const ['HK-01'],
           coreEpoch: 1,
           picksVersion: 1,

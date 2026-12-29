@@ -552,12 +552,12 @@ void main() {
         expect(liveParams(config), liveParams(defaultClashConfig));
         expect(config.setupOnly, isNot(defaultClashConfig.setupOnly));
       }
-      final encoded = defaultClashConfig
-          .copyWith(directIpVersion: IpVersion.ipv4Prefer)
-          .toJson();
-      expect(encoded['direct-ip-version'], 'ipv4-prefer');
+      final config = defaultClashConfig.copyWith(
+        directIpVersion: IpVersion.ipv4Prefer,
+      );
+      expect(config.toJson()['direct-ip-version'], 'ipv4-prefer');
       expect(
-        PatchClashConfig.fromJson(encoded).directIpVersion,
+        roundTrip(config.toJson, PatchClashConfig.fromJson).directIpVersion,
         IpVersion.ipv4Prefer,
       );
     });

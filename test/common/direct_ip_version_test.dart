@@ -11,7 +11,7 @@ void main() {
   group('parseRawRuleFields', () {
     test('parses standard, match, sub-rule, and comma payload rules', () {
       final standard = parseRawRuleFields('GEOIP,CN,DIRECT,no-resolve');
-      expect(standard, isNotNull);
+      expect(standard, isA<RawRuleFields>());
       expect(standard!.target, 'DIRECT');
       expect(
         standard.rebuildWithTarget('DIRECT-V4'),
