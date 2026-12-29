@@ -769,6 +769,21 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "dialerProxyLoopStopped": m31,
     "direct": MessageLookupByLibrary.simpleMessage("ダイレクト"),
+    "directIpVersion": MessageLookupByLibrary.simpleMessage("直接接続トラフィック"),
+    "directIpVersionDesc": MessageLookupByLibrary.simpleMessage(
+      "元のプロファイルを変更せず、ルールとプロキシグループ内の直接接続に IP バージョン指定のアウトバウンドを適用します（手動・自動更新時も自動で再適用）。グローバル直接接続モード、プロキシサーバーの名前解決、DNS 上流クエリは対象外です。v4のみ/v6のみ はもう一方のスタックの直接接続を遮断します。",
+    ),
+    "directIpVersionIpv4Only": MessageLookupByLibrary.simpleMessage("v4のみ"),
+    "directIpVersionIpv4Prefer": MessageLookupByLibrary.simpleMessage("v4優先"),
+    "directIpVersionIpv6OffOnlyV6Hint": MessageLookupByLibrary.simpleMessage(
+      "注意：トップレベルの IPv6 がオフのため、v6のみ では直接接続の名前解決に失敗します。",
+    ),
+    "directIpVersionIpv6OffPreferV6Hint": MessageLookupByLibrary.simpleMessage(
+      "ヒント：トップレベルの IPv6 がオフのため、v6優先 はそのまま IPv4 にフォールバックします。",
+    ),
+    "directIpVersionIpv6Only": MessageLookupByLibrary.simpleMessage("v6のみ"),
+    "directIpVersionIpv6Prefer": MessageLookupByLibrary.simpleMessage("v6優先"),
+    "directIpVersionShort": MessageLookupByLibrary.simpleMessage("直接"),
     "disableIcmpForwarding": MessageLookupByLibrary.simpleMessage(
       "ICMP 転送を無効化",
     ),
@@ -854,7 +869,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "オフにしても外部 IP の 53 番ポートへのクエリのみ横取りを停止し、TUN 自身の仮想 DNS は引き続きコアが処理します。",
     ),
     "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
-      "IPv6 トラフィックをブロックするかどうかを管理します。Fake-IP とプロキシルーティングでは引き継げません。",
+      "受信 DNS が AAAA / Fake-IP v6 を返すかどうかのみを制御します。コアの DIRECT 送信によるドメインの内部デュアルスタック IPv6 名前解決は防げません。",
     ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNSモード"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
@@ -1190,7 +1205,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("住宅"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP バージョン"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "オフにすると IPv6 トラフィックが直接接続になります。",
+      "コア自身の IPv6 名前解決と制御を管理します。オフにすると DNS-V6 も強制的に無効になりますが、DNS をバイパスする IPv6 リテラル通信は直接接続される場合があります。",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "IPv6 を有効にすると、VPN で IPv6 インバウンドを許可します。",

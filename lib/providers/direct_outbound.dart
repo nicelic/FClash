@@ -6,7 +6,8 @@ final activeDirectOutboundProvider =
       ActiveDirectOutboundStore.new,
     );
 
-class ActiveDirectOutboundStore extends Notifier<ActiveDirectOutboundSnapshot?> {
+class ActiveDirectOutboundStore
+    extends Notifier<ActiveDirectOutboundSnapshot?> {
   @override
   ActiveDirectOutboundSnapshot? build() => null;
 

@@ -556,7 +556,10 @@ void main() {
           .copyWith(directIpVersion: IpVersion.ipv4Prefer)
           .toJson();
       expect(encoded['direct-ip-version'], 'ipv4-prefer');
-      expect(PatchClashConfig.fromJson(encoded).directIpVersion, IpVersion.ipv4Prefer);
+      expect(
+        PatchClashConfig.fromJson(encoded).directIpVersion,
+        IpVersion.ipv4Prefer,
+      );
     });
   });
 

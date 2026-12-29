@@ -189,7 +189,10 @@ void main() {
     expect(find.byType(DirectIpVersionItem), findsOneWidget);
     expect(find.text(currentAppLocalizations.ipv6Desc), findsOneWidget);
     expect(find.text(currentAppLocalizations.dnsIpv6Desc), findsOneWidget);
-    expect(find.text(currentAppLocalizations.directIpVersionDesc), findsOneWidget);
+    expect(
+      find.text(currentAppLocalizations.directIpVersionDesc),
+      findsOneWidget,
+    );
     expect(find.byType(Ipv6Item), findsNothing);
     expect(find.text(currentAppLocalizations.ipv6InboundDesc), findsNothing);
 
@@ -231,7 +234,9 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(
-      find.textContaining(currentAppLocalizations.directIpVersionIpv6OffOnlyV6Hint),
+      find.textContaining(
+        currentAppLocalizations.directIpVersionIpv6OffOnlyV6Hint,
+      ),
       findsOneWidget,
     );
 

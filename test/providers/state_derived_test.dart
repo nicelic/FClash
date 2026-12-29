@@ -1103,14 +1103,14 @@ void main() {
             ),
           );
 
-      expect(
-        container.read(sharedStateProvider).setupParams?.selectedMap,
-        {'Domestic': 'DIRECT-V4-PREFER', 'GLOBAL': 'DIRECT'},
-      );
-      expect(
-        container.read(currentProfileProvider)?.selectedMap,
-        {'Domestic': 'DIRECT', 'GLOBAL': 'DIRECT'},
-      );
+      expect(container.read(sharedStateProvider).setupParams?.selectedMap, {
+        'Domestic': 'DIRECT-V4-PREFER',
+        'GLOBAL': 'DIRECT',
+      });
+      expect(container.read(currentProfileProvider)?.selectedMap, {
+        'Domestic': 'DIRECT',
+        'GLOBAL': 'DIRECT',
+      });
     },
   );
 }

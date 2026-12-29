@@ -864,6 +864,10 @@ _PatchClashConfig _$PatchClashConfigFromJson(Map<String, dynamic> json) =>
           LogLevel.error,
       ipv6: json['ipv6'] as bool?,
       dnsIpv6: json['dns-ipv6'] as bool?,
+      directIpVersion: $enumDecodeNullable(
+        _$IpVersionEnumMap,
+        json['direct-ip-version'],
+      ),
       findProcessMode:
           $enumDecodeNullable(
             _$FindProcessModeEnumMap,
@@ -931,6 +935,7 @@ Map<String, dynamic> _$PatchClashConfigToJson(_PatchClashConfig instance) =>
       'log-level': _$LogLevelEnumMap[instance.logLevel]!,
       'ipv6': instance.ipv6,
       'dns-ipv6': instance.dnsIpv6,
+      'direct-ip-version': _$IpVersionEnumMap[instance.directIpVersion],
       'find-process-mode': _$FindProcessModeEnumMap[instance.findProcessMode]!,
       'interface-name-mode':
           _$InterfaceNameModeEnumMap[instance.interfaceNameMode]!,

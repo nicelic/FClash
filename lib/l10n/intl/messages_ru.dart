@@ -913,6 +913,29 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "dialerProxyLoopStopped": m31,
     "direct": MessageLookupByLibrary.simpleMessage("Прямой"),
+    "directIpVersion": MessageLookupByLibrary.simpleMessage("Прямой трафик"),
+    "directIpVersionDesc": MessageLookupByLibrary.simpleMessage(
+      "Добавляет отдельный исходящий DIRECT с выбранной версией IP для правил и групп без изменения исходного профиля (автоматически применяется при ручном и автообновлении). Не затрагивает глобальный режим direct, адреса прокси-серверов и запросы к вышестоящим DNS; «только v4» / «только v6» блокирует прямые соединения по другому стеку.",
+    ),
+    "directIpVersionIpv4Only": MessageLookupByLibrary.simpleMessage(
+      "только v4",
+    ),
+    "directIpVersionIpv4Prefer": MessageLookupByLibrary.simpleMessage(
+      "v4 приорит.",
+    ),
+    "directIpVersionIpv6OffOnlyV6Hint": MessageLookupByLibrary.simpleMessage(
+      "Внимание: верхнеуровневый IPv6 выключен, поэтому «только v6» сломает разрешение прямых доменов.",
+    ),
+    "directIpVersionIpv6OffPreferV6Hint": MessageLookupByLibrary.simpleMessage(
+      "Подсказка: верхнеуровневый IPv6 выключен, поэтому «v6 приорит.» сразу переходит на IPv4.",
+    ),
+    "directIpVersionIpv6Only": MessageLookupByLibrary.simpleMessage(
+      "только v6",
+    ),
+    "directIpVersionIpv6Prefer": MessageLookupByLibrary.simpleMessage(
+      "v6 приорит.",
+    ),
+    "directIpVersionShort": MessageLookupByLibrary.simpleMessage("Прямой"),
     "disableIcmpForwarding": MessageLookupByLibrary.simpleMessage(
       "Отключить пересылку ICMP",
     ),
@@ -1020,7 +1043,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Отключение прекращает перехват только запросов на порт 53 к внешним IP; виртуальный DNS TUN по-прежнему обрабатывается ядром.",
     ),
     "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
-      "Управляет блокировкой трафика IPv6; Fake-IP с прокси-маршрутизацией не может его перехватить.",
+      "Управляет только тем, возвращает ли входящий DNS записи AAAA / Fake-IP v6; не останавливает внутреннее двухстековое разрешение IPv6 для доменов при исходящем подключении DIRECT.",
     ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("Режим DNS"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
@@ -1427,7 +1450,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("Домашний"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("Версия IP"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "При выключении трафик IPv6 пойдёт напрямую.",
+      "Управляет разрешением и обработкой IPv6 в ядре; при выключении DNS-V6 также принудительно отключается, но трафик по IPv6-адресу в обход DNS может идти напрямую.",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "При включённом IPv6 VPN принимает входящий IPv6.",

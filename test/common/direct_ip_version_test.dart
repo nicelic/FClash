@@ -13,7 +13,10 @@ void main() {
       final standard = parseRawRuleFields('GEOIP,CN,DIRECT,no-resolve');
       expect(standard, isNotNull);
       expect(standard!.target, 'DIRECT');
-      expect(standard.rebuildWithTarget('DIRECT-V4'), 'GEOIP,CN,DIRECT-V4,no-resolve');
+      expect(
+        standard.rebuildWithTarget('DIRECT-V4'),
+        'GEOIP,CN,DIRECT-V4,no-resolve',
+      );
 
       final match = parseRawRuleFields('MATCH,DIRECT');
       expect(match, isNotNull);
@@ -79,10 +82,7 @@ void main() {
           'DOMAIN,other.com,direct',
         ],
         'sub-rules': {
-          'sub-direct': [
-            'DOMAIN,inside.cn,DIRECT',
-            'DOMAIN,proxy.com,NodeA',
-          ],
+          'sub-direct': ['DOMAIN,inside.cn,DIRECT', 'DOMAIN,proxy.com,NodeA'],
         },
       };
 
@@ -99,119 +99,122 @@ void main() {
         'DOMAIN,other.com,direct',
         'MATCH,DIRECT-V4-PREFER',
       ]);
-      expect(
-        (result.config['sub-rules'] as Map)['sub-direct'],
-        [
-          'DOMAIN,inside.cn,DIRECT-V4-PREFER',
-          'DOMAIN,proxy.com,NodeA',
-        ],
-      );
-      expect(
-        (result.config['proxies'] as List).last,
-        {
-          'name': 'DIRECT-V4-PREFER',
-          'type': 'direct',
-          'ip-version': 'ipv4-prefer',
-        },
-      );
+      expect((result.config['sub-rules'] as Map)['sub-direct'], [
+        'DOMAIN,inside.cn,DIRECT-V4-PREFER',
+        'DOMAIN,proxy.com,NodeA',
+      ]);
+      expect((result.config['proxies'] as List).last, {
+        'name': 'DIRECT-V4-PREFER',
+        'type': 'direct',
+        'ip-version': 'ipv4-prefer',
+      });
     });
 
-    test('handles name collisions across proxies, groups, sub-rules, providers', () {
-      final raw = <String, dynamic>{
-        'proxies': [
-          {'name': 'DIRECT-V4', 'type': 'ss'},
-        ],
-        'proxy-groups': [
-          {'name': 'DIRECT-V4_2', 'type': 'select', 'proxies': ['DIRECT']},
-        ],
-        'sub-rules': {'DIRECT-V4_3': <String>[]},
-        'proxy-providers': {'DIRECT-V4_4': <String, dynamic>{}},
-        'rules': ['MATCH,DIRECT'],
-      };
+    test(
+      'handles name collisions across proxies, groups, sub-rules, providers',
+      () {
+        final raw = <String, dynamic>{
+          'proxies': [
+            {'name': 'DIRECT-V4', 'type': 'ss'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'DIRECT-V4_2',
+              'type': 'select',
+              'proxies': ['DIRECT'],
+            },
+          ],
+          'sub-rules': {'DIRECT-V4_3': <String>[]},
+          'proxy-providers': {'DIRECT-V4_4': <String, dynamic>{}},
+          'rules': ['MATCH,DIRECT'],
+        };
 
-      final result = applyDirectIpVersion(raw, IpVersion.ipv4);
-      expect(result.outboundName, 'DIRECT-V4_5');
-      expect(result.config['rules'], ['MATCH,DIRECT-V4_5']);
-      expect(result.rewrittenGroups, {'DIRECT-V4_2'});
-    });
+        final result = applyDirectIpVersion(raw, IpVersion.ipv4);
+        expect(result.outboundName, 'DIRECT-V4_5');
+        expect(result.config['rules'], ['MATCH,DIRECT-V4_5']);
+        expect(result.rewrittenGroups, {'DIRECT-V4_2'});
+      },
+    );
 
-    test('excludes injected outbound from include-all groups and expands hybrid groups', () {
-      final raw = <String, dynamic>{
-        'proxies': [
-          {'name': 'HK-01', 'type': 'ss'},
-          {'name': 'US-01', 'type': 'ss'},
-          {'name': 'PassNode', 'type': 'pass'},
-        ],
-        'proxy-groups': [
-          {
-            'name': 'Auto',
-            'type': 'url-test',
-            'include-all': true,
-            'exclude-filter': 'expired',
-          },
-          {
-            'name': 'Hybrid',
-            'type': 'select',
-            'proxies': ['DIRECT'],
-            'include-all': true,
-            'filter': '(?i)(?s)hk',
-          },
-          {
-            'name': 'Domestic',
-            'type': 'select',
-            'proxies': ['DIRECT', 'HK-01', 'DIRECT'],
-            'empty-fallback': 'DIRECT',
-          },
-          {
-            'name': 'GLOBAL',
-            'type': 'select',
-            'include-all': true,
-          },
-        ],
-        'rules': ['MATCH,Domestic'],
-      };
+    test(
+      'excludes injected outbound from include-all groups and expands hybrid groups',
+      () {
+        final raw = <String, dynamic>{
+          'proxies': [
+            {'name': 'HK-01', 'type': 'ss'},
+            {'name': 'US-01', 'type': 'ss'},
+            {'name': 'PassNode', 'type': 'pass'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'Auto',
+              'type': 'url-test',
+              'include-all': true,
+              'exclude-filter': 'expired',
+            },
+            {
+              'name': 'Hybrid',
+              'type': 'select',
+              'proxies': ['DIRECT'],
+              'include-all': true,
+              'filter': '(?i)(?s)hk',
+            },
+            {
+              'name': 'Domestic',
+              'type': 'select',
+              'proxies': ['DIRECT', 'HK-01', 'DIRECT'],
+              'empty-fallback': 'DIRECT',
+            },
+            {'name': 'GLOBAL', 'type': 'select', 'include-all': true},
+          ],
+          'rules': ['MATCH,Domestic'],
+        };
 
-      final result = applyDirectIpVersion(raw, IpVersion.ipv6Prefer);
-      final name = result.outboundName!;
-      final groups = (result.config['proxy-groups'] as List)
-          .cast<Map<String, dynamic>>();
+        final result = applyDirectIpVersion(raw, IpVersion.ipv6Prefer);
+        final name = result.outboundName!;
+        final groups = (result.config['proxy-groups'] as List)
+            .cast<Map<String, dynamic>>();
 
-      expect(groups[0]['exclude-filter'], 'expired`^$name\$');
-      expect(groups[1]['include-all'], isFalse);
-      expect(groups[1]['include-all-providers'], isTrue);
-      expect(groups[1]['proxies'], [name, 'HK-01']);
-      expect(groups[1]['exclude-filter'], isNull);
+        expect(groups[0]['exclude-filter'], 'expired`^$name\$');
+        expect(groups[1]['include-all'], isFalse);
+        expect(groups[1]['include-all-providers'], isTrue);
+        expect(groups[1]['proxies'], [name, 'HK-01']);
+        expect(groups[1]['exclude-filter'], isNull);
 
-      expect(groups[2]['proxies'], [name, 'HK-01']);
-      expect(groups[2]['empty-fallback'], name);
+        expect(groups[2]['proxies'], [name, 'HK-01']);
+        expect(groups[2]['empty-fallback'], name);
 
-      expect(groups[3]['exclude-filter'], isNull);
-      expect(result.rewrittenGroups, {'Hybrid', 'Domestic'});
-    });
+        expect(groups[3]['exclude-filter'], isNull);
+        expect(result.rewrittenGroups, {'Hybrid', 'Domestic'});
+      },
+    );
 
-    test('keeps hybrid group safe when filter regex cannot compile in Dart', () {
-      final raw = <String, dynamic>{
-        'proxies': [
-          {'name': 'HK-01', 'type': 'ss'},
-        ],
-        'proxy-groups': [
-          {
-            'name': 'ComplexHybrid',
-            'type': 'select',
-            'proxies': ['DIRECT'],
-            'include-all-proxies': true,
-            'filter': '(?<unclosed',
-          },
-        ],
-        'rules': ['MATCH,DIRECT'],
-      };
+    test(
+      'keeps hybrid group safe when filter regex cannot compile in Dart',
+      () {
+        final raw = <String, dynamic>{
+          'proxies': [
+            {'name': 'HK-01', 'type': 'ss'},
+          ],
+          'proxy-groups': [
+            {
+              'name': 'ComplexHybrid',
+              'type': 'select',
+              'proxies': ['DIRECT'],
+              'include-all-proxies': true,
+              'filter': '(?<unclosed',
+            },
+          ],
+          'rules': ['MATCH,DIRECT'],
+        };
 
-      final result = applyDirectIpVersion(raw, IpVersion.ipv4);
-      final group = (result.config['proxy-groups'] as List).single as Map;
-      expect(group['proxies'], ['DIRECT']);
-      expect(group['include-all-proxies'], isTrue);
-      expect(result.rewrittenGroups, isEmpty);
-    });
+        final result = applyDirectIpVersion(raw, IpVersion.ipv4);
+        final group = (result.config['proxy-groups'] as List).single as Map;
+        expect(group['proxies'], ['DIRECT']);
+        expect(group['include-all-proxies'], isTrue);
+        expect(result.rewrittenGroups, isEmpty);
+      },
+    );
 
     test('does not mutate input config or duplicate MATCH', () {
       final raw = <String, dynamic>{
@@ -266,69 +269,72 @@ void main() {
     });
   });
 
-  test('makeRealProfileWithAccessTask applies directIpVersion after access rules', () async {
-    final result = await makeRealProfileWithAccessTask(
-      MakeRealProfileState(
-        profilesPath: '/tmp/profiles',
-        profileId: 3,
-        rawConfig: {
-          'proxies': [
-            {'name': 'HK-01', 'type': 'ss', 'server': '1.2.3.4', 'port': 443},
-          ],
-          'proxy-groups': [
-            {
-              'name': 'Proxy',
-              'type': 'select',
-              'proxies': ['HK-01', 'DIRECT'],
-            },
-            {
-              'name': 'Auto',
-              'type': 'url-test',
-              'include-all': true,
-            },
-          ],
-          'rules': ['GEOIP,CN,DIRECT', 'MATCH,Proxy'],
-        },
-        realPatchConfig: defaultClashConfig.copyWith(
-          directIpVersion: IpVersion.ipv4Prefer,
-        ),
-        overrides: const ProfileOverrides(),
-        appendSystemDns: false,
-        proxyGroups: const [],
-        rules: const [],
-        addedRules: const [],
-        defaultUA: 'FClash-Test',
-        appAccessControlConfig: const AppAccessControlConfig(
-          enable: true,
-          rulesByPlatform: {
-            'android': [
-              AppAccessRule(
-                id: 'com.example.direct',
-                action: AppAccessAction.direct,
-                matchType: AppAccessMatchType.processName,
-                processName: 'com.example.direct',
-              ),
+  test(
+    'makeRealProfileWithAccessTask applies directIpVersion after access rules',
+    () async {
+      final result = await makeRealProfileWithAccessTask(
+        MakeRealProfileState(
+          profilesPath: '/tmp/profiles',
+          profileId: 3,
+          rawConfig: {
+            'proxies': [
+              {'name': 'HK-01', 'type': 'ss', 'server': '1.2.3.4', 'port': 443},
             ],
+            'proxy-groups': [
+              {
+                'name': 'Proxy',
+                'type': 'select',
+                'proxies': ['HK-01', 'DIRECT'],
+              },
+              {'name': 'Auto', 'type': 'url-test', 'include-all': true},
+            ],
+            'rules': ['GEOIP,CN,DIRECT', 'MATCH,Proxy'],
           },
+          realPatchConfig: defaultClashConfig.copyWith(
+            directIpVersion: IpVersion.ipv4Prefer,
+          ),
+          overrides: const ProfileOverrides(),
+          appendSystemDns: false,
+          proxyGroups: const [],
+          rules: const [],
+          addedRules: const [],
+          defaultUA: 'FClash-Test',
+          appAccessControlConfig: const AppAccessControlConfig(
+            enable: true,
+            rulesByPlatform: {
+              'android': [
+                AppAccessRule(
+                  id: 'com.example.direct',
+                  action: AppAccessAction.direct,
+                  matchType: AppAccessMatchType.processName,
+                  processName: 'com.example.direct',
+                ),
+              ],
+            },
+          ),
+          accessControlPlatformKey: 'android',
         ),
-        accessControlPlatformKey: 'android',
-      ),
-    );
+      );
 
-    final parsed = loadYaml(result.yaml) as YamlMap;
-    final rules = (parsed['rules'] as YamlList).cast<String>();
-    expect(result.directOutbound, isNotNull);
-    expect(result.directOutbound!.profileId, 3);
-    expect(result.directOutbound!.outboundName, 'DIRECT-V4-PREFER');
-    expect(result.directOutbound!.rewrittenGroups, {'Proxy'});
-    expect(
-      rules.any((rule) => rule.contains('com.example.direct') && rule.endsWith(',DIRECT-V4-PREFER')),
-      isTrue,
-    );
-    expect(rules.contains('GEOIP,CN,DIRECT-V4-PREFER'), isTrue);
-    expect(rules.contains('MATCH,Proxy'), isTrue);
-    final groups = (parsed['proxy-groups'] as YamlList).cast<YamlMap>();
-    final auto = groups.firstWhere((group) => group['name'] == 'Auto');
-    expect(auto['exclude-filter'], '^DIRECT-V4-PREFER\$');
-  });
+      final parsed = loadYaml(result.yaml) as YamlMap;
+      final rules = (parsed['rules'] as YamlList).cast<String>();
+      expect(result.directOutbound, isNotNull);
+      expect(result.directOutbound!.profileId, 3);
+      expect(result.directOutbound!.outboundName, 'DIRECT-V4-PREFER');
+      expect(result.directOutbound!.rewrittenGroups, {'Proxy'});
+      expect(
+        rules.any(
+          (rule) =>
+              rule.contains('com.example.direct') &&
+              rule.endsWith(',DIRECT-V4-PREFER'),
+        ),
+        isTrue,
+      );
+      expect(rules.contains('GEOIP,CN,DIRECT-V4-PREFER'), isTrue);
+      expect(rules.contains('MATCH,Proxy'), isTrue);
+      final groups = (parsed['proxy-groups'] as YamlList).cast<YamlMap>();
+      final auto = groups.firstWhere((group) => group['name'] == 'Auto');
+      expect(auto['exclude-filter'], '^DIRECT-V4-PREFER\$');
+    },
+  );
 }

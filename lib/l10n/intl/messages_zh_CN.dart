@@ -723,6 +723,21 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "dialerProxyLoopStopped": m31,
     "direct": MessageLookupByLibrary.simpleMessage("直连"),
+    "directIpVersion": MessageLookupByLibrary.simpleMessage("直连流量"),
+    "directIpVersionDesc": MessageLookupByLibrary.simpleMessage(
+      "为规则与策略组中的直连流量注入自定义 IP 版本出站（不修改原始订阅，订阅手动/自动更新会自动生效）。不含全局直连模式、节点域名连接与 DNS 上游查询；仅v4/仅v6 会阻断另一协议栈的直连连接。",
+    ),
+    "directIpVersionIpv4Only": MessageLookupByLibrary.simpleMessage("仅v4"),
+    "directIpVersionIpv4Prefer": MessageLookupByLibrary.simpleMessage("v4优先"),
+    "directIpVersionIpv6OffOnlyV6Hint": MessageLookupByLibrary.simpleMessage(
+      "注意：顶层 IPv6 已关闭，当前“仅v6”会导致直连域名解析失败。",
+    ),
+    "directIpVersionIpv6OffPreferV6Hint": MessageLookupByLibrary.simpleMessage(
+      "提示：顶层 IPv6 已关闭，当前“v6优先”会直接退回 IPv4。",
+    ),
+    "directIpVersionIpv6Only": MessageLookupByLibrary.simpleMessage("仅v6"),
+    "directIpVersionIpv6Prefer": MessageLookupByLibrary.simpleMessage("v6优先"),
+    "directIpVersionShort": MessageLookupByLibrary.simpleMessage("直连"),
     "disableIcmpForwarding": MessageLookupByLibrary.simpleMessage("禁用ICMP转发"),
     "disableIcmpForwardingDesc": MessageLookupByLibrary.simpleMessage(
       "禁用 ICMP 转发后由虚拟网卡直接应答 ping，ping 将不再显示真实延迟。",
@@ -796,7 +811,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "关闭后仅不再接管发往外部 IP 的 53 端口查询，虚拟网卡自身 DNS 仍由核心接管。",
     ),
     "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
-      "管理是否封禁v6流量，fakeip+代理路由无法接管",
+      "只控制入站 DNS 是否返回 AAAA / Fake-IP v6；不会阻止内核 DIRECT 出站对域名的内部双栈 IPv6 解析。",
     ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS模式"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
@@ -1093,7 +1108,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeMobile": MessageLookupByLibrary.simpleMessage("移动网络"),
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("住宅"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP 版本"),
-    "ipv6Desc": MessageLookupByLibrary.simpleMessage("关闭会导致v6流量直连出去"),
+    "ipv6Desc": MessageLookupByLibrary.simpleMessage(
+      "控制内核自身 IPv6 解析与接管；关闭后 DNS-V6 也会被强制无效，但绕过 DNS 的字面量 IPv6 流量可能直连。",
+    ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "开启 IPv6 后，VPN 允许 IPv6 入站。",
     ),

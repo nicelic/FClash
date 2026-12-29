@@ -1225,20 +1225,20 @@ class AppLocalizations {
     );
   }
 
-  /// `Turning this off causes IPv6 traffic to go direct.`
+  /// `Controls IPv6 resolution and handling in the core; turning this off also forces DNS-V6 off, though literal IPv6 traffic bypassing DNS may go direct.`
   String get ipv6Desc {
     return Intl.message(
-      'Turning this off causes IPv6 traffic to go direct.',
+      'Controls IPv6 resolution and handling in the core; turning this off also forces DNS-V6 off, though literal IPv6 traffic bypassing DNS may go direct.',
       name: 'ipv6Desc',
       desc: '',
       args: [],
     );
   }
 
-  /// `Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.`
+  /// `Controls only whether inbound DNS returns AAAA / Fake-IP v6; does not stop internal dual-stack IPv6 resolution for domain traffic on DIRECT outbound.`
   String get dnsIpv6Desc {
     return Intl.message(
-      'Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.',
+      'Controls only whether inbound DNS returns AAAA / Fake-IP v6; does not stop internal dual-stack IPv6 resolution for domain traffic on DIRECT outbound.',
       name: 'dnsIpv6Desc',
       desc: '',
       args: [],
@@ -10256,6 +10256,96 @@ class AppLocalizations {
       name: 'outboundOverrideInvalidInt',
       desc: '',
       args: [max],
+    );
+  }
+
+  /// `Direct traffic`
+  String get directIpVersion {
+    return Intl.message(
+      'Direct traffic',
+      name: 'directIpVersion',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Direct`
+  String get directIpVersionShort {
+    return Intl.message(
+      'Direct',
+      name: 'directIpVersionShort',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `v4 prefer`
+  String get directIpVersionIpv4Prefer {
+    return Intl.message(
+      'v4 prefer',
+      name: 'directIpVersionIpv4Prefer',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `v6 prefer`
+  String get directIpVersionIpv6Prefer {
+    return Intl.message(
+      'v6 prefer',
+      name: 'directIpVersionIpv6Prefer',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `v4 only`
+  String get directIpVersionIpv4Only {
+    return Intl.message(
+      'v4 only',
+      name: 'directIpVersionIpv4Only',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `v6 only`
+  String get directIpVersionIpv6Only {
+    return Intl.message(
+      'v6 only',
+      name: 'directIpVersionIpv6Only',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Injects a custom IP version direct outbound for rules and proxy groups without modifying raw profiles; manual and automatic profile updates re-apply it automatically. Excludes global direct mode, proxy server lookups, and upstream DNS queries; v4 only / v6 only blocks direct connections on the other stack.`
+  String get directIpVersionDesc {
+    return Intl.message(
+      'Injects a custom IP version direct outbound for rules and proxy groups without modifying raw profiles; manual and automatic profile updates re-apply it automatically. Excludes global direct mode, proxy server lookups, and upstream DNS queries; v4 only / v6 only blocks direct connections on the other stack.',
+      name: 'directIpVersionDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Note: Top-level IPv6 is off, so v6 only will fail direct domain lookups.`
+  String get directIpVersionIpv6OffOnlyV6Hint {
+    return Intl.message(
+      'Note: Top-level IPv6 is off, so v6 only will fail direct domain lookups.',
+      name: 'directIpVersionIpv6OffOnlyV6Hint',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Note: Top-level IPv6 is off, so v6 prefer falls back directly to IPv4.`
+  String get directIpVersionIpv6OffPreferV6Hint {
+    return Intl.message(
+      'Note: Top-level IPv6 is off, so v6 prefer falls back directly to IPv4.',
+      name: 'directIpVersionIpv6OffPreferV6Hint',
+      desc: '',
+      args: [],
     );
   }
 }

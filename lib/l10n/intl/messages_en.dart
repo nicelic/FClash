@@ -881,6 +881,25 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "dialerProxyLoopStopped": m31,
     "direct": MessageLookupByLibrary.simpleMessage("Direct"),
+    "directIpVersion": MessageLookupByLibrary.simpleMessage("Direct traffic"),
+    "directIpVersionDesc": MessageLookupByLibrary.simpleMessage(
+      "Injects a custom IP version direct outbound for rules and proxy groups without modifying raw profiles; manual and automatic profile updates re-apply it automatically. Excludes global direct mode, proxy server lookups, and upstream DNS queries; v4 only / v6 only blocks direct connections on the other stack.",
+    ),
+    "directIpVersionIpv4Only": MessageLookupByLibrary.simpleMessage("v4 only"),
+    "directIpVersionIpv4Prefer": MessageLookupByLibrary.simpleMessage(
+      "v4 prefer",
+    ),
+    "directIpVersionIpv6OffOnlyV6Hint": MessageLookupByLibrary.simpleMessage(
+      "Note: Top-level IPv6 is off, so v6 only will fail direct domain lookups.",
+    ),
+    "directIpVersionIpv6OffPreferV6Hint": MessageLookupByLibrary.simpleMessage(
+      "Note: Top-level IPv6 is off, so v6 prefer falls back directly to IPv4.",
+    ),
+    "directIpVersionIpv6Only": MessageLookupByLibrary.simpleMessage("v6 only"),
+    "directIpVersionIpv6Prefer": MessageLookupByLibrary.simpleMessage(
+      "v6 prefer",
+    ),
+    "directIpVersionShort": MessageLookupByLibrary.simpleMessage("Direct"),
     "disableIcmpForwarding": MessageLookupByLibrary.simpleMessage(
       "Disable ICMP forwarding",
     ),
@@ -984,7 +1003,7 @@ class MessageLookup extends MessageLookupByLibrary {
       "Turning this off only stops hijacking port 53 traffic sent to external IPs; the TUN virtual DNS address is still handled by the core.",
     ),
     "dnsIpv6Desc": MessageLookupByLibrary.simpleMessage(
-      "Controls whether IPv6 traffic is blocked; Fake-IP with proxy routing cannot take it over.",
+      "Controls only whether inbound DNS returns AAAA / Fake-IP v6; does not stop internal dual-stack IPv6 resolution for domain traffic on DIRECT outbound.",
     ),
     "dnsMode": MessageLookupByLibrary.simpleMessage("DNS mode"),
     "dnsOverrideDesc": MessageLookupByLibrary.simpleMessage(
@@ -1375,7 +1394,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "ipTypeResidential": MessageLookupByLibrary.simpleMessage("Residential"),
     "ipVersion": MessageLookupByLibrary.simpleMessage("IP version"),
     "ipv6Desc": MessageLookupByLibrary.simpleMessage(
-      "Turning this off causes IPv6 traffic to go direct.",
+      "Controls IPv6 resolution and handling in the core; turning this off also forces DNS-V6 off, though literal IPv6 traffic bypassing DNS may go direct.",
     ),
     "ipv6InboundDesc": MessageLookupByLibrary.simpleMessage(
       "With IPv6 on, the VPN allows IPv6 inbound.",

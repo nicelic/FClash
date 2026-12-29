@@ -122,12 +122,14 @@ void main() {
         ),
       );
       final container = build(proxied: false);
-      container.read(activeDirectOutboundProvider.notifier).setSnapshot(
-        const ActiveDirectOutboundSnapshot(
-          profileId: 1,
-          outboundName: 'DIRECT-V4-PREFER',
-        ),
-      );
+      container
+          .read(activeDirectOutboundProvider.notifier)
+          .setSnapshot(
+            const ActiveDirectOutboundSnapshot(
+              profileId: 1,
+              outboundName: 'DIRECT-V4-PREFER',
+            ),
+          );
 
       container.read(outboundIpProbeProvider.notifier).watch(routedOutbound);
 
