@@ -506,8 +506,11 @@ jobs:
 
           if [[ '${{ matrix.platform }}' == 'macos' && '${{ matrix.arch }}' == 'arm64' ]]; then
             staged_dir='.release-staged'
+            override_file='.dart_tool/flclash_goarm64'
+            trap 'rm -f "${override_file}"' EXIT
             rm -rf "${staged_dir}" dist
-            mkdir -p "${staged_dir}" dist
+            rm -f "${override_file}"
+            mkdir -p "${staged_dir}" dist .dart_tool
 
             unset GOARM64
             run_setup 'setup-macos-arm64.log'
@@ -523,9 +526,11 @@ jobs:
             fi
             move_single 'dist/*-macos-arm64.dmg' "${staged_dir}/${base_dmg}"
 
-            rm -rf dist
+            rm -rf dist libclash/macos
             mkdir -p dist
+            printf '%s\n' 'v8.5,lse,crypto' > "${override_file}"
             GOARM64='v8.5,lse,crypto' run_setup 'setup-macos-arm64-v8.5a.log'
+            rm -f "${override_file}"
             move_single 'dist/*-macos-arm64.dmg' \
               "${staged_dir}/${base_dmg%-macos-arm64.dmg}-macos-arm64-v8.5a.dmg"
 

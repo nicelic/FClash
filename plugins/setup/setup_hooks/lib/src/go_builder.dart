@@ -73,12 +73,23 @@ class GoBuilder {
     );
   }
 
-  Map<String, String> _buildEnvironment(Target target) => {
-    'GOOS': target.goos,
-    'GOARCH': target.goarch,
-    'CGO_ENABLED': '0',
-    if (target.goarch == 'amd64') 'GOAMD64': 'v3',
-  };
+  String? _readGoArm64Override() {
+    final file = File(p.join(rootDir, '.dart_tool', 'flclash_goarm64'));
+    if (!file.existsSync()) return null;
+    final value = file.readAsStringSync().trim();
+    return value.isEmpty ? null : value;
+  }
+
+  Map<String, String> _buildEnvironment(Target target) {
+    final goArm64 = target.goarch == 'arm64' ? _readGoArm64Override() : null;
+    return {
+      'GOOS': target.goos,
+      'GOARCH': target.goarch,
+      'CGO_ENABLED': '0',
+      if (target.goarch == 'amd64') 'GOAMD64': 'v3',
+      if (goArm64 != null) 'GOARM64': goArm64,
+    };
+  }
 
   // Package-level vars in mihomo copy constant.Version during init, so only the
   // linker can set it for every reader.
@@ -146,6 +157,12 @@ class GoBuilder {
       if (File(goWorkSum).existsSync()) inputs.add(goWorkSum);
     }
     inputs.addAll(harnessInputs);
+    if (target.goarch == 'arm64') {
+      final overrideFile = File(
+        p.join(rootDir, '.dart_tool', 'flclash_goarm64'),
+      );
+      if (overrideFile.existsSync()) inputs.add(overrideFile.path);
+    }
 
     builder.addFiles(inputs);
     return builder.finishWithInputs();
