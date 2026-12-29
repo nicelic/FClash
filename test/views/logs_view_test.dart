@@ -201,51 +201,59 @@ void main() {
   testWidgets(
     'defers clearing auto-scroll logs until reclaim delay on tab hide',
     (tester) async {
-    tester.view.physicalSize = const Size(1400, 1000);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    container = ProviderContainer();
-    addTearDown(container.dispose);
-    globalState.container = container;
-    container
-        .read(logsProvider.notifier)
-        .add(const Log(payload: 'log kept', dateTime: '2024-01-01 12:00:00'));
+      tester.view.physicalSize = const Size(1400, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      container = ProviderContainer();
+      addTearDown(container.dispose);
+      globalState.container = container;
+      container
+          .read(logsProvider.notifier)
+          .add(const Log(payload: 'log kept', dateTime: '2024-01-01 12:00:00'));
 
-    Widget buildScoped({required bool isActive, required bool isRouteVisible}) {
-      return UncontrolledProviderScope(
-        container: container,
-        child: TestApp(
-          homeBuilder: (child) => PageActivityScope(
-            isActive: isActive,
-            isRouteVisible: isRouteVisible,
-            child: child,
+      Widget buildScoped({
+        required bool isActive,
+        required bool isRouteVisible,
+      }) {
+        return UncontrolledProviderScope(
+          container: container,
+          child: TestApp(
+            homeBuilder: (child) => PageActivityScope(
+              isActive: isActive,
+              isRouteVisible: isRouteVisible,
+              child: child,
+            ),
+            child: const LogsView(),
           ),
-          child: const LogsView(),
-        ),
+        );
+      }
+
+      await tester.pumpWidget(
+        buildScoped(isActive: true, isRouteVisible: true),
       );
-    }
+      await tester.pump();
+      expect(find.byType(NullStatus), findsNothing);
 
-    await tester.pumpWidget(buildScoped(isActive: true, isRouteVisible: true));
-    await tester.pump();
-    expect(find.byType(NullStatus), findsNothing);
+      await tester.pumpWidget(
+        buildScoped(isActive: false, isRouteVisible: false),
+      );
+      await tester.pump(backgroundReclaimDelay - const Duration(seconds: 1));
+      expect(find.byType(NullStatus), findsNothing);
 
-    await tester.pumpWidget(
-      buildScoped(isActive: false, isRouteVisible: false),
-    );
-    await tester.pump(backgroundReclaimDelay - const Duration(seconds: 1));
-    expect(find.byType(NullStatus), findsNothing);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump();
+      expect(find.byType(NullStatus), findsOneWidget);
 
-    await tester.pump(const Duration(seconds: 1));
-    await tester.pump();
-    expect(find.byType(NullStatus), findsOneWidget);
+      await tester.pumpWidget(
+        buildScoped(isActive: true, isRouteVisible: true),
+      );
+      await tester.pump();
+      expect(find.byType(NullStatus), findsNothing);
+      expect(find.textContaining('log kept'), findsWidgets);
 
-    await tester.pumpWidget(buildScoped(isActive: true, isRouteVisible: true));
-    await tester.pump();
-    expect(find.byType(NullStatus), findsNothing);
-    expect(find.textContaining('log kept'), findsWidgets);
-
-    await tester.pumpWidget(const SizedBox.shrink());
-    await tester.pump(const Duration(milliseconds: 301));
-  });
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 301));
+    },
+  );
 }

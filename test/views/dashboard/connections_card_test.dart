@@ -88,30 +88,35 @@ void main() {
   testWidgets(
     'counts what the Core is holding open every 1s including inactive',
     (tester) async {
-    var count = 2;
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    try {
-      await pumpCard(tester, countReader: () async => count);
-
-      expect(find.text('Live connections'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
-
-      count = 1;
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump();
-      expect(find.text('1'), findsOneWidget);
-
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-      count = 3;
-      await tester.pump(const Duration(seconds: 1));
-      await tester.pump();
-      expect(find.text('3'), findsOneWidget);
-
-      await teardownCard(tester);
-    } finally {
+      var count = 2;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-    }
-  });
+      try {
+        await pumpCard(tester, countReader: () async => count);
+
+        expect(find.text('Live connections'), findsOneWidget);
+        expect(find.text('2'), findsOneWidget);
+
+        count = 1;
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(find.text('1'), findsOneWidget);
+
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.inactive,
+        );
+        count = 3;
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+        expect(find.text('3'), findsOneWidget);
+
+        await teardownCard(tester);
+      } finally {
+        tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        );
+      }
+    },
+  );
 
   testWidgets('a large count is shortened with K and M in any locale', (
     tester,
