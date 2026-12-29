@@ -96,6 +96,7 @@ void main() {
     expect(tester.takeException(), null);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(backgroundReclaimDelay);
   });
 
   testWidgets('a row blocks its own connection and refreshes the list', (
@@ -132,6 +133,7 @@ void main() {
     expect(find.textContaining('host-0.com'), findsNothing);
 
     await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(backgroundReclaimDelay);
   });
 
   testWidgets('ConnectionsView polls only while the page is active', (
