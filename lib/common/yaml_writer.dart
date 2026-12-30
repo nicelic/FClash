@@ -20,8 +20,12 @@ String _sanitizeUtf16(String text) {
       if (unit <= 0xDBFF &&
           i + 1 < text.length &&
           (text.codeUnitAt(i + 1) & 0xFC00) == 0xDC00) {
-        out?.writeCharCode(unit);
-        out?.writeCharCode(text.codeUnitAt(++i));
+        final low = text.codeUnitAt(++i);
+        if (out != null) {
+          out
+            ..writeCharCode(unit)
+            ..writeCharCode(low);
+        }
         continue;
       }
       out ??= StringBuffer(text.substring(0, i));

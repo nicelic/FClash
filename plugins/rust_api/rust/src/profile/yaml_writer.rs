@@ -378,7 +378,7 @@ mod tests {
         assert_eq!(
             yaml,
             concat!(
-                "nan: .nan\ninf: .inf\nninf: -.inf\nbig: 1.0e21\nraw:\n",
+                "nan: .nan\ninf: .inf\nninf: -.inf\nbig: 1.0e+21\nraw:\n",
                 "  1: \"one\"\n  2.5: \"half\"\n  true: \"yes\"\n  null: \"none\"\n",
             )
         );

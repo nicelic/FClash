@@ -271,8 +271,9 @@ void main() {
     expect(find.text('Confirm'), findsNothing);
   });
 
-  testWidgets('a large set is matched off the UI isolate without an empty '
-      'state first', (tester) async {
+  testWidgets('a large set is matched via Rust without an empty state', (
+    tester,
+  ) async {
     final many = IconSet(
       id: 3,
       name: 'Many',
@@ -287,19 +288,7 @@ void main() {
     );
     await _pumpPicker(tester, iconSets: [many], groupName: 'YouTube');
 
-    expect(find.text('Suggested'), findsNothing);
     expect(find.byType(NullStatus), findsNothing);
-
-    for (var attempt = 0; attempt < 40; attempt++) {
-      await tester.runAsync(
-        () => Future<void>.delayed(const Duration(milliseconds: 50)),
-      );
-      await tester.pumpAndSettle();
-      if (find.text('Suggested').evaluate().isNotEmpty) {
-        break;
-      }
-    }
-
     expect(find.text('Suggested'), findsOne);
     expect(find.text('YouTube'), findsOne);
     expect(find.text('Icon 0'), findsNothing);

@@ -1129,8 +1129,10 @@ mod tests {
 
     #[test]
     fn wraps_cjk_and_keeps_suffix_flag() {
-        let (lines, wrapped) = layout_endpoint_lines("中文a", 99, 4);
+        let (lines, fits) = layout_endpoint_lines("中文a", 99, 4);
         assert_eq!(lines, vec!["中文", "a"]);
+        assert!(!fits);
+        let (_, wrapped) = layout_endpoint_lines("中文a", 100, 4);
         assert!(wrapped);
     }
 
