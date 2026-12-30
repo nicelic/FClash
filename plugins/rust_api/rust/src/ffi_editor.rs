@@ -147,6 +147,80 @@ pub unsafe extern "C" fn flclash_editor_parse_yaml_line(ptr: *const u8, len: usi
     }
 }
 
+/// Replaces all matches literally (without `$1` expansion).
+/// Writes `0` to `out_err` on success, `-1` on invalid UTF-8 or regex.
+#[no_mangle]
+pub unsafe extern "C" fn flclash_editor_replace_all(
+    text_ptr: *const u8,
+    text_len: usize,
+    query_ptr: *const u8,
+    query_len: usize,
+    repl_ptr: *const u8,
+    repl_len: usize,
+    flags: u32,
+    out_err: *mut i32,
+) -> FfiSlice {
+    if !out_err.is_null() {
+        *out_err = 0;
+    }
+    if text_ptr.is_null() || text_len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(text) = std::str::from_utf8(std::slice::from_raw_parts(text_ptr, text_len)) else {
+        if !out_err.is_null() {
+            *out_err = -1;
+        }
+        return FfiSlice::empty();
+    };
+    if query_ptr.is_null() || query_len == 0 {
+        return FfiSlice::from_vec(text.as_bytes().to_vec());
+    }
+    let Ok(query) = std::str::from_utf8(std::slice::from_raw_parts(query_ptr, query_len)) else {
+        if !out_err.is_null() {
+            *out_err = -1;
+        }
+        return FfiSlice::empty();
+    };
+    let replacement = if repl_ptr.is_null() || repl_len == 0 {
+        ""
+    } else {
+        let Ok(r) = std::str::from_utf8(std::slice::from_raw_parts(repl_ptr, repl_len)) else {
+            if !out_err.is_null() {
+                *out_err = -1;
+            }
+            return FfiSlice::empty();
+        };
+        r
+    };
+    match search::replace_all_in_str(
+        text,
+        query,
+        replacement,
+        flags & FLAG_REGEX != 0,
+        flags & FLAG_CASE_SENSITIVE != 0,
+        flags & FLAG_WHOLE_WORD != 0,
+    ) {
+        Ok(out) => FfiSlice::from_vec(out.into_bytes()),
+        Err(_) => {
+            if !out_err.is_null() {
+                *out_err = -1;
+            }
+            FfiSlice::empty()
+        }
+    }
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn flclash_editor_unquote_yaml(ptr: *const u8, len: usize) -> FfiSlice {
+    if ptr.is_null() || len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(text) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else {
+        return FfiSlice::empty();
+    };
+    FfiSlice::from_vec(yaml_lines::unquote_yaml(text).into_bytes())
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn flclash_editor_relax_yaml_scalar(ptr: *const u8, len: usize) -> FfiSlice {
     if ptr.is_null() || len == 0 {

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/yaml_writer.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
@@ -26,12 +27,8 @@ Future<String> _encodeJSON<T>(T content) async {
   return json.encode(content);
 }
 
-Future<String> encodeYamlTask<T>(T data) async {
-  return compute<T, String>(_encodeYaml, data);
-}
-
-Future<String> _encodeYaml<T>(T content) async {
-  return yaml.encode(content);
+Future<String> encodeYamlTask<T>(T data) {
+  return Future.value(yaml.encode(data));
 }
 
 Future<String> encodeMD5Task(String data) async {
@@ -39,16 +36,12 @@ Future<String> encodeMD5Task(String data) async {
 }
 
 /// Throws [FormatException] when the file is not UTF-8.
-Future<String?> readTextFileTask(String path) {
-  return compute(_readTextFile, path);
-}
-
-String? _readTextFile(String path) {
+Future<String?> readTextFileTask(String path) async {
   final file = File(path);
-  if (!file.existsSync()) {
+  if (!await file.exists()) {
     return null;
   }
-  return utf8.decode(file.readAsBytesSync());
+  return utf8.decode(await file.readAsBytes());
 }
 
 Future<List<Group>> toGroupsTask(ComputeGroupsState data) async {
@@ -460,7 +453,7 @@ _makeRealProfileWithAccessTask(MakeRealProfileState data) async {
           outboundName: directResult.outboundName!,
           rewrittenGroups: directResult.rewrittenGroups,
         );
-  final yaml = await _encodeYaml(directResult.config);
+  final yaml = writeYaml(directResult.config, sanitize: true);
   return (
     yaml: yaml,
     md5: yaml.toMd5(),

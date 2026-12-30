@@ -339,18 +339,16 @@ class FindController extends ChangeNotifier {
     _codeController.commitComposition();
     if (_matches.isEmpty) return;
     _codeController.replaceText(
-      _codeController.text.replaceAll(
-        _buildRegExp(_lastQuery),
+      RustEditorFfi.instance.replaceAll(
+        _codeController.text,
+        _lastQuery,
         replaceInputController.text,
+        isRegex: _isRegex,
+        caseSensitive: _caseSensitive,
+        wholeWord: _matchWholeWord,
       ),
     );
     _reperformSearch();
-  }
-
-  RegExp _buildRegExp(String query) {
-    var pattern = _isRegex ? query : RegExp.escape(query);
-    if (_matchWholeWord) pattern = '\\b$pattern\\b';
-    return RegExp(pattern, caseSensitive: _caseSensitive, multiLine: true);
   }
 
   void _clearMatches() {

@@ -46,19 +46,7 @@ class YamlLine {
   }
 }
 
-String unquoteYaml(String text) {
-  var value = text.trim();
-  final comment = value.startsWith('#') ? 0 : value.indexOf(' #');
-  if (comment >= 0) {
-    value = value.substring(0, comment).trimRight();
-  }
-  if (value.length >= 2 &&
-      (value.startsWith("'") && value.endsWith("'") ||
-          value.startsWith('"') && value.endsWith('"'))) {
-    return value.substring(1, value.length - 1);
-  }
-  return value;
-}
+String unquoteYaml(String text) => RustEditorFfi.instance.unquoteYaml(text);
 
 sealed class YamlStep {
   const YamlStep();

@@ -1,6 +1,5 @@
 import 'dart:convert';
 import 'dart:ffi' as ffi;
-import 'dart:typed_data';
 
 import 'ffi_common.dart';
 
@@ -37,17 +36,25 @@ typedef _UnarySliceNative =
 typedef _UnarySliceDart =
     FfiSlice Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
-typedef _NullarySliceNative = FfiSlice Function();
-typedef _NullarySliceDart = FfiSlice Function();
+typedef _QueryTrNative = FfiSlice Function(ffi.Uint64 sinceRev);
+typedef _QueryTrDart = FfiSlice Function(int sinceRev);
+
+typedef _SetConfigTrNative =
+    FfiSlice Function(ffi.Int32 resetDays, ffi.Int64 nowMillis);
+typedef _SetConfigTrDart = FfiSlice Function(int resetDays, int nowMillis);
+
+typedef _ResetTrNative = FfiSlice Function(ffi.Int64 nowMillis);
+typedef _ResetTrDart = FfiSlice Function(int nowMillis);
+
+typedef _ResetEpNative =
+    ffi.Int64 Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len);
+typedef _ResetEpDart = int Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
 typedef _VoidNative = ffi.Void Function();
 typedef _VoidDart = void Function();
 
-typedef _ResetEpNative = ffi.Int64 Function();
-typedef _ResetEpDart = int Function();
-
-typedef _ResetTrNative = ffi.Int32 Function(ffi.Int64 nowMillis);
-typedef _ResetTrDart = int Function(int nowMillis);
+typedef _OnStatsFrameNative =
+    ffi.Void Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len);
 
 final class RustStatsFfi {
   final RustBufPool _buf;
@@ -57,9 +64,10 @@ final class RustStatsFfi {
   final _UnarySliceDart _queryEndpoints;
   final _ResetEpDart _resetEndpoints;
   final _IngestTrDart _ingestTraffic;
-  final _NullarySliceDart _queryTraffic;
+  final _QueryTrDart _queryTraffic;
+  final _SetConfigTrDart _setTrafficConfig;
   final _ResetTrDart _resetTraffic;
-  final _UnaryIntDart _importTrafficJson;
+  final int onStatsFrameAddress;
 
   RustStatsFfi._(ffi.DynamicLibrary lib)
     : _buf = RustBufPool(lib),
@@ -81,16 +89,21 @@ final class RustStatsFfi {
       _ingestTraffic = lib.lookupFunction<_IngestTrNative, _IngestTrDart>(
         'flclash_stats_traffic_ingest',
       ),
-      _queryTraffic = lib
-          .lookupFunction<_NullarySliceNative, _NullarySliceDart>(
-            'flclash_stats_traffic_query',
+      _queryTraffic = lib.lookupFunction<_QueryTrNative, _QueryTrDart>(
+        'flclash_stats_traffic_query',
+      ),
+      _setTrafficConfig = lib
+          .lookupFunction<_SetConfigTrNative, _SetConfigTrDart>(
+            'flclash_stats_traffic_set_config',
           ),
       _resetTraffic = lib.lookupFunction<_ResetTrNative, _ResetTrDart>(
         'flclash_stats_traffic_reset',
       ),
-      _importTrafficJson = lib.lookupFunction<_UnaryIntNative, _UnaryIntDart>(
-        'flclash_stats_traffic_import_json',
-      );
+      onStatsFrameAddress = lib
+          .lookup<ffi.NativeFunction<_OnStatsFrameNative>>(
+            'flclash_core_on_stats_frame',
+          )
+          .address;
 
   static RustStatsFfi? _cached;
   static bool _attempted = false;
@@ -139,26 +152,9 @@ final class RustStatsFfi {
     );
   }
 
-  Map<String, Object?>? queryEndpoints({
-    required String processKey,
-    required int kind,
-    String sort = 'countDesc',
-    String filter = '',
-    int offset = 0,
-    int limit = 100,
-    bool windowsCaseInsensitive = false,
-  }) {
-    final payload = json.encode({
-      'processKey': processKey,
-      'kind': kind,
-      'sort': sort,
-      'filter': filter,
-      'offset': offset,
-      'limit': limit,
-      'windowsCaseInsensitive': windowsCaseInsensitive,
-    });
+  Map<String, Object?>? queryEndpointsSnapshot(Map<String, Object?> request) {
     final text = _buf.withUtf8(
-      payload,
+      json.encode(request),
       (ptr, len) => _buf.takeUtf8(_queryEndpoints(ptr, len)),
     );
     if (text.isEmpty) {
@@ -168,7 +164,12 @@ final class RustStatsFfi {
     return decoded is Map<String, Object?> ? decoded : null;
   }
 
-  int resetEndpoints() => _resetEndpoints();
+  bool resetEndpoints(Map<String, Object?> request) {
+    return _buf.withUtf8(
+      json.encode(request),
+      (ptr, len) => _resetEndpoints(ptr, len) >= 0,
+    );
+  }
 
   int ingestTraffic(
     List<Map<String, Object?>> deltas, {
@@ -185,8 +186,8 @@ final class RustStatsFfi {
     );
   }
 
-  Map<String, Object?>? queryTraffic() {
-    final text = _buf.takeUtf8(_queryTraffic());
+  Map<String, Object?>? queryTraffic({int sinceRev = 0}) {
+    final text = _buf.takeUtf8(_queryTraffic(sinceRev));
     if (text.isEmpty) {
       return null;
     }
@@ -194,9 +195,21 @@ final class RustStatsFfi {
     return decoded is Map<String, Object?> ? decoded : null;
   }
 
-  bool resetTraffic(int nowMillis) => _resetTraffic(nowMillis) == 0;
+  Map<String, Object?>? setTrafficConfig(int resetDays, int nowMillis) {
+    final text = _buf.takeUtf8(_setTrafficConfig(resetDays, nowMillis));
+    if (text.isEmpty) {
+      return null;
+    }
+    final decoded = json.decode(text);
+    return decoded is Map<String, Object?> ? decoded : null;
+  }
 
-  int importLegacyTrafficJson(Uint8List rawJson) {
-    return _buf.withBytes(rawJson, (ptr, len) => _importTrafficJson(ptr, len));
+  Map<String, Object?>? resetTraffic(int nowMillis) {
+    final text = _buf.takeUtf8(_resetTraffic(nowMillis));
+    if (text.isEmpty) {
+      return null;
+    }
+    final decoded = json.decode(text);
+    return decoded is Map<String, Object?> ? decoded : null;
   }
 }

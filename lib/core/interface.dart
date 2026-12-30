@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:rust_api/rust_api.dart';
 
 import 'connection_delta.dart';
 import 'desktop/model.dart';
@@ -133,8 +134,6 @@ const _quietPollMethods = {
   CoreMethod.getConnectionsDelta,
   CoreMethod.getConnections,
   CoreMethod.getConnectionCount,
-  CoreMethod.getProcessTraffic,
-  CoreMethod.getProcessEndpoints,
 };
 
 abstract class CoreHandlerInterface with CoreInterface {
@@ -505,11 +504,11 @@ abstract class CoreHandlerInterface with CoreInterface {
   Future<ProcessTrafficSnapshot?> getProcessTraffic(
     ProcessTrafficRequest request,
   ) async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
-      method: CoreMethod.getProcessTraffic,
-      arguments: request.toJson(),
-      timeout: _pollTimeout,
-    );
+    final stats = RustStatsFfi.maybeInstance;
+    if (stats == null) {
+      return const ProcessTrafficSnapshot();
+    }
+    final data = stats.queryTraffic(sinceRev: request.sinceRev);
     if (data == null) {
       return null;
     }
@@ -518,9 +517,11 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   @override
   Future<ProcessTrafficSnapshot?> resetProcessTraffic() async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
-      method: CoreMethod.resetProcessTraffic,
-    );
+    final stats = RustStatsFfi.maybeInstance;
+    if (stats == null) {
+      return const ProcessTrafficSnapshot();
+    }
+    final data = stats.resetTraffic(DateTime.now().millisecondsSinceEpoch);
     if (data == null) {
       return null;
     }
@@ -529,9 +530,13 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   @override
   Future<ProcessTrafficSnapshot?> setProcessTrafficConfig(int resetDays) async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
-      method: CoreMethod.setProcessTrafficConfig,
-      arguments: {'resetDays': resetDays},
+    final stats = RustStatsFfi.maybeInstance;
+    if (stats == null) {
+      return const ProcessTrafficSnapshot();
+    }
+    final data = stats.setTrafficConfig(
+      resetDays,
+      DateTime.now().millisecondsSinceEpoch,
     );
     if (data == null) {
       return null;
@@ -543,11 +548,11 @@ abstract class CoreHandlerInterface with CoreInterface {
   Future<ProcessEndpointsSnapshot?> getProcessEndpoints(
     ProcessEndpointsRequest request,
   ) async {
-    final data = await _invokeMethod<Map<String, dynamic>>(
-      method: CoreMethod.getProcessEndpoints,
-      arguments: request.toJson(),
-      timeout: _pollTimeout,
-    );
+    final stats = RustStatsFfi.maybeInstance;
+    if (stats == null) {
+      return const ProcessEndpointsSnapshot();
+    }
+    final data = stats.queryEndpointsSnapshot(request.toJson());
     if (data == null) {
       return null;
     }
@@ -558,11 +563,11 @@ abstract class CoreHandlerInterface with CoreInterface {
   Future<bool> resetProcessEndpoints(
     ResetProcessEndpointsRequest request,
   ) async {
-    return await _invokeMethod<bool>(
-          method: CoreMethod.resetProcessEndpoints,
-          arguments: request.toJson(),
-        ) ??
-        false;
+    final stats = RustStatsFfi.maybeInstance;
+    if (stats == null) {
+      return false;
+    }
+    return stats.resetEndpoints(request.toJson());
   }
 
   @override

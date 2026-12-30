@@ -150,10 +150,11 @@ impl ShmConsumer {
                         len_usize,
                     )
                 };
-                let payload = if is_control_frame(raw_slice) {
+                let payload = if is_control_frame(raw_slice)
+                    || crate::ffi_core_bridge::observe_core_frame(raw_slice)
+                {
                     None
                 } else {
-                    crate::ffi_core_bridge::observe_core_frame(raw_slice);
                     Some(raw_slice.to_vec())
                 };
                 rp += rec_size as u64;

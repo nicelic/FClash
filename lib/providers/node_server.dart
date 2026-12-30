@@ -5,9 +5,9 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
-import 'package:flutter/foundation.dart' show compute, mapEquals;
+import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
+import 'package:rust_api/rust_api.dart';
 
 const _maxYamlFileBytes = 16 * 1024 * 1024;
 
@@ -52,80 +52,9 @@ String? _extractPortText(Object? value) {
 }
 
 Map<String, String> parseNodeServerMapFromYaml(String yamlContent) {
-  final parsed = loadPlainYaml(yamlContent);
-  if (parsed is! Map) {
-    return const {};
-  }
-  final proxies = parsed['proxies'];
-  if (proxies is! List) {
-    return const {};
-  }
-  final result = <String, String>{};
-  for (final item in proxies) {
-    if (item is! Map) {
-      continue;
-    }
-    final name = item['name']?.toString().trim() ?? '';
-    if (name.isEmpty) {
-      continue;
-    }
-    final address = formatNodeServerAddress(item);
-    if (address != null && address.isNotEmpty) {
-      result[name] = address;
-    }
-  }
-  return result;
-}
-
-List<String> _extractProxyProviderPaths(
-  String yamlContent,
-  String homeDirPath,
-) {
-  try {
-    final parsed = loadPlainYaml(yamlContent);
-    if (parsed is! Map) {
-      return const [];
-    }
-    final providers = parsed['proxy-providers'];
-    if (providers is! Map) {
-      return const [];
-    }
-    final seen = <String>{};
-    final result = <String>[];
-    for (final entry in providers.values) {
-      if (entry is! Map) {
-        continue;
-      }
-      final rawPath = entry['path']?.toString().trim() ?? '';
-      if (rawPath.isEmpty) {
-        continue;
-      }
-      final resolved = p.isAbsolute(rawPath)
-          ? rawPath
-          : p.join(homeDirPath, rawPath);
-      if (seen.add(resolved)) {
-        result.add(resolved);
-      }
-    }
-    return result;
-  } catch (_) {
-    return const [];
-  }
-}
-
-Map<String, String> _loadNodeServerMapTask(
-  ({String configContent, List<String> providerContents}) payload,
-) {
-  final result = <String, String>{};
-  for (final providerYaml in payload.providerContents) {
-    try {
-      result.addAll(parseNodeServerMapFromYaml(providerYaml));
-    } catch (_) {}
-  }
-  try {
-    result.addAll(parseNodeServerMapFromYaml(payload.configContent));
-  } catch (_) {}
-  return Map<String, String>.unmodifiable(result);
+  return RustProfileFfi.instance
+      .extractNodeServers(configContent: yamlContent)
+      .servers;
 }
 
 Future<String?> _readYamlIfSmall(File file) async {
@@ -209,10 +138,12 @@ class NodeServerStore extends Notifier<Map<String, String>> {
       if (!ref.mounted || generation != _generation) {
         return;
       }
-      final providerPaths = _extractProxyProviderPaths(
-        configContent,
-        homeDirPath,
-      );
+      final providerPaths = RustProfileFfi.instance
+          .extractNodeServers(
+            configContent: configContent,
+            homeDir: homeDirPath,
+          )
+          .providerPaths;
       final signatureBuffer = StringBuffer(configKey);
       final providerFiles = <File>[];
       for (final path in providerPaths) {
@@ -244,10 +175,12 @@ class NodeServerStore extends Notifier<Map<String, String>> {
       if (!ref.mounted || generation != _generation) {
         return;
       }
-      final next = await compute(_loadNodeServerMapTask, (
+      final extracted = RustProfileFfi.instance.extractNodeServers(
         configContent: configContent,
         providerContents: providerContents,
-      ));
+        homeDir: homeDirPath,
+      );
+      final next = Map<String, String>.unmodifiable(extracted.servers);
       if (!ref.mounted || generation != _generation) {
         return;
       }

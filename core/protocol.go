@@ -41,11 +41,6 @@ const (
 	getConnectionsMethod           CoreMethod = "getConnections"
 	getConnectionsDeltaMethod      CoreMethod = "getConnectionsDelta"
 	getConnectionCountMethod       CoreMethod = "getConnectionCount"
-	getProcessTrafficMethod        CoreMethod = "getProcessTraffic"
-	resetProcessTrafficMethod      CoreMethod = "resetProcessTraffic"
-	setProcessTrafficConfigMethod  CoreMethod = "setProcessTrafficConfig"
-	getProcessEndpointsMethod      CoreMethod = "getProcessEndpoints"
-	resetProcessEndpointsMethod    CoreMethod = "resetProcessEndpoints"
 	closeConnectionsMethod         CoreMethod = "closeConnections"
 	resetConnectionsMethod         CoreMethod = "resetConnections"
 	closeConnectionMethod          CoreMethod = "closeConnection"
@@ -278,77 +273,4 @@ type GeoUpdateStatus struct {
 	Updating bool   `json:"updating"`
 	Skipped  bool   `json:"skipped,omitempty"`
 	Error    string `json:"error,omitempty"`
-}
-
-type ProcessTrafficRequest struct {
-	SinceRev uint64 `json:"sinceRev,omitempty"`
-}
-
-type ProcessTrafficItem struct {
-	Key        string `json:"key"`
-	DirectUp   uint64 `json:"directUp"`
-	DirectDown uint64 `json:"directDown"`
-	ProxyUp    uint64 `json:"proxyUp"`
-	ProxyDown  uint64 `json:"proxyDown"`
-}
-
-type ProcessTrafficSnapshot struct {
-	Rev              uint64               `json:"rev"`
-	Unchanged        bool                 `json:"unchanged,omitempty"`
-	ResetDays        int                  `json:"resetDays"`
-	CycleStartMillis int64                `json:"cycleStartMillis"`
-	Items            []ProcessTrafficItem `json:"items,omitempty"`
-}
-
-type ProcessTrafficConfigParams struct {
-	ResetDays int `json:"resetDays"`
-}
-
-type EndpointLayoutMetrics struct {
-	MaxCharsPerLine      int     `json:"maxCharsPerLine"`
-	FirstLineHeight      float64 `json:"firstLineHeight"`
-	LineAdvance          float64 `json:"lineAdvance"`
-	BubbleVerticalChrome float64 `json:"bubbleVerticalChrome"`
-	ItemGap              float64 `json:"itemGap"`
-	BodyHeight           float64 `json:"bodyHeight"`
-}
-
-type ProcessEndpointsRequest struct {
-	Key       string                `json:"key"`
-	MatchType string                `json:"matchType,omitempty"`
-	IsWindows bool                  `json:"isWindows,omitempty"`
-	Query     string                `json:"query,omitempty"`
-	Sort      string                `json:"sort,omitempty"`
-	Page      int                   `json:"page,omitempty"`
-	SinceRev  uint64                `json:"sinceRev,omitempty"`
-	Layout    EndpointLayoutMetrics `json:"layout"`
-}
-
-type ProcessEndpointItem struct {
-	Value           string   `json:"value"`
-	Count           uint64   `json:"count"`
-	LastSeenMillis  int64    `json:"lastSeenMillis"`
-	Lines           []string `json:"lines"`
-	SuffixOnNewLine bool     `json:"suffixOnNewLine,omitempty"`
-}
-
-type ProcessEndpointsSnapshot struct {
-	Rev                uint64                `json:"rev"`
-	Unchanged          bool                  `json:"unchanged,omitempty"`
-	Page               int                   `json:"page"`
-	TotalPages         int                   `json:"totalPages"`
-	IPTotal            int                   `json:"ipTotal"`
-	DomainTotal        int                   `json:"domainTotal"`
-	HasAnyData         bool                  `json:"hasAnyData"`
-	IPLimitReached     bool                  `json:"ipLimitReached,omitempty"`
-	DomainLimitReached bool                  `json:"domainLimitReached,omitempty"`
-	IPs                []ProcessEndpointItem `json:"ips,omitempty"`
-	Domains            []ProcessEndpointItem `json:"domains,omitempty"`
-}
-
-type ResetProcessEndpointsParams struct {
-	Key       string `json:"key,omitempty"`
-	MatchType string `json:"matchType,omitempty"`
-	IsWindows bool   `json:"isWindows,omitempty"`
-	All       bool   `json:"all,omitempty"`
 }

@@ -5,6 +5,7 @@ import 'dart:math';
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:rust_api/rust_api.dart';
 import 'package:fl_clash/icons/glyph.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
@@ -799,14 +800,10 @@ abstract class IconSetIcon with _$IconSetIcon {
 }
 
 final _iconLabels = Expando<String>();
-final _nonAlphanumeric = RegExp('[^a-z0-9]');
 
 extension IconSetIconExt on IconSetIcon {
   String get label => _iconLabels[this] ??= name.fileStem.replaceAll('_', ' ');
 }
-
-String _compactIconName(String value) =>
-    value.toLowerCase().replaceAll(_nonAlphanumeric, '');
 
 typedef IconNameMatch = ({int index, int score, int length});
 
@@ -814,27 +811,11 @@ typedef ScoredIcon = ({IconSetIcon icon, int score, int length});
 
 /// English only: a name with no Latin letters or digits matches nothing.
 List<IconNameMatch> matchIconNames(List<String> names, String target) {
-  final compactTarget = _compactIconName(target);
-  if (compactTarget.isEmpty) {
-    return const [];
-  }
-  final matches = <IconNameMatch>[];
-  for (final (index, name) in names.indexed) {
-    final compact = _compactIconName(name.fileStem);
-    if (compact.isEmpty) {
-      continue;
-    }
-    final score = switch (compact) {
-      _ when compact == compactTarget => 3,
-      _ when compact.length >= 3 && compactTarget.contains(compact) => 2,
-      _ when compactTarget.length >= 3 && compact.contains(compactTarget) => 1,
-      _ => 0,
-    };
-    if (score > 0) {
-      matches.add((index: index, score: score, length: compact.length));
-    }
-  }
-  return matches;
+  final matches = RustUtilsFfi.instance.matchIconNames(names, target);
+  return [
+    for (final match in matches)
+      (index: match.index, score: match.score, length: match.length),
+  ];
 }
 
 /// Keeps the first match of each image, in the order given, before ranking.

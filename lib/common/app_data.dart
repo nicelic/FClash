@@ -4,6 +4,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:path/path.dart';
+import 'package:rust_api/rust_api.dart';
 
 Future<void> clearAppData() async {
   await preferences.clearPreferences();
@@ -16,9 +17,11 @@ Future<void> clearAppData() async {
       logLevel: LogLevel.warning,
     );
   }
+  RustStatsFfi.maybeInstance?.close();
   final homeDir = await appPath.homeDirPath;
   await File(await appPath.databasePath).safeDelete(recursive: true);
   await File(await appPath.seenProcessesPath).safeDelete(recursive: true);
+  await File(join(homeDir, 'stats.redb')).safeDelete(recursive: true);
   for (final fileName in const [
     'process_traffic.json',
     'process_endpoints.json',

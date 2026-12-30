@@ -370,6 +370,78 @@ pub unsafe extern "C" fn flclash_parse_android_fonts_xml(ptr: *const u8, len: us
     }
 }
 
+#[derive(serde::Deserialize)]
+struct MatchIconsRequest {
+    names: Vec<String>,
+    target: String,
+}
+
+fn file_stem(name: &str) -> &str {
+    name.rfind('.')
+        .filter(|&dot| dot > 0)
+        .map_or(name, |dot| &name[..dot])
+}
+
+fn compact_icon_name(value: &str) -> String {
+    value
+        .bytes()
+        .filter_map(|b| {
+            let lower = b.to_ascii_lowercase();
+            lower.is_ascii_alphanumeric().then_some(lower as char)
+        })
+        .collect()
+}
+
+pub fn match_icon_names(names: &[String], target: &str) -> Vec<(u32, u32, u32)> {
+    let compact_target = compact_icon_name(target);
+    if compact_target.is_empty() {
+        return Vec::new();
+    }
+    let mut matches = Vec::new();
+    for (index, name) in names.iter().enumerate() {
+        let compact = compact_icon_name(file_stem(name));
+        if compact.is_empty() {
+            continue;
+        }
+        let score = if compact == compact_target {
+            3u32
+        } else if compact.len() >= 3 && compact_target.contains(&compact) {
+            2u32
+        } else if compact_target.len() >= 3 && compact.contains(&compact_target) {
+            1u32
+        } else {
+            0u32
+        };
+        if score > 0 {
+            matches.push((index as u32, score, compact.len() as u32));
+        }
+    }
+    matches
+}
+
+/// Returns packed little-endian `[u32 index, u32 score, u32 length]` triples.
+#[no_mangle]
+pub unsafe extern "C" fn flclash_match_icon_names(ptr: *const u8, len: usize) -> FfiSlice {
+    if ptr.is_null() || len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(req) = serde_json::from_slice::<MatchIconsRequest>(std::slice::from_raw_parts(ptr, len))
+    else {
+        return FfiSlice::empty();
+    };
+    let matches = match_icon_names(&req.names, &req.target);
+    if matches.is_empty() {
+        return FfiSlice::empty();
+    }
+    let mut out = Vec::with_capacity(matches.len() * 12);
+    for (idx, score, length) in matches {
+        out.extend_from_slice(&idx.to_le_bytes());
+        out.extend_from_slice(&score.to_le_bytes());
+        out.extend_from_slice(&length.to_le_bytes());
+    }
+    FfiSlice::from_vec(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -404,6 +476,26 @@ eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
         assert_eq!(
             parse_android_fonts_xml(xml),
             vec!["Noto Sans CJK SC", "sans-serif"]
+        );
+    }
+
+    #[test]
+    fn matches_icon_names_with_scores() {
+        let names = vec![
+            "Hong_Kong.png".to_string(),
+            "hk.svg".to_string(),
+            "Hong Kong Special.png".to_string(),
+            "香港.png".to_string(),
+            ".png".to_string(),
+        ];
+        assert_eq!(
+            match_icon_names(&names, "hong-kong"),
+            vec![(0, 3, 8), (2, 1, 15)]
+        );
+        assert_eq!(match_icon_names(&names, "香港"), Vec::new());
+        assert_eq!(
+            match_icon_names(&["net.png".to_string()], "netflix"),
+            vec![(0, 2, 3)]
         );
     }
 

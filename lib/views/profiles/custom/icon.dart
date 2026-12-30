@@ -9,7 +9,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -17,15 +16,8 @@ const _recommendedKey = 'recommended';
 const _iconPlateSize = 56.0;
 const _iconSize = 40.0;
 const _iconLabelGap = 6.0;
-const _isolatedMatchCount = 1000;
 
 final _searchTexts = Expando<String>();
-
-List<IconNameMatch> _matchIconNames(
-  ({List<String> names, String target}) input,
-) {
-  return matchIconNames(input.names, input.target);
-}
 
 class _IconSource {
   const _IconSource({
@@ -98,28 +90,7 @@ class _IconPickerViewState extends ConsumerState<IconPickerView> {
     }
     _matchesKey = key;
     final icons = [for (final iconSet in iconSets) ...iconSet.icons];
-    if (icons.length < _isolatedMatchCount) {
-      return _setMatches = icons.scoreFor(widget.groupName);
-    }
-    unawaited(_matchInIsolate(key, icons));
-    return _setMatches;
-  }
-
-  Future<void> _matchInIsolate(Object key, List<IconSetIcon> icons) async {
-    var matches = const <IconNameMatch>[];
-    try {
-      matches = await compute(_matchIconNames, (
-        names: [for (final icon in icons) icon.name],
-        target: widget.groupName,
-      ));
-    } catch (e) {
-      commonPrint.log('icon match error $e', logLevel: LogLevel.warning);
-    }
-    if (mounted && key == _matchesKey) {
-      setState(() {
-        _setMatches = icons.scoredBy(matches);
-      });
-    }
+    return _setMatches = icons.scoreFor(widget.groupName);
   }
 
   List<_IconSource> _sourcesOf(

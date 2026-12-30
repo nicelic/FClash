@@ -6,9 +6,11 @@
 
 typedef void (*clash_reply_cb_t)(int64_t ctx, uint64_t req_id, uint8_t* data, int32_t len);
 typedef void (*clash_event_cb_t)(int64_t ctx, uint8_t* data, int32_t len);
+typedef void (*clash_stats_cb_t)(const uint8_t* data, size_t len);
 
 void clash_call_reply(uintptr_t cb, int64_t ctx, uint64_t req_id, uint8_t* data, int32_t len);
 void clash_call_event(uintptr_t cb, int64_t ctx, uint8_t* data, int32_t len);
+void clash_call_stats(uintptr_t cb, const uint8_t* data, size_t len);
 
 int32_t clash_jni_protect(int32_t fd);
 int32_t clash_jni_resolve_uid_raw(

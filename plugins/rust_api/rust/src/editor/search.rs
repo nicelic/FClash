@@ -128,6 +128,52 @@ pub fn find_in_str(
     Ok(map_byte_ranges_to_utf16(text, raw_hits))
 }
 
+pub fn replace_all_in_str(
+    text: &str,
+    query: &str,
+    replacement: &str,
+    is_regex: bool,
+    case_sensitive: bool,
+    whole_word: bool,
+) -> Result<String, String> {
+    if text.is_empty() || query.is_empty() {
+        return Ok(text.to_string());
+    }
+    if !is_regex && case_sensitive && !whole_word {
+        return Ok(text.replace(query, replacement));
+    }
+    let pattern = if is_regex {
+        query.to_string()
+    } else {
+        regex::escape(query)
+    };
+    let re = RegexBuilder::new(&pattern)
+        .case_insensitive(!case_sensitive)
+        .multi_line(true)
+        .build()
+        .map_err(|err| err.to_string())?;
+    if !whole_word {
+        return Ok(re
+            .replace_all(text, regex::NoExpand(replacement))
+            .into_owned());
+    }
+    let mut out = String::with_capacity(text.len());
+    let mut cursor = 0usize;
+    for m in re.find_iter(text) {
+        if !matches_whole_word(text, m.start(), m.end()) {
+            continue;
+        }
+        out.push_str(&text[cursor..m.start()]);
+        out.push_str(replacement);
+        cursor = m.end();
+    }
+    if cursor == 0 {
+        return Ok(text.to_string());
+    }
+    out.push_str(&text[cursor..]);
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -155,5 +201,13 @@ mod tests {
                 MatchRange { start: 11, end: 16 }
             ]
         );
+    }
+
+    #[test]
+    fn replaces_all_literally_and_whole_word() {
+        let out = replace_all_in_str("foo foobar FOO", "foo", "$1!", false, false, true).unwrap();
+        assert_eq!(out, "$1! foobar $1!");
+        let out2 = replace_all_in_str("a1 b2", r"([a-z])\d", "X", true, true, false).unwrap();
+        assert_eq!(out2, "X X");
     }
 }

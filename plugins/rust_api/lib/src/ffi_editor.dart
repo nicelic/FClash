@@ -68,12 +68,37 @@ typedef _UnarySliceNative =
 typedef _UnarySliceDart =
     FfiSlice Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
+typedef _ReplaceAllNative =
+    FfiSlice Function(
+      ffi.Pointer<ffi.Uint8> textPtr,
+      ffi.Size textLen,
+      ffi.Pointer<ffi.Uint8> queryPtr,
+      ffi.Size queryLen,
+      ffi.Pointer<ffi.Uint8> replPtr,
+      ffi.Size replLen,
+      ffi.Uint32 flags,
+      ffi.Pointer<ffi.Int32> outErr,
+    );
+typedef _ReplaceAllDart =
+    FfiSlice Function(
+      ffi.Pointer<ffi.Uint8> textPtr,
+      int textLen,
+      ffi.Pointer<ffi.Uint8> queryPtr,
+      int queryLen,
+      ffi.Pointer<ffi.Uint8> replPtr,
+      int replLen,
+      int flags,
+      ffi.Pointer<ffi.Int32> outErr,
+    );
+
 final class RustEditorFfi {
   final RustBufPool _buf;
   final _HighlightLineDart _highlightLine;
   final _FindDart _find;
+  final _ReplaceAllDart _replaceAll;
   final _UnarySliceDart _rankCompletions;
   final _UnarySliceDart _parseYamlLine;
+  final _UnarySliceDart _unquoteYaml;
   final _UnarySliceDart _relaxYamlScalar;
 
   RustEditorFfi._(ffi.DynamicLibrary lib)
@@ -83,11 +108,17 @@ final class RustEditorFfi {
             'flclash_editor_highlight_line',
           ),
       _find = lib.lookupFunction<_FindNative, _FindDart>('flclash_editor_find'),
+      _replaceAll = lib.lookupFunction<_ReplaceAllNative, _ReplaceAllDart>(
+        'flclash_editor_replace_all',
+      ),
       _rankCompletions = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_editor_rank_completions',
       ),
       _parseYamlLine = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_editor_parse_yaml_line',
+      ),
+      _unquoteYaml = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
+        'flclash_editor_unquote_yaml',
       ),
       _relaxYamlScalar = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_editor_relax_yaml_scalar',
@@ -240,6 +271,61 @@ final class RustEditorFfi {
     }
     final decoded = json.decode(text);
     return decoded is Map<String, Object?> ? decoded : null;
+  }
+
+  String replaceAll(
+    String text,
+    String query,
+    String replacement, {
+    bool isRegex = false,
+    bool caseSensitive = false,
+    bool wholeWord = false,
+  }) {
+    if (text.isEmpty || query.isEmpty) {
+      return text;
+    }
+    var flags = 0;
+    if (isRegex) flags |= editorFindRegex;
+    if (caseSensitive) flags |= editorFindCaseSensitive;
+    if (wholeWord) flags |= editorFindWholeWord;
+
+    return _buf.withI32((errPtr) {
+      final result = _buf.withUtf8(
+        text,
+        (textPtr, textLen) => _buf.withUtf8(
+          query,
+          (queryPtr, queryLen) => _buf.withUtf8(
+            replacement,
+            (replPtr, replLen) => _buf.takeUtf8(
+              _replaceAll(
+                textPtr,
+                textLen,
+                queryPtr,
+                queryLen,
+                replPtr,
+                replLen,
+                flags,
+                errPtr,
+              ),
+            ),
+          ),
+        ),
+      );
+      if (errPtr.value != 0) {
+        throw const FormatException('Invalid search pattern');
+      }
+      return result;
+    });
+  }
+
+  String unquoteYaml(String text) {
+    if (text.isEmpty) {
+      return text;
+    }
+    return _buf.withUtf8(
+      text,
+      (ptr, len) => _buf.takeUtf8(_unquoteYaml(ptr, len)),
+    );
   }
 
   String relaxYamlScalar(String text) {

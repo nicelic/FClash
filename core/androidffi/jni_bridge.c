@@ -72,6 +72,13 @@ void clash_call_event(uintptr_t cb, int64_t ctx, uint8_t* data, int32_t len) {
     ((clash_event_cb_t)cb)(ctx, data, len);
 }
 
+void clash_call_stats(uintptr_t cb, const uint8_t* data, size_t len) {
+    if (cb == 0 || data == NULL || len == 0) {
+        return;
+    }
+    ((clash_stats_cb_t)cb)(data, len);
+}
+
 int32_t clash_jni_protect(int32_t fd) {
     JNIEnv* env = acquire_env();
     if (env == NULL || g_m_on_protect == NULL) {

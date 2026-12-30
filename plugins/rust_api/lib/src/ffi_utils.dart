@@ -59,6 +59,18 @@ typedef _ProcessAliveDart = int Function(int pid);
 typedef _NullarySliceNative = FfiSlice Function();
 typedef _NullarySliceDart = FfiSlice Function();
 
+final class RustIconNameMatch {
+  final int index;
+  final int score;
+  final int length;
+
+  const RustIconNameMatch({
+    required this.index,
+    required this.score,
+    required this.length,
+  });
+}
+
 final class RustUtilsFfi {
   final RustBufPool _buf;
   final _UnaryBoolDart _cidrIsValid;
@@ -70,6 +82,7 @@ final class RustUtilsFfi {
   final _ProcessAliveDart _processAlive;
   final _NullarySliceDart _defaultRoutes;
   final _UnarySliceDart _parseAndroidFontsXml;
+  final _UnarySliceDart _matchIconNames;
 
   RustUtilsFfi._(ffi.DynamicLibrary lib)
     : _buf = RustBufPool(lib),
@@ -104,7 +117,10 @@ final class RustUtilsFfi {
       _parseAndroidFontsXml = lib
           .lookupFunction<_UnarySliceNative, _UnarySliceDart>(
             'flclash_parse_android_fonts_xml',
-          );
+          ),
+      _matchIconNames = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
+        'flclash_match_icon_names',
+      );
 
   static RustUtilsFfi? _cached;
   static bool _attempted = false;
@@ -250,5 +266,29 @@ final class RustUtilsFfi {
       return const [];
     }
     return (json.decode(text) as List<Object?>).cast<String>();
+  }
+
+  List<RustIconNameMatch> matchIconNames(List<String> names, String target) {
+    if (names.isEmpty || target.isEmpty) {
+      return const [];
+    }
+    final payload = json.encode({'names': names, 'target': target});
+    final bytes = _buf.withUtf8(
+      payload,
+      (ptr, len) => _buf.takeBytes(_matchIconNames(ptr, len)),
+    );
+    if (bytes.length < 12) {
+      return const [];
+    }
+    final data = ByteData.sublistView(bytes);
+    final count = bytes.length ~/ 12;
+    return [
+      for (var i = 0; i < count; i++)
+        RustIconNameMatch(
+          index: data.getUint32(i * 12, Endian.little),
+          score: data.getUint32(i * 12 + 4, Endian.little),
+          length: data.getUint32(i * 12 + 8, Endian.little),
+        ),
+    ];
   }
 }

@@ -51,6 +51,9 @@ typedef _SetEventDart =
       int ctx,
     );
 
+typedef _SetStatsNative = ffi.Void Function(ffi.IntPtr cb);
+typedef _SetStatsDart = void Function(int cb);
+
 typedef _FreeNative = ffi.Void Function(ffi.Pointer<ffi.Void> ptr);
 typedef _FreeDart = void Function(ffi.Pointer<ffi.Void> ptr);
 
@@ -84,6 +87,7 @@ final class AndroidCoreFfi {
 
   final _InvokeDart _invoke;
   final _SetEventDart _setEventListener;
+  final _SetStatsDart _setStatsListener;
   final _FreeDart _free;
   final _SetHostActiveDart _setHostActive;
   final int freeFnAddress;
@@ -100,6 +104,9 @@ final class AndroidCoreFfi {
       ),
       _setEventListener = lib.lookupFunction<_SetEventNative, _SetEventDart>(
         'clash_set_event_listener',
+      ),
+      _setStatsListener = lib.lookupFunction<_SetStatsNative, _SetStatsDart>(
+        'clash_set_stats_listener',
       ),
       _free = lib.lookupFunction<_FreeNative, _FreeDart>('clash_free'),
       _setHostActive = lib
@@ -123,6 +130,7 @@ final class AndroidCoreFfi {
       setEventAddress: setEventAddr,
       freeAddress: freeFnAddress,
     );
+    _setStatsListener(RustStatsFfi.maybeInstance?.onStatsFrameAddress ?? 0);
   }
 
   void _handleReply(int ctx, int reqId, ffi.Pointer<ffi.Uint8> data, int len) {

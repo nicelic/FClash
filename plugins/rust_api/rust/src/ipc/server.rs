@@ -193,7 +193,9 @@ async fn receive(
                 return Ok(());
             }
         }
-        if super::shm::is_control_frame(&payload) {
+        if super::shm::is_control_frame(&payload)
+            || crate::ffi_core_bridge::observe_core_frame(&payload)
+        {
             continue;
         }
         if !emit(Event::Message(payload)) {

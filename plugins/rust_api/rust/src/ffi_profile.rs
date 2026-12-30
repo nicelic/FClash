@@ -42,7 +42,11 @@ pub unsafe extern "C" fn flclash_profile_write_yaml(ptr: *const u8, len: usize) 
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn flclash_profile_sanitize_config(ptr: *const u8, len: usize) -> FfiSlice {
+pub unsafe extern "C" fn flclash_profile_write_yaml_ex(
+    ptr: *const u8,
+    len: usize,
+    sanitize: i32,
+) -> FfiSlice {
     if ptr.is_null() || len == 0 {
         return FfiSlice::empty();
     }
@@ -51,6 +55,67 @@ pub unsafe extern "C" fn flclash_profile_sanitize_config(ptr: *const u8, len: us
     else {
         return FfiSlice::empty();
     };
-    yaml_writer::sanitize_profile_config(&mut val);
-    serde_json::to_vec(&val).map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec)
+    if sanitize != 0 {
+        yaml_writer::sanitize_profile_config(&mut val);
+    }
+    FfiSlice::from_vec(yaml_writer::write_yaml(&val).into_bytes())
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MergeGroupRequest {
+    main_config: serde_json::Value,
+    #[serde(default)]
+    sub_configs: Vec<serde_json::Value>,
+    #[serde(default)]
+    sub_tags: Vec<String>,
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn flclash_profile_merge_group(ptr: *const u8, len: usize) -> FfiSlice {
+    if ptr.is_null() || len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(req) =
+        serde_json::from_slice::<MergeGroupRequest>(std::slice::from_raw_parts(ptr, len))
+    else {
+        return FfiSlice::empty();
+    };
+    let merged = crate::profile::profile_group::merge_profile_group_configs(
+        &req.main_config,
+        &req.sub_configs,
+        &req.sub_tags,
+    );
+    serde_json::to_vec(&merged).map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec)
+}
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct NodeServersRequest {
+    config_content: String,
+    #[serde(default)]
+    provider_contents: Vec<String>,
+    #[serde(default)]
+    home_dir: String,
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn flclash_profile_extract_node_servers(
+    ptr: *const u8,
+    len: usize,
+) -> FfiSlice {
+    if ptr.is_null() || len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(req) =
+        serde_json::from_slice::<NodeServersRequest>(std::slice::from_raw_parts(ptr, len))
+    else {
+        return FfiSlice::empty();
+    };
+    let res = crate::profile::node_server::load_node_servers(
+        &req.config_content,
+        &req.provider_contents,
+        &req.home_dir,
+    );
+    serde_json::to_vec(&res).map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec)
 }

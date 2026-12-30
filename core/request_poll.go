@@ -141,8 +141,7 @@ func pollRequestsWithBuffers(
 		}
 		return true
 	})
-	defaultProcessTraffic.poll(samples, classifyCache)
-	defaultProcessEndpoints.poll(samples)
+	defaultProcessStats.poll(samples, classifyCache)
 	clear(samples)
 	return current, samples[:0]
 }
@@ -179,8 +178,7 @@ func pollRequestsWithUUIDBuffers(
 		}
 		return true
 	})
-	defaultProcessTraffic.poll(samples, classifyCache)
-	defaultProcessEndpoints.poll(samples)
+	defaultProcessStats.poll(samples, classifyCache)
 	n := len(current)
 	clear(samples)
 	samples = samples[:0]

@@ -17,6 +17,7 @@ const (
 	binKindTrafficPair    byte = 3
 	binKindConnDelta      byte = 4
 	binKindControl        byte = 5
+	binKindStatsDelta     byte = 6
 
 	binFlagStateEvent byte = 1 << 0
 	binFlagDeltaFull  byte = 1 << 0
@@ -84,6 +85,13 @@ func encodeBinaryJSONResponse(reqID uint32, responseJSON []byte) []byte {
 	out := make([]byte, binFrameHeaderSize+len(responseJSON))
 	encodeBinaryHeader(out[:binFrameHeaderSize], binKindResponseJSON, 0, reqID)
 	copy(out[binFrameHeaderSize:], responseJSON)
+	return out
+}
+
+func encodeBinaryStatsDelta(payload []byte) []byte {
+	out := make([]byte, binFrameHeaderSize+len(payload))
+	encodeBinaryHeader(out[:binFrameHeaderSize], binKindStatsDelta, 0, 0)
+	copy(out[binFrameHeaderSize:], payload)
 	return out
 }
 

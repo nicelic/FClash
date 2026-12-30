@@ -115,6 +115,20 @@ func clash_set_event_listener(cb C.uintptr_t, ctx C.int64_t) {
 	})
 }
 
+//export clash_set_stats_listener
+func clash_set_stats_listener(cb C.uintptr_t) {
+	if cb == 0 {
+		core.SetStatsFrameSink(nil)
+		return
+	}
+	core.SetStatsFrameSink(func(data []byte) {
+		if len(data) == 0 {
+			return
+		}
+		C.clash_call_stats(cb, (*C.uint8_t)(unsafe.Pointer(&data[0])), C.size_t(len(data)))
+	})
+}
+
 //export clash_free
 func clash_free(ptr unsafe.Pointer) {
 	if ptr != nil {

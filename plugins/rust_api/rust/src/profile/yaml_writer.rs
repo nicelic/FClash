@@ -85,12 +85,57 @@ struct YamlWriter {
     plain_keys: HashMap<String, bool>,
 }
 
+fn float_sentinel(map: &Map<String, Value>) -> Option<&'static str> {
+    if map.len() != 1 {
+        return None;
+    }
+    match map.get("__fc_yaml_float__")?.as_str()? {
+        "nan" => Some(".nan"),
+        "inf" => Some(".inf"),
+        "-inf" => Some("-.inf"),
+        _ => None,
+    }
+}
+
+fn raw_map_sentinel(map: &Map<String, Value>) -> Option<&Vec<Value>> {
+    if map.len() != 1 {
+        return None;
+    }
+    map.get("__fc_yaml_map__")?.as_array()
+}
+
+fn is_non_empty_container(value: &Value) -> bool {
+    match value {
+        Value::Object(map) => {
+            if float_sentinel(map).is_some() {
+                false
+            } else if let Some(pairs) = raw_map_sentinel(map) {
+                !pairs.is_empty()
+            } else {
+                !map.is_empty()
+            }
+        }
+        Value::Array(list) => !list.is_empty(),
+        _ => false,
+    }
+}
+
 impl YamlWriter {
     fn document(&mut self, value: &Value) {
-        match value {
-            Value::Object(map) if !map.is_empty() => self.entries(map, 0, false),
-            Value::Array(list) if !list.is_empty() => self.items(list, 0, false),
-            other => self.scalar(other, 2),
+        if is_non_empty_container(value) {
+            match value {
+                Value::Object(map) => {
+                    if let Some(pairs) = raw_map_sentinel(map) {
+                        self.pair_entries(pairs, 0, false);
+                    } else {
+                        self.entries(map, 0, false);
+                    }
+                }
+                Value::Array(list) => self.items(list, 0, false),
+                _ => unreachable!(),
+            }
+        } else {
+            self.scalar(value, 2);
         }
     }
 
@@ -102,6 +147,27 @@ impl YamlWriter {
         &self.indents[width]
     }
 
+    fn write_value_after_key(&mut self, value: &Value, indent: usize) {
+        self.out.push(':');
+        if is_non_empty_container(value) {
+            self.out.push('\n');
+            match value {
+                Value::Object(child) => {
+                    if let Some(pairs) = raw_map_sentinel(child) {
+                        self.pair_entries(pairs, indent + 2, false);
+                    } else {
+                        self.entries(child, indent + 2, false);
+                    }
+                }
+                Value::Array(child) => self.items(child, indent + 2, false),
+                _ => unreachable!(),
+            }
+        } else {
+            self.out.push(' ');
+            self.scalar(value, indent + 2);
+        }
+    }
+
     fn entries(&mut self, map: &Map<String, Value>, indent: usize, continues_line: bool) {
         let mut inline = continues_line;
         for (key, value) in map {
@@ -111,21 +177,26 @@ impl YamlWriter {
             }
             inline = false;
             self.key(key);
-            self.out.push(':');
-            match value {
-                Value::Object(child) if !child.is_empty() => {
-                    self.out.push('\n');
-                    self.entries(child, indent + 2, false);
-                }
-                Value::Array(child) if !child.is_empty() => {
-                    self.out.push('\n');
-                    self.items(child, indent + 2, false);
-                }
-                other => {
-                    self.out.push(' ');
-                    self.scalar(other, indent + 2);
-                }
+            self.write_value_after_key(value, indent);
+        }
+    }
+
+    fn pair_entries(&mut self, pairs: &[Value], indent: usize, continues_line: bool) {
+        let mut inline = continues_line;
+        for pair in pairs {
+            let Some(arr) = pair.as_array() else {
+                continue;
+            };
+            if arr.len() != 2 {
+                continue;
             }
+            if !inline {
+                let pad = self.indent(indent).to_string();
+                self.out.push_str(&pad);
+            }
+            inline = false;
+            self.value_key(&arr[0]);
+            self.write_value_after_key(&arr[1], indent);
         }
     }
 
@@ -138,11 +209,38 @@ impl YamlWriter {
             }
             inline = false;
             self.out.push_str("- ");
-            match item {
-                Value::Object(child) if !child.is_empty() => self.entries(child, indent + 2, true),
-                Value::Array(child) if !child.is_empty() => self.items(child, indent + 2, true),
-                other => self.scalar(other, indent + 2),
+            if is_non_empty_container(item) {
+                match item {
+                    Value::Object(child) => {
+                        if let Some(pairs) = raw_map_sentinel(child) {
+                            self.pair_entries(pairs, indent + 2, true);
+                        } else {
+                            self.entries(child, indent + 2, true);
+                        }
+                    }
+                    Value::Array(child) => self.items(child, indent + 2, true),
+                    _ => unreachable!(),
+                }
+            } else {
+                self.scalar(item, indent + 2);
             }
+        }
+    }
+
+    fn value_key(&mut self, key: &Value) {
+        match key {
+            Value::String(text) => self.key(text),
+            Value::Null => self.out.push_str("null"),
+            Value::Bool(b) => self.out.push_str(if *b { "true" } else { "false" }),
+            Value::Number(n) => self.out.push_str(&n.to_string()),
+            Value::Object(map) => {
+                if let Some(token) = float_sentinel(map) {
+                    self.out.push_str(token);
+                } else {
+                    self.quoted(&key.to_string());
+                }
+            }
+            _ => self.quoted(&key.to_string()),
         }
     }
 
@@ -168,7 +266,13 @@ impl YamlWriter {
         match value {
             Value::String(text) if fits_literal(text) => self.literal(text, content_indent),
             Value::String(text) => self.quoted(text),
-            Value::Object(_) => self.out.push_str("{}"),
+            Value::Object(map) => {
+                if let Some(token) = float_sentinel(map) {
+                    self.out.push_str(token);
+                } else {
+                    self.out.push_str("{}");
+                }
+            }
             Value::Array(_) => self.out.push_str("[]"),
             Value::Null => self.out.push_str("null"),
             Value::Bool(b) => self.out.push_str(if *b { "true" } else { "false" }),
@@ -249,5 +353,18 @@ mod tests {
         assert_eq!(val["external-controller-pipe"], "");
         assert_eq!(val["external-controller-tls"], "");
         assert_eq!(val["skip-auth-prefixes"], serde_json::json!([]));
+    }
+
+    #[test]
+    fn handles_non_finite_floats_and_non_string_keys() {
+        let val: Value = serde_json::from_str(
+            r#"{"nan":{"__fc_yaml_float__":"nan"},"inf":{"__fc_yaml_float__":"inf"},"ninf":{"__fc_yaml_float__":"-inf"},"raw":{"__fc_yaml_map__":[[1,"one"],[2.5,"half"],[true,"yes"],[null,"none"]]}}"#,
+        )
+        .unwrap();
+        let yaml = write_yaml(&val);
+        assert_eq!(
+            yaml,
+            "nan: .nan\ninf: .inf\nninf: -.inf\nraw:\n  1: \"one\"\n  2.5: \"half\"\n  true: \"yes\"\n  null: \"none\"\n"
+        );
     }
 }

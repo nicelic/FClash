@@ -9,6 +9,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
+import 'package:rust_api/rust_api.dart';
 
 class CoreController {
   static CoreController? _instance;
@@ -90,6 +91,7 @@ class CoreController {
     await ensureHomeDir();
     await initGeo();
     final homeDirPath = await appPath.homeDirPath;
+    RustStatsFfi.maybeInstance?.open(join(homeDirPath, 'stats.redb'));
     return _interface.init(InitParams(homeDir: homeDirPath, version: version));
   }
 

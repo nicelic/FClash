@@ -35,6 +35,8 @@ pub struct TrackerItem {
     #[serde(default)]
     pub start: String,
     #[serde(default)]
+    pub start_us: Option<i64>,
+    #[serde(default)]
     pub chains: Vec<String>,
     #[serde(default)]
     pub rule: String,
@@ -44,6 +46,21 @@ pub struct TrackerItem {
     pub metadata: serde_json::Value,
     #[serde(flatten)]
     pub extra: HashMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RankedCounter {
+    pub id: String,
+    pub u: i64,
+    pub d: i64,
+    pub us: i64,
+    pub ds: i64,
+}
+
+#[derive(Debug, Serialize)]
+pub struct RankedCountersResult {
+    pub changed: bool,
+    pub items: Vec<RankedCounter>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -101,6 +118,10 @@ pub struct ConnectionStore {
 }
 
 impl ConnectionStore {
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
     pub fn clear(&mut self) {
         self.entries.clear();
         self.active_speed_ids.clear();
@@ -259,6 +280,7 @@ impl ConnectionStore {
                     && prev.upload_speed == up_spd
                     && prev.download_speed == dn_spd
                     && prev.item.start == item.start
+                    && prev.item.start_us == item.start_us
                     && prev.item.rule == item.rule
                     && prev.item.rule_payload == item.rule_payload
                     && prev.item.chains == item.chains
@@ -314,13 +336,24 @@ impl ConnectionStore {
         changed
     }
 
-    pub fn query(
-        &mut self,
-        sort: SortOrder,
-        query: &str,
-        offset: usize,
-        limit: usize,
-    ) -> QueryResult {
+    pub fn query_ranked_counters(&mut self, sort: SortOrder) -> RankedCountersResult {
+        let changed = self.ensure_sorted(sort);
+        let ordered = &self.sorted_cache.as_ref().unwrap().2;
+        let items = ordered
+            .iter()
+            .filter_map(|id| self.entries.get(id))
+            .map(|e| RankedCounter {
+                id: e.item.id.clone(),
+                u: e.upload,
+                d: e.download,
+                us: e.upload_speed,
+                ds: e.download_speed,
+            })
+            .collect();
+        RankedCountersResult { changed, items }
+    }
+
+    fn ensure_sorted(&mut self, sort: SortOrder) -> bool {
         let needs_rebuild = match &self.sorted_cache {
             Some((cached_sort, cached_ver, _)) => {
                 *cached_sort != sort || *cached_ver != self.version
@@ -332,6 +365,17 @@ impl ConnectionStore {
             ids.sort_by(|a, b| compare_entries(&self.entries[a].item, &self.entries[b].item, sort));
             self.sorted_cache = Some((sort, self.version, ids));
         }
+        needs_rebuild
+    }
+
+    pub fn query(
+        &mut self,
+        sort: SortOrder,
+        query: &str,
+        offset: usize,
+        limit: usize,
+    ) -> QueryResult {
+        let needs_rebuild = self.ensure_sorted(sort);
         let ordered = &self.sorted_cache.as_ref().unwrap().2;
         let filter = query.trim().to_ascii_lowercase();
         let filtered: Vec<&TrackerItem> = ordered
@@ -411,14 +455,21 @@ fn sync_active(active: &mut HashSet<String>, id: &str, up_spd: i64, dn_spd: i64)
     }
 }
 
+fn compare_start(a: &TrackerItem, b: &TrackerItem) -> Ordering {
+    match (a.start_us, b.start_us) {
+        (Some(x), Some(y)) => x.cmp(&y),
+        _ => a.start.cmp(&b.start),
+    }
+}
+
 fn compare_entries(a: &TrackerItem, b: &TrackerItem, sort: SortOrder) -> Ordering {
     let speed_a = a.upload_speed.saturating_add(a.download_speed);
     let speed_b = b.upload_speed.saturating_add(b.download_speed);
     let traf_a = a.upload.saturating_add(a.download);
     let traf_b = b.upload.saturating_add(b.download);
     let primary = match sort {
-        SortOrder::TimeDesc => b.start.cmp(&a.start),
-        SortOrder::TimeAsc => a.start.cmp(&b.start),
+        SortOrder::TimeDesc => compare_start(b, a),
+        SortOrder::TimeAsc => compare_start(a, b),
         SortOrder::SpeedDesc => speed_b.cmp(&speed_a),
         SortOrder::SpeedAsc => speed_a.cmp(&speed_b),
         SortOrder::TrafficDesc => traf_b.cmp(&traf_a),
@@ -426,7 +477,7 @@ fn compare_entries(a: &TrackerItem, b: &TrackerItem, sort: SortOrder) -> Orderin
     };
     primary
         .then_with(|| traf_b.cmp(&traf_a))
-        .then_with(|| b.start.cmp(&a.start))
+        .then_with(|| compare_start(b, a))
         .then_with(|| a.id.cmp(&b.id))
 }
 
@@ -533,6 +584,7 @@ mod tests {
             upload_speed: 0,
             download_speed: 0,
             start: start.to_string(),
+            start_us: None,
             chains: vec!["Proxy".to_string()],
             rule: "Match".to_string(),
             rule_payload: String::new(),
