@@ -21,7 +21,7 @@ const (
 	processTrafficSchemaVersion = 1
 	processTrafficFlushDelay    = 30 * time.Second
 	processTrafficBackupDelay   = 5 * time.Minute
-	processTrafficMaxEntries    = 2000
+	processTrafficMaxEntries    = 65535
 	processTrafficMaxResetDays  = 3650
 	millisPerDay                = int64(24 * time.Hour / time.Millisecond)
 )

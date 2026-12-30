@@ -19,9 +19,43 @@ internal class PackageResolver(
     @Volatile
     private var cachedPackages: List<InstalledPackage>? = null
 
+    @Volatile
+    private var cachedPermissionGranted: Boolean? = null
+
     val installedPackages: List<InstalledPackage>
-        get() = cachedPackages ?: synchronized(cacheLock) {
-            cachedPackages ?: loadPackages().also { cachedPackages = it }
+        get() {
+            val granted = hasInstalledAppsPermission()
+            if (!granted) {
+                if (cachedPackages == null && cachedPermissionGranted == false) {
+                    return emptyList()
+                }
+                return synchronized(cacheLock) {
+                    cachedPackages = null
+                    cachedPermissionGranted = false
+                    emptyList()
+                }
+            }
+            val cached = cachedPackages
+            if (cached != null && cachedPermissionGranted == true) {
+                return cached
+            }
+            return synchronized(cacheLock) {
+                if (!hasInstalledAppsPermission()) {
+                    cachedPackages = null
+                    cachedPermissionGranted = false
+                    emptyList()
+                } else {
+                    val lockedCached = cachedPackages
+                    if (lockedCached != null && cachedPermissionGranted == true) {
+                        lockedCached
+                    } else {
+                        loadPackages().also {
+                            cachedPackages = it
+                            cachedPermissionGranted = true
+                        }
+                    }
+                }
+            }
         }
 
     val isInstalledAppsPermissionSupported: Boolean by lazy {
@@ -33,7 +67,10 @@ internal class PackageResolver(
         PackageManager.PERMISSION_GRANTED
 
     fun invalidate() {
-        synchronized(cacheLock) { cachedPackages = null }
+        synchronized(cacheLock) {
+            cachedPackages = null
+            cachedPermissionGranted = null
+        }
     }
 
     fun getChinaPackageNames(): List<String> = installedPackages

@@ -318,6 +318,109 @@ void main() {
         container.dispose();
       }
     });
+
+    testWidgets(
+      'backfills from traffic snapshots and suppresses cleared history until new traffic or cycle reset',
+      (tester) async {
+        final core = _MockCoreHandlerInterface();
+        registerFallbackValue(const ProcessTrafficRequest());
+        when(() => core.getProcessTraffic(any())).thenAnswer(
+          (_) async => const ProcessTrafficSnapshot(
+            rev: 1,
+            cycleStartMillis: 1000,
+            items: [
+              ProcessTrafficItem(
+                key: 'com.example.bg',
+                proxyUp: 100,
+                proxyDown: 200,
+              ),
+            ],
+          ),
+        );
+        final container = ProviderContainer(
+          overrides: [
+            coreHandlerProvider.overrideWithValue(CoreController.scoped(core)),
+          ],
+        );
+        try {
+          final seenStore = container.read(seenProcessesProvider.notifier);
+          final trafficStore = container.read(processTrafficProvider.notifier);
+          final client = Object();
+          seenStore.attach(client, active: true);
+          trafficStore.attach(client, active: true);
+          await tester.pump();
+
+          final entries = container.read(seenProcessesProvider);
+          expect(entries, hasLength(1));
+          expect(entries.single.process, 'com.example.bg');
+          expect(entries.single.processPath, isEmpty);
+
+          seenStore.clearUnconfigured(const {});
+          trafficStore.detach(client);
+          await tester.pump();
+          expect(container.read(seenProcessesProvider), isEmpty);
+
+          seenStore.syncFromTrafficSnapshot(
+            const ProcessTrafficSnapshot(
+              rev: 2,
+              cycleStartMillis: 1000,
+              items: [
+                ProcessTrafficItem(
+                  key: 'com.example.bg',
+                  proxyUp: 100,
+                  proxyDown: 200,
+                ),
+              ],
+            ),
+            isAndroid: true,
+            isWindows: false,
+          );
+          await tester.pump();
+          expect(container.read(seenProcessesProvider), isEmpty);
+
+          seenStore.syncFromTrafficSnapshot(
+            const ProcessTrafficSnapshot(
+              rev: 3,
+              cycleStartMillis: 1000,
+              items: [
+                ProcessTrafficItem(
+                  key: 'com.example.bg',
+                  proxyUp: 150,
+                  proxyDown: 200,
+                ),
+              ],
+            ),
+            isAndroid: true,
+            isWindows: false,
+          );
+          await tester.pump();
+          expect(container.read(seenProcessesProvider), hasLength(1));
+
+          seenStore.clearUnconfigured(const {});
+          seenStore.syncFromTrafficSnapshot(
+            const ProcessTrafficSnapshot(
+              rev: 4,
+              cycleStartMillis: 2000,
+              items: [
+                ProcessTrafficItem(
+                  key: 'com.example.bg',
+                  proxyUp: 10,
+                  proxyDown: 20,
+                ),
+              ],
+            ),
+            isAndroid: true,
+            isWindows: false,
+          );
+          await tester.pump();
+          expect(container.read(seenProcessesProvider), hasLength(1));
+
+          seenStore.detach(client);
+        } finally {
+          container.dispose();
+        }
+      },
+    );
   });
 
   group('ConnectionStore hibernation', () {

@@ -288,6 +288,8 @@ abstract class AppAccessControlConfig with _$AppAccessControlConfig {
     @Default(false) bool paused,
     @Default(true) bool keepPrivateDirect,
     @Default({}) Map<String, List<AppAccessRule>> rulesByPlatform,
+    @Default(AndroidAccessControlSource.findProcess)
+    AndroidAccessControlSource androidSourceMode,
   }) = _AppAccessControlConfig;
 
   factory AppAccessControlConfig.fromJson(Map<String, Object?> json) =>

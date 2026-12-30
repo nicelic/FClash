@@ -1189,5 +1189,9 @@
   "directIpVersionIpv6Only": "仅v6",
   "directIpVersionDesc": "为规则与策略组中的直连流量注入自定义 IP 版本出站（不修改原始订阅，订阅手动/自动更新会自动生效）。不含全局直连模式、节点域名连接与 DNS 上游查询；仅v4/仅v6 会阻断另一协议栈的直连连接。",
   "directIpVersionIpv6OffOnlyV6Hint": "注意：顶层 IPv6 已关闭，当前“仅v6”会导致直连域名解析失败。",
-  "directIpVersionIpv6OffPreferV6Hint": "提示：顶层 IPv6 已关闭，当前“v6优先”会直接退回 IPv4。"
+  "directIpVersionIpv6OffPreferV6Hint": "提示：顶层 IPv6 已关闭，当前“v6优先”会直接退回 IPv4。",
+  "accessControlSource": "列表来源",
+  "accessControlSourceFindProcess": "查找进程",
+  "accessControlSourceAppList": "授权应用列表",
+  "accessControlEmptyAndroidFindProcess": "暂无已捕获应用。请开启 VPN 和查找进程，并让流量经过本软件。"
 }

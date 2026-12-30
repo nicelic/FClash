@@ -220,6 +220,8 @@ enum TunStack { gvisor, system, mixed, mips }
 
 enum AccessControlMode { acceptSelected, rejectSelected }
 
+enum AndroidAccessControlSource { findProcess, appList }
+
 enum AppAccessAction { direct, proxy, reject }
 
 enum AppAccessMatchType { processPath, processName }

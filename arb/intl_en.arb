@@ -1189,5 +1189,9 @@
   "directIpVersionIpv6Only": "v6 only",
   "directIpVersionDesc": "Injects a custom IP version direct outbound for rules and proxy groups without modifying raw profiles; manual and automatic profile updates re-apply it automatically. Excludes global direct mode, proxy server lookups, and upstream DNS queries; v4 only / v6 only blocks direct connections on the other stack.",
   "directIpVersionIpv6OffOnlyV6Hint": "Note: Top-level IPv6 is off, so v6 only will fail direct domain lookups.",
-  "directIpVersionIpv6OffPreferV6Hint": "Note: Top-level IPv6 is off, so v6 prefer falls back directly to IPv4."
+  "directIpVersionIpv6OffPreferV6Hint": "Note: Top-level IPv6 is off, so v6 prefer falls back directly to IPv4.",
+  "accessControlSource": "List source",
+  "accessControlSourceFindProcess": "Find process",
+  "accessControlSourceAppList": "Authorized app list",
+  "accessControlEmptyAndroidFindProcess": "No captured apps yet. Enable VPN and Find process, and route traffic through this app."
 }

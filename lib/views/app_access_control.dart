@@ -8,6 +8,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/l10n/l10n.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/views/access.dart';
 import 'package:fl_clash/views/app_access_endpoints.dart';
@@ -28,6 +29,7 @@ class _AccessEntry {
   final String processName;
   final String processPath;
   final AppAccessMatchType defaultMatchType;
+  final bool isAndroid;
   final Package? androidPackage;
   final SeenProcessEntry? seenEntry;
   final AppAccessRule? rule;
@@ -39,6 +41,7 @@ class _AccessEntry {
     required this.processName,
     required this.processPath,
     required this.defaultMatchType,
+    this.isAndroid = false,
     this.androidPackage,
     this.seenEntry,
     this.rule,
@@ -50,6 +53,7 @@ class _AccessEntry {
       rule?.matchType ?? defaultMatchType;
 
   bool get canToggleMatchType =>
+      !isAndroid &&
       androidPackage == null &&
       processPath.isNotEmpty &&
       processName.isNotEmpty;
@@ -66,12 +70,15 @@ class AppAccessControlView extends ConsumerStatefulWidget {
 }
 
 class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
-    with RouteSettledMixin<AppAccessControlView> {
+    with RouteSettledMixin<AppAccessControlView>, WidgetsBindingObserver {
   String _searchQuery = '';
   var _filterSystemApps = true;
   var _filterNonInternetApps = true;
   var _loadingAndroidApps = false;
-  var _androidPackagesLoaded = false;
+  var _installedAppsPermissionGranted = true;
+  var _permissionChecked = false;
+  var _checkingAndroidPermission = false;
+  var _iconCacheEpoch = 0;
   final _trafficClient = Object();
   final _seenClient = Object();
   late final ProcessTrafficStore _trafficStore;
@@ -85,9 +92,15 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
 
   bool get _isAndroid => _platformKey == 'android';
 
+  bool get _isCurrentAndroidAppListMode =>
+      _isAndroid &&
+      ref.read(appAccessControlSettingProvider).androidSourceMode ==
+          AndroidAccessControlSource.appList;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _trafficStore = ref.read(processTrafficProvider.notifier);
     _seenStore = ref.read(seenProcessesProvider.notifier);
   }
@@ -103,7 +116,19 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        routeSettled &&
+        _isRouteVisible &&
+        _isTabActive &&
+        _isCurrentAndroidAppListMode) {
+      unawaited(_refreshAndroidAppListPermission());
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     if (_registered) {
       _trafficStore.detach(_trafficClient);
       _seenStore.detach(_seenClient);
@@ -116,8 +141,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     _isTabActive = PageActivityScope.isActiveOf(context);
     _isRouteVisible = PageActivityScope.isRouteVisibleOf(context);
     _syncStores();
-    if (_isAndroid && !_androidPackagesLoaded) {
-      unawaited(_loadAndroidPackages());
+    if (_isCurrentAndroidAppListMode) {
+      unawaited(_refreshAndroidAppListPermission());
     }
   }
 
@@ -141,19 +166,95 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     }
   }
 
-  Future<void> _loadAndroidPackages() async {
-    _androidPackagesLoaded = true;
+  Future<void> _refreshAndroidAppListPermission({
+    bool allowClearIconCache = false,
+  }) async {
+    if (!_isAndroid || !mounted || !_isCurrentAndroidAppListMode) {
+      return;
+    }
+    if (_checkingAndroidPermission) {
+      return;
+    }
+    _checkingAndroidPermission = true;
+    final wasGranted = _permissionChecked && _installedAppsPermissionGranted;
     setState(() {
       _loadingAndroidApps = true;
     });
     try {
-      await ref.read(systemActionProvider.notifier).getPackages();
+      final action = ref.read(systemActionProvider.notifier);
+      final granted = await action.isInstalledAppsPermissionGranted();
+      if (!mounted || !_isCurrentAndroidAppListMode) {
+        return;
+      }
+      var shouldBumpIconEpoch = false;
+      if (granted) {
+        if (allowClearIconCache || (_permissionChecked && !wasGranted)) {
+          app?.clearPackageIconCache();
+          shouldBumpIconEpoch = true;
+        }
+        await action.getPackages();
+      } else {
+        ref.read(packagesProvider.notifier).value = const [];
+      }
+      if (!mounted || !_isCurrentAndroidAppListMode) {
+        return;
+      }
+      setState(() {
+        _permissionChecked = true;
+        _installedAppsPermissionGranted = granted;
+        if (shouldBumpIconEpoch) {
+          _iconCacheEpoch++;
+        }
+      });
     } finally {
+      _checkingAndroidPermission = false;
       if (mounted) {
         setState(() {
           _loadingAndroidApps = false;
         });
       }
+    }
+  }
+
+  void _handleSetAndroidSourceMode(AndroidAccessControlSource mode) {
+    final current = ref.read(appAccessControlSettingProvider).androidSourceMode;
+    if (current != mode) {
+      ref
+          .read(appAccessControlSettingProvider.notifier)
+          .update((state) => state.copyWith(androidSourceMode: mode));
+      unawaited(ref.read(storeActionProvider.notifier).savePreferencesNow());
+    }
+    if (mode == AndroidAccessControlSource.appList) {
+      unawaited(_refreshAndroidAppListPermission());
+    } else if (_loadingAndroidApps) {
+      setState(() {
+        _loadingAndroidApps = false;
+      });
+    }
+  }
+
+  Future<void> _handleGrantInstalledAppsPermission() async {
+    final appLocalizations = context.appLocalizations;
+    final granted = await ref
+        .read(systemActionProvider.notifier)
+        .requestInstalledAppsPermission();
+    if (!mounted) {
+      return;
+    }
+    if (!granted) {
+      final res = await dialogs.showMessage(
+        message: TextSpan(
+          text: appLocalizations.installedAppsPermissionDeniedMessage,
+        ),
+        confirmText: appLocalizations.settings,
+      );
+      if (res == true) {
+        await app?.openAppSettings();
+      }
+      return;
+    }
+    if (_isCurrentAndroidAppListMode) {
+      await _refreshAndroidAppListPermission(allowClearIconCache: true);
     }
   }
 
@@ -335,6 +436,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     await Navigator.of(
       context,
     ).push(MaterialPageRoute<void>(builder: (_) => const AccessView()));
+    if (mounted && _isCurrentAndroidAppListMode) {
+      unawaited(_refreshAndroidAppListPermission());
+    }
   }
 
   String _formatResetCycle(AppLocalizations appLocalizations, int days) {
@@ -612,31 +716,69 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   }
 
   List<_AccessEntry> _buildEntries(AppAccessControlConfig config) {
+    final isAndroidAppListMode =
+        _isAndroid &&
+        config.androidSourceMode == AndroidAccessControlSource.appList;
     final configuredRules = config.rulesFor(_platformKey);
     final rulesById = {for (final rule in configuredRules) rule.id: rule};
     final matchedRuleIds = <String>{};
     final entries = <_AccessEntry>[];
 
-    if (_isAndroid) {
+    if (isAndroidAppListMode) {
+      if (_permissionChecked && _installedAppsPermissionGranted) {
+        final packages = ref.watch(packagesProvider);
+        final visiblePackages = packages.whereVisible(
+          isFilterSystemApp: _filterSystemApps,
+          isFilterNonInternetApp: _filterNonInternetApps,
+        );
+        for (final package in visiblePackages) {
+          final rule = rulesById[package.packageName];
+          if (rule != null) {
+            matchedRuleIds.add(rule.id);
+          }
+          entries.add(
+            _AccessEntry(
+              id: package.packageName,
+              displayName: package.label,
+              subtitle: package.packageName,
+              processName: package.packageName,
+              processPath: '',
+              defaultMatchType: AppAccessMatchType.processName,
+              isAndroid: true,
+              androidPackage: package,
+              rule: rule,
+            ),
+          );
+        }
+      }
+    } else if (_isAndroid) {
+      final seenEntries = ref.watch(seenProcessesProvider);
       final packages = ref.watch(packagesProvider);
-      final visiblePackages = packages.whereVisible(
-        isFilterSystemApp: _filterSystemApps,
-        isFilterNonInternetApp: _filterNonInternetApps,
-      );
-      for (final package in visiblePackages) {
-        final rule = rulesById[package.packageName];
+      final packagesByName = packages.isEmpty
+          ? const <String, Package>{}
+          : {for (final package in packages) package.packageName: package};
+      for (final seen in seenEntries) {
+        final rule = rulesById[seen.key];
         if (rule != null) {
           matchedRuleIds.add(rule.id);
         }
+        final package = packagesByName[seen.process];
+        final fallbackName = rule != null && rule.displayName.isNotEmpty
+            ? rule.displayName
+            : seen.displayName;
         entries.add(
           _AccessEntry(
-            id: package.packageName,
-            displayName: package.label,
-            subtitle: package.packageName,
-            processName: package.packageName,
+            id: seen.key,
+            displayName: package != null && package.label.isNotEmpty
+                ? package.label
+                : fallbackName,
+            subtitle: seen.process,
+            processName: seen.process,
             processPath: '',
             defaultMatchType: AppAccessMatchType.processName,
+            isAndroid: true,
             androidPackage: package,
+            seenEntry: seen,
             rule: rule,
           ),
         );
@@ -685,6 +827,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           processName: rule.processName,
           processPath: rule.processPath,
           defaultMatchType: rule.matchType,
+          isAndroid: _isAndroid,
           rule: rule,
         ),
       );
@@ -725,7 +868,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       if (aHasRule != bHasRule) {
         return aHasRule ? -1 : 1;
       }
-      if (!_isAndroid) {
+      if (!isAndroidAppListMode) {
         final aTime = a.seenEntry?.lastSeenMillis ?? 0;
         final bTime = b.seenEntry?.lastSeenMillis ?? 0;
         if (aTime != bTime) {
@@ -742,6 +885,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     AppAccessControlConfig config,
   ) {
     final appLocalizations = context.appLocalizations;
+    final isAndroidAppListMode =
+        _isAndroid &&
+        config.androidSourceMode == AndroidAccessControlSource.appList;
     final resetDays = ref.watch(
       processTrafficProvider.select((state) => state.resetDays),
     );
@@ -762,6 +908,31 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           ),
         ],
       ),
+      if (_isAndroid)
+        CommonPopupMenuItem(
+          glyph: AppGlyphs.appsList,
+          label: appLocalizations.accessControlSource,
+          subItems: [
+            CommonPopupMenuItem(
+              label: appLocalizations.accessControlSourceFindProcess,
+              checked:
+                  config.androidSourceMode ==
+                  AndroidAccessControlSource.findProcess,
+              onPressed: () => _handleSetAndroidSourceMode(
+                AndroidAccessControlSource.findProcess,
+              ),
+            ),
+            CommonPopupMenuItem(
+              label: appLocalizations.accessControlSourceAppList,
+              checked:
+                  config.androidSourceMode ==
+                  AndroidAccessControlSource.appList,
+              onPressed: () => _handleSetAndroidSourceMode(
+                AndroidAccessControlSource.appList,
+              ),
+            ),
+          ],
+        ),
       CommonPopupMenuItem(
         glyph: AppGlyphs.sliders,
         label: appLocalizations.accessControlKeepPrivateDirect,
@@ -779,28 +950,32 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           label: appLocalizations.accessControlAddProcessName,
           onPressed: _handleAddProcessName,
         ),
+      ],
+      if (!isAndroidAppListMode)
         CommonPopupMenuItem(
           glyph: AppGlyphs.delete,
           label: appLocalizations.accessControlClearHistory,
           onPressed: _handleClearHistory,
         ),
-      ] else ...[
-        CommonPopupMenuItem(
-          glyph: AppGlyphs.filter,
-          label: appLocalizations.accessControlFilterSystemApps,
-          checked: _filterSystemApps,
-          onPressed: () => setState(() {
-            _filterSystemApps = !_filterSystemApps;
-          }),
-        ),
-        CommonPopupMenuItem(
-          glyph: AppGlyphs.filter,
-          label: appLocalizations.accessControlFilterNonInternetApps,
-          checked: _filterNonInternetApps,
-          onPressed: () => setState(() {
-            _filterNonInternetApps = !_filterNonInternetApps;
-          }),
-        ),
+      if (_isAndroid) ...[
+        if (isAndroidAppListMode) ...[
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.filter,
+            label: appLocalizations.accessControlFilterSystemApps,
+            checked: _filterSystemApps,
+            onPressed: () => setState(() {
+              _filterSystemApps = !_filterSystemApps;
+            }),
+          ),
+          CommonPopupMenuItem(
+            glyph: AppGlyphs.filter,
+            label: appLocalizations.accessControlFilterNonInternetApps,
+            checked: _filterNonInternetApps,
+            onPressed: () => setState(() {
+              _filterNonInternetApps = !_filterNonInternetApps;
+            }),
+          ),
+        ],
         CommonPopupMenuItem(
           glyph: AppGlyphs.swapHorizontal,
           label: appLocalizations.accessControlLegacyVpnBypass,
@@ -1063,15 +1238,38 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     );
   }
 
+  Widget _buildInstalledAppsPermissionBanner(BuildContext context) {
+    final appLocalizations = context.appLocalizations;
+    return MaterialBanner(
+      leading: GlyphIcon(AppGlyphs.info, color: context.colorScheme.primary),
+      content: Text(appLocalizations.installedAppsPermissionRequired),
+      actions: [
+        CommonMinFilledButtonTheme(
+          child: FilledButton.tonal(
+            onPressed: _handleGrantInstalledAppsPermission,
+            child: Text(appLocalizations.authorize),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final config = ref.watch(appAccessControlSettingProvider);
+    final isAndroidAppListMode =
+        _isAndroid &&
+        config.androidSourceMode == AndroidAccessControlSource.appList;
+    final showInstalledAppsPermissionBanner =
+        isAndroidAppListMode &&
+        _permissionChecked &&
+        !_installedAppsPermissionGranted;
     final profileId = ref.watch(currentProfileIdProvider);
     final fallbackInfo = _resolveProfileFallback(profileId);
     final entries = _buildEntries(config);
     return CommonScaffold(
-      isLoading: _isAndroid && _loadingAndroidApps,
+      isLoading: isAndroidAppListMode && _loadingAndroidApps,
       title: appLocalizations.accessControl,
       searchState: AppBarSearchState(onSearch: _handleSearch),
       iconActions: [
@@ -1087,6 +1285,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         child: Column(
           children: [
             _buildEnableBanner(context, config),
+            if (showInstalledAppsPermissionBanner)
+              _buildInstalledAppsPermissionBanner(context),
             _buildPrerequisiteBanners(context),
             _buildFallbackCard(
               context,
@@ -1103,8 +1303,11 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                       child: Padding(
                         padding: const EdgeInsets.all(24),
                         child: Text(
-                          _isAndroid
+                          isAndroidAppListMode
                               ? appLocalizations.accessControlEmptyAndroid
+                              : _isAndroid
+                              ? appLocalizations
+                                    .accessControlEmptyAndroidFindProcess
                               : appLocalizations.accessControlEmptyDesktop,
                           textAlign: TextAlign.center,
                           style: context.textTheme.bodyMedium?.copyWith(
@@ -1127,6 +1330,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                             entry: entry,
                             isAndroid: _isAndroid,
                             isWindows: _platformKey == 'windows',
+                            iconCacheEpoch: _iconCacheEpoch,
                             onActionSelected: (action) => _handleActionChange(
                               entry,
                               action,
@@ -1141,7 +1345,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                                 ? () => _handleToggleMatchType(entry)
                                 : null,
                             onOpen: () => _handleOpenEndpoints(entry),
-                            onRemove: !_isAndroid && entry.rule == null
+                            onRemove: !isAndroidAppListMode && entry.rule == null
                                 ? () => ref
                                       .read(seenProcessesProvider.notifier)
                                       .removeByKey(entry.id)
@@ -1162,6 +1366,7 @@ class _AppAccessListItem extends StatelessWidget {
   final _AccessEntry entry;
   final bool isAndroid;
   final bool isWindows;
+  final int iconCacheEpoch;
   final ValueChanged<AppAccessAction?> onActionSelected;
   final VoidCallback? onToggleMatchType;
   final VoidCallback? onOpen;
@@ -1172,6 +1377,7 @@ class _AppAccessListItem extends StatelessWidget {
     required this.entry,
     required this.isAndroid,
     required this.isWindows,
+    required this.iconCacheEpoch,
     required this.onActionSelected,
     this.onToggleMatchType,
     this.onOpen,
@@ -1183,6 +1389,7 @@ class _AppAccessListItem extends StatelessWidget {
     final appLocalizations = context.appLocalizations;
     final colorScheme = context.colorScheme;
     final seen = entry.seenEntry;
+    final packageName = entry.androidPackage?.packageName ?? entry.processName;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
       child: DecoratedBox(
@@ -1203,9 +1410,10 @@ class _AppAccessListItem extends StatelessWidget {
                 children: [
                   Row(
                     children: [
-                      if (isAndroid && entry.androidPackage != null) ...[
+                      if (isAndroid && packageName.isNotEmpty) ...[
                         PackageIcon(
-                          packageName: entry.androidPackage!.packageName,
+                          key: ValueKey('$packageName:$iconCacheEpoch'),
+                          packageName: packageName,
                           size: 40,
                         ),
                         const SizedBox(width: 12),
@@ -1231,7 +1439,7 @@ class _AppAccessListItem extends StatelessWidget {
                                   color: colorScheme.onSurfaceVariant,
                                 ),
                               ),
-                            if (!isAndroid && seen != null)
+                            if (seen != null)
                               Text(
                                 seen.manual
                                     ? appLocalizations.accessControlManualEntry

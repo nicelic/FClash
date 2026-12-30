@@ -19,12 +19,19 @@ import 'core.dart';
 import 'database.dart';
 import 'state.dart';
 
-const _maxAutoSeenProcesses = 500;
-const _maxSeenConnectionIds = 2000;
+const _maxAutoSeenProcesses = 65535;
+const _maxSeenConnectionIds = 65535;
 const _seenEmitInterval = Duration(seconds: 1);
 const _seenPersistInterval = Duration(seconds: 30);
 const _seenManualPersistDelay = Duration(milliseconds: 500);
 const _processTrafficPollInterval = Duration(seconds: 1);
+
+typedef _SeenProcessesDiskState = ({
+  List<SeenProcessEntry> entries,
+  int suppressedCycleStartMillis,
+  Map<String, int> suppressedTotals,
+  bool exists,
+});
 
 class _SeenProcessesFileStore {
   Future<void> _writeChain = Future.value();
@@ -36,31 +43,85 @@ class _SeenProcessesFileStore {
     return File(await appPath.seenProcessesPath);
   }
 
-  Future<({List<SeenProcessEntry> entries, bool exists})> load() async {
+  List<SeenProcessEntry> _decodeEntries(Object? raw) {
+    if (raw is! List) {
+      return const [];
+    }
+    return [
+      for (final item in raw)
+        if (item is Map<String, Object?>)
+          SeenProcessEntry.fromJson(item)
+        else if (item is Map)
+          SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
+    ];
+  }
+
+  Future<_SeenProcessesDiskState> load() async {
     final file = await _file();
     if (file == null) {
-      return (entries: const <SeenProcessEntry>[], exists: false);
+      return (
+        entries: const <SeenProcessEntry>[],
+        suppressedCycleStartMillis: 0,
+        suppressedTotals: const <String, int>{},
+        exists: false,
+      );
     }
     try {
       if (!await file.exists()) {
-        return (entries: const <SeenProcessEntry>[], exists: false);
+        return (
+          entries: const <SeenProcessEntry>[],
+          suppressedCycleStartMillis: 0,
+          suppressedTotals: const <String, int>{},
+          exists: false,
+        );
       }
       final raw = await file.readAsString();
       if (raw.isEmpty) {
-        return (entries: const <SeenProcessEntry>[], exists: true);
+        return (
+          entries: const <SeenProcessEntry>[],
+          suppressedCycleStartMillis: 0,
+          suppressedTotals: const <String, int>{},
+          exists: true,
+        );
       }
       final decoded = json.decode(raw);
-      if (decoded is! List) {
-        return (entries: const <SeenProcessEntry>[], exists: true);
+      if (decoded is List) {
+        return (
+          entries: _decodeEntries(decoded),
+          suppressedCycleStartMillis: 0,
+          suppressedTotals: const <String, int>{},
+          exists: true,
+        );
+      }
+      if (decoded is! Map) {
+        return (
+          entries: const <SeenProcessEntry>[],
+          suppressedCycleStartMillis: 0,
+          suppressedTotals: const <String, int>{},
+          exists: true,
+        );
+      }
+      final suppressedRaw = decoded['suppressed'];
+      var cycleStartMillis = 0;
+      final suppressedTotals = <String, int>{};
+      if (suppressedRaw is Map) {
+        final cycleRaw = suppressedRaw['cycleStartMillis'];
+        if (cycleRaw is num && cycleRaw > 0) {
+          cycleStartMillis = cycleRaw.toInt();
+        }
+        final totalsRaw = suppressedRaw['totals'];
+        if (totalsRaw is Map) {
+          totalsRaw.forEach((key, value) {
+            if (key is String && key.isNotEmpty && value is num && value > 0) {
+              suppressedTotals[key] = value.toInt();
+            }
+          });
+        }
       }
       return (
-        entries: [
-          for (final item in decoded)
-            if (item is Map<String, Object?>)
-              SeenProcessEntry.fromJson(item)
-            else if (item is Map)
-              SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
-        ],
+        entries: _decodeEntries(decoded['entries']),
+        suppressedCycleStartMillis: cycleStartMillis,
+        suppressedTotals: suppressedTotals,
         exists: true,
       );
     } catch (error) {
@@ -68,13 +129,29 @@ class _SeenProcessesFileStore {
         'load seen processes failed: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
-      return (entries: const <SeenProcessEntry>[], exists: false);
+      return (
+        entries: const <SeenProcessEntry>[],
+        suppressedCycleStartMillis: 0,
+        suppressedTotals: const <String, int>{},
+        exists: false,
+      );
     }
   }
 
-  Future<bool> save(List<SeenProcessEntry> entries) {
+  Future<bool> save(
+    List<SeenProcessEntry> entries, {
+    required int suppressedCycleStartMillis,
+    required Map<String, int> suppressedTotals,
+  }) {
     final completer = Completer<bool>();
-    final snapshot = [for (final entry in entries) entry.toJson()];
+    final snapshot = <String, Object?>{
+      'entries': [for (final entry in entries) entry.toJson()],
+      if (suppressedTotals.isNotEmpty)
+        'suppressed': {
+          'cycleStartMillis': suppressedCycleStartMillis,
+          'totals': Map<String, int>.from(suppressedTotals),
+        },
+    };
     _writeChain = _writeChain.then((_) async {
       final file = await _file();
       if (file == null) {
@@ -84,7 +161,7 @@ class _SeenProcessesFileStore {
       try {
         await file.parent.create(recursive: true);
         final temp = File('${file.path}.tmp');
-        await temp.writeAsString(json.encode(snapshot));
+        await temp.writeAsString(json.encode(snapshot), flush: true);
         await temp.rename(file.path);
         completer.complete(true);
       } catch (error) {
@@ -313,6 +390,9 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
       }
       _pollGeneration++;
       state = ProcessTrafficState.fromSnapshot(snapshot);
+      ref
+          .read(seenProcessesProvider.notifier)
+          .syncFromTrafficSnapshot(snapshot);
       return true;
     } catch (error) {
       commonPrint.log(
@@ -331,6 +411,9 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
       }
       _pollGeneration++;
       state = ProcessTrafficState.fromSnapshot(snapshot);
+      ref
+          .read(seenProcessesProvider.notifier)
+          .clearSuppressedTraffic(cycleStartMillis: snapshot.cycleStartMillis);
       return true;
     } catch (error) {
       commonPrint.log(
@@ -427,6 +510,9 @@ class ProcessTrafficStore extends Notifier<ProcessTrafficState>
           ref.mounted &&
           generation == _pollGeneration) {
         state = ProcessTrafficState.fromSnapshot(snapshot);
+        ref
+            .read(seenProcessesProvider.notifier)
+            .syncFromTrafficSnapshot(snapshot);
       }
     } catch (error) {
       commonPrint.log(
@@ -478,6 +564,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   final LinkedHashMap<String, String> _seenConnectionIds = LinkedHashMap();
   final Set<String> _removedBeforeLoad = {};
   final Set<String> _protectedOnClear = {};
+  final Map<String, int> _suppressedTotals = {};
+  var _suppressedCycleStartMillis = 0;
+  var _persistFastScheduled = false;
 
   @override
   List<SeenProcessEntry> build() {
@@ -488,9 +577,16 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       _emitTimer = null;
       _persistTimer?.cancel();
       _persistTimer = null;
+      _persistFastScheduled = false;
       if (_dirtyDisk) {
         _dirtyDisk = false;
-        unawaited(_fileStore.save(_entries.values.toList()));
+        unawaited(
+          _fileStore.save(
+            _entries.values.toList(),
+            suppressedCycleStartMillis: _suppressedCycleStartMillis,
+            suppressedTotals: _suppressedTotals,
+          ),
+        );
       }
     });
     unawaited(_load());
@@ -564,7 +660,29 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     _loading = false;
     _loaded = true;
-    if (!ref.mounted || stored.isEmpty) {
+    if (!ref.mounted) {
+      _removedBeforeLoad.clear();
+      _protectedOnClear.clear();
+      return;
+    }
+    if (loaded.exists) {
+      if (_suppressedCycleStartMillis == 0 &&
+          loaded.suppressedCycleStartMillis > 0) {
+        _suppressedCycleStartMillis = loaded.suppressedCycleStartMillis;
+      }
+      if (loaded.suppressedTotals.isNotEmpty &&
+          (loaded.suppressedCycleStartMillis == 0 ||
+              loaded.suppressedCycleStartMillis ==
+                  _suppressedCycleStartMillis)) {
+        loaded.suppressedTotals.forEach((key, value) {
+          final current = _suppressedTotals[key] ?? 0;
+          if (value > current) {
+            _suppressedTotals[key] = value;
+          }
+        });
+      }
+    }
+    if (stored.isEmpty) {
       _removedBeforeLoad.clear();
       _protectedOnClear.clear();
       return;
@@ -611,18 +729,20 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   }
 
   void recordTrackerInfo(TrackerInfo trackerInfo) {
-    if (system.isAndroid) return;
     final result = _mergeTrackerInfo(
       trackerInfo,
       DateTime.now().millisecondsSinceEpoch,
     );
     if (!result.changed) return;
     _emitIfActive(immediate: result.isNew);
-    _schedulePersist();
+    if (result.isNew) {
+      _schedulePersist(delay: _seenManualPersistDelay);
+    } else {
+      _schedulePersist();
+    }
   }
 
   void recordTrackerInfos(Iterable<TrackerInfo> trackerInfos) {
-    if (system.isAndroid) return;
     final now = DateTime.now().millisecondsSinceEpoch;
     var changed = false;
     var hasNew = false;
@@ -637,7 +757,11 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     if (!changed) return;
     _emitIfActive(immediate: hasNew);
-    _schedulePersist();
+    if (hasNew) {
+      _schedulePersist(delay: _seenManualPersistDelay);
+    } else {
+      _schedulePersist();
+    }
   }
 
   SeenProcessEntry? addManualProcess({
@@ -663,6 +787,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       return null;
     }
     _removedBeforeLoad.remove(key);
+    _suppressedTotals.remove(key);
     final now = DateTime.now().millisecondsSinceEpoch;
     final existing = _entries[key];
     final next = SeenProcessEntry(
@@ -683,11 +808,25 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     return next;
   }
 
+  void _recordSuppressedTotal(String key, ProcessTrafficState traffic) {
+    if (traffic.cycleStartMillis > 0 && _suppressedCycleStartMillis == 0) {
+      _suppressedCycleStartMillis = traffic.cycleStartMillis;
+    }
+    final total = traffic.byKey[key]?.total ?? 0;
+    if (total > 0) {
+      final previous = _suppressedTotals[key] ?? 0;
+      if (total > previous) {
+        _suppressedTotals[key] = total;
+      }
+    }
+  }
+
   void removeByKey(String key) {
     if (_loading) {
       _removedBeforeLoad.add(key);
     }
     if (_entries.remove(key) == null) return;
+    _recordSuppressedTotal(key, ref.read(processTrafficProvider));
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
   }
@@ -700,13 +839,102 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
         ..addAll(protectedKeys);
       _removedBeforeLoad.clear();
     }
-    final before = _entries.length;
-    _entries.removeWhere(
-      (key, entry) => !entry.manual && !protectedKeys.contains(key),
-    );
-    if (_entries.length != before) {
-      _emitNow();
+    final traffic = ref.read(processTrafficProvider);
+    final removedKeys = <String>[
+      for (final entry in _entries.entries)
+        if (!entry.value.manual && !protectedKeys.contains(entry.key))
+          entry.key,
+    ];
+    if (removedKeys.isEmpty) {
+      return;
+    }
+    for (final key in removedKeys) {
+      _recordSuppressedTotal(key, traffic);
+      _entries.remove(key);
+    }
+    _emitNow();
+    _schedulePersist(delay: _seenManualPersistDelay);
+  }
+
+  void clearSuppressedTraffic({int cycleStartMillis = 0}) {
+    final hadSuppressed = _suppressedTotals.isNotEmpty;
+    final cycleChanged =
+        cycleStartMillis > 0 && cycleStartMillis != _suppressedCycleStartMillis;
+    if (!hadSuppressed && !cycleChanged) {
+      return;
+    }
+    _suppressedTotals.clear();
+    if (cycleStartMillis > 0) {
+      _suppressedCycleStartMillis = cycleStartMillis;
+    } else {
+      _suppressedCycleStartMillis = 0;
+    }
+    _schedulePersist(delay: _seenManualPersistDelay);
+  }
+
+  void syncFromTrafficSnapshot(
+    ProcessTrafficSnapshot snapshot, {
+    bool? isAndroid,
+    bool? isWindows,
+  }) {
+    final effectiveAndroid = isAndroid ?? system.isAndroid;
+    final effectiveWindows = isWindows ?? system.isWindows;
+    var suppressedChanged = false;
+    if (snapshot.cycleStartMillis > 0) {
+      if (_suppressedCycleStartMillis == 0) {
+        _suppressedCycleStartMillis = snapshot.cycleStartMillis;
+      } else if (snapshot.cycleStartMillis != _suppressedCycleStartMillis) {
+        _suppressedCycleStartMillis = snapshot.cycleStartMillis;
+        if (_suppressedTotals.isNotEmpty) {
+          _suppressedTotals.clear();
+          suppressedChanged = true;
+        }
+      }
+    }
+    final nowMillis = DateTime.now().millisecondsSinceEpoch;
+    var added = false;
+    for (final item in snapshot.items) {
+      if (!item.hasAny || item.key.isEmpty) {
+        continue;
+      }
+      final hasPath =
+          !effectiveAndroid &&
+          (item.key.contains('/') || item.key.contains(r'\'));
+      final processPath = hasPath ? item.key : '';
+      final process = hasPath ? extractProcessBasename(item.key) : item.key;
+      final key = normalizeProcessKey(
+        process: process,
+        processPath: processPath,
+        matchType: hasPath
+            ? AppAccessMatchType.processPath
+            : AppAccessMatchType.processName,
+        isWindows: effectiveWindows,
+      );
+      if (key.isEmpty || _entries.containsKey(key)) {
+        continue;
+      }
+      final suppressed = _suppressedTotals[key];
+      if (suppressed != null) {
+        if (item.total <= suppressed) {
+          continue;
+        }
+        _suppressedTotals.remove(key);
+        suppressedChanged = true;
+      }
+      _entries[key] = SeenProcessEntry(
+        key: key,
+        process: process,
+        processPath: processPath,
+        lastSeenMillis: nowMillis,
+      );
+      added = true;
+    }
+    if (added) {
+      _trimIfNeeded();
+      _emitIfActive(immediate: true);
       _schedulePersist(delay: _seenManualPersistDelay);
+    } else if (suppressedChanged) {
+      _schedulePersist();
     }
   }
 
@@ -728,7 +956,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     final key = normalizeProcessKey(
       process: process,
       processPath: processPath,
-      matchType: processPath.isNotEmpty
+      matchType: !system.isAndroid && processPath.isNotEmpty
           ? AppAccessMatchType.processPath
           : AppAccessMatchType.processName,
       isWindows: system.isWindows,
@@ -744,12 +972,13 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     final existing = _entries[key];
     if (existing == null) {
+      _suppressedTotals.remove(key);
       _entries[key] = SeenProcessEntry(
         key: key,
         process: process.isNotEmpty
             ? process
             : extractProcessBasename(processPath),
-        processPath: processPath,
+        processPath: system.isAndroid ? '' : processPath,
         lastSeenMillis: nowMillis,
       );
       _trimIfNeeded();
@@ -761,9 +990,11 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
           : process.isNotEmpty
           ? process
           : extractProcessBasename(processPath),
-      processPath: existing.processPath.isNotEmpty
-          ? existing.processPath
-          : processPath,
+      processPath: system.isAndroid
+          ? ''
+          : (existing.processPath.isNotEmpty
+                ? existing.processPath
+                : processPath),
       lastSeenMillis: nowMillis,
       hitCount: existing.hitCount + 1,
     );
@@ -828,6 +1059,10 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   void _schedulePersist({Duration delay = _seenPersistInterval}) {
     _dirtyDisk = true;
     if (delay == _seenManualPersistDelay) {
+      if (_persistFastScheduled) {
+        return;
+      }
+      _persistFastScheduled = true;
       _persistTimer?.cancel();
       _persistTimer = Timer(delay, _flushPersist);
       return;
@@ -838,6 +1073,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   void _flushPersist() {
     _persistTimer?.cancel();
     _persistTimer = null;
+    _persistFastScheduled = false;
     if (!ref.mounted || !_dirtyDisk) {
       return;
     }
@@ -845,7 +1081,13 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     final clearLegacy = _migratingLegacy;
     _migratingLegacy = false;
     unawaited(
-      _fileStore.save(_entries.values.toList()).then((saved) {
+      _fileStore
+          .save(
+            _entries.values.toList(),
+            suppressedCycleStartMillis: _suppressedCycleStartMillis,
+            suppressedTotals: _suppressedTotals,
+          )
+          .then((saved) {
         if (!saved) {
           _dirtyDisk = true;
           if (clearLegacy) {

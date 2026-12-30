@@ -396,6 +396,21 @@ void main() {
       await teardownView(tester);
     });
 
+    testWidgets('prompts even when the platform returns visible packages', (
+      tester,
+    ) async {
+      systemAction.installedAppsPermissionGranted = false;
+      seedAccessControl(const AccessControlProps(enable: true));
+
+      await pumpAccessView(tester);
+
+      expect(find.text('App list permission required'), findsOneWidget);
+      expect(find.widgetWithText(FilledButton, 'Authorize'), findsOneWidget);
+      expect(container.read(packagesProvider), isEmpty);
+
+      await teardownView(tester);
+    });
+
     testWidgets('keeps the plain empty status once the permission is held', (
       tester,
     ) async {

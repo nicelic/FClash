@@ -30,7 +30,7 @@ const (
 	processEndpointsActiveMin   = 256
 	// Each process/app retains up to 65535 IPs and 65535 domains (65535 * 2 total).
 	processEndpointsMaxPerBucket = 65535
-	processEndpointsMaxProcesses = 2000
+	processEndpointsMaxProcesses = 65535
 	processEndpointsMaxPageChars = 512
 	processEndpointsMaxQueryLen  = 256
 
