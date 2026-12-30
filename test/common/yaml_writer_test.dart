@@ -1,3 +1,6 @@
+import 'dart:convert';
+
+import 'package:crypto/crypto.dart';
 import 'package:fl_clash/common/yaml_writer.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
@@ -137,6 +140,17 @@ matrix:
         'object': {'kind': 'encodable'},
       },
     );
+  });
+
+  test('writeYamlWithMd5 returns matching yaml and digest', () {
+    final input = {
+      'mixed-port': 7890,
+      'name': 'HK 🇭🇰',
+      'list': [1, 2, double.nan],
+    };
+    final result = writeYamlWithMd5(input, sanitize: true);
+    expect(result.yaml, writeYaml(input, sanitize: true));
+    expect(result.md5, md5.convert(utf8.encode(result.yaml)).toString());
   });
 }
 

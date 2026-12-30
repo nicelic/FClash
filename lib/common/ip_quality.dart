@@ -393,11 +393,13 @@ String? _text(Object? value) {
   return value is String && value.isNotEmpty ? value : null;
 }
 
+final _asnDigitsPattern = RegExp(r'\d+');
+
 int? _asn(Object? value) {
   final asn = switch (value) {
     final int number => number,
     final String text => int.tryParse(
-      RegExp(r'\d+').firstMatch(text)?[0] ?? '',
+      _asnDigitsPattern.firstMatch(text)?[0] ?? '',
     ),
     _ => null,
   };

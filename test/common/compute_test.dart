@@ -466,4 +466,22 @@ void main() {
       );
     });
   });
+
+  group('getRealSelectedProxyState', () {
+    test('terminates on cyclic proxy groups using O(1) lookup map', () {
+      const groups = [
+        Group(name: 'A', type: GroupType.Selector, now: 'B'),
+        Group(name: 'B', type: GroupType.Selector, now: 'A'),
+      ];
+      final lookup = buildGroupMap(groups);
+      final result = computeRealSelectedProxyState(
+        'A',
+        groups: groups,
+        selectedMap: const {'A': 'B', 'B': 'A'},
+        groupByName: lookup,
+      );
+      expect(result.proxyName, 'A');
+      expect(result.group, isTrue);
+    });
+  });
 }

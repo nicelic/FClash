@@ -42,10 +42,11 @@ int compareVersions(String version1, String version2) {
 const releaseNotesBeginMarker = '<!-- flclash:changelog:begin -->';
 const releaseNotesEndMarker = '<!-- flclash:changelog:end -->';
 
+final _releaseBulletPattern = RegExp(r'^[ \t]*-[ \t]+(.*)$', multiLine: true);
+
 List<String> parseReleaseBody(String? body) {
   if (body == null) return [];
-  final regex = RegExp(r'^[ \t]*-[ \t]+(.*)$', multiLine: true);
-  return regex
+  return _releaseBulletPattern
       .allMatches(scopeReleaseNotes(body))
       .map((match) => match.group(1)?.trim() ?? '')
       .where((item) => item.isNotEmpty)

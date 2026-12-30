@@ -1888,6 +1888,7 @@ String _ruleScalar(String value) {
 }
 
 final _rulesHeader = RegExp(r'^rules\s*[:：]$', caseSensitive: false);
+final _rangeStripPattern = RegExp(r'[\[\] ]');
 
 List<({int line, Rule rule})> decodeRuleList(
   String content, {
@@ -1957,7 +1958,7 @@ List<int>? _parseRanges(String payload) {
       return null;
     }
     for (final part in parts) {
-      final bound = int.tryParse(part.replaceAll(RegExp(r'[\[\] ]'), ''));
+      final bound = int.tryParse(part.replaceAll(_rangeStripPattern, ''));
       if (bound == null || bound < 0) {
         return null;
       }

@@ -22,6 +22,7 @@ final class RustProfileFfi {
   final _UnarySliceDart _md5;
   final _UnarySliceDart _countProviderCaches;
   final _WriteYamlExDart _writeYamlEx;
+  final _WriteYamlExDart _writeYamlWithMd5;
   final _UnarySliceDart _mergeGroup;
   final _UnarySliceDart _extractNodeServers;
 
@@ -37,6 +38,10 @@ final class RustProfileFfi {
       _writeYamlEx = lib.lookupFunction<_WriteYamlExNative, _WriteYamlExDart>(
         'flclash_profile_write_yaml_ex',
       ),
+      _writeYamlWithMd5 = lib
+          .lookupFunction<_WriteYamlExNative, _WriteYamlExDart>(
+            'flclash_profile_write_yaml_with_md5',
+          ),
       _mergeGroup = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_profile_merge_group',
       ),
@@ -117,6 +122,20 @@ final class RustProfileFfi {
       jsonPayload,
       (ptr, len) => _buf.takeUtf8(_writeYamlEx(ptr, len, sanitize ? 1 : 0)),
     );
+  }
+
+  ({String yaml, String md5}) writeYamlWithMd5FromJson(
+    String jsonPayload, {
+    bool sanitize = false,
+  }) {
+    final result = _buf.withUtf8(
+      jsonPayload,
+      (ptr, len) => _buf.takePrefixedUtf8(
+        _writeYamlWithMd5(ptr, len, sanitize ? 1 : 0),
+        32,
+      ),
+    );
+    return (yaml: result.body, md5: result.prefix);
   }
 
   Map<String, dynamic> mergeProfileGroupConfigs({

@@ -22,23 +22,37 @@ final class DecodedCoreEventBatch {
       logs.isEmpty && requests.isEmpty && delays.isEmpty && otherEvents.isEmpty;
 }
 
+CoreEvent? parseCoreEvent(
+  Object? item, {
+  void Function(Object error)? onError,
+}) {
+  if (item is! Map) {
+    return null;
+  }
+  try {
+    final map = item is Map<String, Object?>
+        ? item
+        : Map<String, Object?>.from(item);
+    return CoreEvent.fromJson(map);
+  } catch (error) {
+    onError?.call(error);
+    return null;
+  }
+}
+
 List<CoreEvent> coreEventsFromData(Object? data) {
   final items = data is List ? data : [data];
   final events = <CoreEvent>[];
   for (final item in items) {
-    if (item is! Map) {
-      continue;
-    }
-    try {
-      final map = item is Map<String, Object?>
-          ? item
-          : Map<String, Object?>.from(item);
-      events.add(CoreEvent.fromJson(map));
-    } catch (error) {
-      commonPrint.log(
+    final event = parseCoreEvent(
+      item,
+      onError: (error) => commonPrint.log(
         'Unable to parse Core event: $error',
         logLevel: LogLevel.error,
-      );
+      ),
+    );
+    if (event != null) {
+      events.add(event);
     }
   }
   return events;

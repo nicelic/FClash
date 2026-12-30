@@ -302,7 +302,12 @@ final class IpcCoreTransport
     if (_enableBinaryOnConnect) {
       try {
         send(encodeBinaryControlFrame(binCtrlEnableBinary));
-      } catch (_) {}
+      } catch (error) {
+        commonPrint.log(
+          'Failed to enable binary IPC framing: $error',
+          logLevel: LogLevel.debug,
+        );
+      }
     }
     _eventController.add(connection);
   }

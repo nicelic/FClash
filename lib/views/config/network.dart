@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' show dirname, join;
 
+final _digitsOnlyPattern = RegExp(r'^\d+$');
+
 typedef _VpnUpdate<T> = VpnProps Function(VpnProps state, T value);
 
 typedef _NetworkUpdate<T> = NetworkProps Function(NetworkProps state, T value);
@@ -478,7 +480,7 @@ class _NumberItem extends ConsumerWidget {
       keyboardType: TextInputType.number,
       validator: (value) {
         final trimmed = value?.trim() ?? '';
-        final number = RegExp(r'^\d+$').hasMatch(trimmed)
+        final number = _digitsOnlyPattern.hasMatch(trimmed)
             ? int.tryParse(trimmed)
             : null;
         if (number == null) {

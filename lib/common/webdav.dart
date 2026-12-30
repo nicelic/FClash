@@ -252,13 +252,14 @@ class _DigestChallenge {
   final String? opaque;
   final String? algorithm;
 
+  static final _fieldPattern = RegExp(r'(\w+)\s*=\s*(?:"([^"]*)"|([^\s,]+))');
+
   static _DigestChallenge? parse(String? header) {
     if (header == null) return null;
     final start = header.toLowerCase().indexOf('digest');
     if (start == -1) return null;
     final values = <String, String>{};
-    final pattern = RegExp(r'(\w+)\s*=\s*(?:"([^"]*)"|([^\s,]+))');
-    for (final match in pattern.allMatches(header.substring(start + 6))) {
+    for (final match in _fieldPattern.allMatches(header.substring(start + 6))) {
       values[match.group(1)!.toLowerCase()] = match.group(2) ?? match.group(3)!;
     }
     final nonce = values['nonce'];

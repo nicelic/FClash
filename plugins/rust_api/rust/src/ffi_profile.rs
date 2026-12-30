@@ -49,6 +49,32 @@ pub unsafe extern "C" fn flclash_profile_write_yaml_ex(
     FfiSlice::from_vec(yaml_writer::write_yaml(&val).into_bytes())
 }
 
+#[no_mangle]
+pub unsafe extern "C" fn flclash_profile_write_yaml_with_md5(
+    ptr: *const u8,
+    len: usize,
+    sanitize: i32,
+) -> FfiSlice {
+    if ptr.is_null() || len == 0 {
+        return FfiSlice::empty();
+    }
+    let Ok(mut val) =
+        serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr, len))
+    else {
+        return FfiSlice::empty();
+    };
+    if sanitize != 0 {
+        yaml_writer::sanitize_profile_config(&mut val);
+    }
+    let yaml = yaml_writer::write_yaml(&val);
+    let yaml_bytes = yaml.as_bytes();
+    let hash = md5_hex(yaml_bytes);
+    let mut out = Vec::with_capacity(hash.len() + yaml_bytes.len());
+    out.extend_from_slice(hash.as_bytes());
+    out.extend_from_slice(yaml_bytes);
+    FfiSlice::from_vec(out)
+}
+
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct MergeGroupRequest {

@@ -109,19 +109,34 @@ extension _RendererGutter on _CodeFieldRenderer {
     double fontSize,
     double contentTop,
   ) {
-    final iconPainter = TextPainter(
-      text: TextSpan(
-        text: String.fromCharCode(icon.codePoint),
-        style: TextStyle(
-          color: color,
-          fontSize: fontSize,
-          fontFamily: icon.fontFamily,
-          package: icon.fontPackage,
-        ),
-      ),
-      textDirection: TextDirection.ltr,
+    if (_foldIconPainterCache.length > 32) {
+      for (final cached in _foldIconPainterCache.values) {
+        cached.dispose();
+      }
+      _foldIconPainterCache.clear();
+    }
+    final key = (
+      icon.codePoint,
+      color.toARGB32(),
+      fontSize,
+      icon.fontFamily,
+      icon.fontPackage,
     );
-    iconPainter.layout();
+    final iconPainter = _foldIconPainterCache.putIfAbsent(
+      key,
+      () => TextPainter(
+        text: TextSpan(
+          text: String.fromCharCode(icon.codePoint),
+          style: TextStyle(
+            color: color,
+            fontSize: fontSize,
+            fontFamily: icon.fontFamily,
+            package: icon.fontPackage,
+          ),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout(),
+    );
     final iconX =
         offset.dx +
         _gutterWidth -

@@ -1,5 +1,10 @@
 part of '../controller.dart';
 
+final _moveWordLeftPattern = RegExp('[$wordCharClass]+|[^$wordCharClass\\s]+');
+final _moveWordRightPattern = RegExp(
+  '[$wordCharClass]+|[^$wordCharClass\\s]+|\\s+',
+);
+
 extension CodeForgeControllerNavigation on CodeForgeController {
   /// Moves the cursor one character to the left.
   ///
@@ -46,9 +51,7 @@ extension CodeForgeControllerNavigation on CodeForgeController {
     }
 
     final before = getLineText(line).scalarSubstring(0, caret - lineStart);
-    final lastWord = RegExp('[$wordCharClass]+|[^$wordCharClass\\s]+')
-        .allMatches(before)
-        .lastOrNull;
+    final lastWord = _moveWordLeftPattern.allMatches(before).lastOrNull;
     _moveCaret(
       lineStart + before.toScalarOffset(lastWord?.start ?? 0),
       extend: extend,
@@ -69,7 +72,7 @@ extension CodeForgeControllerNavigation on CodeForgeController {
     }
 
     final rest = line + 1 < lineCount ? '$lineText\n' : lineText;
-    final next = RegExp('[$wordCharClass]+|[^$wordCharClass\\s]+|\\s+')
+    final next = _moveWordRightPattern
         .allMatches(rest, column)
         .where((match) => match.start > column)
         .firstOrNull;

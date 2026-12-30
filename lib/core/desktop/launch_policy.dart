@@ -55,11 +55,13 @@ bool isPolicyBlockedLaunch(Object? error) {
   return policyBlockedOsErrors.contains(launchOsError(error));
 }
 
+final _osErrorPattern = RegExp(r'os error (\d+)');
+
 int? _helperOsError(HelperException error) {
   final details = error.details;
   if (details is Map && details['osError'] is int) {
     return details['osError'] as int;
   }
-  final match = RegExp(r'os error (\d+)').firstMatch(error.message);
+  final match = _osErrorPattern.firstMatch(error.message);
   return match == null ? null : int.tryParse(match.group(1)!);
 }

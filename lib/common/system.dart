@@ -75,6 +75,8 @@ class System {
         : ['-c', '%U:%G %A', corePath];
   }
 
+  static final _statWhitespacePattern = RegExp(r'\s+');
+
   /// Execute for others fails it, so an older `+sx` Core is re-authorized.
   @visibleForTesting
   static bool isPrivilegedStatOutput(
@@ -85,7 +87,7 @@ class System {
     if (!trimmed.startsWith(ownerPrefix)) {
       return false;
     }
-    final mode = trimmed.split(RegExp(r'\s+')).last;
+    final mode = trimmed.split(_statWhitespacePattern).last;
     return mode.length >= 10 &&
         mode[3] == 's' &&
         mode[9] != 'x' &&
@@ -113,7 +115,7 @@ class System {
           result.stdout
               .toString()
               .trim()
-              .split(RegExp(r'\s+'))
+              .split(_statWhitespacePattern)
               .contains('admin');
     } on ProcessException {
       return false;
@@ -472,18 +474,19 @@ class MacOS implements SystemDnsPort {
     }
     final nameLine = currentService
         .split('\n')
-        .firstWhere(
-          (line) => RegExp(r'^\(\d+\).*').hasMatch(line),
-          orElse: () => '',
-        );
-    final name = RegExp(
-      r'^\(\d+\)\s+(.+)$',
-    ).firstMatch(nameLine.trim())?.group(1)?.trim();
+        .firstWhere(_serviceIndexPattern.hasMatch, orElse: () => '');
+    final name = _serviceNamePattern
+        .firstMatch(nameLine.trim())
+        ?.group(1)
+        ?.trim();
     if (name == null || name.isEmpty) {
       return null;
     }
     return name;
   }
+
+  static final _serviceIndexPattern = RegExp(r'^\(\d+\).*');
+  static final _serviceNamePattern = RegExp(r'^\(\d+\)\s+(.+)$');
 
   @visibleForTesting
   static List<String> parseDnsServers(String getDnsServersOutput) {

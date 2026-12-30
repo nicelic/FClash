@@ -425,6 +425,8 @@ OutboundIpSnapshot? _parseMyIpLa(Map<String, dynamic> json, String url) {
   );
 }
 
+final _ipipWhitespaceReg = RegExp(r'\s+');
+
 OutboundIpSnapshot? _parseMyIpIpipNet(String body, String url) {
   final match = _ipipTextReg.firstMatch(body);
   if (match == null) {
@@ -434,7 +436,7 @@ OutboundIpSnapshot? _parseMyIpIpipNet(String body, String url) {
   final parts = match
       .group(2)!
       .trim()
-      .split(RegExp(r'\s+'))
+      .split(_ipipWhitespaceReg)
       .where((item) => item.isNotEmpty)
       .toList();
   if (parts.isEmpty) {

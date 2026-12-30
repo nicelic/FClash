@@ -327,7 +327,7 @@ class DelayDataSource extends _$DelayDataSource with AutoDisposeNotifierMixin {
     setDelays([delay]);
   }
 
-  /// Publishes a live view, so a dependent that keeps the map must copy it.
+  /// Publishes a live view; callers that retain it past this tick must call [snapshot].
   void setDelays(Iterable<Delay> delays) {
     final delayMap = _ownedDelayMap();
     var changed = false;
@@ -343,14 +343,18 @@ class DelayDataSource extends _$DelayDataSource with AutoDisposeNotifierMixin {
     }
   }
 
+  DelayMap snapshot() {
+    return {
+      for (final entry in state.entries) entry.key: {...entry.value},
+    };
+  }
+
   DelayMap _ownedDelayMap() {
     final owned = _owned;
     if (owned != null && identical(state, _published)) {
       return owned;
     }
-    return _owned = {
-      for (final entry in state.entries) entry.key: {...entry.value},
-    };
+    return _owned = snapshot();
   }
 }
 

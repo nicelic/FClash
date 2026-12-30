@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
@@ -188,6 +189,11 @@ class NodeServerStore extends Notifier<Map<String, String>> {
       if (!mapEquals(next, state)) {
         state = next;
       }
-    } catch (_) {}
+    } catch (error) {
+      commonPrint.log(
+        'NodeServerStore refresh failed: $error',
+        logLevel: LogLevel.debug,
+      );
+    }
   }
 }

@@ -179,8 +179,12 @@ abstract class Log with _$Log {
     @JsonKey(fromJson: _logDateTime) required String dateTime,
   }) = _Log;
 
-  factory Log.app(String payload) {
-    return Log(payload: payload, dateTime: _logDateTime(null));
+  factory Log.app(String payload, {LogLevel logLevel = LogLevel.info}) {
+    return Log(
+      logLevel: logLevel,
+      payload: payload,
+      dateTime: _logDateTime(null),
+    );
   }
 
   factory Log.fromJson(Map<String, Object?> json) => _$LogFromJson(json);

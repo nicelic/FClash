@@ -1,5 +1,13 @@
 part of '../controller.dart';
 
+final _leadingSpacesPattern = RegExp(r'^ +');
+final _deleteWordBackwardPattern = RegExp(
+  '([$wordCharClass]+|[^$wordCharClass\\s]+)\\s*\$',
+);
+final _deleteWordForwardPattern = RegExp(
+  '^\\s*([$wordCharClass]+|[^$wordCharClass\\s]+)',
+);
+
 extension CodeForgeControllerEditing on CodeForgeController {
   /// Moves the current line up by one line.
   ///
@@ -297,7 +305,7 @@ extension CodeForgeControllerEditing on CodeForgeController {
 
   int _outdentWidth(String line) => line.startsWith(tabSpace)
       ? tabSize
-      : RegExp(r'^ +').stringMatch(line)?.length ?? 0;
+      : _leadingSpacesPattern.stringMatch(line)?.length ?? 0;
 
   TextSelection _withEnds(TextSelection selection, int start, int end) =>
       selection.baseOffset <= selection.extentOffset
@@ -321,8 +329,7 @@ extension CodeForgeControllerEditing on CodeForgeController {
       return;
     }
     final before = getLineText(line).scalarSubstring(0, caret - lineStart);
-    final match = RegExp('([$wordCharClass]+|[^$wordCharClass\\s]+)\\s*\$')
-        .firstMatch(before);
+    final match = _deleteWordBackwardPattern.firstMatch(before);
     replaceRange(
       match != null
           ? lineStart + before.toScalarOffset(match.start)
@@ -341,7 +348,7 @@ extension CodeForgeControllerEditing on CodeForgeController {
     }
     final caret = selection.extentOffset;
     if (caret >= length) return;
-    final word = RegExp('^\\s*([$wordCharClass]+|[^$wordCharClass\\s]+)');
+    final word = _deleteWordForwardPattern;
     var line = getLineAtOffset(caret);
     var lineStart = getLineStartOffset(line);
     var text = getLineText(line).scalarSubstring(caret - lineStart);

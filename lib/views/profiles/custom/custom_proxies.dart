@@ -705,7 +705,12 @@ Future<bool> _handleSaveCustomProxy(
       ref.read(customProxiesProvider.future),
       ref.read(customGroupNamesProvider.future),
     ).wait;
-  } catch (_) {}
+  } catch (error) {
+    commonPrint.log(
+      'Failed to load custom proxy validation context: $error',
+      logLevel: LogLevel.debug,
+    );
+  }
   if (!context.mounted) {
     return false;
   }
@@ -815,7 +820,12 @@ class _EditCustomProxyViewState extends ConsumerState<_EditCustomProxyView> {
       link = (await core.encodeShareLinks([
         ref.read(customProxyProvider).definition,
       ])).single;
-    } catch (_) {}
+    } catch (error) {
+      commonPrint.log(
+        'Failed to encode share link for quick edit: $error',
+        logLevel: LogLevel.debug,
+      );
+    }
     if (!mounted) {
       return;
     }

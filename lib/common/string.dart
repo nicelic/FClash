@@ -7,6 +7,9 @@ import 'package:fl_clash/enum/enum.dart';
 
 import 'dart:math';
 
+final _multiSeparatorPattern = RegExp(r'[, ;]+');
+final _urlPathDelimiterPattern = RegExp('[/?#]');
+
 extension StringExtension on String {
   bool get isUrl => webUri != null;
 
@@ -29,27 +32,50 @@ extension StringExtension on String {
         shareLinkSchemes.contains(substring(0, index).toLowerCase());
   }
 
-  dynamic get splitByMultipleSeparators {
-    final parts = split(
-      RegExp(r'[, ;]+'),
-    ).where((part) => part.isNotEmpty).toList();
+  List<String> splitMultiSeparators() {
+    return split(
+      _multiSeparatorPattern,
+    ).where((part) => part.isNotEmpty).toList(growable: false);
+  }
 
+  Object get splitByMultipleSeparators {
+    final parts = splitMultiSeparators();
     return parts.length > 1 ? parts : this;
   }
 
   int compareToLower(String other) {
-    return toLowerCase().compareTo(other.toLowerCase());
+    final lenA = length;
+    final lenB = other.length;
+    final minLen = lenA < lenB ? lenA : lenB;
+    for (var i = 0; i < minLen; i++) {
+      var a = codeUnitAt(i);
+      var b = other.codeUnitAt(i);
+      if (a >= 0x80 || b >= 0x80) {
+        return toLowerCase().compareTo(other.toLowerCase());
+      }
+      if (a >= 0x41 && a <= 0x5A) a += 0x20;
+      if (b >= 0x41 && b <= 0x5A) b += 0x20;
+      if (a != b) {
+        return a - b;
+      }
+    }
+    return lenA - lenB;
   }
 
   String get countryFlagEmoji {
     final code = toUpperCase();
-    if (!RegExp(r'^[A-Z]{2}$').hasMatch(code)) {
+    if (code.length != 2) {
+      return this;
+    }
+    final first = code.codeUnitAt(0);
+    final second = code.codeUnitAt(1);
+    if (first < 0x41 || first > 0x5A || second < 0x41 || second > 0x5A) {
       return this;
     }
     const regionalIndicatorA = 0x1F1E6;
     return String.fromCharCodes([
-      code.codeUnitAt(0) - 0x41 + regionalIndicatorA,
-      code.codeUnitAt(1) - 0x41 + regionalIndicatorA,
+      first - 0x41 + regionalIndicatorA,
+      second - 0x41 + regionalIndicatorA,
     ]);
   }
 
@@ -63,20 +89,33 @@ extension StringExtension on String {
     return substring(safeStart, safeEnd);
   }
 
-  List<int> get encodeUtf16LeWithBom {
-    final byteData = ByteData(length * 2);
-    final bom = [0xFF, 0xFE];
-    for (int i = 0; i < length; i++) {
-      final int charCode = codeUnitAt(i);
-      byteData.setUint16(i * 2, charCode, Endian.little);
+  Uint8List get encodeUtf16LeWithBom {
+    final bytes = Uint8List(2 + length * 2);
+    bytes[0] = 0xFF;
+    bytes[1] = 0xFE;
+    final byteData = ByteData.sublistView(bytes, 2);
+    for (var i = 0; i < length; i++) {
+      byteData.setUint16(i * 2, codeUnitAt(i), Endian.little);
     }
-    return bom + byteData.buffer.asUint8List();
+    return bytes;
   }
 
   Uint8List? get getBase64 {
-    final regExp = RegExp(r'base64,(.*)');
-    final match = regExp.firstMatch(this);
-    final realValue = match?.group(1) ?? '';
+    const marker = 'base64,';
+    final index = indexOf(marker);
+    if (index < 0) {
+      return null;
+    }
+    final start = index + marker.length;
+    var end = start;
+    while (end < length) {
+      final unit = codeUnitAt(end);
+      if (unit == 0x0A || unit == 0x0D || unit == 0x2028 || unit == 0x2029) {
+        break;
+      }
+      end++;
+    }
+    final realValue = substring(start, end);
     if (realValue.isEmpty) {
       return null;
     }
@@ -151,7 +190,7 @@ Uri? _parseWithBareAtInUserInfo(String url) {
   final schemeEnd = url.indexOf('://');
   if (schemeEnd == -1) return null;
   final authorityStart = schemeEnd + 3;
-  final pathStart = url.indexOf(RegExp('[/?#]'), authorityStart);
+  final pathStart = url.indexOf(_urlPathDelimiterPattern, authorityStart);
   final authorityEnd = pathStart == -1 ? url.length : pathStart;
   final at = url.lastIndexOf('@', authorityEnd - 1);
   if (at <= authorityStart) return null;

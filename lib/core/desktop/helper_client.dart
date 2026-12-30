@@ -415,8 +415,10 @@ final class HelperClient {
     return Map<String, Object?>.from(data);
   }
 
+  static final _sessionIdPattern = RegExp(r'^[0-9a-f]{32}$');
+
   void _validateSessionId(String sessionId) {
-    if (!RegExp(r'^[0-9a-f]{32}$').hasMatch(sessionId)) {
+    if (!_sessionIdPattern.hasMatch(sessionId)) {
       throw const HelperException(
         code: 'invalidSessionId',
         message: 'Core session ID must be 128-bit lowercase hexadecimal',

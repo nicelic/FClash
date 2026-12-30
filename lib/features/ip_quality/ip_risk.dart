@@ -5,6 +5,7 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/providers/bounded_keep_alive.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:rust_api/rust_api.dart';
 
@@ -239,7 +240,9 @@ Future<IpRiskReport> fetchIpRisk(
     if (cached != null) {
       try {
         return IpRiskReport.fromJson(cached);
-      } catch (_) {}
+      } catch (error) {
+        debugPrint('Cached IP risk report invalid for $ip: $error');
+      }
     }
   }
   const timeout = Duration(seconds: 10);

@@ -243,7 +243,12 @@ class NodeRegionCacheStore {
       while (result.length > maxEntries) {
         result.remove(result.keys.first);
       }
-    } catch (_) {}
+    } catch (error) {
+      commonPrint.log(
+        'NodeRegionCacheStore load failed: $error',
+        logLevel: LogLevel.debug,
+      );
+    }
     return result;
   }
 
@@ -262,7 +267,12 @@ class NodeRegionCacheStore {
         final temp = File('${file.path}.tmp');
         await temp.writeAsString(jsonEncode(payload));
         await temp.rename(file.path);
-      } catch (_) {}
+      } catch (error) {
+        commonPrint.log(
+          'NodeRegionCacheStore save failed: $error',
+          logLevel: LogLevel.debug,
+        );
+      }
     });
     return _writeChain;
   }

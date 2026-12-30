@@ -33,7 +33,7 @@ const _nonExtendingMethods = {
 };
 
 final _requestEncoder = JsonUtf8Encoder();
-final _frameDecoder = utf8.decoder.fuse(json.decoder);
+final _frameDecoder = coreFrameDecoder;
 
 typedef _SizedFreeNative =
     ffi.Void Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len, ffi.Size cap);

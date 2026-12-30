@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/common/system.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart';
@@ -84,7 +85,12 @@ class CoreService extends CoreHandlerInterface implements ProxiesGroupsFetcher {
         if (event is TransportConnected) {
           try {
             transport.send(encodeBinaryControlFrame(binCtrlEnableBinary));
-          } catch (_) {}
+          } catch (error) {
+            commonPrint.log(
+              'Failed to enable binary IPC framing: $error',
+              logLevel: LogLevel.debug,
+            );
+          }
         }
       });
     }

@@ -7,11 +7,14 @@ import 'dart:typed_data';
 import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 import 'binary_proto.dart';
 import 'connection_delta.dart';
 import 'event.dart';
 import 'method.dart';
+
+final coreFrameDecoder = utf8.decoder.fuse(json.decoder);
 
 const backgroundDecodeThresholdBytes = 16 * 1024;
 const _defaultIdleTimeout = Duration(minutes: 5);
@@ -602,7 +605,6 @@ final class _FrameDecodeOutcome {
 void _frameDecodeWorkerEntry(SendPort mainPort) {
   final commandPort = ReceivePort();
   mainPort.send(commandPort.sendPort);
-  final decoder = utf8.decoder.fuse(json.decoder);
   final plainFreeCache = <int, _PlainFreeDart>{};
   final sizedFreeCache = <int, _SizedFreeDart>{};
   commandPort.listen((message) {
@@ -624,7 +626,7 @@ void _frameDecodeWorkerEntry(SendPort mainPort) {
           : message.payload!.materialize().asUint8List();
       final decoded = _decodeFramePayload(
         bytes,
-        decoder,
+        coreFrameDecoder,
         message.kind,
         message.groupsParams,
       );
@@ -717,14 +719,14 @@ DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
   final delays = <Delay>[];
   final otherEvents = <CoreEvent>[];
   for (final item in items) {
-    if (item is! Map) {
+    final event = parseCoreEvent(
+      item,
+      onError: (error) => debugPrint('Unable to parse Core event: $error'),
+    );
+    if (event == null) {
       continue;
     }
     try {
-      final map = item is Map<String, Object?>
-          ? item
-          : Map<String, Object?>.from(item);
-      final event = CoreEvent.fromJson(map);
       switch (event.type) {
         case CoreEventType.log:
           logs.add(Log.fromJson(event.data));
@@ -735,7 +737,9 @@ DecodedCoreEventBatch _decodeCoreEventBatch(Object? data) {
         default:
           otherEvents.add(event);
       }
-    } catch (_) {}
+    } catch (error) {
+      debugPrint('Unable to decode Core event ${event.type.name}: $error');
+    }
   }
   return DecodedCoreEventBatch(
     logs: logs,

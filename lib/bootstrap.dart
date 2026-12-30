@@ -43,8 +43,14 @@ class Bootstrap {
     windowPort = window;
     trayPort = appTray;
     navigationPort = navigation;
-    final dynamicColor = await _initDynamicColor();
-    return _initData(version, dynamicColor);
+    await _claimDataDirectory();
+    final (dynamicColor, packageInfo, config) = await (
+      _initDynamicColor(),
+      PackageInfo.fromPlatform(),
+      migration.run(),
+    ).wait;
+    globalState.packageInfo = packageInfo;
+    return _initData(version, dynamicColor, config);
   }
 
   Future<DynamicColorSeeds> _initDynamicColor() async {
@@ -98,20 +104,29 @@ class Bootstrap {
   Future<ProviderContainer> _initData(
     int version,
     DynamicColorSeeds dynamicColor,
+    Config initialConfig,
   ) async {
-    await _claimDataDirectory();
-    globalState.packageInfo = await PackageInfo.fromPlatform();
-    var config = await migration.run();
-    _bootDecision = await bootGuard.evaluate(
-      profileId: config.currentProfileId,
-    );
+    var config = initialConfig;
+    final (bootDecision, profiles, _) = await (
+      bootGuard.evaluate(profileId: config.currentProfileId),
+      database.profilesDao.query().get(),
+      AppLocalizations.load(
+        getLocaleForString(config.appSettingProps.locale) ??
+            WidgetsBinding.instance.platformDispatcher.locale,
+      ),
+    ).wait;
+    _bootDecision = bootDecision;
+    var configDirty = false;
     if (_bootDecision.recovery == BootRecovery.clearProfile) {
       config = config.copyWith(currentProfileId: null);
-      await preferences.saveConfig(config);
+      configDirty = true;
     }
     final patchClashConfig = config.patchClashConfig.ensureControllerSecret();
     if (patchClashConfig != config.patchClashConfig) {
       config = config.copyWith(patchClashConfig: patchClashConfig);
+      configDirty = true;
+    }
+    if (configDirty) {
       await preferences.saveConfig(config);
     }
     final appState = AppState(
@@ -137,12 +152,7 @@ class Bootstrap {
           darkSeed: dynamicColor.darkSeed,
           accentColor: dynamicColor.accentColor,
         );
-    final profiles = await database.profilesDao.query().get();
     container.read(profilesProvider.notifier).reorder(profiles);
-    await AppLocalizations.load(
-      getLocaleForString(config.appSettingProps.locale) ??
-          WidgetsBinding.instance.platformDispatcher.locale,
-    );
     await window?.init(version, config.windowProps);
     if (system.isAndroid) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

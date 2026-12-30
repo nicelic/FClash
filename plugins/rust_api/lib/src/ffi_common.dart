@@ -96,11 +96,15 @@ bool _hasRustApiSymbols(ffi.DynamicLibrary lib) {
   }
 }
 
+const _scratchBufferSize = 4096;
+
 final class RustBufPool {
   final FfiAllocBufDart allocBuf;
   final FfiFreeBufDart freeBuf;
   final FfiAllocI32Dart allocI32;
   final FfiFreeI32Dart freeI32;
+  static ffi.Pointer<ffi.Uint8>? _scratchPtr;
+  static bool _scratchInUse = false;
 
   RustBufPool(ffi.DynamicLibrary lib)
     : allocBuf = lib.lookupFunction<FfiAllocBufNative, FfiAllocBufDart>(
@@ -115,6 +119,22 @@ final class RustBufPool {
       freeI32 = lib.lookupFunction<FfiFreeI32Native, FfiFreeI32Dart>(
         'flclash_i32_free',
       );
+
+  ffi.Pointer<ffi.Uint8>? _acquireScratch(int length) {
+    if (_scratchInUse || length > _scratchBufferSize) {
+      return null;
+    }
+    var ptr = _scratchPtr;
+    if (ptr == null || ptr == ffi.nullptr) {
+      final alloc = allocBuf(_scratchBufferSize);
+      if (alloc.ptr == ffi.nullptr) {
+        return null;
+      }
+      ptr = _scratchPtr = alloc.ptr;
+    }
+    _scratchInUse = true;
+    return ptr;
+  }
 
   R withI32<R>(R Function(ffi.Pointer<ffi.Int32> ptr) body) {
     final ptr = allocI32();
@@ -132,16 +152,26 @@ final class RustBufPool {
     Uint8List bytes,
     R Function(ffi.Pointer<ffi.Uint8> ptr, int len) body,
   ) {
-    if (bytes.isEmpty) {
+    final length = bytes.length;
+    if (length == 0) {
       return body(ffi.nullptr, 0);
     }
-    final alloc = allocBuf(bytes.length);
+    final scratch = _acquireScratch(length);
+    if (scratch != null) {
+      try {
+        scratch.asTypedList(length).setAll(0, bytes);
+        return body(scratch, length);
+      } finally {
+        _scratchInUse = false;
+      }
+    }
+    final alloc = allocBuf(length);
     if (alloc.ptr == ffi.nullptr) {
       throw StateError('Failed to allocate Rust FFI input buffer');
     }
     try {
-      alloc.ptr.asTypedList(bytes.length).setAll(0, bytes);
-      return body(alloc.ptr, bytes.length);
+      alloc.ptr.asTypedList(length).setAll(0, bytes);
+      return body(alloc.ptr, length);
     } finally {
       freeBuf(alloc.ptr, 0, alloc.cap);
     }
@@ -151,6 +181,31 @@ final class RustBufPool {
     String text,
     R Function(ffi.Pointer<ffi.Uint8> ptr, int len) body,
   ) {
+    final length = text.length;
+    if (length == 0) {
+      return body(ffi.nullptr, 0);
+    }
+    final scratch = _acquireScratch(length);
+    if (scratch != null) {
+      final view = scratch.asTypedList(length);
+      var isAscii = true;
+      for (var i = 0; i < length; i++) {
+        final unit = text.codeUnitAt(i);
+        if (unit >= 0x80) {
+          isAscii = false;
+          break;
+        }
+        view[i] = unit;
+      }
+      if (isAscii) {
+        try {
+          return body(scratch, length);
+        } finally {
+          _scratchInUse = false;
+        }
+      }
+      _scratchInUse = false;
+    }
     return withBytes(utf8.encode(text), body);
   }
 
@@ -171,7 +226,42 @@ final class RustBufPool {
   }
 
   String takeUtf8(FfiSlice slice) {
-    final bytes = takeBytes(slice);
-    return bytes.isEmpty ? '' : utf8.decode(bytes);
+    if (slice.ptr == ffi.nullptr || slice.len == 0) {
+      if (slice.ptr != ffi.nullptr && slice.cap > 0) {
+        freeBuf(slice.ptr, slice.len, slice.cap);
+      }
+      return '';
+    }
+    try {
+      return utf8.decode(slice.ptr.asTypedList(slice.len));
+    } finally {
+      if (slice.cap > 0) {
+        freeBuf(slice.ptr, slice.len, slice.cap);
+      }
+    }
+  }
+
+  ({String prefix, String body}) takePrefixedUtf8(
+    FfiSlice slice,
+    int prefixLen,
+  ) {
+    if (slice.ptr == ffi.nullptr || slice.len < prefixLen) {
+      if (slice.ptr != ffi.nullptr && slice.cap > 0) {
+        freeBuf(slice.ptr, slice.len, slice.cap);
+      }
+      return (prefix: '', body: '');
+    }
+    try {
+      final view = slice.ptr.asTypedList(slice.len);
+      final prefix = String.fromCharCodes(view, 0, prefixLen);
+      final body = slice.len == prefixLen
+          ? ''
+          : utf8.decode(Uint8List.sublistView(view, prefixLen));
+      return (prefix: prefix, body: body);
+    } finally {
+      if (slice.cap > 0) {
+        freeBuf(slice.ptr, slice.len, slice.cap);
+      }
+    }
   }
 }

@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/path.dart';
+import 'package:flutter/foundation.dart' show debugPrint;
 
 enum IpCategory { public, lan, tun }
 
@@ -140,13 +142,16 @@ bool _isTaiwanText(String? text) {
       trimmed.contains('臺灣');
 }
 
+final _alpha2CountryPattern = RegExp(r'^[A-Z]{2}$');
+final _asnPrefixPattern = RegExp(r'^(AS\d+)', caseSensitive: false);
+
 String normalizeCountryCode(
   String countryCode, [
   String? country,
   String? province,
 ]) {
   final clean = countryCode.trim().toUpperCase();
-  if (clean.length == 2 && RegExp(r'^[A-Z]{2}$').hasMatch(clean)) {
+  if (clean.length == 2 && _alpha2CountryPattern.hasMatch(clean)) {
     if (clean == 'CN') {
       if (_isTaiwanText(province) || _isTaiwanText(country)) {
         return 'TW';
@@ -303,10 +308,7 @@ class IpDetail {
     final isp = _nonEmpty(json['isp']);
     final org = _nonEmpty(json['org']);
     final rawAs = (json['as'] ?? json['asn'])?.toString().trim() ?? '';
-    final asnMatch = RegExp(
-      r'^(AS\d+)',
-      caseSensitive: false,
-    ).firstMatch(rawAs);
+    final asnMatch = _asnPrefixPattern.firstMatch(rawAs);
     final asn = asnMatch != null
         ? asnMatch.group(1)!.toUpperCase()
         : (rawAs.isNotEmpty ? rawAs.split(' ').first : null);
@@ -376,6 +378,8 @@ class IpCacheStore {
   Map<String, Map<String, dynamic>>? _entries;
   Future<void>? _loadFuture;
   Future<void> _writeChain = Future.value();
+  Future<void>? _pendingPersist;
+  bool _persistDirty = false;
 
   String _detailKey(String ip, bool isZh) =>
       'detail_${ip}_${isZh ? 'zh' : 'en'}';
@@ -397,7 +401,7 @@ class IpCacheStore {
   }
 
   Future<void> _readFromDisk() async {
-    final map = <String, Map<String, dynamic>>{};
+    final loaded = <MapEntry<String, Map<String, dynamic>>>[];
     try {
       final file = await _cacheFile();
       if (await file.exists()) {
@@ -409,13 +413,18 @@ class IpCacheStore {
             if (value is Map<String, dynamic> &&
                 value['at'] is int &&
                 value['data'] is Map<String, dynamic>) {
-              map[entry.key] = value;
+              loaded.add(MapEntry(entry.key, value));
             }
           }
         }
       }
-    } catch (_) {}
-    _entries = map;
+    } catch (error) {
+      debugPrint('IpCacheStore read failed: $error');
+    }
+    loaded.sort(
+      (a, b) => (a.value['at'] as int).compareTo(b.value['at'] as int),
+    );
+    _entries = {for (final entry in loaded) entry.key: entry.value};
   }
 
   Map<String, dynamic>? _readValid(
@@ -442,28 +451,50 @@ class IpCacheStore {
       final age = nowMs - at;
       return age < 0 || age > ttl.inMilliseconds;
     });
-    if (entries.length <= maxEntries) {
-      return;
-    }
-    final sorted = entries.entries.toList()
-      ..sort((a, b) => (a.value['at'] as int).compareTo(b.value['at'] as int));
-    final excess = entries.length - maxEntries;
-    for (var i = 0; i < excess; i++) {
-      entries.remove(sorted[i].key);
+    while (entries.length > maxEntries) {
+      entries.remove(entries.keys.first);
     }
   }
 
-  Future<void> _persist(Map<String, Map<String, dynamic>> snapshot) {
-    _writeChain = _writeChain.then((_) async {
+  Future<void> _persist() {
+    final pending = _pendingPersist;
+    if (pending != null) {
+      _persistDirty = true;
+      return pending;
+    }
+    _persistDirty = true;
+    final previous = _writeChain;
+    final completer = Completer<void>();
+    _pendingPersist = completer.future;
+    unawaited(() async {
       try {
+        await previous;
+        _pendingPersist = null;
+        if (!_persistDirty) {
+          completer.complete();
+          return;
+        }
+        _persistDirty = false;
+        final entries = _entries;
+        if (entries == null) {
+          completer.complete();
+          return;
+        }
+        final snapshot = Map<String, Map<String, dynamic>>.of(entries);
         final file = await _cacheFile();
         await file.parent.create(recursive: true);
         final temp = File('${file.path}.tmp');
         await temp.writeAsString(jsonEncode(snapshot));
         await temp.rename(file.path);
-      } catch (_) {}
-    });
-    return _writeChain;
+        completer.complete();
+      } catch (error) {
+        _pendingPersist = null;
+        debugPrint('IpCacheStore persist failed: $error');
+        completer.complete();
+      }
+    }());
+    _writeChain = completer.future;
+    return completer.future;
   }
 
   Future<IpDetail?> readDetail(String ip, {required bool isZh}) async {
@@ -481,19 +512,21 @@ class IpCacheStore {
 
   Future<void> writeDetail(IpDetail detail, {required bool isZh}) async {
     final entries = await _load();
-    entries[_detailKey(detail.ip, isZh)] = {
+    final key = _detailKey(detail.ip, isZh);
+    entries.remove(key);
+    entries[key] = {
       'at': _now().millisecondsSinceEpoch,
       'data': detail.toJson(),
     };
     _prune(entries);
-    await _persist(Map<String, Map<String, dynamic>>.of(entries));
+    await _persist();
   }
 
   Future<void> deleteDetail(String ip) async {
     final entries = await _load();
     entries.remove(_detailKey(ip, true));
     entries.remove(_detailKey(ip, false));
-    await _persist(Map<String, Map<String, dynamic>>.of(entries));
+    await _persist();
   }
 
   Future<Map<String, dynamic>?> readRiskJson(String ip) async {
@@ -503,15 +536,17 @@ class IpCacheStore {
 
   Future<void> writeRiskJson(String ip, Map<String, dynamic> data) async {
     final entries = await _load();
-    entries[_riskKey(ip)] = {'at': _now().millisecondsSinceEpoch, 'data': data};
+    final key = _riskKey(ip);
+    entries.remove(key);
+    entries[key] = {'at': _now().millisecondsSinceEpoch, 'data': data};
     _prune(entries);
-    await _persist(Map<String, Map<String, dynamic>>.of(entries));
+    await _persist();
   }
 
   Future<void> deleteRisk(String ip) async {
     final entries = await _load();
     entries.remove(_riskKey(ip));
-    await _persist(Map<String, Map<String, dynamic>>.of(entries));
+    await _persist();
   }
 }
 

@@ -20,6 +20,7 @@ String _decodedOrSelf(String text) {
 }
 
 const _proxyHostSchemes = {'ts', 'tailscale', 'et', 'easytier'};
+final _proxyHostEndPattern = RegExp('[/?]');
 
 (int, int)? _proxyHostRange(String head) {
   final separator = head.indexOf('://');
@@ -28,7 +29,7 @@ const _proxyHostSchemes = {'ts', 'tailscale', 'et', 'easytier'};
     return null;
   }
   final start = separator + 3;
-  final end = head.indexOf(RegExp('[/?]'), start);
+  final end = head.indexOf(_proxyHostEndPattern, start);
   return (start, end < 0 ? head.length : end);
 }
 
@@ -84,11 +85,10 @@ String renamedDnsServer(String server, Map<String, String> names) {
   return '$head#${parts.join('&')}';
 }
 
-List<String> _policyServers(String value) =>
-    switch (value.splitByMultipleSeparators) {
-      final List<String> parts => parts,
-      _ => [value],
-    };
+List<String> _policyServers(String value) {
+  final parts = value.splitMultiSeparators();
+  return parts.length > 1 ? parts : [value];
+}
 
 String _renamedPolicyServers(String value, Map<String, String> names) {
   final servers = _policyServers(value);

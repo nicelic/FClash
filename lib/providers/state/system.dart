@@ -107,13 +107,14 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
     return const {};
   }
   final groups = ref.watch(currentGroupsStateProvider).value;
-  final allGroups = ref.watch(groupsProvider);
+  final groupByName = ref.watch(groupsByNameProvider);
   final selectedMap = ref.watch(selectedMapProvider);
   final setting = ref.watch(
     appSettingProvider.select(
       (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
     ),
   );
+  final realStates = <String, SelectedProxyState>{};
   final delays = <String, Map<String, int>>{};
   for (final group in groups) {
     final testUrl = setting.override
@@ -124,9 +125,11 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
       final delay = computeProxyDelayState(
         proxyName: proxy.name,
         testUrl: testUrl,
-        groups: allGroups,
+        groups: const [],
         selectedMap: selectedMap,
         delayMap: delayMap,
+        groupByName: groupByName,
+        realStates: realStates,
         overrideTestUrl: setting.override,
       ).delay;
       if (delay != 0) {

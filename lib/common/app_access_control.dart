@@ -1736,9 +1736,11 @@ bool _hasBalancedParens(String value) {
   return depth == 0;
 }
 
+final _regexMetaPattern = RegExp(r'[.*+?^${}()|[\]\\]');
+
 String _escapeRegexPattern(String input) {
   return input.replaceAllMapped(
-    RegExp(r'[.*+?^${}()|[\]\\]'),
+    _regexMetaPattern,
     (match) => '\\${match.group(0)}',
   );
 }

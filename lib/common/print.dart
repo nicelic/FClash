@@ -33,7 +33,7 @@ class CommonPrint {
     }
     globalState.container
         .read(logsProvider.notifier)
-        .add(Log.app(payload).copyWith(logLevel: logLevel));
+        .add(Log.app(payload, logLevel: logLevel));
   }
 }
 

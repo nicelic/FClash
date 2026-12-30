@@ -16,6 +16,7 @@ final _valueTypedPattern = RegExp(
   r'''^('[^']*'|"[^"]*"|[^\s#'"{\[][^#]*?):\s+(.*)$''',
 );
 final _wordBeforeCaret = RegExp(r'[\w-]*$');
+final _flowValueDelimPattern = RegExp(r'[\[,]');
 
 class ClashCompletionSource {
   final YamlSchema root;
@@ -153,7 +154,7 @@ class ClashCompletionSource {
       if (schema.kind != YamlKind.list || entry == null) {
         return null;
       }
-      text = text.substring(text.lastIndexOf(RegExp(r'[\[,]')) + 1).trimLeft();
+      text = text.substring(text.lastIndexOf(_flowValueDelimPattern) + 1).trimLeft();
       return _scalar(request, entry, text);
     }
     if (schema.kind != YamlKind.scalar) {
@@ -302,8 +303,10 @@ class ClashCompletionSource {
 Iterable<CodeForgeSuggestion> _plain(Iterable<String> labels) =>
     labels.map((label) => CodeForgeSuggestion(label: label));
 
+final _snippetEscapePattern = RegExp(r'[$}\\]');
+
 String _escapeSnippet(String text) =>
-    text.replaceAllMapped(RegExp(r'[$}\\]'), (match) => '\\${match[0]}');
+    text.replaceAllMapped(_snippetEscapePattern, (match) => '\\${match[0]}');
 
 /// The names rules and groups refer to, read from the document's own
 /// top-level sections.

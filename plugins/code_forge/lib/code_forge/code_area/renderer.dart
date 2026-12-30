@@ -44,6 +44,8 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
   >
   _caretInfoCache = {};
   final Map<int, int> _lineIndentCache = {};
+  final Map<(int, int, double, String?, String?), TextPainter>
+  _foldIconPainterCache = {};
   final _dtap = DoubleTapGestureRecognizer();
   final _onetap = TapGestureRecognizer();
   late double _gutterPadding;
@@ -544,6 +546,10 @@ class _CodeFieldRenderer extends RenderBox implements MouseTrackerAnnotation {
     _lineHighlightAnimation.removeListener(markNeedsPaint);
     _lineHighlightCurve.dispose();
     _syntaxHighlighter.dispose();
+    for (final painter in _foldIconPainterCache.values) {
+      painter.dispose();
+    }
+    _foldIconPainterCache.clear();
     _dtap.dispose();
     _onetap.dispose();
     super.dispose();

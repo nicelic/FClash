@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,9 @@ class AtomicFilePreferencesStore extends SharedPreferencesStorePlatform {
   final Future<String> _path;
   Future<Map<String, Object>>? _values;
   Future<bool> _lastWrite = Future.value(true);
+  Future<bool>? _pendingFlush;
+  bool _dirty = false;
+  bool _lastWriteOk = true;
 
   Future<Map<String, Object>> _read() {
     return _values ??= _load().catchError((Object error, StackTrace stack) {
@@ -42,8 +46,39 @@ class AtomicFilePreferencesStore extends SharedPreferencesStorePlatform {
   Future<bool> _update(void Function(Map<String, Object> values) change) async {
     final values = await _read();
     change(values);
-    final content = json.encode(values);
-    return _lastWrite = _lastWrite.then((_) => _write(content));
+    _dirty = true;
+    return _scheduleFlush();
+  }
+
+  Future<bool> _scheduleFlush() {
+    final pending = _pendingFlush;
+    if (pending != null) {
+      return pending;
+    }
+    final previous = _lastWrite;
+    final completer = Completer<bool>();
+    _pendingFlush = completer.future;
+    unawaited(() async {
+      try {
+        await previous.catchError((_) => false);
+        _pendingFlush = null;
+        if (!_dirty) {
+          completer.complete(_lastWriteOk);
+          return;
+        }
+        _dirty = false;
+        final content = json.encode(await _read());
+        final ok = await _write(content);
+        _lastWriteOk = ok;
+        completer.complete(ok);
+      } catch (error, stackTrace) {
+        _pendingFlush = null;
+        _lastWriteOk = false;
+        completer.completeError(error, stackTrace);
+      }
+    }());
+    _lastWrite = completer.future;
+    return completer.future;
   }
 
   Future<bool> _write(String content) async {

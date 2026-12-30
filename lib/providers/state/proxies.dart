@@ -1,6 +1,11 @@
 part of '../state.dart';
 
 @riverpod
+Map<String, Group> groupsByName(Ref ref) {
+  return buildGroupMap(ref.watch(groupsProvider));
+}
+
+@riverpod
 GroupsState currentGroupsState(Ref ref) {
   final mode = ref.watch(
     patchClashConfigProvider.select((state) => state.mode),
@@ -15,7 +20,12 @@ GroupsState currentGroupsState(Ref ref) {
 }
 
 Group _withoutSelection(Group group) {
-  final all = group.all.any(_hasSelection)
+  final hasGroupNow = group.now?.isNotEmpty ?? false;
+  final hasProxySelection = group.all.any(_hasSelection);
+  if (!hasGroupNow && !hasProxySelection) {
+    return group;
+  }
+  final all = hasProxySelection
       ? [
           for (final proxy in group.all)
             _hasSelection(proxy) ? proxy.copyWith(now: '') : proxy,
@@ -77,10 +87,7 @@ DelayMap delaysAtLastTestBatch(Ref ref) {
   ) {
     if (isEmpty) ref.invalidateSelf();
   });
-  return {
-    for (final entry in ref.read(delayDataSourceProvider).entries)
-      entry.key: {...entry.value},
-  };
+  return ref.read(delayDataSourceProvider.notifier).snapshot();
 }
 
 @riverpod
@@ -102,6 +109,7 @@ GroupsState visibleGroupsState(Ref ref) {
       overrideTestUrl: ref.watch(
         appSettingProvider.select((state) => state.overrideTestUrl),
       ),
+      groupByName: ref.watch(groupsByNameProvider),
     ),
   );
 }
@@ -113,7 +121,7 @@ GroupsState filterGroupsState(Ref ref, String query) {
   if (searchQuery.isEmpty) {
     return currentGroups;
   }
-  final matches = <Proxy, bool>{};
+  final matches = Map<Proxy, bool>.identity();
   final groups = currentGroups.value
       .map((group) {
         return group.copyWith(
@@ -279,12 +287,13 @@ Set<String> unfoldSet(Ref ref) {
 
 @riverpod
 SelectedProxyState realSelectedProxyState(Ref ref, String proxyName) {
-  final groups = ref.watch(groupsProvider);
+  final groupByName = ref.watch(groupsByNameProvider);
   final selectedMap = ref.watch(selectedMapProvider);
   return computeRealSelectedProxyState(
     proxyName,
-    groups: groups,
+    groups: const [],
     selectedMap: selectedMap,
+    groupByName: groupByName,
   );
 }
 
@@ -300,7 +309,7 @@ String? proxyName(Ref ref, String groupName) {
 String? selectedProxyName(Ref ref, String groupName) {
   final proxyName = ref.watch(proxyNameProvider(groupName));
   final group = ref.watch(
-    groupsProvider.select((state) => state.getGroup(groupName)),
+    groupsByNameProvider.select((state) => state[groupName]),
   );
   return group?.getCurrentSelectedName(proxyName ?? '');
 }
@@ -312,9 +321,10 @@ String proxyDesc(Ref ref, Proxy proxy) {
   if (!_groupTypeNames.contains(proxy.type)) {
     return proxy.type;
   } else {
-    final groups = ref.watch(groupsProvider);
-    final index = groups.indexWhere((element) => element.name == proxy.name);
-    if (index == -1) return proxy.type;
+    final hasGroup = ref.watch(
+      groupsByNameProvider.select((state) => state.containsKey(proxy.name)),
+    );
+    if (!hasGroup) return proxy.type;
     final state = ref.watch(realSelectedProxyStateProvider(proxy.name));
     return "${proxy.type}(${state.proxyName.isNotEmpty ? state.proxyName : '*'})";
   }
