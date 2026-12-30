@@ -49,8 +49,7 @@ ffi.DynamicLibrary? openRustApiLibrary() {
     if (dir != null) '$dir$sep$fileName',
     '$exeDir$sep$fileName',
     if (Platform.isMacOS)
-      '${File(Platform.resolvedExecutable).parent.parent.path}'
-          '/Frameworks/$fileName',
+      '${File(Platform.resolvedExecutable).parent.parent.path}/Frameworks/$fileName',
     if (Platform.isLinux) '$exeDir/lib/$fileName',
     fileName,
   ];

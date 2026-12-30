@@ -442,11 +442,7 @@ fn launch_failure_response(error: &Error) -> HttpResponse {
 
 fn start(start_params: StartParams) -> HttpResponse {
     if !is_allowed_core_address(&start_params.address) {
-        return error_response(
-            "invalidRequest",
-            "invalid Core address",
-            STATUS_BAD_REQUEST,
-        );
+        return error_response("invalidRequest", "invalid Core address", STATUS_BAD_REQUEST);
     }
     if !is_valid_session_id(&start_params.session_id) {
         return error_response(
@@ -479,11 +475,7 @@ fn launch(start_params: StartParams) -> HttpResponse {
     let core = match VerifiedCore::open() {
         Ok(core) => core,
         Err(error) => {
-            return error_response(
-                "coreVerificationFailed",
-                error.to_string(),
-                STATUS_CONFLICT,
-            )
+            return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
         }
     };
 
@@ -688,12 +680,8 @@ pub(super) async fn handle_request(req: HttpRequest) -> HttpResponse {
             }
             let Some(core_sha256) = parse_single_query_param(req.query.as_deref(), "coreSha256")
             else {
-                return error_response(
-                    "invalidRequest",
-                    "invalid ping query",
-                    STATUS_BAD_REQUEST,
-                )
-                .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
+                return error_response("invalidRequest", "invalid ping query", STATUS_BAD_REQUEST)
+                    .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
             };
             tokio::task::spawn_blocking(move || ping(PingParams { core_sha256 }))
                 .await
@@ -1121,12 +1109,14 @@ mod tests {
         let session_id = "0123456789abcdef0123456789abcdef";
         adopt_core(session_id);
 
-        let response = handle_request(HttpRequest::test("POST", "/stop").with_body(
-            serde_json::to_vec(&StopParams {
-                session_id: session_id.to_string(),
-            })
-            .unwrap(),
-        ))
+        let response = handle_request(
+            HttpRequest::test("POST", "/stop").with_body(
+                serde_json::to_vec(&StopParams {
+                    session_id: session_id.to_string(),
+                })
+                .unwrap(),
+            ),
+        )
         .await;
 
         assert_eq!(response.status(), STATUS_OK);
@@ -1142,12 +1132,14 @@ mod tests {
         let _state = lock_process_state();
         adopt_core("fedcba9876543210fedcba9876543210");
 
-        let response = handle_request(HttpRequest::test("POST", "/stop").with_body(
-            serde_json::to_vec(&StopParams {
-                session_id: "0123456789abcdef0123456789abcdef".to_string(),
-            })
-            .unwrap(),
-        ))
+        let response = handle_request(
+            HttpRequest::test("POST", "/stop").with_body(
+                serde_json::to_vec(&StopParams {
+                    session_id: "0123456789abcdef0123456789abcdef".to_string(),
+                })
+                .unwrap(),
+            ),
+        )
         .await;
 
         assert_eq!(response.status(), STATUS_CONFLICT);
@@ -1253,13 +1245,15 @@ mod tests {
 
     #[tokio::test]
     async fn start_rejects_an_invalid_session_before_core_verification() {
-        let response = handle_request(HttpRequest::test("POST", "/start").with_body(
-            serde_json::to_vec(&StartParams {
-                address: ALLOWED_CORE_ADDRESS.to_string(),
-                session_id: "ABCDEF0123456789abcdef0123456789".to_string(),
-            })
-            .unwrap(),
-        ))
+        let response = handle_request(
+            HttpRequest::test("POST", "/start").with_body(
+                serde_json::to_vec(&StartParams {
+                    address: ALLOWED_CORE_ADDRESS.to_string(),
+                    session_id: "ABCDEF0123456789abcdef0123456789".to_string(),
+                })
+                .unwrap(),
+            ),
+        )
         .await;
 
         assert_eq!(response.status(), STATUS_BAD_REQUEST);
@@ -1293,12 +1287,14 @@ mod tests {
     #[allow(clippy::await_holding_lock)]
     async fn stop_is_available_without_authentication() {
         let _state = lock_process_state();
-        let response = handle_request(HttpRequest::test("POST", "/stop").with_body(
-            serde_json::to_vec(&StopParams {
-                session_id: "0123456789abcdef0123456789abcdef".to_string(),
-            })
-            .unwrap(),
-        ))
+        let response = handle_request(
+            HttpRequest::test("POST", "/stop").with_body(
+                serde_json::to_vec(&StopParams {
+                    session_id: "0123456789abcdef0123456789abcdef".to_string(),
+                })
+                .unwrap(),
+            ),
+        )
         .await;
 
         assert_eq!(response.status(), STATUS_OK);

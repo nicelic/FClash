@@ -268,9 +268,7 @@ async fn read_request_head<R: AsyncRead + Unpin>(
     else {
         return Ok(ParsedRequest::BadHeader);
     };
-    if method.is_empty()
-        || !target.starts_with('/')
-        || !matches!(version, "HTTP/1.0" | "HTTP/1.1")
+    if method.is_empty() || !target.starts_with('/') || !matches!(version, "HTTP/1.0" | "HTTP/1.1")
     {
         return Ok(ParsedRequest::BadHeader);
     }
@@ -305,9 +303,7 @@ async fn read_request_head<R: AsyncRead + Unpin>(
                 return Ok(ParsedRequest::BadHeader);
             }
             content_length = Some(parsed);
-        } else if lower == "transfer-encoding"
-            && value.to_ascii_lowercase().contains("chunked")
-        {
+        } else if lower == "transfer-encoding" && value.to_ascii_lowercase().contains("chunked") {
             chunked = true;
         }
         headers.push((lower, value.to_string()));
@@ -390,14 +386,10 @@ where
         if let Some(len) = request.content_length {
             if len > 0 && len <= max_body_bytes {
                 let mut body = vec![0u8; len as usize];
-                let read = tokio::time::timeout(
-                    REQUEST_IO_TIMEOUT,
-                    reader.read_exact(&mut body),
-                )
-                .await;
+                let read =
+                    tokio::time::timeout(REQUEST_IO_TIMEOUT, reader.read_exact(&mut body)).await;
                 if !matches!(read, Ok(Ok(_))) {
-                    let response =
-                        HttpResponse::text(STATUS_BAD_REQUEST, "truncated request body");
+                    let response = HttpResponse::text(STATUS_BAD_REQUEST, "truncated request body");
                     let _ = tokio::time::timeout(
                         REQUEST_IO_TIMEOUT,
                         write_response(&mut write_half, &response),
@@ -456,11 +448,12 @@ mod tests {
             .unwrap();
         write.shutdown().await.unwrap();
         let mut resp = String::new();
-        BufReader::new(read).read_to_string(&mut resp).await.unwrap();
+        BufReader::new(read)
+            .read_to_string(&mut resp)
+            .await
+            .unwrap();
         task.await.unwrap();
         assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"));
         assert!(resp.ends_with("\r\n\r\nping"));
     }
 }
-
-

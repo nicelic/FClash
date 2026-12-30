@@ -180,7 +180,10 @@ func TestConnectionDeltaHubExpiresIdleSessionsAndCompactsKnownMap(t *testing.T) 
 
 	session := hub.sessions["fresh"]
 	for i := 0; i < connectionDeltaShrinkMinLen; i++ {
-		session.known[string(rune(i+1))] = connectionDeltaEntry{}
+		var key [16]byte
+		key[0] = byte(i + 1)
+		key[1] = byte((i + 1) >> 8)
+		session.known[key] = connectionDeltaEntry{}
 	}
 	session.maybeShrinkKnown()
 	clear(session.known)
