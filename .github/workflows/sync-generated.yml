@@ -13,6 +13,11 @@ on:
         required: false
         default: false
         type: boolean
+      format_rust:
+        description: 'Run cargo fmt across services/helper and plugins/rust_api/rust'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -61,10 +66,18 @@ jobs:
           git checkout -- pubspec.yaml
 
       - name: Setup Rust toolchain for FRB
-        if: inputs.run_frb
+        if: inputs.run_frb || inputs.format_rust
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: '1.99.0'
+          components: rustfmt
+
+      - name: Format Rust crates
+        if: inputs.format_rust
+        run: |
+          set -euo pipefail
+          cargo fmt --manifest-path services/helper/Cargo.toml
+          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml
 
       - name: Regenerate FRB bindings
         if: inputs.run_frb
@@ -95,6 +108,7 @@ jobs:
         env:
           SYNC_FRB: ${{ inputs.run_frb }}
           FORMAT_ALL: ${{ inputs.format_all }}
+          FORMAT_RUST: ${{ inputs.format_rust }}
         run: |
           set -euo pipefail
           sync_paths=(lib test)
@@ -103,6 +117,9 @@ jobs:
           fi
           if [[ "$FORMAT_ALL" == 'true' ]]; then
             sync_paths+=(tool plugins setup.dart)
+          fi
+          if [[ "$FORMAT_RUST" == 'true' ]]; then
+            sync_paths+=(services/helper plugins/rust_api/rust)
           fi
           if [[ -z "$(git status --porcelain -- "${sync_paths[@]}")" ]]; then
             echo 'Generated files are already synchronized'

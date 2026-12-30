@@ -29,13 +29,12 @@ typedef FfiFreeBufDart =
     void Function(ffi.Pointer<ffi.Uint8> ptr, int len, int cap);
 
 ffi.DynamicLibrary? _cachedLibrary;
-bool _libraryAttempted = false;
 
 ffi.DynamicLibrary? openRustApiLibrary() {
-  if (_libraryAttempted) {
-    return _cachedLibrary;
+  final cached = _cachedLibrary;
+  if (cached != null) {
+    return cached;
   }
-  _libraryAttempted = true;
   final fileName = Platform.isWindows
       ? 'rust_api.dll'
       : Platform.isMacOS
@@ -45,8 +44,18 @@ ffi.DynamicLibrary? openRustApiLibrary() {
       Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'];
   final exeDir = File(Platform.resolvedExecutable).parent.path;
   final sep = Platform.pathSeparator;
+  final osDir = Platform.isWindows
+      ? 'windows'
+      : Platform.isMacOS
+      ? 'macos'
+      : Platform.isLinux
+      ? 'linux'
+      : null;
   final candidates = <String>[
     if (dir != null) '$dir$sep$fileName',
+    if (osDir != null)
+      '${Directory.current.path}${sep}build${sep}native_assets$sep$osDir$sep$fileName',
+    '${Directory.current.path}$sep.dart_tool${sep}lib$sep$fileName',
     '$exeDir$sep$fileName',
     if (Platform.isMacOS)
       '${File(Platform.resolvedExecutable).parent.parent.path}/Frameworks/$fileName',
@@ -55,13 +64,15 @@ ffi.DynamicLibrary? openRustApiLibrary() {
   ];
   for (final path in candidates) {
     try {
-      _cachedLibrary = ffi.DynamicLibrary.open(path);
-      return _cachedLibrary;
+      final lib = ffi.DynamicLibrary.open(path);
+      _cachedLibrary = lib;
+      return lib;
     } catch (_) {}
   }
   try {
-    _cachedLibrary = ffi.DynamicLibrary.process();
-    return _cachedLibrary;
+    final lib = ffi.DynamicLibrary.process();
+    _cachedLibrary = lib;
+    return lib;
   } catch (_) {
     return null;
   }
