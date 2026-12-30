@@ -51,7 +51,7 @@ typedef _SetEventDart =
       int ctx,
     );
 
-typedef _SetStatsNative = ffi.Void Function(ffi.IntPtr cb);
+typedef _SetStatsNative = ffi.Void Function(ffi.UintPtr cb);
 typedef _SetStatsDart = void Function(int cb);
 
 typedef _FreeNative = ffi.Void Function(ffi.Pointer<ffi.Void> ptr);
@@ -118,17 +118,6 @@ final class AndroidCoreFfi {
           .address {
     _replyCallable = ffi.NativeCallable<_ReplyNativeCallback>.listener(
       _handleReply,
-    );
-    final invokeAddr = lib
-        .lookup<ffi.NativeFunction<_InvokeNative>>('clash_invoke_method')
-        .address;
-    final setEventAddr = lib
-        .lookup<ffi.NativeFunction<_SetEventNative>>('clash_set_event_listener')
-        .address;
-    RustLiveFfi.maybeInstance?.bindAndroidCore(
-      invokeAddress: invokeAddr,
-      setEventAddress: setEventAddr,
-      freeAddress: freeFnAddress,
     );
     _setStatsListener(RustStatsFfi.maybeInstance?.onStatsFrameAddress ?? 0);
   }

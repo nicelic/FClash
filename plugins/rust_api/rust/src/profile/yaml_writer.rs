@@ -120,6 +120,17 @@ fn is_non_empty_container(value: &Value) -> bool {
     }
 }
 
+fn format_number(n: &serde_json::Number) -> String {
+    let s = n.to_string();
+    if n.is_f64() && !s.contains('.') {
+        if let Some(pos) = s.find(['e', 'E']) {
+            return format!("{}.0{}", &s[..pos], &s[pos..]);
+        }
+        return format!("{s}.0");
+    }
+    s
+}
+
 impl YamlWriter {
     fn document(&mut self, value: &Value) {
         if is_non_empty_container(value) {
@@ -232,7 +243,7 @@ impl YamlWriter {
             Value::String(text) => self.key(text),
             Value::Null => self.out.push_str("null"),
             Value::Bool(b) => self.out.push_str(if *b { "true" } else { "false" }),
-            Value::Number(n) => self.out.push_str(&n.to_string()),
+            Value::Number(n) => self.out.push_str(&format_number(n)),
             Value::Object(map) => {
                 if let Some(token) = float_sentinel(map) {
                     self.out.push_str(token);
@@ -276,7 +287,7 @@ impl YamlWriter {
             Value::Array(_) => self.out.push_str("[]"),
             Value::Null => self.out.push_str("null"),
             Value::Bool(b) => self.out.push_str(if *b { "true" } else { "false" }),
-            Value::Number(n) => self.out.push_str(&n.to_string()),
+            Value::Number(n) => self.out.push_str(&format_number(n)),
         }
         self.out.push('\n');
     }
@@ -357,14 +368,19 @@ mod tests {
 
     #[test]
     fn handles_non_finite_floats_and_non_string_keys() {
-        let val: Value = serde_json::from_str(
-            r#"{"nan":{"__fc_yaml_float__":"nan"},"inf":{"__fc_yaml_float__":"inf"},"ninf":{"__fc_yaml_float__":"-inf"},"raw":{"__fc_yaml_map__":[[1,"one"],[2.5,"half"],[true,"yes"],[null,"none"]]}}"#,
-        )
+        let val: Value = serde_json::from_str(concat!(
+            r#"{"nan":{"__fc_yaml_float__":"nan"},"inf":{"__fc_yaml_float__":"inf"},"#,
+            r#""ninf":{"__fc_yaml_float__":"-inf"},"big":1e21,"#,
+            r#""raw":{"__fc_yaml_map__":[[1,"one"],[2.5,"half"],[true,"yes"],[null,"none"]]}}"#,
+        ))
         .unwrap();
         let yaml = write_yaml(&val);
         assert_eq!(
             yaml,
-            "nan: .nan\ninf: .inf\nninf: -.inf\nraw:\n  1: \"one\"\n  2.5: \"half\"\n  true: \"yes\"\n  null: \"none\"\n"
+            concat!(
+                "nan: .nan\ninf: .inf\nninf: -.inf\nbig: 1.0e21\nraw:\n",
+                "  1: \"one\"\n  2.5: \"half\"\n  true: \"yes\"\n  null: \"none\"\n",
+            )
         );
     }
 }

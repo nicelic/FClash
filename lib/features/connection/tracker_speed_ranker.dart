@@ -49,6 +49,7 @@ class TrackerSpeedRanker {
     DateTime now, {
     ConnectionSortOrder sortOrder = ConnectionSortOrder.timeDesc,
     bool rebaseline = false,
+    int epoch = 0,
   }) {
     var localMetaChanged = false;
     final added = <Map<String, Object?>>[];
@@ -76,7 +77,11 @@ class TrackerSpeedRanker {
       localMetaChanged = true;
     }
 
-    final payload = json.encode({'full': true, 'added': added});
+    final payload = json.encode({
+      if (epoch != 0) 'epoch': epoch,
+      'full': true,
+      'added': added,
+    });
     final rustChanged = _handle.applyDeltaJson(
       payload,
       nowUs: now.microsecondsSinceEpoch,
@@ -103,6 +108,7 @@ class TrackerSpeedRanker {
         now,
         sortOrder: sortOrder,
         rebaseline: rebaseline,
+        epoch: delta.epoch,
       );
     }
 

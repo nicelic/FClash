@@ -7,30 +7,6 @@ typedef _UnaryIntNative =
     ffi.Int32 Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len);
 typedef _UnaryIntDart = int Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
-typedef _IngestEpNative =
-    ffi.Int32 Function(
-      ffi.Pointer<ffi.Uint8> ptr,
-      ffi.Size len,
-      ffi.Int32 windowsCi,
-    );
-typedef _IngestEpDart =
-    int Function(ffi.Pointer<ffi.Uint8> ptr, int len, int windowsCi);
-
-typedef _IngestTrNative =
-    ffi.Int32 Function(
-      ffi.Pointer<ffi.Uint8> ptr,
-      ffi.Size len,
-      ffi.Int64 nowMillis,
-      ffi.Int32 windowsCi,
-    );
-typedef _IngestTrDart =
-    int Function(
-      ffi.Pointer<ffi.Uint8> ptr,
-      int len,
-      int nowMillis,
-      int windowsCi,
-    );
-
 typedef _UnarySliceNative =
     FfiSlice Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len);
 typedef _UnarySliceDart =
@@ -60,10 +36,8 @@ final class RustStatsFfi {
   final RustBufPool _buf;
   final _UnaryIntDart _open;
   final _VoidDart _close;
-  final _IngestEpDart _ingestEndpoints;
   final _UnarySliceDart _queryEndpoints;
   final _ResetEpDart _resetEndpoints;
-  final _IngestTrDart _ingestTraffic;
   final _QueryTrDart _queryTraffic;
   final _SetConfigTrDart _setTrafficConfig;
   final _ResetTrDart _resetTraffic;
@@ -77,17 +51,11 @@ final class RustStatsFfi {
       _close = lib.lookupFunction<_VoidNative, _VoidDart>(
         'flclash_stats_close',
       ),
-      _ingestEndpoints = lib.lookupFunction<_IngestEpNative, _IngestEpDart>(
-        'flclash_stats_endpoints_ingest',
-      ),
       _queryEndpoints = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_stats_endpoints_query',
       ),
       _resetEndpoints = lib.lookupFunction<_ResetEpNative, _ResetEpDart>(
         'flclash_stats_endpoints_reset',
-      ),
-      _ingestTraffic = lib.lookupFunction<_IngestTrNative, _IngestTrDart>(
-        'flclash_stats_traffic_ingest',
       ),
       _queryTraffic = lib.lookupFunction<_QueryTrNative, _QueryTrDart>(
         'flclash_stats_traffic_query',
@@ -139,19 +107,6 @@ final class RustStatsFfi {
 
   void close() => _close();
 
-  int ingestEndpoints(
-    List<Map<String, Object?>> deltas, {
-    bool windowsCaseInsensitive = false,
-  }) {
-    if (deltas.isEmpty) {
-      return 0;
-    }
-    return _buf.withUtf8(
-      json.encode(deltas),
-      (ptr, len) => _ingestEndpoints(ptr, len, windowsCaseInsensitive ? 1 : 0),
-    );
-  }
-
   Map<String, Object?>? queryEndpointsSnapshot(Map<String, Object?> request) {
     final text = _buf.withUtf8(
       json.encode(request),
@@ -168,21 +123,6 @@ final class RustStatsFfi {
     return _buf.withUtf8(
       json.encode(request),
       (ptr, len) => _resetEndpoints(ptr, len) >= 0,
-    );
-  }
-
-  int ingestTraffic(
-    List<Map<String, Object?>> deltas, {
-    required int nowMillis,
-    bool windowsCaseInsensitive = false,
-  }) {
-    if (deltas.isEmpty) {
-      return 0;
-    }
-    return _buf.withUtf8(
-      json.encode(deltas),
-      (ptr, len) =>
-          _ingestTraffic(ptr, len, nowMillis, windowsCaseInsensitive ? 1 : 0),
     );
   }
 

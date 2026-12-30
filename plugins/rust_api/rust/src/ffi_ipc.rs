@@ -92,7 +92,6 @@ pub unsafe extern "C" fn flclash_ipc_close(server: *mut FfiIpcServer) {
     let handle = Box::from_raw(server);
     handle.alive.store(false, Ordering::Release);
     handle.server.close();
-    crate::ffi_core_bridge::clear_live_connections();
     (handle.cb)(handle.ctx, 4, 0, std::ptr::null_mut(), 0, 0);
 }
 

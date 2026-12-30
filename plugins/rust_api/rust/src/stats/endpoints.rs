@@ -433,8 +433,8 @@ impl PageAccumulator {
         let h = self.layout.bubble_vertical_chrome
             + self.layout.first_line_height
             + (lines.saturating_sub(1) as f64) * self.layout.line_advance;
-        if !self.cur_items.is_empty() && self.used + self.layout.item_gap + h > self.layout.body_height
-        {
+        let exceeds = self.used + self.layout.item_gap + h > self.layout.body_height;
+        if !self.cur_items.is_empty() && exceeds {
             if self.cur_page == self.target_page {
                 self.target_items = self.cur_items.clone();
             }
@@ -844,7 +844,8 @@ fn paginate_kind(
 fn materialize(recs: Vec<EndpointRec>, max_chars: usize) -> Vec<ProcessEndpointItem> {
     recs.into_iter()
         .map(|rec| {
-            let (lines, suffix_on_new_line) = layout_endpoint_lines(&rec.value, rec.count, max_chars);
+            let (lines, suffix_on_new_line) =
+                layout_endpoint_lines(&rec.value, rec.count, max_chars);
             ProcessEndpointItem {
                 value: rec.value,
                 count: rec.count,
@@ -921,13 +922,11 @@ pub fn query_snapshot(
 
     let total_pages = ip_pages.max(dom_pages).max(1);
     let page = requested_page.min(total_pages);
-    if requested_page > total_pages {
-        if ip_pages < total_pages {
-            ip_page.clear();
-        }
-        if dom_pages < total_pages {
-            dom_page.clear();
-        }
+    if page > ip_pages {
+        ip_page.clear();
+    }
+    if page > dom_pages {
+        dom_page.clear();
     }
     Ok(ProcessEndpointsSnapshot {
         rev,
@@ -1133,5 +1132,64 @@ mod tests {
         let (lines, wrapped) = layout_endpoint_lines("中文a", 99, 4);
         assert_eq!(lines, vec!["中文", "a"]);
         assert!(wrapped);
+    }
+
+    #[test]
+    fn clears_shorter_bucket_on_later_page() {
+        let dir = std::env::temp_dir().join(format!("flclash_ep_pg_test_{}", std::process::id()));
+        let path = dir.join("stats.redb");
+        let _ = std::fs::remove_dir_all(&dir);
+        let db = open_db_file(&path).unwrap();
+        let deltas = vec![
+            EndpointDelta {
+                process_key: "app".into(),
+                kind: KIND_IP,
+                value: "1.1.1.1".into(),
+                count_delta: 1,
+                last_seen_millis: 1,
+            },
+            EndpointDelta {
+                process_key: "app".into(),
+                kind: KIND_DOMAIN,
+                value: "a.example".into(),
+                count_delta: 2,
+                last_seen_millis: 2,
+            },
+            EndpointDelta {
+                process_key: "app".into(),
+                kind: KIND_DOMAIN,
+                value: "b.example".into(),
+                count_delta: 1,
+                last_seen_millis: 3,
+            },
+        ];
+        ingest(&db, &deltas, false).unwrap();
+        let page2 = query_snapshot(
+            &db,
+            &EndpointSnapshotReq {
+                key: "app".into(),
+                match_type: String::new(),
+                is_windows: false,
+                query: String::new(),
+                sort: "countDesc".into(),
+                page: 2,
+                since_rev: 0,
+                layout: EndpointLayoutMetrics {
+                    max_chars_per_line: 30,
+                    first_line_height: 16.0,
+                    line_advance: 16.0,
+                    bubble_vertical_chrome: 0.0,
+                    item_gap: 0.0,
+                    body_height: 16.0,
+                },
+            },
+        )
+        .unwrap();
+        assert_eq!(page2.page, 2);
+        assert_eq!(page2.total_pages, 2);
+        assert!(page2.ips.is_empty());
+        assert_eq!(page2.domains.len(), 1);
+        drop(db);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

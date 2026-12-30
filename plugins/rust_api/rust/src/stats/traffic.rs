@@ -171,7 +171,8 @@ pub fn ingest(
             .ok()
             .flatten()
             .map_or(0, |g| decode_i32(g.value()));
-        let mut changed = maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
+        let mut changed =
+            maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
 
         for delta in deltas {
             if delta.direct_up == 0

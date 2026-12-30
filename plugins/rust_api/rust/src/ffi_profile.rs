@@ -30,18 +30,6 @@ pub unsafe extern "C" fn flclash_profile_count_provider_caches(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn flclash_profile_write_yaml(ptr: *const u8, len: usize) -> FfiSlice {
-    if ptr.is_null() || len == 0 {
-        return FfiSlice::empty();
-    }
-    let Ok(val) = serde_json::from_slice::<serde_json::Value>(std::slice::from_raw_parts(ptr, len))
-    else {
-        return FfiSlice::empty();
-    };
-    FfiSlice::from_vec(yaml_writer::write_yaml(&val).into_bytes())
-}
-
-#[no_mangle]
 pub unsafe extern "C" fn flclash_profile_write_yaml_ex(
     ptr: *const u8,
     len: usize,
