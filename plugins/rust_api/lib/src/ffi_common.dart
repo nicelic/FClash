@@ -28,6 +28,12 @@ typedef FfiFreeBufNative =
 typedef FfiFreeBufDart =
     void Function(ffi.Pointer<ffi.Uint8> ptr, int len, int cap);
 
+typedef FfiAllocI32Native = ffi.Pointer<ffi.Int32> Function();
+typedef FfiAllocI32Dart = ffi.Pointer<ffi.Int32> Function();
+
+typedef FfiFreeI32Native = ffi.Void Function(ffi.Pointer<ffi.Int32> ptr);
+typedef FfiFreeI32Dart = void Function(ffi.Pointer<ffi.Int32> ptr);
+
 ffi.DynamicLibrary? _cachedLibrary;
 
 ffi.DynamicLibrary? openRustApiLibrary() {
@@ -93,6 +99,8 @@ bool _hasRustApiSymbols(ffi.DynamicLibrary lib) {
 final class RustBufPool {
   final FfiAllocBufDart allocBuf;
   final FfiFreeBufDart freeBuf;
+  final FfiAllocI32Dart allocI32;
+  final FfiFreeI32Dart freeI32;
 
   RustBufPool(ffi.DynamicLibrary lib)
     : allocBuf = lib.lookupFunction<FfiAllocBufNative, FfiAllocBufDart>(
@@ -100,7 +108,25 @@ final class RustBufPool {
       ),
       freeBuf = lib.lookupFunction<FfiFreeBufNative, FfiFreeBufDart>(
         'flclash_buf_free',
+      ),
+      allocI32 = lib.lookupFunction<FfiAllocI32Native, FfiAllocI32Dart>(
+        'flclash_i32_alloc',
+      ),
+      freeI32 = lib.lookupFunction<FfiFreeI32Native, FfiFreeI32Dart>(
+        'flclash_i32_free',
       );
+
+  R withI32<R>(R Function(ffi.Pointer<ffi.Int32> ptr) body) {
+    final ptr = allocI32();
+    if (ptr == ffi.nullptr) {
+      throw StateError('Failed to allocate Rust FFI i32 slot');
+    }
+    try {
+      return body(ptr);
+    } finally {
+      freeI32(ptr);
+    }
+  }
 
   R withBytes<R>(
     Uint8List bytes,

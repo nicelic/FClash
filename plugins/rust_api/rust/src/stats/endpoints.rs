@@ -433,7 +433,11 @@ pub fn query(
             let end_idx = offset.saturating_add(limit);
             for item in iter.rev() {
                 let (k, v) = item.map_err(|e| e.to_string())?;
-                let val = std::str::from_utf8(&k.value()[9..]).unwrap_or("");
+                let raw_key = k.value();
+                if raw_key.len() <= 9 {
+                    continue;
+                }
+                let val = std::str::from_utf8(&raw_key[9..]).unwrap_or("");
                 if !matches_filter(val) {
                     continue;
                 }
@@ -458,7 +462,11 @@ pub fn query(
             let end_idx = offset.saturating_add(limit);
             for item in iter {
                 let (k, v) = item.map_err(|e| e.to_string())?;
-                let val = std::str::from_utf8(&k.value()[9..]).unwrap_or("");
+                let raw_key = k.value();
+                if raw_key.len() <= 9 {
+                    continue;
+                }
+                let val = std::str::from_utf8(&raw_key[9..]).unwrap_or("");
                 if !matches_filter(val) {
                     continue;
                 }

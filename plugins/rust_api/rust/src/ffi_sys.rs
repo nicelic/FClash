@@ -221,8 +221,8 @@ fn macos_default_routes() -> Vec<DefaultRouteEntry> {
             }
             let sa = &msg[cursor..cursor + sa_len.min(step)];
             if bit == RTAX_DST {
-                dst_zero =
-                    sa_len == 0 || (sa_family == libc::AF_INET && sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]);
+                dst_zero = sa_len == 0
+                    || (sa_family == libc::AF_INET && sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]);
             } else if bit == RTAX_NETMASK {
                 mask_zero =
                     sa_len == 0 || (sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]) || sa.len() <= 4;

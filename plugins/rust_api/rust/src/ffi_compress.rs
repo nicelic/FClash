@@ -293,7 +293,8 @@ mod tests {
         gz.write_all(b"").unwrap();
         let gz_bytes = gz.finish().unwrap();
         let mut ok = 0i32;
-        let out = unsafe { flclash_decompress_unlabeled(gz_bytes.as_ptr(), gz_bytes.len(), &mut ok) };
+        let out =
+            unsafe { flclash_decompress_unlabeled(gz_bytes.as_ptr(), gz_bytes.len(), &mut ok) };
         assert_eq!(ok, 1);
         assert_eq!(out.len, 0);
         unsafe { crate::ffi_common::flclash_buf_free(out.ptr, out.len, out.cap) };

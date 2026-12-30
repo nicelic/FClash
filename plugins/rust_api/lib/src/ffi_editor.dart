@@ -164,13 +164,7 @@ final class RustEditorFfi {
     if (caseSensitive) flags |= editorFindCaseSensitive;
     if (wholeWord) flags |= editorFindWholeWord;
 
-    final errAlloc = _buf.allocBuf(4);
-    if (errAlloc.ptr == ffi.nullptr) {
-      throw StateError('Failed to allocate Rust FFI error slot');
-    }
-    final errPtr = errAlloc.ptr.cast<ffi.Int32>();
-    errPtr.value = 0;
-    try {
+    return _buf.withI32((errPtr) {
       final bytes = _buf.withUtf8(
         text,
         (textPtr, textLen) => _buf.withUtf8(
@@ -203,9 +197,7 @@ final class RustEditorFfi {
             end: data.getUint32(i * 8 + 4, Endian.little),
           ),
       ];
-    } finally {
-      _buf.freeBuf(errAlloc.ptr, 0, errAlloc.cap);
-    }
+    });
   }
 
   List<int> rankCompletions(

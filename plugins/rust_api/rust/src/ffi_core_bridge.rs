@@ -410,3 +410,46 @@ pub fn set_android_event_listener(cb: usize, ctx: i64) -> bool {
     }
     true
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn observer_flag_gates_connection_store_updates() {
+        flclash_live_conn_set_observer(0);
+        let mut frame = Vec::new();
+        frame.extend_from_slice(&[0xF1, 1, 4, 0, 1, 0, 0, 0]);
+        frame.extend_from_slice(&1u64.to_le_bytes());
+        frame.push(1);
+        frame.extend_from_slice(&1u32.to_le_bytes());
+        frame.extend_from_slice(&0u64.to_le_bytes());
+        let added = br#"[{"id":"c1","upload":10,"download":20,"start":"2026-01-01T00:00:00Z"}]"#;
+        frame.extend_from_slice(&(added.len() as u32).to_le_bytes());
+        frame.extend_from_slice(added);
+        frame.extend_from_slice(&0u32.to_le_bytes());
+        frame.extend_from_slice(&0u32.to_le_bytes());
+
+        observe_core_frame(&frame);
+        let res_off = conn_store()
+            .lock()
+            .unwrap()
+            .query(SortOrder::TimeDesc, "", 0, 10);
+        assert_eq!(res_off.total, 0);
+
+        flclash_live_conn_set_observer(1);
+        observe_core_frame(&frame);
+        let res_on = conn_store()
+            .lock()
+            .unwrap()
+            .query(SortOrder::TimeDesc, "", 0, 10);
+        assert_eq!(res_on.total, 1);
+
+        flclash_live_conn_set_observer(0);
+        let res_cleared = conn_store()
+            .lock()
+            .unwrap()
+            .query(SortOrder::TimeDesc, "", 0, 10);
+        assert_eq!(res_cleared.total, 0);
+    }
+}

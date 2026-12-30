@@ -61,3 +61,18 @@ pub unsafe extern "C" fn flclash_buf_free(ptr: *mut u8, len: usize, cap: usize) 
     }
     drop(Vec::from_raw_parts(ptr, len, cap));
 }
+
+#[no_mangle]
+pub extern "C" fn flclash_i32_alloc() -> *mut i32 {
+    Box::into_raw(Box::new(0i32))
+}
+
+/// # Safety
+/// `ptr` must come from `flclash_i32_alloc` and be freed at most once.
+#[no_mangle]
+pub unsafe extern "C" fn flclash_i32_free(ptr: *mut i32) {
+    if ptr.is_null() {
+        return;
+    }
+    drop(Box::from_raw(ptr));
+}

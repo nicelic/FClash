@@ -166,21 +166,13 @@ final class RustUtilsFfi {
     if (bytes.length < 2) {
       return null;
     }
-    final okAlloc = _buf.allocBuf(4);
-    if (okAlloc.ptr == ffi.nullptr) {
-      throw StateError('Failed to allocate Rust FFI status slot');
-    }
-    final okPtr = okAlloc.ptr.cast<ffi.Int32>();
-    okPtr.value = 0;
-    try {
+    return _buf.withI32((okPtr) {
       final out = _buf.withBytes(
         bytes,
         (ptr, len) => _buf.takeBytes(_decompressUnlabeled(ptr, len, okPtr)),
       );
       return okPtr.value == 1 ? out : null;
-    } finally {
-      _buf.freeBuf(okAlloc.ptr, 0, okAlloc.cap);
-    }
+    });
   }
 
   int writeBackupZip({

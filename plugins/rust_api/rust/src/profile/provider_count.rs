@@ -104,6 +104,34 @@ fn normalize_key(key: &str) -> String {
     unquote_scalar(key).trim().to_ascii_lowercase()
 }
 
+fn find_matching_flow_end(rest: &str) -> Option<usize> {
+    let bytes = rest.as_bytes();
+    let mut depth = 0usize;
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if in_double && bytes[i] == b'\\' {
+            i += if i + 1 < bytes.len() { 2 } else { 1 };
+            continue;
+        }
+        match bytes[i] {
+            b'\'' if !in_double => in_single = !in_single,
+            b'"' if !in_single => in_double = !in_double,
+            b'{' if !in_single && !in_double => depth += 1,
+            b'}' if !in_single && !in_double => {
+                depth = depth.saturating_sub(1);
+                if depth == 0 {
+                    return Some(i);
+                }
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    None
+}
+
 fn extract_flow_type(line: &str) -> Option<String> {
     let mut rest = line.trim();
     if rest.starts_with('-') {
@@ -112,24 +140,37 @@ fn extract_flow_type(line: &str) -> Option<String> {
     if !rest.starts_with('{') {
         return None;
     }
-    let end_brace = rest.rfind('}')?;
+    let end_brace = find_matching_flow_end(rest)?;
     let body = &rest[1..end_brace];
     let mut in_single = false;
     let mut in_double = false;
+    let mut brace_depth = 0usize;
+    let mut bracket_depth = 0usize;
     let mut start = 0usize;
     let bytes = body.as_bytes();
     let mut i = 0usize;
     while i <= bytes.len() {
-        let is_sep = i == bytes.len() || (bytes[i] == b',' && !in_single && !in_double);
+        let is_sep = i == bytes.len()
+            || (bytes[i] == b','
+                && !in_single
+                && !in_double
+                && brace_depth == 0
+                && bracket_depth == 0);
         if i < bytes.len() {
             if in_double && bytes[i] == b'\\' {
                 i += if i + 1 < bytes.len() { 2 } else { 1 };
                 continue;
             }
-            if bytes[i] == b'\'' && !in_double {
-                in_single = !in_single;
-            } else if bytes[i] == b'"' && !in_single {
-                in_double = !in_double;
+            match bytes[i] {
+                b'\'' if !in_double => in_single = !in_single,
+                b'"' if !in_single => in_double = !in_double,
+                b'{' if !in_single && !in_double => brace_depth += 1,
+                b'}' if !in_single && !in_double => brace_depth = brace_depth.saturating_sub(1),
+                b'[' if !in_single && !in_double => bracket_depth += 1,
+                b']' if !in_single && !in_double => {
+                    bracket_depth = bracket_depth.saturating_sub(1);
+                }
+                _ => {}
             }
         }
         if is_sep {
@@ -273,7 +314,7 @@ proxies:
     plugin-opts:
       mode: websocket
       type: nested-ignored
-  - { name: \"us\\\"1,x\", type: \"vless\", port: 443 }
+  - { name: \"us\\\"1,x\", plugin-opts: { type: \"flow-nested\" }, type: \"vless\", port: 443 } # {trailing}
   - type: 'trojan' # trailing comment
     name: jp1
   - name: sg1

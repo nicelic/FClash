@@ -142,7 +142,7 @@ mod tests {
     #[test]
     fn computes_utf16_offsets_across_astral_chars() {
         let hits = find_in_str("🚀 a 你 🚀 b", "b", false, true, true, 10).unwrap();
-        assert_eq!(hits, vec![MatchRange { start: 11, end: 12 }]);
+        assert_eq!(hits, vec![MatchRange { start: 10, end: 11 }]);
     }
 
     #[test]
