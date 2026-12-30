@@ -1095,8 +1095,8 @@ mod tests {
         .unwrap();
         assert_eq!(applied, 3);
 
-        let merged = query_snapshot(&db, &req("chrome.exe", MATCH_PROCESS_NAME, "countDesc"))
-            .unwrap();
+        let merged =
+            query_snapshot(&db, &req("chrome.exe", MATCH_PROCESS_NAME, "countDesc")).unwrap();
         assert_eq!(merged.domain_total, 1);
         assert_eq!(merged.domains[0].count, 5);
         assert_eq!(merged.domains[0].last_seen_millis, 250);

@@ -64,8 +64,7 @@ pub unsafe extern "C" fn flclash_profile_merge_group(ptr: *const u8, len: usize)
     if ptr.is_null() || len == 0 {
         return FfiSlice::empty();
     }
-    let Ok(req) =
-        serde_json::from_slice::<MergeGroupRequest>(std::slice::from_raw_parts(ptr, len))
+    let Ok(req) = serde_json::from_slice::<MergeGroupRequest>(std::slice::from_raw_parts(ptr, len))
     else {
         return FfiSlice::empty();
     };

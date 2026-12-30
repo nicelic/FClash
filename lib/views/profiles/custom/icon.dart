@@ -16,6 +16,7 @@ const _recommendedKey = 'recommended';
 const _iconPlateSize = 56.0;
 const _iconSize = 40.0;
 const _iconLabelGap = 6.0;
+const _asyncMatchCount = 1000;
 
 final _searchTexts = Expando<String>();
 
@@ -90,7 +91,23 @@ class _IconPickerViewState extends ConsumerState<IconPickerView> {
     }
     _matchesKey = key;
     final icons = [for (final iconSet in iconSets) ...iconSet.icons];
-    return _setMatches = icons.scoreFor(widget.groupName);
+    if (icons.length < _asyncMatchCount) {
+      return _setMatches = icons.scoreFor(widget.groupName);
+    }
+    unawaited(_matchDeferred(key, icons));
+    return _setMatches;
+  }
+
+  Future<void> _matchDeferred(Object key, List<IconSetIcon> icons) async {
+    await Future<void>(() {
+      if (!mounted || key != _matchesKey) {
+        return;
+      }
+      final scored = icons.scoreFor(widget.groupName);
+      setState(() {
+        _setMatches = scored;
+      });
+    });
   }
 
   List<_IconSource> _sourcesOf(

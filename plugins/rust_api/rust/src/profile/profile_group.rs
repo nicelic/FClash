@@ -1,13 +1,8 @@
 use serde_json::{Map, Value};
 use std::collections::HashSet;
 
-const EXCLUDED_SUB_PROXY_TYPES: &[&str] = &[
-    "direct",
-    "reject",
-    "reject-drop",
-    "pass",
-    "compatible",
-];
+const EXCLUDED_SUB_PROXY_TYPES: &[&str] =
+    &["direct", "reject", "reject-drop", "pass", "compatible"];
 
 const EXCLUDED_SUB_PROXY_NAMES: &[&str] = &[
     "DIRECT",
@@ -49,7 +44,9 @@ fn is_excluded_sub_proxy(proxy: &Map<String, Value>) -> bool {
 }
 
 fn has_non_empty_list(value: Option<&Value>) -> bool {
-    value.and_then(Value::as_array).is_some_and(|a| !a.is_empty())
+    value
+        .and_then(Value::as_array)
+        .is_some_and(|a| !a.is_empty())
 }
 
 fn has_non_empty_string(value: Option<&Value>) -> bool {
@@ -138,7 +135,10 @@ pub fn merge_profile_group_configs(
         }
     }
 
-    let raw_main_groups = merged.get("proxy-groups").and_then(Value::as_array).cloned();
+    let raw_main_groups = merged
+        .get("proxy-groups")
+        .and_then(Value::as_array)
+        .cloned();
     if let Some(groups) = &raw_main_groups {
         for entry in groups {
             if let Some(name) = entry
@@ -271,7 +271,10 @@ mod tests {
         assert_eq!(proxies[1]["name"], "HK-s1");
         assert_eq!(proxies[2]["dialer-proxy"], "HK-s1");
         let auto_members = merged["proxy-groups"][0]["proxies"].as_array().unwrap();
-        assert_eq!(auto_members, &vec![json!("HK"), json!("HK-s1"), json!("Relay")]);
+        assert_eq!(
+            auto_members,
+            &vec![json!("HK"), json!("HK-s1"), json!("Relay")]
+        );
         let direct_members = merged["proxy-groups"][1]["proxies"].as_array().unwrap();
         assert_eq!(direct_members, &vec![json!("DIRECT")]);
     }

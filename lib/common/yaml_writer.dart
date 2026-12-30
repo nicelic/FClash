@@ -12,8 +12,30 @@ String writeYaml(Object? value, {bool sanitize = false}) {
   );
 }
 
+String _sanitizeUtf16(String text) {
+  StringBuffer? out;
+  for (var i = 0; i < text.length; i++) {
+    final unit = text.codeUnitAt(i);
+    if (unit >= 0xD800 && unit <= 0xDFFF) {
+      if (unit <= 0xDBFF &&
+          i + 1 < text.length &&
+          (text.codeUnitAt(i + 1) & 0xFC00) == 0xDC00) {
+        out?.writeCharCode(unit);
+        out?.writeCharCode(text.codeUnitAt(++i));
+        continue;
+      }
+      out ??= StringBuffer(text.substring(0, i));
+      out.write('\ufffd');
+    } else {
+      out?.writeCharCode(unit);
+    }
+  }
+  return out?.toString() ?? text;
+}
+
 Object? _toJsonValue(Object? value) => switch (value) {
-  null || bool() || int() || String() => value,
+  null || bool() || int() => value,
+  final String text => _sanitizeUtf16(text),
   double() when value.isNaN => const {'__fc_yaml_float__': 'nan'},
   double() when value.isInfinite => {
     '__fc_yaml_float__': value.isNegative ? '-inf' : 'inf',

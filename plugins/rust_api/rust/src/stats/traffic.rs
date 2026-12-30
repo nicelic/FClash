@@ -88,7 +88,11 @@ fn decode_counters(bytes: &[u8]) -> Option<[u64; 4]> {
 }
 
 fn decode_u64(bytes: &[u8], default: u64) -> u64 {
-    bytes.try_into().ok().map(u64::from_le_bytes).unwrap_or(default)
+    bytes
+        .try_into()
+        .ok()
+        .map(u64::from_le_bytes)
+        .unwrap_or(default)
 }
 
 fn decode_i64(bytes: &[u8]) -> i64 {
