@@ -265,7 +265,7 @@ void main() {
     });
 
     test('closing while binding closes the server that arrives', () async {
-      final bound = Completer<IpcServer>();
+      final bound = Completer<IpcServerChannel>();
       final slowTransport = IpcCoreTransport(
         address: 'test-address',
         bind: (_) => bound.future,
