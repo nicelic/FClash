@@ -17,7 +17,12 @@ typedef _ApplyDeltaNative =
       ffi.Int32 rebaseline,
     );
 typedef _ApplyDeltaDart =
-    int Function(ffi.Pointer<ffi.Uint8> ptr, int len, int nowUs, int rebaseline);
+    int Function(
+      ffi.Pointer<ffi.Uint8> ptr,
+      int len,
+      int nowUs,
+      int rebaseline,
+    );
 
 typedef _VoidNative = ffi.Void Function();
 typedef _VoidDart = void Function();

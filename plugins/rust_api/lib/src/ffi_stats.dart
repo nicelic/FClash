@@ -66,14 +66,15 @@ final class RustStatsFfi {
       _open = lib.lookupFunction<_UnaryIntNative, _UnaryIntDart>(
         'flclash_stats_open',
       ),
-      _close = lib.lookupFunction<_VoidNative, _VoidDart>('flclash_stats_close'),
+      _close = lib.lookupFunction<_VoidNative, _VoidDart>(
+        'flclash_stats_close',
+      ),
       _ingestEndpoints = lib.lookupFunction<_IngestEpNative, _IngestEpDart>(
         'flclash_stats_endpoints_ingest',
       ),
-      _queryEndpoints = lib
-          .lookupFunction<_UnarySliceNative, _UnarySliceDart>(
-            'flclash_stats_endpoints_query',
-          ),
+      _queryEndpoints = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
+        'flclash_stats_endpoints_query',
+      ),
       _resetEndpoints = lib.lookupFunction<_ResetEpNative, _ResetEpDart>(
         'flclash_stats_endpoints_reset',
       ),
@@ -196,9 +197,6 @@ final class RustStatsFfi {
   bool resetTraffic(int nowMillis) => _resetTraffic(nowMillis) == 0;
 
   int importLegacyTrafficJson(Uint8List rawJson) {
-    return _buf.withBytes(
-      rawJson,
-      (ptr, len) => _importTrafficJson(ptr, len),
-    );
+    return _buf.withBytes(rawJson, (ptr, len) => _importTrafficJson(ptr, len));
   }
 }

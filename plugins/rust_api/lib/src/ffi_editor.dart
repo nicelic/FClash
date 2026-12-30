@@ -83,10 +83,9 @@ final class RustEditorFfi {
             'flclash_editor_highlight_line',
           ),
       _find = lib.lookupFunction<_FindNative, _FindDart>('flclash_editor_find'),
-      _rankCompletions = lib
-          .lookupFunction<_UnarySliceNative, _UnarySliceDart>(
-            'flclash_editor_rank_completions',
-          ),
+      _rankCompletions = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
+        'flclash_editor_rank_completions',
+      ),
       _parseYamlLine = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_editor_parse_yaml_line',
       ),
@@ -231,7 +230,9 @@ final class RustEditorFfi {
     }
     final data = ByteData.sublistView(bytes);
     final count = bytes.length ~/ 4;
-    return [for (var i = 0; i < count; i++) data.getUint32(i * 4, Endian.little)];
+    return [
+      for (var i = 0; i < count; i++) data.getUint32(i * 4, Endian.little),
+    ];
   }
 
   Map<String, Object?>? parseYamlLine(String line) {

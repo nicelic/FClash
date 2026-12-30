@@ -23,19 +23,13 @@ class SyntaxHighlighter {
   final Map<String, TextStyle> editorTheme;
   final TextStyle? baseTextStyle;
   final Map<String, TextSpan?> _spans = {};
-  late final Map<String, TextStyle> _resolvedTheme = _resolveTheme(
-    editorTheme,
-  );
+  late final Map<String, TextStyle> _resolvedTheme = _resolveTheme(editorTheme);
   late final String? _rustLang = identical(language, langYaml)
       ? 'yaml'
       : identical(language, langJavascript)
       ? 'javascript'
       : null;
-  late final _grammar = _Grammar(
-    language,
-    _resolvedTheme,
-    baseTextStyle,
-  );
+  late final _grammar = _Grammar(language, _resolvedTheme, baseTextStyle);
   Future<void>? _pending;
 
   SyntaxHighlighter({

@@ -298,8 +298,7 @@ IpRiskReport? parseIpRiskReport(String ip, List<int> data) {
     rawCountryName,
     region,
   );
-  final country =
-      normalizeCountry(rawCountryName, countryCode, region) ?? '';
+  final country = normalizeCountry(rawCountryName, countryCode, region) ?? '';
   final checksRaw = raw['checks'];
   final noteRaw = raw['note'];
   return IpRiskReport(
