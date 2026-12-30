@@ -11,19 +11,45 @@ pub struct ParsedYamlLine {
     pub value: Option<String>,
 }
 
+fn find_closing_quote(bytes: &[u8], quote: u8) -> Option<usize> {
+    let mut i = 1usize;
+    while i < bytes.len() {
+        if quote == b'"' && bytes[i] == b'\\' {
+            i += if i + 1 < bytes.len() { 2 } else { 1 };
+            continue;
+        }
+        if bytes[i] == quote {
+            if quote == b'\'' && i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                i += 2;
+                continue;
+            }
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
 pub fn unquote_yaml(text: &str) -> String {
     let mut value = text.trim();
+    let bytes = value.as_bytes();
+    let search_from = if bytes.first().is_some_and(|&b| b == b'\'' || b == b'"') {
+        find_closing_quote(bytes, bytes[0]).map_or(0, |end| end + 1)
+    } else {
+        0
+    };
     let comment = if value.starts_with('#') {
         Some(0)
     } else {
-        value.find(" #")
+        value[search_from..].find(" #").map(|rel| search_from + rel)
     };
     if let Some(idx) = comment {
         value = value[..idx].trim_end();
     }
-    if value.len() >= 2
-        && ((value.starts_with('\'') && value.ends_with('\''))
-            || (value.starts_with('"') && value.ends_with('"')))
+    let bytes = value.as_bytes();
+    if bytes.len() >= 2
+        && (bytes[0] == b'\'' || bytes[0] == b'"')
+        && find_closing_quote(bytes, bytes[0]) == Some(bytes.len() - 1)
     {
         return value[1..value.len() - 1].to_string();
     }
@@ -75,15 +101,8 @@ fn split_yaml_mapping(content: &str) -> Option<(&str, &str)> {
         return None;
     }
     if first == b'\'' || first == b'"' {
-        let quote = first;
-        let mut i = 1usize;
-        while i < bytes.len() {
-            if bytes[i] == quote {
-                i += 1;
-                break;
-            }
-            i += 1;
-        }
+        let end = find_closing_quote(bytes, first)?;
+        let i = end + 1;
         let after = &content[i..];
         let colon = after.strip_prefix(':')?;
         if colon.is_empty() {
@@ -118,8 +137,11 @@ fn split_yaml_mapping(content: &str) -> Option<(&str, &str)> {
 }
 
 pub fn relax_yaml_scalar(text: &str) -> String {
-    let is_quote = text.starts_with('\'') || text.starts_with('"');
-    if text.len() > 1 && is_quote && text.as_bytes().last() == text.as_bytes().first() {
+    let bytes = text.as_bytes();
+    if bytes.len() > 1
+        && (bytes[0] == b'\'' || bytes[0] == b'"')
+        && find_closing_quote(bytes, bytes[0]) == Some(bytes.len() - 1)
+    {
         return text.to_string();
     }
     let unsafe_start = text.as_bytes().first().is_some_and(|b| {
@@ -173,5 +195,10 @@ mod tests {
         assert_eq!(relax_yaml_scalar("a: b"), "'a: b'");
         assert_eq!(relax_yaml_scalar("it's"), "it's");
         assert_eq!(relax_yaml_scalar(":bad"), "':bad'");
+        assert_eq!(relax_yaml_scalar("'a' 'b'"), "'''a'' ''b'''");
+        assert_eq!(unquote_yaml("\"a #b\" # comment"), "a #b");
+        let escaped = parse_yaml_line("\"a\\\"b\": 'c #d'").unwrap();
+        assert_eq!(escaped.key.as_deref(), Some("a\\\"b"));
+        assert_eq!(escaped.value.as_deref(), Some("c #d"));
     }
 }

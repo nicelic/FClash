@@ -220,8 +220,9 @@ fn macos_default_routes() -> Vec<DefaultRouteEntry> {
                 break;
             }
             let sa = &msg[cursor..cursor + sa_len.min(step)];
-            if bit == RTAX_DST && sa_family == libc::AF_INET && sa.len() >= 8 {
-                dst_zero = sa[4..8] == [0, 0, 0, 0];
+            if bit == RTAX_DST {
+                dst_zero =
+                    sa_len == 0 || (sa_family == libc::AF_INET && sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]);
             } else if bit == RTAX_NETMASK {
                 mask_zero =
                     sa_len == 0 || (sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]) || sa.len() <= 4;
@@ -269,8 +270,30 @@ pub fn read_default_routes() -> Vec<DefaultRouteEntry> {
     }
 }
 
-pub fn parse_android_fonts_xml(xml: &str) -> Vec<String> {
+fn strip_xml_comments(xml: &str) -> String {
+    if !xml.contains("<!--") {
+        return xml.to_string();
+    }
     let bytes = xml.as_bytes();
+    let mut out = String::with_capacity(xml.len());
+    let mut i = 0usize;
+    while let Some(rel) = memchr::memmem::find(&bytes[i..], b"<!--") {
+        let start = i + rel;
+        out.push_str(&xml[i..start]);
+        let after_open = start + 4;
+        if let Some(close_rel) = memchr::memmem::find(&bytes[after_open..], b"-->") {
+            i = after_open + close_rel + 3;
+        } else {
+            return out;
+        }
+    }
+    out.push_str(&xml[i..]);
+    out
+}
+
+pub fn parse_android_fonts_xml(xml: &str) -> Vec<String> {
+    let stripped = strip_xml_comments(xml);
+    let bytes = stripped.as_bytes();
     let mut unique: HashMap<String, String> = HashMap::new();
     let mut i = 0usize;
     while let Some(rel) = memchr::memmem::find(&bytes[i..], b"<family") {
@@ -286,7 +309,7 @@ pub fn parse_android_fonts_xml(xml: &str) -> Vec<String> {
         let Some(end_rel) = memchr::memchr(b'>', &bytes[start..]) else {
             break;
         };
-        let tag = &xml[start..start + end_rel];
+        let tag = &stripped[start..start + end_rel];
         i = start + end_rel + 1;
         if let Some(name) = extract_name_attr(tag) {
             let trimmed = name.trim();
@@ -370,6 +393,7 @@ eth0\t0001A8C0\t00000000\t0001\t0\t0\t100\t00FFFFFF\t0\t0\t0
     fn parses_and_dedups_android_fonts_xml() {
         let xml = r#"
 <familyset>
+  <!-- <family name="Commented Out"></family> -->
   <family name="sans-serif"><font>Roboto.ttf</font></family>
   <family lang="zh-Hans" name="Noto Sans CJK SC"></family>
   <family name="SANS-SERIF"></family>

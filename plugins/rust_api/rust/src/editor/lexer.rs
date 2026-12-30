@@ -106,7 +106,7 @@ fn find_yaml_key(s: &str) -> Option<(usize, usize)> {
         i += 1;
         while i < bytes.len() {
             if bytes[i] == b'\\' && quote == b'"' {
-                i += 2;
+                i += if i + 1 < bytes.len() { 2 } else { 1 };
                 continue;
             }
             if bytes[i] == quote {

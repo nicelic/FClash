@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
+import 'package:rust_api/rust_api.dart';
 
 typedef _ReplyNativeCallback =
     ffi.Void Function(
@@ -110,6 +111,17 @@ final class AndroidCoreFfi {
           .address {
     _replyCallable = ffi.NativeCallable<_ReplyNativeCallback>.listener(
       _handleReply,
+    );
+    final invokeAddr = lib
+        .lookup<ffi.NativeFunction<_InvokeNative>>('clash_invoke_method')
+        .address;
+    final setEventAddr = lib
+        .lookup<ffi.NativeFunction<_SetEventNative>>('clash_set_event_listener')
+        .address;
+    RustLiveFfi.maybeInstance?.bindAndroidCore(
+      invokeAddress: invokeAddr,
+      setEventAddress: setEventAddr,
+      freeAddress: freeFnAddress,
     );
   }
 

@@ -25,6 +25,19 @@ typedef _UnarySliceNative =
 typedef _UnarySliceDart =
     FfiSlice Function(ffi.Pointer<ffi.Uint8> ptr, int len);
 
+typedef _DecompressNative =
+    FfiSlice Function(
+      ffi.Pointer<ffi.Uint8> ptr,
+      ffi.Size len,
+      ffi.Pointer<ffi.Int32> outOk,
+    );
+typedef _DecompressDart =
+    FfiSlice Function(
+      ffi.Pointer<ffi.Uint8> ptr,
+      int len,
+      ffi.Pointer<ffi.Int32> outOk,
+    );
+
 typedef _BackupExtractNative =
     ffi.Int32 Function(
       ffi.Pointer<ffi.Uint8> archivePtr,
@@ -50,7 +63,7 @@ final class RustUtilsFfi {
   final RustBufPool _buf;
   final _UnaryBoolDart _cidrIsValid;
   final _UnarySliceDart _cidrSubtract;
-  final _UnarySliceDart _decompressUnlabeled;
+  final _DecompressDart _decompressUnlabeled;
   final _UnaryBoolDart _backupWrite;
   final _BackupExtractDart _backupExtract;
   final _UnarySliceDart _parseIpRisk;
@@ -67,7 +80,7 @@ final class RustUtilsFfi {
         'flclash_cidr_subtract',
       ),
       _decompressUnlabeled = lib
-          .lookupFunction<_UnarySliceNative, _UnarySliceDart>(
+          .lookupFunction<_DecompressNative, _DecompressDart>(
             'flclash_decompress_unlabeled',
           ),
       _backupWrite = lib.lookupFunction<_UnaryBoolNative, _UnaryBoolDart>(
@@ -153,11 +166,21 @@ final class RustUtilsFfi {
     if (bytes.length < 2) {
       return null;
     }
-    final out = _buf.withBytes(
-      bytes,
-      (ptr, len) => _buf.takeBytes(_decompressUnlabeled(ptr, len)),
-    );
-    return out.isEmpty ? null : out;
+    final okAlloc = _buf.allocBuf(4);
+    if (okAlloc.ptr == ffi.nullptr) {
+      throw StateError('Failed to allocate Rust FFI status slot');
+    }
+    final okPtr = okAlloc.ptr.cast<ffi.Int32>();
+    okPtr.value = 0;
+    try {
+      final out = _buf.withBytes(
+        bytes,
+        (ptr, len) => _buf.takeBytes(_decompressUnlabeled(ptr, len, okPtr)),
+      );
+      return okPtr.value == 1 ? out : null;
+    } finally {
+      _buf.freeBuf(okAlloc.ptr, 0, okAlloc.cap);
+    }
   }
 
   int writeBackupZip({

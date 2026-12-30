@@ -89,9 +89,17 @@ pub fn write_backup_zip(
     Ok(())
 }
 
+fn has_windows_drive_prefix(name: &str) -> bool {
+    let bytes = name.as_bytes();
+    bytes.len() >= 2 && bytes[0].is_ascii_alphabetic() && bytes[1] == b':'
+}
+
 fn staged_entry_path(staging_dir: &Path, raw_name: &str) -> Option<PathBuf> {
+    if raw_name.contains('\0') {
+        return None;
+    }
     let replaced = raw_name.replace('\\', "/");
-    if replaced.is_empty() || replaced.starts_with('/') {
+    if replaced.is_empty() || replaced.starts_with('/') || has_windows_drive_prefix(&replaced) {
         return None;
     }
     let mut clean = PathBuf::new();
@@ -161,13 +169,25 @@ pub fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> io::Result
 /// Returns a slice containing decompressed bytes, or an empty slice when input
 /// is not compressed or fails/exceeds the safety cap.
 #[no_mangle]
-pub unsafe extern "C" fn flclash_decompress_unlabeled(ptr: *const u8, len: usize) -> FfiSlice {
+pub unsafe extern "C" fn flclash_decompress_unlabeled(
+    ptr: *const u8,
+    len: usize,
+    out_ok: *mut i32,
+) -> FfiSlice {
+    if !out_ok.is_null() {
+        *out_ok = 0;
+    }
     if ptr.is_null() || len == 0 {
         return FfiSlice::empty();
     }
     let bytes = std::slice::from_raw_parts(ptr, len);
     match decompress_unlabeled(bytes, MAX_DECOMPRESS_BYTES) {
-        Some(out) => FfiSlice::from_vec(out),
+        Some(out) => {
+            if !out_ok.is_null() {
+                *out_ok = 1;
+            }
+            FfiSlice::from_vec(out)
+        }
         None => FfiSlice::empty(),
     }
 }
@@ -258,10 +278,30 @@ mod tests {
         assert!(staged_entry_path(root, "../evil.txt").is_none());
         assert!(staged_entry_path(root, "/etc/passwd").is_none());
         assert!(staged_entry_path(root, "a/../../evil.txt").is_none());
+        assert!(staged_entry_path(root, "C:evil.txt").is_none());
+        assert!(staged_entry_path(root, "C:/Windows/evil.dll").is_none());
+        assert!(staged_entry_path(root, "a\0b.txt").is_none());
         assert_eq!(
             staged_entry_path(root, "profiles/1.yaml").unwrap(),
             root.join("profiles/1.yaml")
         );
+    }
+
+    #[test]
+    fn decompress_reports_empty_valid_gzip_as_ok() {
+        let mut gz = GzEncoder::new(Vec::new(), Compression::fast());
+        gz.write_all(b"").unwrap();
+        let gz_bytes = gz.finish().unwrap();
+        let mut ok = 0i32;
+        let out = unsafe { flclash_decompress_unlabeled(gz_bytes.as_ptr(), gz_bytes.len(), &mut ok) };
+        assert_eq!(ok, 1);
+        assert_eq!(out.len, 0);
+        unsafe { crate::ffi_common::flclash_buf_free(out.ptr, out.len, out.cap) };
+
+        let plain = b"plain";
+        let out2 = unsafe { flclash_decompress_unlabeled(plain.as_ptr(), plain.len(), &mut ok) };
+        assert_eq!(ok, 0);
+        assert!(out2.ptr.is_null());
     }
 
     #[test]

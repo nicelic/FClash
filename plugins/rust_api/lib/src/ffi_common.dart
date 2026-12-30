@@ -65,16 +65,28 @@ ffi.DynamicLibrary? openRustApiLibrary() {
   for (final path in candidates) {
     try {
       final lib = ffi.DynamicLibrary.open(path);
-      _cachedLibrary = lib;
-      return lib;
+      if (_hasRustApiSymbols(lib)) {
+        _cachedLibrary = lib;
+        return lib;
+      }
     } catch (_) {}
   }
   try {
     final lib = ffi.DynamicLibrary.process();
-    _cachedLibrary = lib;
-    return lib;
+    if (_hasRustApiSymbols(lib)) {
+      _cachedLibrary = lib;
+      return lib;
+    }
+  } catch (_) {}
+  return null;
+}
+
+bool _hasRustApiSymbols(ffi.DynamicLibrary lib) {
+  try {
+    lib.lookup<ffi.NativeFunction<FfiAllocBufNative>>('flclash_buf_alloc');
+    return true;
   } catch (_) {
-    return null;
+    return false;
   }
 }
 

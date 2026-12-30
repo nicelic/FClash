@@ -5,6 +5,7 @@ use crate::stats::{endpoints, traffic};
 use redb::Database;
 use serde::Deserialize;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Mutex, OnceLock};
 
 pub type ClashInvokeFn = unsafe extern "C" fn(u64, *const u8, i32, u8, usize, i64);
@@ -20,6 +21,7 @@ struct AndroidBindings {
 
 static ANDROID_BINDINGS: OnceLock<Mutex<Option<AndroidBindings>>> = OnceLock::new();
 static CONN_STORE: OnceLock<Mutex<ConnectionStore>> = OnceLock::new();
+static CONN_OBSERVER_ENABLED: AtomicBool = AtomicBool::new(false);
 static STATS_DB: OnceLock<Mutex<Option<Database>>> = OnceLock::new();
 
 fn android_bindings() -> &'static Mutex<Option<AndroidBindings>> {
@@ -56,6 +58,7 @@ pub extern "C" fn flclash_core_unbind_android() {
     if let Ok(mut guard) = android_bindings().lock() {
         *guard = None;
     }
+    clear_live_connections();
 }
 
 #[no_mangle]
@@ -65,9 +68,29 @@ pub extern "C" fn flclash_core_android_is_bound() -> i32 {
         .map_or(0, |guard| i32::from(guard.is_some()))
 }
 
-/// Feeds a framed Go Core payload (from desktop shm or Android callback) directly
-/// into Rust's live state store without bouncing through Dart first.
+#[no_mangle]
+pub extern "C" fn flclash_live_conn_set_observer(enabled: i32) {
+    let on = enabled != 0;
+    let prev = CONN_OBSERVER_ENABLED.swap(on, Ordering::AcqRel);
+    if prev && !on {
+        clear_live_connections();
+    }
+}
+
+pub fn clear_live_connections() {
+    if let Some(store_mutex) = CONN_STORE.get() {
+        if let Ok(mut store) = store_mutex.lock() {
+            store.clear();
+        }
+    }
+}
+
+/// Feeds a framed Go Core payload directly into Rust's live state store only
+/// while an active consumer has opted in.
 pub fn observe_core_frame(frame: &[u8]) {
+    if !CONN_OBSERVER_ENABLED.load(Ordering::Acquire) {
+        return;
+    }
     if frame.len() >= 8 && frame[0] == 0xF1 && frame[1] == 1 && frame[2] == 4 {
         let now_us = now_micros();
         if let Ok(mut store) = conn_store().lock() {

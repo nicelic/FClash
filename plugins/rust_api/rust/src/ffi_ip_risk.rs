@@ -81,12 +81,12 @@ fn strip_tags_keep_b(html: &str) -> String {
     while i < bytes.len() {
         if bytes[i] == b'<' {
             let rest = &html[i..];
-            if rest.starts_with("<b>") {
+            if rest.len() >= 3 && rest.as_bytes()[..3].eq_ignore_ascii_case(b"<b>") {
                 out.push_str("<b>");
                 i += 3;
                 continue;
             }
-            if rest.starts_with("</b>") {
+            if rest.len() >= 4 && rest.as_bytes()[..4].eq_ignore_ascii_case(b"</b>") {
                 out.push_str("</b>");
                 i += 4;
                 continue;
@@ -398,7 +398,7 @@ mod tests {
     #[test]
     fn strip_tags_preserves_bold_tags_only() {
         assert_eq!(
-            strip_tags_keep_b("<span>hello</span> <b>world</b> <a href='x'>!</a>"),
+            strip_tags_keep_b("<span>hello</span> <B>world</B> <a href='x'>!</a>"),
             " hello  <b>world</b>  ! "
         );
     }

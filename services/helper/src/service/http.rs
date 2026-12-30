@@ -250,6 +250,27 @@ async fn read_line_limited<R: AsyncRead + Unpin>(
         .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "non-UTF-8 HTTP header"))
 }
 
+fn is_header_token(byte: u8) -> bool {
+    byte.is_ascii_alphanumeric()
+        || matches!(
+            byte,
+            b'!' | b'#'
+                | b'$'
+                | b'%'
+                | b'&'
+                | b'\''
+                | b'*'
+                | b'+'
+                | b'-'
+                | b'.'
+                | b'^'
+                | b'_'
+                | b'`'
+                | b'|'
+                | b'~'
+        )
+}
+
 enum ParsedRequest {
     Eof,
     Request(HttpRequest),
@@ -273,8 +294,13 @@ async fn read_request_head<R: AsyncRead + Unpin>(
         return Ok(ParsedRequest::BadHeader);
     }
 
+    if target.bytes().any(|b| b <= 0x20 || b == 0x7f) {
+        return Ok(ParsedRequest::BadHeader);
+    }
+
     let mut headers = Vec::new();
     let mut content_length: Option<u64> = None;
+    let mut has_host = false;
     let mut chunked = false;
     loop {
         if headers.len() >= MAX_HEADERS {
@@ -290,12 +316,23 @@ async fn read_request_head<R: AsyncRead + Unpin>(
             return Ok(ParsedRequest::BadHeader);
         };
         let name = raw_name.trim_matches(|c: char| c == ' ' || c == '\t');
-        if name.is_empty() || name.len() != raw_name.len() {
+        if name.is_empty() || name.len() != raw_name.len() || !name.bytes().all(is_header_token) {
             return Ok(ParsedRequest::BadHeader);
         }
         let value = raw_value.trim_matches(|c: char| c == ' ' || c == '\t');
+        if value.bytes().any(|b| (b < 0x20 && b != b'\t') || b == 0x7f) {
+            return Ok(ParsedRequest::BadHeader);
+        }
         let lower = name.to_ascii_lowercase();
-        if lower == "content-length" {
+        if lower == "host" {
+            if has_host {
+                return Ok(ParsedRequest::BadHeader);
+            }
+            has_host = true;
+        } else if lower == "content-length" {
+            if value.is_empty() || !value.bytes().all(|b| b.is_ascii_digit()) {
+                return Ok(ParsedRequest::BadHeader);
+            }
             let Ok(parsed) = value.parse::<u64>() else {
                 return Ok(ParsedRequest::BadHeader);
             };
@@ -303,7 +340,7 @@ async fn read_request_head<R: AsyncRead + Unpin>(
                 return Ok(ParsedRequest::BadHeader);
             }
             content_length = Some(parsed);
-        } else if lower == "transfer-encoding" && value.to_ascii_lowercase().contains("chunked") {
+        } else if lower == "transfer-encoding" {
             chunked = true;
         }
         headers.push((lower, value.to_string()));
@@ -455,5 +492,52 @@ mod tests {
         task.await.unwrap();
         assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"));
         assert!(resp.ends_with("\r\n\r\nping"));
+    }
+
+    #[tokio::test]
+    async fn serve_stream_rejects_smuggling_headers() {
+        for raw in [
+            b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: +4\r\n\r\nping".as_slice(),
+            b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nHost: localhost\r\n\r\n".as_slice(),
+            b"GET /ping?coreSha256=a HTTP/1.1\r\nBad Header: 1\r\nHost: 127.0.0.1\r\n\r\n"
+                .as_slice(),
+        ] {
+            let (client, server) = tokio::io::duplex(4096);
+            let task = tokio::spawn(serve_stream(server, 64, |_| async {
+                HttpResponse::text(STATUS_OK, "unexpected")
+            }));
+            let (read, mut write) = tokio::io::split(client);
+            write.write_all(raw).await.unwrap();
+            write.shutdown().await.unwrap();
+            let mut resp = String::new();
+            BufReader::new(read)
+                .read_to_string(&mut resp)
+                .await
+                .unwrap();
+            task.await.unwrap();
+            assert!(
+                resp.starts_with("HTTP/1.1 400 Bad Request\r\n"),
+                "unexpected response: {resp}"
+            );
+        }
+
+        let (client, server) = tokio::io::duplex(4096);
+        let task = tokio::spawn(serve_stream(server, 64, |req| async move {
+            assert!(req.chunked);
+            HttpResponse::text(STATUS_LENGTH_REQUIRED, "chunked rejected")
+        }));
+        let (read, mut write) = tokio::io::split(client);
+        write
+            .write_all(b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip\r\n\r\n")
+            .await
+            .unwrap();
+        write.shutdown().await.unwrap();
+        let mut resp = String::new();
+        BufReader::new(read)
+            .read_to_string(&mut resp)
+            .await
+            .unwrap();
+        task.await.unwrap();
+        assert!(resp.starts_with("HTTP/1.1 411 Length Required\r\n"));
     }
 }

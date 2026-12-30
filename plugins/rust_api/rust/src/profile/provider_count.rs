@@ -56,16 +56,43 @@ fn resolve_cache_file(dir: &Path, entry: &ProviderCacheEntry) -> Option<PathBuf>
     None
 }
 
+fn find_closing_quote(bytes: &[u8], quote: u8) -> Option<usize> {
+    let mut i = 1usize;
+    while i < bytes.len() {
+        if quote == b'"' && bytes[i] == b'\\' {
+            i += if i + 1 < bytes.len() { 2 } else { 1 };
+            continue;
+        }
+        if bytes[i] == quote {
+            if quote == b'\'' && i + 1 < bytes.len() && bytes[i + 1] == b'\'' {
+                i += 2;
+                continue;
+            }
+            return Some(i);
+        }
+        i += 1;
+    }
+    None
+}
+
 fn unquote_scalar(raw: &str) -> &str {
     let mut s = raw.trim();
-    if let Some(pos) = s.find(" #") {
-        s = s[..pos].trim_end();
-    }
     if s.starts_with('#') {
         return "";
     }
-    if s.len() >= 2
-        && ((s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')))
+    let bytes = s.as_bytes();
+    let search_from = if bytes.first().is_some_and(|&b| b == b'\'' || b == b'"') {
+        find_closing_quote(bytes, bytes[0]).map_or(0, |end| end + 1)
+    } else {
+        0
+    };
+    if let Some(rel) = s[search_from..].find(" #") {
+        s = s[..search_from + rel].trim_end();
+    }
+    let bytes = s.as_bytes();
+    if bytes.len() >= 2
+        && (bytes[0] == b'\'' || bytes[0] == b'"')
+        && find_closing_quote(bytes, bytes[0]) == Some(bytes.len() - 1)
     {
         &s[1..s.len() - 1]
     } else {
@@ -85,19 +112,24 @@ fn extract_flow_type(line: &str) -> Option<String> {
     if !rest.starts_with('{') {
         return None;
     }
-    let body = rest.trim_start_matches('{').trim_end_matches('}');
+    let end_brace = rest.rfind('}')?;
+    let body = &rest[1..end_brace];
     let mut in_single = false;
     let mut in_double = false;
     let mut start = 0usize;
     let bytes = body.as_bytes();
-    for i in 0..=bytes.len() {
+    let mut i = 0usize;
+    while i <= bytes.len() {
         let is_sep = i == bytes.len() || (bytes[i] == b',' && !in_single && !in_double);
         if i < bytes.len() {
-            match bytes[i] {
-                b'\'' if !in_double => in_single = !in_single,
-                b'"' if !in_single => in_double = !in_double,
-                b'\\' if in_double && i + 1 < bytes.len() => continue,
-                _ => {}
+            if in_double && bytes[i] == b'\\' {
+                i += if i + 1 < bytes.len() { 2 } else { 1 };
+                continue;
+            }
+            if bytes[i] == b'\'' && !in_double {
+                in_single = !in_single;
+            } else if bytes[i] == b'"' && !in_single {
+                in_double = !in_double;
             }
         }
         if is_sep {
@@ -112,6 +144,7 @@ fn extract_flow_type(line: &str) -> Option<String> {
                 }
             }
         }
+        i += 1;
     }
     None
 }
@@ -120,12 +153,18 @@ pub fn scan_provider_yaml_types<R: BufRead>(reader: R, counts: &mut HashMap<Stri
     let mut in_proxies = false;
     let mut proxies_indent = 0usize;
     let mut item_indent: Option<usize> = None;
+    let mut field_indent: Option<usize> = None;
+    let mut first_line = true;
 
     for line_res in reader.lines() {
         let Ok(raw_line) = line_res else {
             break;
         };
-        let line = raw_line.trim_end_matches('\r');
+        let mut line = raw_line.trim_end_matches('\r');
+        if first_line {
+            line = line.strip_prefix('\u{FEFF}').unwrap_or(line);
+            first_line = false;
+        }
         let trimmed = line.trim_start_matches(' ');
         if trimmed.is_empty() || trimmed.starts_with('#') {
             continue;
@@ -140,6 +179,7 @@ pub fn scan_provider_yaml_types<R: BufRead>(reader: R, counts: &mut HashMap<Stri
                             in_proxies = true;
                             proxies_indent = indent;
                             item_indent = None;
+                            field_indent = None;
                         }
                     }
                 }
@@ -154,17 +194,26 @@ pub fn scan_provider_yaml_types<R: BufRead>(reader: R, counts: &mut HashMap<Stri
                 || trimmed.as_bytes()[1] == b' '
                 || trimmed.as_bytes()[1] == b'\t')
         {
+            if let Some(prev_item) = item_indent {
+                if indent > prev_item {
+                    continue;
+                }
+            }
             item_indent = Some(indent);
+            field_indent = None;
             if let Some(proto) = extract_flow_type(trimmed) {
                 *counts.entry(proto).or_insert(0) += 1;
                 continue;
             }
             let after_dash = trimmed[1..].trim_start();
-            if let Some((k, v)) = after_dash.split_once(':') {
-                if normalize_key(k) == "type" {
-                    let val = unquote_scalar(v).trim().to_ascii_lowercase();
-                    if !val.is_empty() {
-                        *counts.entry(val).or_insert(0) += 1;
+            if !after_dash.is_empty() {
+                field_indent = Some(line.len() - after_dash.len());
+                if let Some((k, v)) = after_dash.split_once(':') {
+                    if normalize_key(k) == "type" {
+                        let val = unquote_scalar(v).trim().to_ascii_lowercase();
+                        if !val.is_empty() {
+                            *counts.entry(val).or_insert(0) += 1;
+                        }
                     }
                 }
             }
@@ -172,11 +221,14 @@ pub fn scan_provider_yaml_types<R: BufRead>(reader: R, counts: &mut HashMap<Stri
         }
         if let Some(base_indent) = item_indent {
             if indent > base_indent {
-                if let Some((k, v)) = trimmed.split_once(':') {
-                    if normalize_key(k) == "type" {
-                        let val = unquote_scalar(v).trim().to_ascii_lowercase();
-                        if !val.is_empty() {
-                            *counts.entry(val).or_insert(0) += 1;
+                let expected = *field_indent.get_or_insert(indent);
+                if indent == expected {
+                    if let Some((k, v)) = trimmed.split_once(':') {
+                        if normalize_key(k) == "type" {
+                            let val = unquote_scalar(v).trim().to_ascii_lowercase();
+                            if !val.is_empty() {
+                                *counts.entry(val).or_insert(0) += 1;
+                            }
                         }
                     }
                 }
@@ -213,14 +265,19 @@ mod tests {
 
     #[test]
     fn streams_block_and_flow_proxies_without_ast() {
-        let yaml = "\
+        let yaml = "\u{FEFF}\
 proxies:
   - name: hk1
     type: ss # shadowsocks
     server: 1.2.3.4
-  - { name: \"us1\", type: \"vless\", port: 443 }
-  - type: 'trojan'
+    plugin-opts:
+      mode: websocket
+      type: nested-ignored
+  - { name: \"us\\\"1,x\", type: \"vless\", port: 443 }
+  - type: 'trojan' # trailing comment
     name: jp1
+  - name: sg1
+    type: \"hy #2\" # inline comment
 proxy-groups:
   - name: auto
     type: select
@@ -230,6 +287,8 @@ proxy-groups:
         assert_eq!(counts.get("ss"), Some(&1));
         assert_eq!(counts.get("vless"), Some(&1));
         assert_eq!(counts.get("trojan"), Some(&1));
+        assert_eq!(counts.get("hy #2"), Some(&1));
+        assert_eq!(counts.get("nested-ignored"), None);
         assert_eq!(counts.get("select"), None);
     }
 }

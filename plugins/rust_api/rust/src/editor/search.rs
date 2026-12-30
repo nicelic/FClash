@@ -11,15 +11,26 @@ fn is_word_byte_or_char(ch: char) -> bool {
     ch.is_alphanumeric() || ch == '_'
 }
 
-fn build_byte_to_utf16_map(text: &str) -> Vec<u32> {
-    let mut map = vec![0u32; text.len() + 1];
-    let mut u16_pos = 0u32;
-    for (byte_idx, ch) in text.char_indices() {
-        map[byte_idx] = u16_pos;
-        u16_pos += ch.len_utf16() as u32;
+fn map_byte_ranges_to_utf16(text: &str, raw_hits: Vec<(usize, usize)>) -> Vec<MatchRange> {
+    let mut cursor_byte = 0usize;
+    let mut cursor_u16 = 0u32;
+    let mut out = Vec::with_capacity(raw_hits.len());
+    for (start_b, end_b) in raw_hits {
+        if start_b > cursor_byte {
+            cursor_u16 += text[cursor_byte..start_b].encode_utf16().count() as u32;
+            cursor_byte = start_b;
+        }
+        let start_u16 = cursor_u16;
+        if end_b > cursor_byte {
+            cursor_u16 += text[cursor_byte..end_b].encode_utf16().count() as u32;
+            cursor_byte = end_b;
+        }
+        out.push(MatchRange {
+            start: start_u16,
+            end: cursor_u16,
+        });
     }
-    map[text.len()] = u16_pos;
-    map
+    out
 }
 
 fn matches_whole_word(text: &str, start: usize, end: usize) -> bool {
@@ -114,14 +125,7 @@ pub fn find_in_str(
     if raw_hits.is_empty() {
         return Ok(Vec::new());
     }
-    let map = build_byte_to_utf16_map(text);
-    Ok(raw_hits
-        .into_iter()
-        .map(|(s, e)| MatchRange {
-            start: map[s],
-            end: map[e],
-        })
-        .collect())
+    Ok(map_byte_ranges_to_utf16(text, raw_hits))
 }
 
 #[cfg(test)]
@@ -133,6 +137,12 @@ mod tests {
         let rope = Rope::from_str("你foo foo bar foobar");
         let hits = find_all(&rope, "foo", false, true, true, 10).unwrap();
         assert_eq!(hits, vec![MatchRange { start: 5, end: 8 }]);
+    }
+
+    #[test]
+    fn computes_utf16_offsets_across_astral_chars() {
+        let hits = find_in_str("🚀 a 你 🚀 b", "b", false, true, true, 10).unwrap();
+        assert_eq!(hits, vec![MatchRange { start: 11, end: 12 }]);
     }
 
     #[test]

@@ -30,12 +30,26 @@ typedef _VoidDart = void Function();
 typedef _Int0Native = ffi.Int32 Function();
 typedef _Int0Dart = int Function();
 
+typedef _SetFlagNative = ffi.Void Function(ffi.Int32 enabled);
+typedef _SetFlagDart = void Function(int enabled);
+
+typedef _BindAndroidNative =
+    ffi.Void Function(
+      ffi.IntPtr invoke,
+      ffi.IntPtr setEvent,
+      ffi.IntPtr freeFn,
+    );
+typedef _BindAndroidDart = void Function(int invoke, int setEvent, int freeFn);
+
 final class RustLiveFfi {
   final RustBufPool _buf;
   final _UnarySliceDart _parseLog;
   final _ApplyDeltaDart _applyDelta;
   final _UnarySliceDart _queryConnections;
   final _VoidDart _clearConnections;
+  final _SetFlagDart _setConnObserver;
+  final _BindAndroidDart _bindAndroid;
+  final _VoidDart _unbindAndroid;
   final _Int0Dart _androidIsBound;
 
   RustLiveFfi._(ffi.DynamicLibrary lib)
@@ -52,6 +66,15 @@ final class RustLiveFfi {
           ),
       _clearConnections = lib.lookupFunction<_VoidNative, _VoidDart>(
         'flclash_live_conn_clear',
+      ),
+      _setConnObserver = lib.lookupFunction<_SetFlagNative, _SetFlagDart>(
+        'flclash_live_conn_set_observer',
+      ),
+      _bindAndroid = lib.lookupFunction<_BindAndroidNative, _BindAndroidDart>(
+        'flclash_core_bind_android',
+      ),
+      _unbindAndroid = lib.lookupFunction<_VoidNative, _VoidDart>(
+        'flclash_core_unbind_android',
       ),
       _androidIsBound = lib.lookupFunction<_Int0Native, _Int0Dart>(
         'flclash_core_android_is_bound',
@@ -86,6 +109,18 @@ final class RustLiveFfi {
   }
 
   bool get isAndroidCoreBound => _androidIsBound() != 0;
+
+  void bindAndroidCore({
+    required int invokeAddress,
+    required int setEventAddress,
+    required int freeAddress,
+  }) {
+    _bindAndroid(invokeAddress, setEventAddress, freeAddress);
+  }
+
+  void unbindAndroidCore() => _unbindAndroid();
+
+  void setConnectionObserver(bool enabled) => _setConnObserver(enabled ? 1 : 0);
 
   Map<String, Object?>? parseLogPayload(String payload) {
     if (payload.isEmpty) {

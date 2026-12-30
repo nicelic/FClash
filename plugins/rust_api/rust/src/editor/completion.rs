@@ -25,13 +25,16 @@ pub fn completion_score(candidate: &str, typed: &str) -> Option<i32> {
     let orig_chars: Vec<char> = candidate.chars().collect();
     let lower_chars: Vec<char> = lower.chars().collect();
     let typed_chars: Vec<char> = lower_typed.chars().collect();
-    for i in 1..orig_chars.len() {
-        if starts_segment(&orig_chars, i)
-            && lower_chars.len() >= i + typed_chars.len()
-            && lower_chars[i..i + typed_chars.len()] == typed_chars[..]
+    let mut lower_pos = 0usize;
+    for i in 0..orig_chars.len() {
+        if i >= 1
+            && starts_segment(&orig_chars, i)
+            && lower_chars.len() >= lower_pos + typed_chars.len()
+            && lower_chars[lower_pos..lower_pos + typed_chars.len()] == typed_chars[..]
         {
             return Some(2000 - i as i32 - cand_len);
         }
+        lower_pos += orig_chars[i].to_lowercase().count();
     }
     if lower_chars.is_empty() || lower_chars[0] != typed_chars[0] {
         return None;
@@ -98,5 +101,10 @@ mod tests {
         let ranked = rank_indices("po", &items);
         let labels: Vec<&str> = ranked.iter().map(|&i| items[i].as_str()).collect();
         assert_eq!(labels, vec!["port-map", "mixed-port", "proxy-port"]);
+    }
+
+    #[test]
+    fn handles_multi_char_lowercase_segment_boundaries() {
+        assert!(completion_score("İ-proxy", "pr").is_some());
     }
 }

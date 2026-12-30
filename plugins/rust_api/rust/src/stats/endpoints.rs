@@ -356,8 +356,25 @@ pub fn query(
         });
     let entries = txn.open_table(ENTRIES).map_err(|e| e.to_string())?;
     let (start, end) = bucket_bounds(proc_id, kind);
-    let lower_filter = filter.trim().to_ascii_lowercase();
-    let mut records = Vec::new();
+    let trimmed_filter = filter.trim();
+    let filter_ascii = trimmed_filter.is_ascii();
+    let lower_filter = if filter_ascii {
+        trimmed_filter.to_ascii_lowercase()
+    } else {
+        trimmed_filter.to_lowercase()
+    };
+    let matches_filter = |val: &str| -> bool {
+        if lower_filter.is_empty() {
+            return true;
+        }
+        if filter_ascii && val.is_ascii() {
+            val.to_ascii_lowercase().contains(&lower_filter)
+        } else {
+            val.to_lowercase().contains(&lower_filter)
+        }
+    };
+    let total: usize;
+    let mut items = Vec::new();
 
     match sort {
         "countAsc" | "countDesc" | "recentAsc" | "recentDesc" => {
@@ -369,44 +386,38 @@ pub fn query(
             let iter = idx
                 .range(start.as_slice()..end.as_slice())
                 .map_err(|e| e.to_string())?;
-            let mut matched_vals = Vec::new();
-            if desc {
-                for item in iter.rev() {
-                    let (k, _) = item.map_err(|e| e.to_string())?;
-                    let bytes = k.value();
-                    if bytes.len() <= 17 {
-                        continue;
-                    }
-                    let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                    if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter)
-                    {
-                        continue;
-                    }
-                    matched_vals.push(val.to_string());
-                }
+            let mut matched_count = 0usize;
+            let end_idx = offset.saturating_add(limit);
+            let mut page_vals = Vec::with_capacity(limit.min(256));
+            let ordered: Box<dyn Iterator<Item = _>> = if desc {
+                Box::new(iter.rev())
             } else {
-                for item in iter {
-                    let (k, _) = item.map_err(|e| e.to_string())?;
-                    let bytes = k.value();
-                    if bytes.len() <= 17 {
-                        continue;
-                    }
-                    let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                    if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter)
-                    {
-                        continue;
-                    }
-                    matched_vals.push(val.to_string());
+                Box::new(iter)
+            };
+            for item in ordered {
+                let (k, _) = item.map_err(|e| e.to_string())?;
+                let bytes = k.value();
+                if bytes.len() <= 17 {
+                    continue;
                 }
+                let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
+                if !matches_filter(val) {
+                    continue;
+                }
+                if matched_count >= offset && matched_count < end_idx {
+                    page_vals.push(val.to_string());
+                }
+                matched_count += 1;
             }
-            for val in matched_vals {
+            total = matched_count;
+            for val in page_vals {
                 let ekey = entry_key(proc_id, kind, &val);
                 if let Some((count, last_seen)) = entries
                     .get(ekey.as_slice())
                     .map_err(|e| e.to_string())?
                     .and_then(|g| decode_entry_val(g.value()))
                 {
-                    records.push(EndpointRecord {
+                    items.push(EndpointRecord {
                         value: val,
                         count,
                         last_seen_millis: last_seen,
@@ -418,49 +429,54 @@ pub fn query(
             let iter = entries
                 .range(start.as_slice()..end.as_slice())
                 .map_err(|e| e.to_string())?;
+            let mut matched_count = 0usize;
+            let end_idx = offset.saturating_add(limit);
             for item in iter.rev() {
                 let (k, v) = item.map_err(|e| e.to_string())?;
                 let val = std::str::from_utf8(&k.value()[9..]).unwrap_or("");
-                if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter) {
+                if !matches_filter(val) {
                     continue;
                 }
-                if let Some((count, last_seen)) = decode_entry_val(v.value()) {
-                    records.push(EndpointRecord {
-                        value: val.to_string(),
-                        count,
-                        last_seen_millis: last_seen,
-                    });
+                if matched_count >= offset && matched_count < end_idx {
+                    if let Some((count, last_seen)) = decode_entry_val(v.value()) {
+                        items.push(EndpointRecord {
+                            value: val.to_string(),
+                            count,
+                            last_seen_millis: last_seen,
+                        });
+                    }
                 }
+                matched_count += 1;
             }
+            total = matched_count;
         }
         _ => {
             let iter = entries
                 .range(start.as_slice()..end.as_slice())
                 .map_err(|e| e.to_string())?;
+            let mut matched_count = 0usize;
+            let end_idx = offset.saturating_add(limit);
             for item in iter {
                 let (k, v) = item.map_err(|e| e.to_string())?;
                 let val = std::str::from_utf8(&k.value()[9..]).unwrap_or("");
-                if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter) {
+                if !matches_filter(val) {
                     continue;
                 }
-                if let Some((count, last_seen)) = decode_entry_val(v.value()) {
-                    records.push(EndpointRecord {
-                        value: val.to_string(),
-                        count,
-                        last_seen_millis: last_seen,
-                    });
+                if matched_count >= offset && matched_count < end_idx {
+                    if let Some((count, last_seen)) = decode_entry_val(v.value()) {
+                        items.push(EndpointRecord {
+                            value: val.to_string(),
+                            count,
+                            last_seen_millis: last_seen,
+                        });
+                    }
                 }
+                matched_count += 1;
             }
+            total = matched_count;
         }
     }
 
-    let total = records.len();
-    let items = if offset >= total {
-        Vec::new()
-    } else {
-        let end_idx = offset.saturating_add(limit).min(total);
-        records[offset..end_idx].to_vec()
-    };
     Ok(EndpointPage {
         epoch,
         total,
@@ -569,6 +585,11 @@ mod tests {
         )
         .unwrap();
         assert_eq!(recent.items[0].value, "a.example");
+
+        let paged = query(&db, "chrome.exe", KIND_DOMAIN, "countDesc", "", 1, 1, true).unwrap();
+        assert_eq!(paged.total, 2);
+        assert_eq!(paged.items.len(), 1);
+        assert_eq!(paged.items[0].value, "a.example");
 
         let filtered = query(&db, "chrome.exe", KIND_DOMAIN, "nameAsc", "b.", 0, 10, true).unwrap();
         assert_eq!(filtered.total, 1);
