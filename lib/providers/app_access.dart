@@ -1088,17 +1088,17 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
             suppressedTotals: _suppressedTotals,
           )
           .then((saved) {
-        if (!saved) {
-          _dirtyDisk = true;
-          if (clearLegacy) {
-            _migratingLegacy = true;
-          }
-          return;
-        }
-        if (clearLegacy) {
-          unawaited(preferences.clearSeenProcesses());
-        }
-      }),
+            if (!saved) {
+              _dirtyDisk = true;
+              if (clearLegacy) {
+                _migratingLegacy = true;
+              }
+              return;
+            }
+            if (clearLegacy) {
+              unawaited(preferences.clearSeenProcesses());
+            }
+          }),
     );
   }
 }

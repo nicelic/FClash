@@ -1345,7 +1345,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
                                 ? () => _handleToggleMatchType(entry)
                                 : null,
                             onOpen: () => _handleOpenEndpoints(entry),
-                            onRemove: !isAndroidAppListMode && entry.rule == null
+                            onRemove:
+                                !isAndroidAppListMode && entry.rule == null
                                 ? () => ref
                                       .read(seenProcessesProvider.notifier)
                                       .removeByKey(entry.id)

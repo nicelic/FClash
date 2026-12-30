@@ -338,6 +338,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "未找到匹配的应用",
     ),
+    "accessControlEmptyAndroidFindProcess":
+        MessageLookupByLibrary.simpleMessage(
+          "暂无已捕获应用。请开启 VPN 和查找进程，并让流量经过本软件。",
+        ),
     "accessControlEmptyDesktop": MessageLookupByLibrary.simpleMessage(
       "暂无已捕获进程。请开启查找进程并让流量经过本软件，或手动添加可执行文件。",
     ),
@@ -448,6 +452,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlSeenCount": m8,
     "accessControlSelect": MessageLookupByLibrary.simpleMessage("选择"),
     "accessControlSettings": MessageLookupByLibrary.simpleMessage("访问控制设置"),
+    "accessControlSource": MessageLookupByLibrary.simpleMessage("列表来源"),
+    "accessControlSourceAppList": MessageLookupByLibrary.simpleMessage(
+      "授权应用列表",
+    ),
+    "accessControlSourceFindProcess": MessageLookupByLibrary.simpleMessage(
+      "查找进程",
+    ),
     "accessControlTrafficResetCustom": MessageLookupByLibrary.simpleMessage(
       "自定义天数",
     ),

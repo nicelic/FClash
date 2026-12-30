@@ -10348,6 +10348,46 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `List source`
+  String get accessControlSource {
+    return Intl.message(
+      'List source',
+      name: 'accessControlSource',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Find process`
+  String get accessControlSourceFindProcess {
+    return Intl.message(
+      'Find process',
+      name: 'accessControlSourceFindProcess',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Authorized app list`
+  String get accessControlSourceAppList {
+    return Intl.message(
+      'Authorized app list',
+      name: 'accessControlSourceAppList',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `No captured apps yet. Enable VPN and Find process, and route traffic through this app.`
+  String get accessControlEmptyAndroidFindProcess {
+    return Intl.message(
+      'No captured apps yet. Enable VPN and Find process, and route traffic through this app.',
+      name: 'accessControlEmptyAndroidFindProcess',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

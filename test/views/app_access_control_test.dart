@@ -151,42 +151,43 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   }
 
-  testWidgets('defaults Android to findProcess without checking app list permission', (
-    tester,
-  ) async {
-    container
-        .read(seenProcessesProvider.notifier)
-        .syncFromTrafficSnapshot(
-          const ProcessTrafficSnapshot(
-            rev: 1,
-            cycleStartMillis: 1000,
-            items: [
-              ProcessTrafficItem(
-                key: 'com.example.chat',
-                proxyUp: 10,
-                proxyDown: 20,
-              ),
-            ],
-          ),
-          isAndroid: true,
-          isWindows: false,
-        );
+  testWidgets(
+    'defaults Android to findProcess without checking app list permission',
+    (tester) async {
+      container
+          .read(seenProcessesProvider.notifier)
+          .syncFromTrafficSnapshot(
+            const ProcessTrafficSnapshot(
+              rev: 1,
+              cycleStartMillis: 1000,
+              items: [
+                ProcessTrafficItem(
+                  key: 'com.example.chat',
+                  proxyUp: 10,
+                  proxyDown: 20,
+                ),
+              ],
+            ),
+            isAndroid: true,
+            isWindows: false,
+          );
 
-    await pumpView(tester);
+      await pumpView(tester);
 
-    expect(systemAction.checkCount, 0);
-    expect(systemAction.loadCount, 0);
-    expect(find.text('App list permission required'), findsNothing);
-    expect(find.text('com.example.chat'), findsOneWidget);
-    expect(find.byType(PackageIcon), findsOneWidget);
+      expect(systemAction.checkCount, 0);
+      expect(systemAction.loadCount, 0);
+      expect(find.text('App list permission required'), findsNothing);
+      expect(find.text('com.example.chat'), findsOneWidget);
+      expect(find.byType(PackageIcon), findsOneWidget);
 
-    await openBarMenu(tester);
-    expect(find.text('List source'), findsOneWidget);
-    expect(find.text('Clear unconfigured history'), findsOneWidget);
-    expect(find.text('Hide system apps'), findsNothing);
+      await openBarMenu(tester);
+      expect(find.text('List source'), findsOneWidget);
+      expect(find.text('Clear unconfigured history'), findsOneWidget);
+      expect(find.text('Hide system apps'), findsNothing);
 
-    await teardown(tester);
-  });
+      await teardown(tester);
+    },
+  );
 
   testWidgets('hides list source submenu on desktop', (tester) async {
     await pumpView(tester, platformKey: 'windows');
@@ -207,20 +208,21 @@ void main() {
       ];
       container.read(packagesProvider.notifier).value =
           systemAction.grantedPackages;
-      container.read(appAccessControlSettingProvider.notifier).value =
-          const AppAccessControlConfig(
-            rulesByPlatform: {
-              'android': [
-                AppAccessRule(
-                  id: 'com.example.saved',
-                  action: AppAccessAction.proxy,
-                  matchType: AppAccessMatchType.processName,
-                  displayName: 'Saved App',
-                  processName: 'com.example.saved',
-                ),
-              ],
-            },
-          );
+      container
+          .read(appAccessControlSettingProvider.notifier)
+          .value = const AppAccessControlConfig(
+        rulesByPlatform: {
+          'android': [
+            AppAccessRule(
+              id: 'com.example.saved',
+              action: AppAccessAction.proxy,
+              matchType: AppAccessMatchType.processName,
+              displayName: 'Saved App',
+              processName: 'com.example.saved',
+            ),
+          ],
+        },
+      );
 
       await pumpView(tester);
       await switchSource(tester, 'Authorized app list');

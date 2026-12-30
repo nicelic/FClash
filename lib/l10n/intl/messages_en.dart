@@ -384,6 +384,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "No matching apps found",
     ),
+    "accessControlEmptyAndroidFindProcess": MessageLookupByLibrary.simpleMessage(
+      "No captured apps yet. Enable VPN and Find process, and route traffic through this app.",
+    ),
     "accessControlEmptyDesktop": MessageLookupByLibrary.simpleMessage(
       "No processes captured yet. Enable Find process and route traffic through FlClash, or add an executable manually.",
     ),
@@ -505,6 +508,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlSelect": MessageLookupByLibrary.simpleMessage("Select"),
     "accessControlSettings": MessageLookupByLibrary.simpleMessage(
       "Access control settings",
+    ),
+    "accessControlSource": MessageLookupByLibrary.simpleMessage("List source"),
+    "accessControlSourceAppList": MessageLookupByLibrary.simpleMessage(
+      "Authorized app list",
+    ),
+    "accessControlSourceFindProcess": MessageLookupByLibrary.simpleMessage(
+      "Find process",
     ),
     "accessControlTrafficResetCustom": MessageLookupByLibrary.simpleMessage(
       "Custom days",

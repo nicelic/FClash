@@ -294,6 +294,12 @@ _AppAccessControlConfig _$AppAccessControlConfigFromJson(
         ),
       ) ??
       const {},
+  androidSourceMode:
+      $enumDecodeNullable(
+        _$AndroidAccessControlSourceEnumMap,
+        json['androidSourceMode'],
+      ) ??
+      AndroidAccessControlSource.findProcess,
 );
 
 Map<String, dynamic> _$AppAccessControlConfigToJson(
@@ -303,6 +309,13 @@ Map<String, dynamic> _$AppAccessControlConfigToJson(
   'paused': instance.paused,
   'keepPrivateDirect': instance.keepPrivateDirect,
   'rulesByPlatform': instance.rulesByPlatform,
+  'androidSourceMode':
+      _$AndroidAccessControlSourceEnumMap[instance.androidSourceMode]!,
+};
+
+const _$AndroidAccessControlSourceEnumMap = {
+  AndroidAccessControlSource.findProcess: 'findProcess',
+  AndroidAccessControlSource.appList: 'appList',
 };
 
 _WindowProps _$WindowPropsFromJson(Map<String, dynamic> json) => _WindowProps(

@@ -390,6 +390,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "Подходящие приложения не найдены",
     ),
+    "accessControlEmptyAndroidFindProcess": MessageLookupByLibrary.simpleMessage(
+      "Пока нет захваченных приложений. Включите VPN и поиск процесса и направьте трафик через это приложение.",
+    ),
     "accessControlEmptyDesktop": MessageLookupByLibrary.simpleMessage(
       "Процессы ещё не обнаружены. Включите поиск процессов или добавьте исполняемый файл вручную.",
     ),
@@ -513,6 +516,15 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlSelect": MessageLookupByLibrary.simpleMessage("Выбрать"),
     "accessControlSettings": MessageLookupByLibrary.simpleMessage(
       "Настройки контроля доступа",
+    ),
+    "accessControlSource": MessageLookupByLibrary.simpleMessage(
+      "Источник списка",
+    ),
+    "accessControlSourceAppList": MessageLookupByLibrary.simpleMessage(
+      "Список приложений",
+    ),
+    "accessControlSourceFindProcess": MessageLookupByLibrary.simpleMessage(
+      "Поиск процесса",
     ),
     "accessControlTrafficResetCustom": MessageLookupByLibrary.simpleMessage(
       "Своё число дней",

@@ -350,6 +350,10 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "一致するアプリがありません",
     ),
+    "accessControlEmptyAndroidFindProcess":
+        MessageLookupByLibrary.simpleMessage(
+          "まだ検出されたアプリがありません。VPN とプロセス検出を有効にし、このアプリ経由で通信してください。",
+        ),
     "accessControlEmptyDesktop": MessageLookupByLibrary.simpleMessage(
       "まだプロセスが検出されていません。プロセス検索を有効にして通信を経由させるか、手動で追加してください。",
     ),
@@ -460,6 +464,13 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlSeenCount": m8,
     "accessControlSelect": MessageLookupByLibrary.simpleMessage("選択"),
     "accessControlSettings": MessageLookupByLibrary.simpleMessage("アクセス制御の設定"),
+    "accessControlSource": MessageLookupByLibrary.simpleMessage("リスト取得元"),
+    "accessControlSourceAppList": MessageLookupByLibrary.simpleMessage(
+      "許可済みアプリ一覧",
+    ),
+    "accessControlSourceFindProcess": MessageLookupByLibrary.simpleMessage(
+      "プロセス検出",
+    ),
     "accessControlTrafficResetCustom": MessageLookupByLibrary.simpleMessage(
       "カスタム日数",
     ),
