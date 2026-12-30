@@ -195,13 +195,23 @@ fn parse_note(body: &str, p: &Patterns) -> Option<ParsedNote> {
         .captures(&text)
         .and_then(|c| c.get(1))
         .map(|m| m.as_str().to_ascii_lowercase());
-    let amount = match p.amount.captures(&text).and_then(|c| c.get(1)).map(|m| m.as_str()) {
+    let amount = match p
+        .amount
+        .captures(&text)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+    {
         Some("low") => Some("low"),
         Some("medium") => Some("medium"),
         Some("high") => Some("high"),
         _ => None,
     };
-    let share = match p.share.captures(&text).and_then(|c| c.get(1)).map(|m| m.as_str()) {
+    let share = match p
+        .share
+        .captures(&text)
+        .and_then(|c| c.get(1))
+        .map(|m| m.as_str())
+    {
         Some("little") => Some("little"),
         Some("some") => Some("some"),
         Some("almost all") => Some("almostAll"),

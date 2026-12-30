@@ -169,7 +169,11 @@ fn push_cidrs(bits: u32, range: Range, out: &mut Vec<String>) {
     }
 }
 
-pub fn subtract_cidrs(include: &[String], exclude: &[String], whole_when_empty: bool) -> Vec<String> {
+pub fn subtract_cidrs(
+    include: &[String],
+    exclude: &[String],
+    whole_when_empty: bool,
+) -> Vec<String> {
     let mut inc4 = Vec::new();
     let mut inc6 = Vec::new();
     for cidr in include {
@@ -269,7 +273,10 @@ mod tests {
     fn subtracts_ipv4_and_ipv6_ranges() {
         let include = vec!["10.0.0.0/8".into()];
         let exclude = vec!["10.0.0.0/9".into()];
-        assert_eq!(subtract_cidrs(&include, &exclude, false), vec!["10.128.0.0/9"]);
+        assert_eq!(
+            subtract_cidrs(&include, &exclude, false),
+            vec!["10.128.0.0/9"]
+        );
 
         let full = subtract_cidrs(&[], &["10.0.0.0/8".into()], true);
         assert!(full.iter().any(|c| c == "::/0"));

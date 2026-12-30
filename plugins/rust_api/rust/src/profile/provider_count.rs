@@ -65,8 +65,7 @@ fn unquote_scalar(raw: &str) -> &str {
         return "";
     }
     if s.len() >= 2
-        && ((s.starts_with('\'') && s.ends_with('\''))
-            || (s.starts_with('"') && s.ends_with('"')))
+        && ((s.starts_with('\'') && s.ends_with('\'')) || (s.starts_with('"') && s.ends_with('"')))
     {
         &s[1..s.len() - 1]
     } else {
@@ -151,7 +150,9 @@ pub fn scan_provider_yaml_types<R: BufRead>(reader: R, counts: &mut HashMap<Stri
             break;
         }
         if trimmed.starts_with('-')
-            && (trimmed.len() == 1 || trimmed.as_bytes()[1] == b' ' || trimmed.as_bytes()[1] == b'\t')
+            && (trimmed.len() == 1
+                || trimmed.as_bytes()[1] == b' '
+                || trimmed.as_bytes()[1] == b'\t')
         {
             item_indent = Some(indent);
             if let Some(proto) = extract_flow_type(trimmed) {

@@ -255,8 +255,7 @@ pub fn ingest(
 
             let (new_count, new_seen) = if let Some((old_count, old_seen)) = old {
                 let old_c_idx = metric_index_key(proc_id, kind, old_count, &value);
-                let old_r_idx =
-                    metric_index_key(proc_id, kind, old_seen.max(0) as u64, &value);
+                let old_r_idx = metric_index_key(proc_id, kind, old_seen.max(0) as u64, &value);
                 idx_count
                     .remove(old_c_idx.as_slice())
                     .map_err(|e| e.to_string())?;
@@ -379,8 +378,7 @@ pub fn query(
                         continue;
                     }
                     let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                    if !lower_filter.is_empty()
-                        && !val.to_ascii_lowercase().contains(&lower_filter)
+                    if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter)
                     {
                         continue;
                     }
@@ -394,8 +392,7 @@ pub fn query(
                         continue;
                     }
                     let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                    if !lower_filter.is_empty()
-                        && !val.to_ascii_lowercase().contains(&lower_filter)
+                    if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter)
                     {
                         continue;
                     }
@@ -560,7 +557,17 @@ mod tests {
         assert_eq!(desc.items[1].value, "a.example");
         assert_eq!(desc.items[1].count, 3);
 
-        let recent = query(&db, "chrome.exe", KIND_DOMAIN, "recentDesc", "", 0, 10, true).unwrap();
+        let recent = query(
+            &db,
+            "chrome.exe",
+            KIND_DOMAIN,
+            "recentDesc",
+            "",
+            0,
+            10,
+            true,
+        )
+        .unwrap();
         assert_eq!(recent.items[0].value, "a.example");
 
         let filtered = query(&db, "chrome.exe", KIND_DOMAIN, "nameAsc", "b.", 0, 10, true).unwrap();

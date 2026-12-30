@@ -94,7 +94,10 @@ fn find_yaml_key(s: &str) -> Option<(usize, usize)> {
         return None;
     }
     let first = bytes[0];
-    if matches!(first, b'#' | b'{' | b'[' | b'|' | b'>' | b':' | b'&' | b'*' | b'!') {
+    if matches!(
+        first,
+        b'#' | b'{' | b'[' | b'|' | b'>' | b':' | b'&' | b'*' | b'!'
+    ) {
         return None;
     }
     let mut i = 0usize;
@@ -160,7 +163,12 @@ fn lex_yaml_value(s: &str, mut u16_pos: u32, out: &mut Vec<TokenSpan>) {
             continue;
         }
         if b == b'#' && (i == 0 || bytes[i - 1] == b' ' || bytes[i - 1] == b'\t') {
-            push_span(out, u16_pos, u16_pos + utf16_len(&s[i..]), TokenKind::Comment);
+            push_span(
+                out,
+                u16_pos,
+                u16_pos + utf16_len(&s[i..]),
+                TokenKind::Comment,
+            );
             return;
         }
         if b == b'\'' || b == b'"' {
@@ -236,7 +244,10 @@ fn is_number_token(tok: &str) -> bool {
     if tok.is_empty() {
         return false;
     }
-    let s = tok.strip_prefix('-').or_else(|| tok.strip_prefix('+')).unwrap_or(tok);
+    let s = tok
+        .strip_prefix('-')
+        .or_else(|| tok.strip_prefix('+'))
+        .unwrap_or(tok);
     if s.is_empty() {
         return false;
     }
@@ -371,7 +382,10 @@ fn lex_js_line(line: &str) -> Vec<TokenSpan> {
             }
             continue;
         }
-        if matches!(b, b'(' | b')' | b'{' | b'}' | b'[' | b']' | b',' | b';' | b':' | b'.') {
+        if matches!(
+            b,
+            b'(' | b')' | b'{' | b'}' | b'[' | b']' | b',' | b';' | b':' | b'.'
+        ) {
             push_span(&mut out, u16_pos, u16_pos + 1, TokenKind::Punct);
             i += 1;
             u16_pos += 1;
@@ -379,7 +393,18 @@ fn lex_js_line(line: &str) -> Vec<TokenSpan> {
         }
         if matches!(
             b,
-            b'=' | b'!' | b'<' | b'>' | b'+' | b'-' | b'*' | b'/' | b'%' | b'&' | b'|' | b'^' | b'?'
+            b'=' | b'!'
+                | b'<'
+                | b'>'
+                | b'+'
+                | b'-'
+                | b'*'
+                | b'/'
+                | b'%'
+                | b'&'
+                | b'|'
+                | b'^'
+                | b'?'
         ) {
             push_span(&mut out, u16_pos, u16_pos + 1, TokenKind::Operator);
             i += 1;
@@ -400,15 +425,23 @@ mod tests {
     #[test]
     fn lexes_yaml_key_value_comment() {
         let spans = highlight_line("yaml", "mixed-port: 7890 # local");
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Key && s.start == 0 && s.end == 10));
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Number && s.start == 12 && s.end == 16));
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Comment && s.start == 17));
+        assert!(spans
+            .iter()
+            .any(|s| s.kind == TokenKind::Key && s.start == 0 && s.end == 10));
+        assert!(spans
+            .iter()
+            .any(|s| s.kind == TokenKind::Number && s.start == 12 && s.end == 16));
+        assert!(spans
+            .iter()
+            .any(|s| s.kind == TokenKind::Comment && s.start == 17));
     }
 
     #[test]
     fn lexes_js_keywords_and_strings() {
         let spans = highlight_line("javascript", "const name = \"flclash\"; // ok");
-        assert!(spans.iter().any(|s| s.kind == TokenKind::Keyword && s.start == 0 && s.end == 5));
+        assert!(spans
+            .iter()
+            .any(|s| s.kind == TokenKind::Keyword && s.start == 0 && s.end == 5));
         assert!(spans.iter().any(|s| s.kind == TokenKind::String));
         assert!(spans.iter().any(|s| s.kind == TokenKind::Comment));
     }

@@ -148,7 +148,14 @@ fn macos_default_routes() -> Vec<DefaultRouteEntry> {
     const RTA_GATEWAY: i32 = 1 << RTAX_GATEWAY;
     const RTA_NETMASK: i32 = 1 << RTAX_NETMASK;
 
-    let mut mib: [libc::c_int; 6] = [CTL_NET, PF_ROUTE, 0, libc::AF_INET, NET_RT_FLAGS, RTF_GATEWAY];
+    let mut mib: [libc::c_int; 6] = [
+        CTL_NET,
+        PF_ROUTE,
+        0,
+        libc::AF_INET,
+        NET_RT_FLAGS,
+        RTF_GATEWAY,
+    ];
     let mut len: usize = 0;
     if unsafe {
         libc::sysctl(
@@ -208,11 +215,7 @@ fn macos_default_routes() -> Vec<DefaultRouteEntry> {
             }
             let sa_len = msg[cursor] as usize;
             let sa_family = msg[cursor + 1] as i32;
-            let step = if sa_len == 0 {
-                4
-            } else {
-                (sa_len + 3) & !3
-            };
+            let step = if sa_len == 0 { 4 } else { (sa_len + 3) & !3 };
             if cursor + step > msg.len() {
                 break;
             }
@@ -220,9 +223,8 @@ fn macos_default_routes() -> Vec<DefaultRouteEntry> {
             if bit == RTAX_DST && sa_family == libc::AF_INET && sa.len() >= 8 {
                 dst_zero = sa[4..8] == [0, 0, 0, 0];
             } else if bit == RTAX_NETMASK {
-                mask_zero = sa_len == 0
-                    || (sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0])
-                    || sa.len() <= 4;
+                mask_zero =
+                    sa_len == 0 || (sa.len() >= 8 && sa[4..8] == [0, 0, 0, 0]) || sa.len() <= 4;
             } else if bit == RTAX_GATEWAY && sa_family == libc::AF_INET && sa.len() >= 8 {
                 gateway = format!("{}.{}.{}.{}", sa[4], sa[5], sa[6], sa[7]);
             }

@@ -5,9 +5,7 @@ use std::sync::OnceLock;
 
 fn unsafe_plain_key_re() -> &'static Regex {
     static RE: OnceLock<Regex> = OnceLock::new();
-    RE.get_or_init(|| {
-        Regex::new(r#"^[\s\-?:\[\]{},#&*!|>'"%@`]|[\t\n]|\s$|: |\s#|:$"#).unwrap()
-    })
+    RE.get_or_init(|| Regex::new(r#"^[\s\-?:\[\]{},#&*!|>'"%@`]|[\t\n]|\s$|: |\s#|:$"#).unwrap())
 }
 
 fn non_string_plain_key_re() -> &'static Regex {
@@ -66,9 +64,18 @@ pub fn sanitize_profile_config(root: &mut Value) {
     let Some(map) = root.as_object_mut() else {
         return;
     };
-    map.insert("external-controller-tls".to_string(), Value::String(String::new()));
-    map.insert("external-controller-unix".to_string(), Value::String(String::new()));
-    map.insert("external-controller-pipe".to_string(), Value::String(String::new()));
+    map.insert(
+        "external-controller-tls".to_string(),
+        Value::String(String::new()),
+    );
+    map.insert(
+        "external-controller-unix".to_string(),
+        Value::String(String::new()),
+    );
+    map.insert(
+        "external-controller-pipe".to_string(),
+        Value::String(String::new()),
+    );
     map.insert("skip-auth-prefixes".to_string(), Value::Array(Vec::new()));
 }
 

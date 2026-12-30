@@ -200,9 +200,9 @@ pub unsafe extern "C" fn flclash_stats_endpoints_ingest(
     if ptr.is_null() || len == 0 {
         return 0;
     }
-    let Ok(deltas) =
-        serde_json::from_slice::<Vec<endpoints::EndpointDelta>>(std::slice::from_raw_parts(ptr, len))
-    else {
+    let Ok(deltas) = serde_json::from_slice::<Vec<endpoints::EndpointDelta>>(
+        std::slice::from_raw_parts(ptr, len),
+    ) else {
         return -1;
     };
     let Ok(guard) = stats_db().lock() else {
@@ -336,8 +336,7 @@ pub unsafe extern "C" fn flclash_stats_traffic_import_json(ptr: *const u8, len: 
     let Some(db) = guard.as_ref() else {
         return -2;
     };
-    traffic::import_legacy_json(db, std::slice::from_raw_parts(ptr, len))
-        .map_or(-2, |n| n as i32)
+    traffic::import_legacy_json(db, std::slice::from_raw_parts(ptr, len)).map_or(-2, |n| n as i32)
 }
 
 #[no_mangle]

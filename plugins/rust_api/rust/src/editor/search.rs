@@ -46,7 +46,14 @@ pub fn find_all(
         return Ok(Vec::new());
     }
     let text = rope.to_string();
-    find_in_str(&text, query, is_regex, case_sensitive, whole_word, max_matches)
+    find_in_str(
+        &text,
+        query,
+        is_regex,
+        case_sensitive,
+        whole_word,
+        max_matches,
+    )
 }
 
 pub fn find_in_str(

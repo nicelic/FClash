@@ -111,7 +111,8 @@ impl ConnectionStore {
     }
 
     pub fn apply_delta(&mut self, delta: ConnectionsDelta, now_us: i64, rebaseline: bool) -> bool {
-        if delta.full || (delta.epoch != 0 && self.last_epoch != 0 && delta.epoch != self.last_epoch)
+        if delta.full
+            || (delta.epoch != 0 && self.last_epoch != 0 && delta.epoch != self.last_epoch)
         {
             if delta.epoch != 0 {
                 self.last_epoch = delta.epoch;
@@ -321,7 +322,9 @@ impl ConnectionStore {
         limit: usize,
     ) -> QueryResult {
         let needs_rebuild = match &self.sorted_cache {
-            Some((cached_sort, cached_ver, _)) => *cached_sort != sort || *cached_ver != self.version,
+            Some((cached_sort, cached_ver, _)) => {
+                *cached_sort != sort || *cached_ver != self.version
+            }
             None => true,
         };
         if needs_rebuild {
@@ -362,7 +365,14 @@ fn matches_query(item: &TrackerItem, lower_query: &str) -> bool {
         return true;
     }
     if let Some(obj) = item.metadata.as_object() {
-        for key in ["host", "sniffHost", "destinationIP", "process", "processPath", "sourceIP"] {
+        for key in [
+            "host",
+            "sniffHost",
+            "destinationIP",
+            "process",
+            "processPath",
+            "sourceIP",
+        ] {
             if let Some(val) = obj.get(key).and_then(|v| v.as_str()) {
                 if val.to_ascii_lowercase().contains(lower_query) {
                     return true;
@@ -450,7 +460,9 @@ pub fn decode_binary_conn_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
         if pos.checked_add(id_len + 16)? > frame.len() {
             return None;
         }
-        let id = std::str::from_utf8(&frame[pos..pos + id_len]).ok()?.to_string();
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
         pos += id_len;
         let upload = read_u64(frame, &mut pos)? as i64;
         let download = read_u64(frame, &mut pos)? as i64;
@@ -467,7 +479,9 @@ pub fn decode_binary_conn_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
         if pos.checked_add(id_len)? > frame.len() {
             return None;
         }
-        let id = std::str::from_utf8(&frame[pos..pos + id_len]).ok()?.to_string();
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
         pos += id_len;
         closed.push(id);
     }

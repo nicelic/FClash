@@ -110,10 +110,7 @@ pub unsafe extern "C" fn flclash_editor_find(
 
 /// Returns packed little-endian `u32` candidate indices in ranked order.
 #[no_mangle]
-pub unsafe extern "C" fn flclash_editor_rank_completions(
-    ptr: *const u8,
-    len: usize,
-) -> FfiSlice {
+pub unsafe extern "C" fn flclash_editor_rank_completions(ptr: *const u8, len: usize) -> FfiSlice {
     if ptr.is_null() || len == 0 {
         return FfiSlice::empty();
     }
@@ -121,7 +118,8 @@ pub unsafe extern "C" fn flclash_editor_rank_completions(
     else {
         return FfiSlice::empty();
     };
-    let indices = completion::rank_indices_with_flags(&req.typed, &req.candidates, &req.has_snippet);
+    let indices =
+        completion::rank_indices_with_flags(&req.typed, &req.candidates, &req.has_snippet);
     if indices.is_empty() {
         return FfiSlice::empty();
     }

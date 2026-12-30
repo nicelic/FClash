@@ -228,8 +228,7 @@ pub fn reset(db: &Database, now_millis: i64) -> Result<(), String> {
 }
 
 pub fn import_legacy_json(db: &Database, raw_json: &[u8]) -> Result<usize, String> {
-    let legacy: LegacyTrafficDisk =
-        serde_json::from_slice(raw_json).map_err(|e| e.to_string())?;
+    let legacy: LegacyTrafficDisk = serde_json::from_slice(raw_json).map_err(|e| e.to_string())?;
     let txn = db.begin_write().map_err(|e| e.to_string())?;
     let mut count = 0usize;
     {
@@ -264,9 +263,11 @@ mod tests {
         let db = open_db_file(&path).unwrap();
         open_or_init(&db).unwrap();
 
-        let imported =
-            import_legacy_json(&db, br#"{"v":1,"s":1000,"r":30,"d":{"curl":[10,20,30,40]}}"#)
-                .unwrap();
+        let imported = import_legacy_json(
+            &db,
+            br#"{"v":1,"s":1000,"r":30,"d":{"curl":[10,20,30,40]}}"#,
+        )
+        .unwrap();
         assert_eq!(imported, 1);
         ingest(
             &db,

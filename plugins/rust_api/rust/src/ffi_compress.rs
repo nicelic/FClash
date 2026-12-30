@@ -120,9 +120,8 @@ fn staged_entry_path(staging_dir: &Path, raw_name: &str) -> Option<PathBuf> {
 pub fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> io::Result<()> {
     fs::create_dir_all(staging_dir)?;
     let file = File::open(archive_path)?;
-    let mut archive = ZipArchive::new(file).map_err(|_| {
-        io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip archive")
-    })?;
+    let mut archive = ZipArchive::new(file)
+        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip archive"))?;
     if archive.len() > MAX_BACKUP_ENTRIES {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
@@ -131,9 +130,9 @@ pub fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> io::Result
     }
     let mut total_written = 0u64;
     for index in 0..archive.len() {
-        let entry = archive.by_index(index).map_err(|_| {
-            io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip entry")
-        })?;
+        let entry = archive
+            .by_index(index)
+            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip entry"))?;
         if !entry.is_file() {
             continue;
         }
@@ -179,7 +178,8 @@ pub unsafe extern "C" fn flclash_backup_write(ptr: *const u8, len: usize) -> i32
     if ptr.is_null() || len == 0 {
         return -1;
     }
-    let Ok(req) = serde_json::from_slice::<BackupWriteRequest>(std::slice::from_raw_parts(ptr, len))
+    let Ok(req) =
+        serde_json::from_slice::<BackupWriteRequest>(std::slice::from_raw_parts(ptr, len))
     else {
         return -1;
     };
@@ -278,7 +278,10 @@ mod tests {
             &archive,
             "config.json",
             r#"{"version":1}"#,
-            &[(src_file.to_string_lossy().into_owned(), "profiles/1.yaml".into())],
+            &[(
+                src_file.to_string_lossy().into_owned(),
+                "profiles/1.yaml".into(),
+            )],
         )
         .unwrap();
         extract_backup_zip(&archive, &stage).unwrap();
