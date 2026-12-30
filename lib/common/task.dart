@@ -556,5 +556,3 @@ dynamic _overrideProviderEntry(dynamic entry, String testUrl) {
   provider['health-check'] = nextHealthCheck;
   return provider;
 }
-
-

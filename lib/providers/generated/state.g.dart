@@ -244,7 +244,7 @@ final class TrayDelaysProvider
   }
 }
 
-String _$trayDelaysHash() => r'4202b5b51235486647d5a19020011302865d1ac0';
+String _$trayDelaysHash() => r'acb53c19a9b065436ac72e630d3aa07d2fcc06fb';
 
 @ProviderFor(trayTitleState)
 final trayTitleStateProvider = TrayTitleStateProvider._();
@@ -1768,6 +1768,53 @@ abstract class _$RuleProvider extends $Notifier<Rule> {
   }
 }
 
+@ProviderFor(groupsByName)
+final groupsByNameProvider = GroupsByNameProvider._();
+
+final class GroupsByNameProvider
+    extends
+        $FunctionalProvider<
+          Map<String, Group>,
+          Map<String, Group>,
+          Map<String, Group>
+        >
+    with $Provider<Map<String, Group>> {
+  GroupsByNameProvider._()
+    : super(
+        from: null,
+        argument: null,
+        retry: null,
+        name: r'groupsByNameProvider',
+        isAutoDispose: true,
+        dependencies: null,
+        $allTransitiveDependencies: null,
+      );
+
+  @override
+  String debugGetCreateSourceHash() => _$groupsByNameHash();
+
+  @$internal
+  @override
+  $ProviderElement<Map<String, Group>> $createElement(
+    $ProviderPointer pointer,
+  ) => $ProviderElement(pointer);
+
+  @override
+  Map<String, Group> create(Ref ref) {
+    return groupsByName(ref);
+  }
+
+  /// {@macro riverpod.override_with_value}
+  Override overrideWithValue(Map<String, Group> value) {
+    return $ProviderOverride(
+      origin: this,
+      providerOverride: $SyncValueProvider<Map<String, Group>>(value),
+    );
+  }
+}
+
+String _$groupsByNameHash() => r'7b8ccfaa96392d8b06f72ed24d948f78628decb9';
+
 @ProviderFor(currentGroupsState)
 final currentGroupsStateProvider = CurrentGroupsStateProvider._();
 
@@ -1950,7 +1997,7 @@ final class DelaysAtLastTestBatchProvider
 }
 
 String _$delaysAtLastTestBatchHash() =>
-    r'830e4b670d6a0ffa5ea8edc112a1d591a5adfaec';
+    r'9c7745cf9033baa35a6f9026e3b5943a2961d3e8';
 
 @ProviderFor(visibleGroupsState)
 final visibleGroupsStateProvider = VisibleGroupsStateProvider._();
@@ -1992,7 +2039,7 @@ final class VisibleGroupsStateProvider
 }
 
 String _$visibleGroupsStateHash() =>
-    r'757b79d2d8ac230ab68016144718ef5b9084056c';
+    r'0711dbaef35847b4a6da54e9861d1dfb62853f2c';
 
 @ProviderFor(filterGroupsState)
 final filterGroupsStateProvider = FilterGroupsStateFamily._();
@@ -2051,7 +2098,7 @@ final class FilterGroupsStateProvider
   }
 }
 
-String _$filterGroupsStateHash() => r'187b758f3bddcf66e429eda99dfcb4254f9e4583';
+String _$filterGroupsStateHash() => r'af2963e23594f32535d2f6473baf99c24c5f4b43';
 
 final class FilterGroupsStateFamily extends $Family
     with $FunctionalFamilyOverride<GroupsState, String> {
@@ -2734,7 +2781,7 @@ final class RealSelectedProxyStateProvider
 }
 
 String _$realSelectedProxyStateHash() =>
-    r'42fa131419f0a26e30c4f5269bf020893b7f828c';
+    r'79c8cec85338818f0bae3d36731b8d63fae95c7b';
 
 final class RealSelectedProxyStateFamily extends $Family
     with $FunctionalFamilyOverride<SelectedProxyState, String> {
@@ -2888,7 +2935,7 @@ final class SelectedProxyNameProvider
   }
 }
 
-String _$selectedProxyNameHash() => r'417c99385108d630b7cc8aaa3e94abd7011cbc58';
+String _$selectedProxyNameHash() => r'1828ea3fe8c730f809212e7a429eab6286a42e37';
 
 final class SelectedProxyNameFamily extends $Family
     with $FunctionalFamilyOverride<String?, String> {
@@ -2965,7 +3012,7 @@ final class ProxyDescProvider
   }
 }
 
-String _$proxyDescHash() => r'2ef1ed99d765f5476e1d570f7dac2bd285ba007e';
+String _$proxyDescHash() => r'ec52e3755e23e313578caa562307d0a0c849bda0';
 
 final class ProxyDescFamily extends $Family
     with $FunctionalFamilyOverride<String, Proxy> {

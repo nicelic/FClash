@@ -154,7 +154,9 @@ class ClashCompletionSource {
       if (schema.kind != YamlKind.list || entry == null) {
         return null;
       }
-      text = text.substring(text.lastIndexOf(_flowValueDelimPattern) + 1).trimLeft();
+      text = text
+          .substring(text.lastIndexOf(_flowValueDelimPattern) + 1)
+          .trimLeft();
       return _scalar(request, entry, text);
     }
     if (schema.kind != YamlKind.scalar) {
