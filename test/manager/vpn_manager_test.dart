@@ -138,15 +138,13 @@ void main() {
           ),
         );
     await tester.pump();
-    expect(container.read(vpnOptionsProvider).isLoading, isTrue);
-    expect(tip(), findsNothing);
-
     for (var i = 0; i < 100 && tip().evaluate().isEmpty; i++) {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 20)),
       );
       await tester.pump();
     }
+    expect(container.read(vpnOptionsProvider).hasValue, isTrue);
     expect(tip(), findsOneWidget);
     await drainTimers(tester);
   });

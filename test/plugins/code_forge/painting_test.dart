@@ -286,11 +286,12 @@ void main() {
     },
   );
 
-  test('a line too long to highlight stays plain text', () {
+  test('a long yaml line is still highlighted by the linear Rust lexer', () {
     final highlighter = yamlHighlighter();
     final line = 'key: ${'v' * SyntaxHighlighter.maxHighlightedLineLength}';
 
-    expect(highlighter.lineSpan(line), isNull);
+    expect(SyntaxHighlighter.isPlain(line), isTrue);
+    expect(highlighter.lineSpan(line), isNotNull);
     expect(highlighter.hasLineSpan(line), isTrue);
     expect(highlighter.lineSpan('key: v'), isNotNull);
   });
