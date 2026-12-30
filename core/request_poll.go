@@ -61,10 +61,11 @@ func startRequestPoller() {
 		interval := currentRequestPollInterval()
 		ticker := time.NewTicker(interval)
 		defer ticker.Stop()
-		seen := make(map[string]struct{})
-		current := make(map[string]struct{})
+		seen := make(map[[16]byte]string)
+		current := make(map[[16]byte]string)
 		classifyCache := make(map[string]trafficKind, 16)
 		var samples []processTrafficSample
+		peakConns := 0
 		for {
 			select {
 			case <-ctx.Done():
@@ -76,8 +77,7 @@ func startRequestPoller() {
 					ticker.Reset(interval)
 				}
 				if hostActive.Load() && hasEventListener() {
-					nextSeen, nextSamples := pollRequestsWithBuffers(seen, current, classifyCache, samples)
-					seen, current, samples = nextSeen, seen, nextSamples
+					seen, current, samples, peakConns = pollRequestsWithUUIDBuffers(seen, current, classifyCache, samples, peakConns)
 				}
 			case <-ticker.C:
 				next := currentRequestPollInterval()
@@ -85,8 +85,7 @@ func startRequestPoller() {
 					interval = next
 					ticker.Reset(interval)
 				}
-				nextSeen, nextSamples := pollRequestsWithBuffers(seen, current, classifyCache, samples)
-				seen, current, samples = nextSeen, seen, nextSamples
+				seen, current, samples, peakConns = pollRequestsWithUUIDBuffers(seen, current, classifyCache, samples, peakConns)
 			}
 		}
 	})
@@ -146,4 +145,56 @@ func pollRequestsWithBuffers(
 	defaultProcessEndpoints.poll(samples)
 	clear(samples)
 	return current, samples[:0]
+}
+
+const requestPollShrinkMinLen = 256
+
+func pollRequestsWithUUIDBuffers(
+	seen, current map[[16]byte]string,
+	classifyCache map[string]trafficKind,
+	samples []processTrafficSample,
+	peakConns int,
+) (map[[16]byte]string, map[[16]byte]string, []processTrafficSample, int) {
+	clear(current)
+	clear(classifyCache)
+	samples = samples[:0]
+	hasListener := hasEventListener()
+	statistic.DefaultManager.Range(func(tracker statistic.Tracker) bool {
+		info := tracker.Info()
+		if info == nil {
+			return true
+		}
+		key := info.UUID
+		id, existed := seen[key]
+		if !existed {
+			id = key.String()
+		}
+		current[key] = id
+		samples = append(samples, processTrafficSample{id: id, info: info})
+		if !existed {
+			notifyProbeRoute(tracker)
+			if hasListener {
+				sendMessage(RequestMessage, CompactTrackerInfo{TrackerInfo: info})
+			}
+		}
+		return true
+	})
+	defaultProcessTraffic.poll(samples, classifyCache)
+	defaultProcessEndpoints.poll(samples)
+	n := len(current)
+	clear(samples)
+	samples = samples[:0]
+	if n > peakConns {
+		peakConns = n
+	} else if peakConns >= requestPollShrinkMinLen && n*4 <= peakConns {
+		compacted := make(map[[16]byte]string, n)
+		for k, v := range current {
+			compacted[k] = v
+		}
+		current = compacted
+		seen = make(map[[16]byte]string, n)
+		samples = make([]processTrafficSample, 0, n)
+		peakConns = n
+	}
+	return current, seen, samples, peakConns
 }

@@ -5,6 +5,7 @@ import 'dart:isolate';
 import 'package:ffi/ffi.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:rust_api/rust_api.dart';
 import 'package:win32/win32.dart' show GUID;
 
 import 'print.dart';
@@ -51,12 +52,8 @@ List<String> sortFontFamilies(Iterable<String> families) {
 }
 
 @visibleForTesting
-List<String> androidFontFamilies(String fontsXml) => [
-  for (final match in RegExp(
-    r'<family\b[^>]*\bname="([^"]+)"',
-  ).allMatches(fontsXml))
-    match.group(1)!,
-];
+List<String> androidFontFamilies(String fontsXml) =>
+    RustUtilsFfi.instance.parseAndroidFontsXml(fontsXml);
 
 final class _CFRange extends Struct {
   @IntPtr()

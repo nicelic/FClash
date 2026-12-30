@@ -8,7 +8,7 @@ import 'package:rust_api/rust_api.dart';
 
 import 'fakes.dart';
 
-final class _FakeIpcServer implements IpcServer {
+final class _FakeIpcServer implements IpcServerChannel {
   final StreamController<IpcEvent> _events = StreamController<IpcEvent>();
   final List<List<int>> sent = [];
   Object? sendError;
@@ -61,12 +61,6 @@ final class _FakeIpcServer implements IpcServer {
     closeCount++;
     end();
   }
-
-  @override
-  void dispose() {}
-
-  @override
-  bool get isDisposed => false;
 }
 
 void main() {

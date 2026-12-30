@@ -29,6 +29,7 @@ const (
 )
 
 type connectionDeltaEntry struct {
+	id       string
 	upload   int64
 	download int64
 	stamp    uint64
@@ -39,7 +40,7 @@ type connectionDeltaSession struct {
 	stamp     uint64
 	peakKnown int
 	lastUsed  time.Time
-	known     map[string]connectionDeltaEntry
+	known     map[[16]byte]connectionDeltaEntry
 }
 
 type connectionDeltaHub struct {
@@ -87,9 +88,9 @@ func (s *connectionDeltaSession) maybeShrinkKnown() {
 		return
 	}
 	if s.peakKnown >= connectionDeltaShrinkMinLen && n*4 <= s.peakKnown {
-		compacted := make(map[string]connectionDeltaEntry, n)
-		for id, entry := range s.known {
-			compacted[id] = entry
+		compacted := make(map[[16]byte]connectionDeltaEntry, n)
+		for key, entry := range s.known {
+			compacted[key] = entry
 		}
 		s.known = compacted
 		s.peakKnown = n
@@ -153,7 +154,7 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		session = &connectionDeltaSession{
 			epoch:    h.nextEpoch,
 			lastUsed: now,
-			known:    make(map[string]connectionDeltaEntry),
+			known:    make(map[[16]byte]connectionDeltaEntry),
 		}
 		h.sessions[params.SessionID] = session
 		added := make([]CompactTrackerInfo, 0)
@@ -165,10 +166,12 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 			if info == nil {
 				return true
 			}
-			id := tracker.ID()
+			key := info.UUID
+			id := key.String()
 			up := info.UploadTotal.Load()
 			down := info.DownloadTotal.Load()
-			session.known[id] = connectionDeltaEntry{
+			session.known[key] = connectionDeltaEntry{
+				id:       id,
 				upload:   up,
 				download: down,
 				stamp:    stamp,
@@ -200,13 +203,14 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 		if info == nil {
 			return true
 		}
-		id := tracker.ID()
+		key := info.UUID
 		up := info.UploadTotal.Load()
 		down := info.DownloadTotal.Load()
 		total++
-		entry, known := session.known[id]
+		entry, known := session.known[key]
 		if !known {
-			session.known[id] = connectionDeltaEntry{
+			session.known[key] = connectionDeltaEntry{
+				id:       key.String(),
 				upload:   up,
 				download: down,
 				stamp:    stamp,
@@ -219,19 +223,19 @@ func (h *connectionDeltaHub) snapshot(params ConnectionsDeltaParams) *Connection
 			entry.upload = up
 			entry.download = down
 			updates = append(updates, ConnectionCounterDelta{
-				ID:       id,
+				ID:       entry.id,
 				Upload:   up,
 				Download: down,
 			})
 		}
-		session.known[id] = entry
+		session.known[key] = entry
 		return true
 	})
 	var closed []string
-	for id, entry := range session.known {
+	for key, entry := range session.known {
 		if entry.stamp != stamp {
-			closed = append(closed, id)
-			delete(session.known, id)
+			closed = append(closed, entry.id)
+			delete(session.known, key)
 		}
 	}
 	session.maybeShrinkKnown()

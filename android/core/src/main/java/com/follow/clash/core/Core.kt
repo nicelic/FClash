@@ -204,10 +204,19 @@ object Core {
         if (!memoryBudgetApplied.compareAndSet(false, true)) {
             return
         }
-        val manager = context.getSystemService(ActivityManager::class.java)
-        val memoryClassMb = manager?.memoryClass ?: return
-        val budgetBytes = (memoryClassMb.toLong() * 1024L * 1024L / 2L)
-            .coerceIn(64L * 1024L * 1024L, 256L * 1024L * 1024L)
+        val manager = context.getSystemService(ActivityManager::class.java) ?: return
+        val memInfo = ActivityManager.MemoryInfo()
+        manager.getMemoryInfo(memInfo)
+        val budgetBytes = if (memInfo.totalMem > 0L) {
+            if (manager.isLowRamDevice) {
+                (memInfo.totalMem / 16L).coerceIn(64L * 1024L * 1024L, 128L * 1024L * 1024L)
+            } else {
+                (memInfo.totalMem / 12L).coerceIn(96L * 1024L * 1024L, 512L * 1024L * 1024L)
+            }
+        } else {
+            (manager.memoryClass.toLong() * 1024L * 1024L / 2L)
+                .coerceIn(64L * 1024L * 1024L, 256L * 1024L * 1024L)
+        }
         runCatching { setMemoryBudget(budgetBytes) }
     }
 

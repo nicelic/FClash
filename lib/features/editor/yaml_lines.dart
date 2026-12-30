@@ -1,7 +1,4 @@
-final _linePattern = RegExp(r'^( *)(-(?: +|$))?(.*)$');
-final _keyPattern = RegExp(
-  r'''^('[^']*'|"[^"]*"|[^\s#'"{\[\-][^#]*?|-[^\s#][^#]*?):(?:\s+(.*))?$''',
-);
+import 'package:rust_api/editor.dart';
 
 class YamlLine {
   final int indent;
@@ -34,21 +31,17 @@ class YamlLine {
       (indent + 1 == text.length || text.codeUnitAt(indent + 1) == 0x20);
 
   static YamlLine? parse(String text) {
-    final match = _linePattern.firstMatch(text)!;
-    final content = match[3]!;
-    final dash = match[2];
-    if (dash == null && (content.isEmpty || content.startsWith('#'))) {
+    final parsed = RustEditorFfi.instance.parseYamlLine(text);
+    if (parsed == null) {
       return null;
     }
-    final indent = match[1]!.length;
-    final keyMatch = _keyPattern.firstMatch(content);
     return YamlLine._(
-      indent: indent,
-      isItem: dash != null,
-      contentColumn: indent + (dash?.length ?? 0),
-      content: content,
-      key: keyMatch == null ? null : unquoteYaml(keyMatch[1]!),
-      value: keyMatch == null ? null : unquoteYaml(keyMatch[2] ?? ''),
+      indent: (parsed['indent'] as num).toInt(),
+      isItem: parsed['isItem'] as bool,
+      contentColumn: (parsed['contentColumn'] as num).toInt(),
+      content: parsed['content'] as String,
+      key: parsed['key'] as String?,
+      value: parsed['value'] as String?,
     );
   }
 }

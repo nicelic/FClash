@@ -1,12 +1,12 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:isolate';
+import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/providers/bounded_keep_alive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_api/rust_api.dart';
 
 enum IpRiskLevel { low, medium, high, veryHigh }
 
@@ -258,7 +258,7 @@ Future<IpRiskReport> fetchIpRisk(
   if (response.statusCode != HttpStatus.ok || bytes == null) {
     throw const HttpException('ip risk request failed');
   }
-  final risk = await Isolate.run(() => parseIpRiskReport(ip, bytes));
+  final risk = parseIpRiskReport(ip, bytes);
   if (risk == null) {
     throw const FormatException('ip risk response was not recognized');
   }
@@ -284,232 +284,41 @@ final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   return risk;
 });
 
-final _commentReg = RegExp(r'<!--[\s\S]*?-->');
-final _scoreReg = RegExp(r'Fraud Score:\s*(\d+)');
-final _jsonScoreReg = RegExp(r'"score"\s*:\s*"(\d+)"');
-final _jsonRiskReg = RegExp(r'"risk"\s*:\s*"([^"]+)"');
-final _panelRiskReg = RegExp(r'class="panel_title[^"]*"[^>]*>([^<]+)<');
-final _rowReg = RegExp(
-  r'<th\s+class="title[^"]*"[^>]*>([\s\S]*?)</th>|<th>([\s\S]*?)</th>\s*<td[^>]*>([\s\S]*?)</td>',
-);
-final _tagReg = RegExp(r'<[^>]+>');
-final _noteTagReg = RegExp(r'<(?!/?b>)[^>]+>');
-final _panelReg = RegExp(r'<div class="panel_body">([\s\S]*?)</div>');
-final _indirectReg = RegExp(
-  r'no visibility into the web traffic directly from[\s\S]*?overall risk from <b>([^<]+)</b>',
-);
-final _amountReg = RegExp(r'see (\w+) levels of');
-final _shareReg = RegExp(r'network, ([a-z ]+?) of which');
-final _operatorReg = RegExp(
-  r'operated by <b>([^<]+)</b> whose (?:<b>)?web traffic(?:</b>)? we (?:also )?consider to present a potentially <b>([^<]+)</b>',
-);
-final _ownerReg = RegExp(
-  r'owned by <b>([^<]+)</b> whose web traffic we (?:also )?consider to present a potentially <b>([^<]+)</b>',
-);
-final _deviceReg = RegExp(
-  r'is operating an? ([A-Za-z ]+?), which could be proxying',
-);
-final _warningReg = RegExp(
-  r'there is potentially an? ([a-z ]+?) risk that',
-  caseSensitive: false,
-);
-final _spaceReg = RegExp(r'\s+');
-
-const _entities = {
-  '&amp;': '&',
-  '&nbsp;': ' ',
-  '&lt;': '<',
-  '&gt;': '>',
-  '&quot;': '"',
-  '&#39;': "'",
-  '&rsquo;': '’',
-};
-
 IpRiskReport? parseIpRiskReport(String ip, List<int> data) {
-  final bytes = data.length > 2 && data[0] == 0x1f && data[1] == 0x8b
-      ? gzip.decode(data)
-      : data;
-  final body = utf8
-      .decode(bytes, allowMalformed: true)
-      .replaceAll(_commentReg, '');
-  final rawScore = int.tryParse(
-    _scoreReg.firstMatch(body)?.group(1) ??
-        _jsonScoreReg.firstMatch(body)?.group(1) ??
-        '',
-  );
-  if (rawScore == null) {
+  final bytes = data is Uint8List ? data : Uint8List.fromList(data);
+  final raw = RustUtilsFfi.instance.parseIpRisk(bytes);
+  if (raw == null) {
     return null;
   }
-
-  final fields = <String, String>{};
-  final checks = <IpRiskCheck>[];
-  var section = '';
-  for (final match in _rowReg.allMatches(body)) {
-    final title = match.group(1);
-    if (title != null) {
-      section = _text(title).toLowerCase();
-      continue;
-    }
-    final name = _text(match.group(2) ?? '');
-    final value = _text(match.group(3) ?? '');
-    if (name.isEmpty || value.isEmpty) {
-      continue;
-    }
-    final group = switch (section) {
-      'datacenter' => IpRiskGroup.datacenter,
-      'external blacklists' => IpRiskGroup.blacklist,
-      'proxies' => IpRiskGroup.proxy,
-      'residential proxy' when name == 'Residential Proxy' =>
-        IpRiskGroup.datacenter,
-      _ => null,
-    };
-    if (group == null) {
-      if (value.toLowerCase() != 'n/a') {
-        fields.putIfAbsent(name, () => value);
-      }
-      continue;
-    }
-    checks.add(
-      IpRiskCheck(
-        group: group,
-        name: name,
-        hit: switch (value.toLowerCase()) {
-          'yes' => true,
-          'no' => false,
-          _ => null,
-        },
-      ),
-    );
-  }
-
-  final isServer = checks.any(
-    (check) =>
-        check.group == IpRiskGroup.proxy &&
-        check.name == 'Server' &&
-        check.hit == true,
-  );
-  final score = rawScore.clamp(0, 100);
-  final riskText =
-      _jsonRiskReg.firstMatch(body)?.group(1) ??
-      _panelRiskReg.firstMatch(body)?.group(1) ??
-      '';
-  final asn = fields['ASN'] ?? '';
-  final region = fields['State / Province'] ?? '';
+  final region = raw['region']?.toString() ?? '';
+  final rawCountryCode = raw['countryCode']?.toString() ?? '';
+  final rawCountryName = raw['countryName']?.toString();
   final countryCode = normalizeCountryCode(
-    fields['Country Code'] ?? '',
-    fields['Country Name'],
+    rawCountryCode,
+    rawCountryName,
     region,
   );
   final country =
-      normalizeCountry(fields['Country Name'], countryCode, region) ?? '';
+      normalizeCountry(rawCountryName, countryCode, region) ?? '';
+  final checksRaw = raw['checks'];
+  final noteRaw = raw['note'];
   return IpRiskReport(
     ip: ip,
-    score: score,
-    level: _levelOf(riskText, score),
-    hostname: fields['Hostname'] ?? '',
+    score: (raw['score'] as num?)?.toInt().clamp(0, 100) ?? 0,
+    level: _enumByName(IpRiskLevel.values, raw['level']) ?? IpRiskLevel.low,
+    hostname: raw['hostname']?.toString() ?? '',
     country: country,
     countryCode: countryCode,
     region: region,
-    city: fields['City'] ?? '',
-    asn: asn.isEmpty || asn.startsWith('AS') ? asn : 'AS$asn',
-    isp: fields['ISP Name'] ?? '',
-    organization: fields['Organization Name'] ?? '',
+    city: raw['city']?.toString() ?? '',
+    asn: raw['asn']?.toString() ?? '',
+    isp: raw['isp']?.toString() ?? '',
+    organization: raw['organization']?.toString() ?? '',
     checks: [
-      for (final check in checks)
-        isServer && check.name == 'Datacenter' && check.hit == null
-            ? check.copyWith(hit: true)
-            : check,
+      if (checksRaw is List)
+        for (final item in checksRaw)
+          if (item is Map<String, dynamic>) IpRiskCheck.fromJson(item),
     ],
-    note: _parseNote(body),
+    note: noteRaw is Map<String, dynamic> ? IpRiskNote.fromJson(noteRaw) : null,
   ).normalized;
 }
-
-IpRiskNote? _parseNote(String body) {
-  final panel = _panelReg.firstMatch(body)?.group(1);
-  if (panel == null) {
-    return null;
-  }
-  final text = _unescape(
-    panel.replaceAll(_noteTagReg, ' '),
-  ).replaceAll(_spaceReg, ' ');
-  final indirect = _indirectReg.firstMatch(text);
-  final operator = _operatorReg.firstMatch(text);
-  final owner = _ownerReg.firstMatch(text);
-  final device = _deviceReg.firstMatch(text)?.group(1)?.toLowerCase();
-  final lowerText = text.toLowerCase();
-  return IpRiskNote(
-    direct: lowerText.contains('where we have visibility, we apply')
-        ? true
-        : indirect != null
-        ? false
-        : null,
-    isp: indirect?.group(1)?.trim() ?? '',
-    amount: switch (_amountReg.firstMatch(text)?.group(1)) {
-      'low' => IpRiskAmount.low,
-      'medium' => IpRiskAmount.medium,
-      'high' => IpRiskAmount.high,
-      _ => null,
-    },
-    share: switch (_shareReg.firstMatch(text)?.group(1)) {
-      'little' => IpRiskShare.little,
-      'some' => IpRiskShare.some,
-      'almost all' => IpRiskShare.almostAll,
-      _ => null,
-    },
-    operatorName: operator?.group(1)?.trim() ?? '',
-    operatorLevel: _levelWord(operator?.group(2)),
-    ownerName: owner?.group(1)?.trim() ?? '',
-    ownerLevel: _levelWord(owner?.group(2)),
-    connection: lowerText.contains('it is a commercial server')
-        ? IpRiskConnection.server
-        : switch (device) {
-            'anonymising vpn' || 'anonymizing vpn' => IpRiskConnection.vpn,
-            'public proxy' => IpRiskConnection.publicProxy,
-            'tor exit node' => IpRiskConnection.tor,
-            'web proxy' => IpRiskConnection.webProxy,
-            _ => null,
-          },
-    warning: _levelWord(_warningReg.firstMatch(text)?.group(1)),
-  );
-}
-
-IpRiskLevel? _levelWord(String? word) => switch (word?.trim().toLowerCase()) {
-  'low' => IpRiskLevel.low,
-  'medium' => IpRiskLevel.medium,
-  'high' => IpRiskLevel.high,
-  'very high' => IpRiskLevel.veryHigh,
-  _ => null,
-};
-
-IpRiskLevel _levelOf(String text, int score) {
-  final value = text.toLowerCase();
-  if (value.contains('very high')) {
-    return IpRiskLevel.veryHigh;
-  }
-  if (value.contains('high')) {
-    return IpRiskLevel.high;
-  }
-  if (value.contains('medium')) {
-    return IpRiskLevel.medium;
-  }
-  if (value.contains('low')) {
-    return IpRiskLevel.low;
-  }
-  return switch (score) {
-    >= 90 => IpRiskLevel.veryHigh,
-    >= 60 => IpRiskLevel.high,
-    >= 30 => IpRiskLevel.medium,
-    _ => IpRiskLevel.low,
-  };
-}
-
-String _unescape(String text) {
-  var result = text;
-  for (final MapEntry(:key, :value) in _entities.entries) {
-    result = result.replaceAll(key, value);
-  }
-  return result;
-}
-
-String _text(String html) =>
-    _unescape(html.replaceAll(_tagReg, ' ')).replaceAll(_spaceReg, ' ').trim();

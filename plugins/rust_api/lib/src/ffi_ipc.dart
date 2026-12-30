@@ -1,10 +1,33 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'rust/api/ipc.dart';
+import 'ffi_common.dart';
+
+enum IpcEventKind { connected, message, disconnected, failed }
+
+final class IpcEvent {
+  final IpcEventKind kind;
+  final int? pid;
+  final Uint8List payload;
+  final String? error;
+
+  const IpcEvent({
+    required this.kind,
+    this.pid,
+    required this.payload,
+    this.error,
+  });
+}
+
+abstract interface class IpcServerChannel {
+  Stream<IpcEvent> events();
+
+  void send({required List<int> message});
+
+  Future<void> close();
+}
 
 typedef _FfiIpcNativeCallback =
     ffi.Void Function(
@@ -47,20 +70,11 @@ typedef _SendDart =
 typedef _CloseNative = ffi.Void Function(ffi.Pointer<ffi.Void> server);
 typedef _CloseDart = void Function(ffi.Pointer<ffi.Void> server);
 
-final class _FfiAlloc extends ffi.Struct {
-  external ffi.Pointer<ffi.Uint8> ptr;
+typedef _AllocBufNative = FfiAlloc Function(ffi.Size len);
+typedef _AllocBufDart = FfiAlloc Function(int len);
 
-  @ffi.Size()
-  external int cap;
-}
-
-typedef _AllocBufNative = _FfiAlloc Function(ffi.Size len);
-typedef _AllocBufDart = _FfiAlloc Function(int len);
-
-typedef _FreeBufNative =
-    ffi.Void Function(ffi.Pointer<ffi.Uint8> ptr, ffi.Size len, ffi.Size cap);
-typedef _FreeBufDart =
-    void Function(ffi.Pointer<ffi.Uint8> ptr, int len, int cap);
+typedef _FreeBufNative = FfiFreeBufNative;
+typedef _FreeBufDart = FfiFreeBufDart;
 
 final class _FfiIpcBindings {
   final _BindDart bind;
@@ -87,7 +101,7 @@ final class _FfiIpcBindings {
       return _cached;
     }
     _attempted = true;
-    final lib = _openRustApiLibrary();
+    final lib = openRustApiLibrary();
     if (lib == null) {
       return null;
     }
@@ -111,37 +125,6 @@ final class _FfiIpcBindings {
       return null;
     }
   }
-
-  static ffi.DynamicLibrary? _openRustApiLibrary() {
-    final fileName = Platform.isWindows
-        ? 'rust_api.dll'
-        : Platform.isMacOS
-        ? 'librust_api.dylib'
-        : 'librust_api.so';
-    final dir =
-        Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'];
-    final exeDir = File(Platform.resolvedExecutable).parent.path;
-    final sep = Platform.pathSeparator;
-    final candidates = <String>[
-      if (dir != null) '$dir$sep$fileName',
-      '$exeDir$sep$fileName',
-      if (Platform.isMacOS)
-        '${File(Platform.resolvedExecutable).parent.parent.path}'
-            '/Frameworks/$fileName',
-      if (Platform.isLinux) '$exeDir/lib/$fileName',
-      fileName,
-    ];
-    for (final path in candidates) {
-      try {
-        return ffi.DynamicLibrary.open(path);
-      } catch (_) {}
-    }
-    try {
-      return ffi.DynamicLibrary.process();
-    } catch (_) {
-      return null;
-    }
-  }
 }
 
 typedef FfiRawMessageHandler =
@@ -149,7 +132,7 @@ typedef FfiRawMessageHandler =
 
 const _sendScratchSize = 4096;
 
-final class FfiIpcServer {
+final class FfiIpcServer implements IpcServerChannel {
   final _FfiIpcBindings _bindings;
   ffi.Pointer<ffi.Void> _handle;
   ffi.NativeCallable<_FfiIpcNativeCallback>? _callable;
@@ -252,6 +235,7 @@ final class FfiIpcServer {
     return instance;
   }
 
+  @override
   Stream<IpcEvent> events() => _events.stream;
 
   void _onEvent(int kind, int pid, Uint8List bytes) {
@@ -292,6 +276,7 @@ final class FfiIpcServer {
     }
   }
 
+  @override
   void send({required List<int> message}) {
     if (_closed || _handle == ffi.nullptr) {
       throw StateError('IPC peer is not connected');
@@ -339,6 +324,7 @@ final class FfiIpcServer {
     }
   }
 
+  @override
   Future<void> close() async {
     if (_closed) {
       return;

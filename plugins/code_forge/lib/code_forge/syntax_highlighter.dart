@@ -2,7 +2,10 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:re_highlight/languages/javascript.dart';
+import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/re_highlight.dart';
+import 'package:rust_api/editor.dart';
 
 /// Highlights each line on its own, so a line's spans follow from its text
 /// alone and are cached by it.
@@ -20,9 +23,17 @@ class SyntaxHighlighter {
   final Map<String, TextStyle> editorTheme;
   final TextStyle? baseTextStyle;
   final Map<String, TextSpan?> _spans = {};
+  late final Map<String, TextStyle> _resolvedTheme = _resolveTheme(
+    editorTheme,
+  );
+  late final String? _rustLang = identical(language, langYaml)
+      ? 'yaml'
+      : identical(language, langJavascript)
+      ? 'javascript'
+      : null;
   late final _grammar = _Grammar(
     language,
-    _resolveTheme(editorTheme),
+    _resolvedTheme,
     baseTextStyle,
   );
   Future<void>? _pending;
@@ -34,13 +45,89 @@ class SyntaxHighlighter {
   });
 
   bool hasLineSpan(String lineText) =>
-      isPlain(lineText) || _spans.containsKey(lineText);
+      (_rustLang == null && isPlain(lineText)) || _spans.containsKey(lineText);
 
   TextSpan? lineSpan(String lineText) {
-    if (isPlain(lineText)) return null;
+    if (_rustLang == null && isPlain(lineText)) return null;
     if (_spans.containsKey(lineText)) return _spans[lineText];
+    final rustLang = _rustLang;
+    if (rustLang != null) {
+      final ffiEditor = RustEditorFfi.maybeInstance;
+      if (ffiEditor != null) {
+        return _remember(
+          lineText,
+          _rustHighlight(ffiEditor, rustLang, lineText),
+        );
+      }
+    }
+    if (isPlain(lineText)) return null;
     return _remember(lineText, _grammar.highlight(lineText));
   }
+
+  TextSpan? _rustHighlight(
+    RustEditorFfi ffiEditor,
+    String lang,
+    String lineText,
+  ) {
+    if (lineText.isEmpty) return null;
+    final tokens = ffiEditor.highlightLine(lang, lineText);
+    if (tokens.isEmpty) {
+      return TextSpan(text: lineText, style: baseTextStyle);
+    }
+    final children = <TextSpan>[];
+    var cursor = 0;
+    for (final token in tokens) {
+      if (token.start > lineText.length || token.end > lineText.length) {
+        continue;
+      }
+      if (token.start > cursor) {
+        children.add(TextSpan(text: lineText.substring(cursor, token.start)));
+      }
+      if (token.end > token.start) {
+        children.add(
+          TextSpan(
+            text: lineText.substring(token.start, token.end),
+            style: _tokenStyle(token.kind),
+          ),
+        );
+        cursor = token.end;
+      }
+    }
+    if (cursor < lineText.length) {
+      children.add(TextSpan(text: lineText.substring(cursor)));
+    }
+    return TextSpan(style: baseTextStyle, children: children);
+  }
+
+  TextStyle? _tokenStyle(int kind) => switch (kind) {
+    1 => _resolvedTheme['comment'],
+    2 => _resolvedTheme['string'],
+    3 =>
+      _resolvedTheme['attr'] ??
+          _resolvedTheme['attribute'] ??
+          _resolvedTheme['name'] ??
+          _resolvedTheme['section'],
+    4 => _resolvedTheme['number'],
+    5 =>
+      _resolvedTheme['literal'] ??
+          _resolvedTheme['built_in'] ??
+          _resolvedTheme['keyword'],
+    6 => _resolvedTheme['keyword'],
+    7 =>
+      _resolvedTheme['punctuation'] ??
+          _resolvedTheme['meta'] ??
+          _resolvedTheme['root'],
+    8 =>
+      _resolvedTheme['operator'] ??
+          _resolvedTheme['punctuation'] ??
+          _resolvedTheme['root'],
+    9 =>
+      _resolvedTheme['tag'] ??
+          _resolvedTheme['type'] ??
+          _resolvedTheme['symbol'] ??
+          _resolvedTheme['meta'],
+    _ => null,
+  };
 
   TextSpan? _remember(String lineText, TextSpan? span) {
     if (_spans.length >= _maxCachedLines) _spans.clear();
@@ -170,6 +257,12 @@ class SyntaxHighlighter {
       for (final line in lines)
         if (getLineText(line) case final text when !hasLineSpan(text)) text,
     }.toList();
+    if (_rustLang != null && RustEditorFfi.maybeInstance != null) {
+      for (final text in pending) {
+        lineSpan(text);
+      }
+      return;
+    }
     final chars = pending.fold(0, (sum, text) => sum + text.length);
     if (chars < _maxInlineBatchChars) {
       for (final text in pending) {

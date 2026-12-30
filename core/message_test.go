@@ -12,9 +12,10 @@ type batchCollector struct {
 }
 
 func (collector *batchCollector) send(messages []Message) {
+	copied := append([]Message(nil), messages...)
 	collector.mu.Lock()
 	defer collector.mu.Unlock()
-	collector.batches = append(collector.batches, messages)
+	collector.batches = append(collector.batches, copied)
 }
 
 func (collector *batchCollector) snapshot() [][]Message {

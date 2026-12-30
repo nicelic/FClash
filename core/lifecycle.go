@@ -5,6 +5,7 @@ import (
 	"net/netip"
 	"runtime"
 	"runtime/debug"
+	"runtime/metrics"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -191,16 +192,33 @@ func cancelLoadMemoryRelease() {
 	}
 }
 
-// HeapIdle still counts spans the runtime has already handed back to the OS,
-// so the retained-but-unused figure subtracts HeapReleased.
+var memoryMetricSamples = [...]metrics.Sample{
+	{Name: "/memory/classes/heap/objects:bytes"},
+	{Name: "/memory/classes/heap/unused:bytes"},
+	{Name: "/memory/classes/heap/free:bytes"},
+	{Name: "/memory/classes/heap/stacks:bytes"},
+	{Name: "/memory/classes/metadata/mspan/inuse:bytes"},
+	{Name: "/memory/classes/metadata/mcache/inuse:bytes"},
+	{Name: "/memory/classes/profiling/buckets:bytes"},
+	{Name: "/memory/classes/metadata/other:bytes"},
+	{Name: "/memory/classes/other:bytes"},
+}
+
+// Read via runtime/metrics to avoid ReadMemStats' stop-the-world pause.
 func handleGetMemoryStats() MemoryStats {
-	var stats runtime.MemStats
-	runtime.ReadMemStats(&stats)
+	samples := memoryMetricSamples
+	metrics.Read(samples[:])
+	value := func(index int) uint64 {
+		if samples[index].Value.Kind() != metrics.KindUint64 {
+			return 0
+		}
+		return samples[index].Value.Uint64()
+	}
 	return MemoryStats{
 		Rss:          statistic.DefaultManager.Memory(),
-		HeapInuse:    stats.HeapInuse,
-		HeapIdle:     stats.HeapIdle - stats.HeapReleased,
-		StackInuse:   stats.StackInuse,
-		RuntimeOther: stats.MSpanInuse + stats.MCacheInuse + stats.BuckHashSys + stats.GCSys + stats.OtherSys,
+		HeapInuse:    value(0) + value(1),
+		HeapIdle:     value(2),
+		StackInuse:   value(3),
+		RuntimeOther: value(4) + value(5) + value(6) + value(7) + value(8),
 	}
 }

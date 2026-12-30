@@ -2,9 +2,13 @@ library;
 
 import 'src/rust/frb_generated.dart';
 
+export 'src/ffi_editor.dart';
 export 'src/ffi_ipc.dart';
+export 'src/ffi_live.dart';
+export 'src/ffi_profile.dart';
+export 'src/ffi_stats.dart';
+export 'src/ffi_utils.dart';
 export 'src/rust/api/hotkey.dart';
-export 'src/rust/api/ipc.dart';
 export 'src/rust/api/script.dart';
 export 'src/rust/frb_generated.dart' show RustLib;
 

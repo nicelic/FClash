@@ -1,5 +1,7 @@
+use crate::service::http::serve_stream;
 use crate::service::hub::{
-    ensure_core_sha256_configured, log_message, release_managed_core_on_shutdown, routes,
+    ensure_core_sha256_configured, handle_request, log_message, release_managed_core_on_shutdown,
+    MAX_REQUEST_BODY_BYTES,
 };
 use crate::service::owner::{client_pid, same_sid, TcpConnection};
 
@@ -7,14 +9,10 @@ use std::ffi::c_void;
 use std::future::Future;
 use std::io::{Error, Result as IoResult};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
-use std::pin::Pin;
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Context, Poll};
 use std::time::Duration;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::time::Sleep;
-use tokio_stream::Stream;
 use windows_sys::Win32::Foundation::{
     CloseHandle, LocalFree, ERROR_INSUFFICIENT_BUFFER, ERROR_SUCCESS, HANDLE, NO_ERROR,
 };
@@ -163,104 +161,6 @@ fn is_owner_connection(stream: &TcpStream, owner_sid: &str) -> bool {
     matches!(process_sid(pid), Ok(sid) if same_sid(&sid, owner_sid))
 }
 
-/// Loopback TCP has no peer credential, so the TCP table names the process
-/// holding the client end, and that process must run as the account the Helper
-/// was installed for.
-struct AuthorizedIncoming {
-    listener: TcpListener,
-    owner_sid: String,
-    retry: Option<Pin<Box<Sleep>>>,
-}
-
-impl Stream for AuthorizedIncoming {
-    type Item = IoResult<TcpStream>;
-
-    /// hyper ends the whole server on an accept error, so retry after a pause.
-    fn poll_next(mut self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<Option<Self::Item>> {
-        loop {
-            if let Some(retry) = self.retry.as_mut() {
-                match retry.as_mut().poll(context) {
-                    Poll::Ready(()) => self.retry = None,
-                    Poll::Pending => return Poll::Pending,
-                }
-            }
-            match self.listener.poll_accept(context) {
-                Poll::Ready(Ok((stream, _))) => {
-                    if is_owner_connection(&stream, &self.owner_sid) {
-                        return Poll::Ready(Some(Ok(stream)));
-                    }
-                    if !REJECTION_LOGGED.swap(true, Ordering::Relaxed) {
-                        log_message(
-                            "Helper refused a connection from an account other than its owner"
-                                .to_string(),
-                        );
-                    }
-                }
-                Poll::Ready(Err(error)) => {
-                    log_message(format!("Helper could not accept a connection: {error}"));
-                    self.retry = Some(Box::pin(tokio::time::sleep(ACCEPT_RETRY_DELAY)));
-                }
-                Poll::Pending => return Poll::Pending,
-            }
-        }
-    }
-}
-
-fn wide(value: &str) -> Vec<u16> {
-    value.encode_utf16().chain(std::iter::once(0)).collect()
-}
-
-struct PublishedPort;
-
-impl PublishedPort {
-    fn publish(port: u16) -> IoResult<Self> {
-        let key_path = wide(PORT_KEY);
-        let value_name = wide(PORT_VALUE);
-        let data = u32::from(port).to_le_bytes();
-        // SAFETY: the buffers outlive the calls, and the opened key is closed.
-        let status = unsafe {
-            let mut key: HKEY = 0;
-            let status = RegCreateKeyExW(
-                HKEY_LOCAL_MACHINE,
-                key_path.as_ptr(),
-                0,
-                null(),
-                REG_OPTION_VOLATILE,
-                KEY_SET_VALUE,
-                null(),
-                &mut key,
-                null_mut(),
-            );
-            if status != ERROR_SUCCESS {
-                return Err(Error::from_raw_os_error(status as i32));
-            }
-            let status = RegSetValueExW(
-                key,
-                value_name.as_ptr(),
-                0,
-                REG_DWORD,
-                data.as_ptr(),
-                data.len() as u32,
-            );
-            RegCloseKey(key);
-            status
-        };
-        if status != ERROR_SUCCESS {
-            return Err(Error::from_raw_os_error(status as i32));
-        }
-        Ok(Self)
-    }
-}
-
-impl Drop for PublishedPort {
-    fn drop(&mut self) {
-        let key_path = wide(PORT_KEY);
-        unsafe {
-            RegDeleteKeyW(HKEY_LOCAL_MACHINE, key_path.as_ptr());
-        }
-    }
-}
-
 pub(super) async fn serve_until<F, S>(
     owner_sid: String,
     shutdown: F,
@@ -282,14 +182,34 @@ where
     let published = PublishedPort::publish(port)
         .map_err(|error| anyhow::anyhow!("publish helper server port: {error}"))?;
     on_started()?;
-    let incoming = AuthorizedIncoming {
-        listener,
-        owner_sid,
-        retry: None,
-    };
-    warp::serve(routes())
-        .serve_incoming_with_graceful_shutdown(incoming, shutdown)
-        .await;
+    tokio::pin!(shutdown);
+    loop {
+        tokio::select! {
+            _ = &mut shutdown => break,
+            accepted = listener.accept() => {
+                match accepted {
+                    Ok((stream, _)) => {
+                        if is_owner_connection(&stream, &owner_sid) {
+                            tokio::spawn(serve_stream(
+                                stream,
+                                MAX_REQUEST_BODY_BYTES,
+                                handle_request,
+                            ));
+                        } else if !REJECTION_LOGGED.swap(true, Ordering::Relaxed) {
+                            log_message(
+                                "Helper refused a connection from an account other than its owner"
+                                    .to_string(),
+                            );
+                        }
+                    }
+                    Err(error) => {
+                        log_message(format!("Helper could not accept a connection: {error}"));
+                        tokio::time::sleep(ACCEPT_RETRY_DELAY).await;
+                    }
+                }
+            }
+        }
+    }
     drop(published);
     release_managed_core_on_shutdown();
 

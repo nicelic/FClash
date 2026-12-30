@@ -6,6 +6,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
+import 'package:rust_api/rust_api.dart';
 import 'package:yaml/yaml.dart';
 
 const _bytesPerMiB = 1048576;
@@ -1151,13 +1152,7 @@ Map<ProtocolParamType, int> countProxiesByProtocol(
 
 Future<ProviderCacheCountResult> countProxiesInProviderCachesTask(
   ProviderCacheCountRequest request,
-) {
-  return compute(_countProxiesInProviderCachesEntry, request);
-}
-
-ProviderCacheCountResult _countProxiesInProviderCachesEntry(
-  ProviderCacheCountRequest request,
-) {
+) async {
   final counts = <ProtocolParamType, int>{
     for (final protocol in ProtocolParamType.values) protocol: 0,
   };
@@ -1175,7 +1170,7 @@ ProviderCacheCountResult _countProxiesInProviderCachesEntry(
   if (rawProviders is! Map || rawProviders.isEmpty) {
     return (counts: counts, uncachedCount: 0);
   }
-  var uncachedCount = 0;
+  final entries = <({String name, String url, String? rawPath})>[];
   for (final entry in rawProviders.entries) {
     final name = entry.key.toString();
     final value = entry.value;
@@ -1189,35 +1184,26 @@ ProviderCacheCountResult _countProxiesInProviderCachesEntry(
     if (providerType == 'inline') {
       continue;
     }
+    final urlKey = _findMapKeyNormalized(value, 'url');
+    final url = urlKey == null ? '' : value[urlKey]?.toString().trim() ?? '';
     final pathKey = _findMapKeyNormalized(value, 'path');
     final rawPath = pathKey == null ? null : value[pathKey]?.toString().trim();
-    final cacheFile = _resolveProviderCacheFile(
-      request.providersDirPath,
-      name,
-      value,
-      rawPath,
-    );
-    if (cacheFile == null || !cacheFile.existsSync()) {
-      uncachedCount++;
-      continue;
-    }
-    try {
-      final text = utf8.decode(cacheFile.readAsBytesSync());
-      final doc = loadYamlDocument(text).contents;
-      if (doc is YamlMap) {
-        final listNode = _findDirectValueNode(doc, 'proxies');
-        if (listNode is YamlList) {
-          final items = [
-            for (final node in listNode.nodes) _yamlNodeToPlain(node),
-          ];
-          _countProxyList(items, byYaml, counts);
-        }
-      }
-    } catch (_) {
-      uncachedCount++;
+    entries.add((name: name, url: url, rawPath: rawPath));
+  }
+  if (entries.isEmpty) {
+    return (counts: counts, uncachedCount: 0);
+  }
+  final result = RustProfileFfi.instance.countProviderCaches(
+    providersDirPath: request.providersDirPath,
+    providers: entries,
+  );
+  for (final entry in result.counts.entries) {
+    final protocol = byYaml[entry.key];
+    if (protocol != null) {
+      counts[protocol] = (counts[protocol] ?? 0) + entry.value;
     }
   }
-  return (counts: counts, uncachedCount: uncachedCount);
+  return (counts: counts, uncachedCount: result.uncachedCount);
 }
 
 File? _resolveProviderCacheFile(

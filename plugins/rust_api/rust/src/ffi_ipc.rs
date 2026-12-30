@@ -1,3 +1,4 @@
+use crate::ffi_common::{flclash_buf_alloc, flclash_buf_free, leak_bytes, FfiAlloc};
 use crate::ipc::{Event, Server};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
@@ -10,17 +11,6 @@ pub struct FfiIpcServer {
     alive: Arc<AtomicBool>,
     cb: FfiIpcCallback,
     ctx: i64,
-}
-
-fn leak_bytes(mut bytes: Vec<u8>) -> (*mut u8, usize, usize) {
-    if bytes.is_empty() {
-        return (std::ptr::null_mut(), 0, 0);
-    }
-    let ptr = bytes.as_mut_ptr();
-    let len = bytes.len();
-    let cap = bytes.capacity();
-    std::mem::forget(bytes);
-    (ptr, len, cap)
 }
 
 #[no_mangle]
@@ -116,31 +106,12 @@ pub extern "C" fn flclash_ipc_alloc(len: usize) -> *mut u8 {
     ptr
 }
 
-#[repr(C)]
-pub struct FfiAlloc {
-    pub ptr: *mut u8,
-    pub cap: usize,
-}
-
 #[no_mangle]
 pub extern "C" fn flclash_ipc_alloc_buf(len: usize) -> FfiAlloc {
-    if len == 0 {
-        return FfiAlloc {
-            ptr: std::ptr::null_mut(),
-            cap: 0,
-        };
-    }
-    let mut buf = Vec::<u8>::with_capacity(len);
-    let ptr = buf.as_mut_ptr();
-    let cap = buf.capacity();
-    std::mem::forget(buf);
-    FfiAlloc { ptr, cap }
+    flclash_buf_alloc(len)
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn flclash_ipc_free_buf(ptr: *mut u8, len: usize, cap: usize) {
-    if ptr.is_null() || cap == 0 {
-        return;
-    }
-    drop(Vec::from_raw_parts(ptr, len, cap));
+    flclash_buf_free(ptr, len, cap)
 }

@@ -3,9 +3,13 @@
 //! Athul A S; the full notice is in plugins/code_forge/LICENSE.
 
 mod buffer;
+pub mod completion;
 mod folds;
 mod guides;
+pub mod lexer;
+pub mod search;
 mod words;
+pub mod yaml_lines;
 
 pub use buffer::Buffer;
 pub use folds::{compute_all as compute_folds, find_matching_bracket};

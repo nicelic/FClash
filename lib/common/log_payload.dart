@@ -1,20 +1,6 @@
-// Mirrors the wording of the routing and dial-failure lines in mihomo's
-// tunnel/tunnel.go; a line that stops matching falls back to plain text.
-const _endpoint = r'((?:\[[^\]]+\]|[^\s\[\]()]+):\d+|mihomo)(?:\((.*)\))?';
+import 'package:rust_api/rust_api.dart';
+
 const _maxLogPayloadCacheEntries = 512;
-
-final _tagPattern = RegExp(r'^\[([^\]]+)\] (.+)$', dotAll: true);
-
-final _routePattern = RegExp(
-  '^$_endpoint --> (\\S+) '
-  "(?:(?:match (.+?)|(doesn't match any rule)) )?using (.+)\$",
-);
-
-final _dialPattern = RegExp(
-  '^dial (.+?) (?:\\(match (.+?)\\) )?$_endpoint --> (\\S+) error: (.+)\$',
-  dotAll: true,
-);
-
 final _parseCache = <String, LogPayload>{};
 
 class LogRoute {
@@ -60,47 +46,25 @@ class LogPayload {
   }
 
   static LogPayload _parseUncached(String payload) {
-    if (!payload.startsWith('[')) {
+    final decoded = RustLiveFfi.instance.parseLogPayload(payload);
+    if (decoded == null) {
       return LogPayload(message: payload);
     }
-    final tagged = _tagPattern.firstMatch(payload);
-    if (tagged == null) {
-      return LogPayload(message: payload);
-    }
-    final message = tagged[2]!;
+    final routeRaw = decoded['route'];
+    final route = routeRaw is Map<String, Object?>
+        ? LogRoute(
+            source: routeRaw['source'] as String? ?? '',
+            sourceDetail: routeRaw['sourceDetail'] as String? ?? '',
+            destination: routeRaw['destination'] as String? ?? '',
+            rule: routeRaw['rule'] as String? ?? '',
+            proxy: routeRaw['proxy'] as String? ?? '',
+            error: routeRaw['error'] as String? ?? '',
+          )
+        : null;
     return LogPayload(
-      tag: tagged[1]!,
-      message: message,
-      route: _parseRoute(message),
+      tag: decoded['tag'] as String? ?? '',
+      message: decoded['message'] as String? ?? payload,
+      route: route,
     );
-  }
-
-  static LogRoute? _parseRoute(String message) {
-    if (message.contains(' --> ')) {
-      final route = _routePattern.firstMatch(message);
-      if (route != null) {
-        return LogRoute(
-          source: route[1]!,
-          sourceDetail: route[2] ?? '',
-          destination: route[3]!,
-          rule: route[4] ?? route[5] ?? '',
-          proxy: route[6]!,
-        );
-      }
-      if (message.startsWith('dial ')) {
-        final dial = _dialPattern.firstMatch(message);
-        if (dial != null) {
-          return LogRoute(
-            proxy: dial[1]!,
-            rule: dial[2] ?? '',
-            source: dial[3]!,
-            sourceDetail: dial[4] ?? '',
-            destination: dial[5]!,
-            error: dial[6]!,
-          );
-        }
-      }
-    }
-    return null;
   }
 }

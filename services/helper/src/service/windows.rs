@@ -7,7 +7,6 @@ use std::ffi::{OsStr, OsString};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 
-use tokio::runtime::Runtime;
 use tokio::sync::watch;
 
 use windows_service::{
@@ -88,7 +87,7 @@ fn run_windows_service() -> Result<()> {
         ))
         .context("report helper service startup")?;
 
-    let runtime = match Runtime::new() {
+    let runtime = match crate::service::http::new_runtime() {
         Ok(runtime) => runtime,
         Err(error) => {
             let _ = status_handle.set_service_status(service_status(

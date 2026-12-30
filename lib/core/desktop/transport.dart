@@ -6,7 +6,7 @@ import 'package:fl_clash/core/binary_proto.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:rust_api/rust_api.dart';
 
-typedef IpcServerBinder = Future<IpcServer> Function(String address);
+typedef IpcServerBinder = Future<IpcServerChannel> Function(String address);
 
 typedef RawNativeFrameHandler =
     bool Function(int address, int length, int capacity, int freeFnAddress);
@@ -187,7 +187,7 @@ final class IpcCoreTransport
   final StreamController<Uint8List> _frameController =
       StreamController<Uint8List>.broadcast();
 
-  IpcServer? _server;
+  IpcServerChannel? _server;
   FfiIpcServer? _ffiServer;
   RawNativeFrameHandler? _rawFrameHandler;
   StreamSubscription<IpcEvent>? _subscription;
@@ -209,10 +209,6 @@ final class IpcCoreTransport
   void setRawFrameHandler(RawNativeFrameHandler? handler) {
     _rawFrameHandler = handler;
     _ffiServer?.onRawMessage = handler;
-  }
-
-  static Future<IpcServer> _bindIpcServer(String address) {
-    return IpcServer.bind(address: address);
   }
 
   @override
@@ -242,23 +238,16 @@ final class IpcCoreTransport
       Stream<IpcEvent> eventStream;
       if (_customBind == null) {
         final ffiServer = FfiIpcServer.tryBind(address: address);
-        if (ffiServer != null) {
-          if (_state == DesktopTransportState.closed) {
-            await ffiServer.close();
-            throw StateError('IPC transport is closed');
-          }
-          ffiServer.onRawMessage = _rawFrameHandler;
-          _ffiServer = ffiServer;
-          eventStream = ffiServer.events();
-        } else {
-          final server = await _bindIpcServer(address);
-          if (_state == DesktopTransportState.closed) {
-            await server.close();
-            throw StateError('IPC transport is closed');
-          }
-          _server = server;
-          eventStream = server.events();
+        if (ffiServer == null) {
+          throw StateError('Failed to bind native IPC server at $address');
         }
+        if (_state == DesktopTransportState.closed) {
+          await ffiServer.close();
+          throw StateError('IPC transport is closed');
+        }
+        ffiServer.onRawMessage = _rawFrameHandler;
+        _ffiServer = ffiServer;
+        eventStream = ffiServer.events();
       } else {
         final server = await _customBind(address);
         if (_state == DesktopTransportState.closed) {

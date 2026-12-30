@@ -8,6 +8,7 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:path/path.dart';
+import 'package:rust_api/rust_api.dart';
 
 Future<T> decodeJSONTask<T>(String data) async {
   return compute<String, T>(_decodeJSON, data);
@@ -34,11 +35,7 @@ Future<String> _encodeYaml<T>(T content) async {
 }
 
 Future<String> encodeMD5Task(String data) async {
-  return compute<String, String>(_encodeMD5, data);
-}
-
-Future<String> _encodeMD5<T>(String content) async {
-  return content.toMd5();
+  return RustProfileFfi.instance.md5Hex(data);
 }
 
 /// Throws [FormatException] when the file is not UTF-8.

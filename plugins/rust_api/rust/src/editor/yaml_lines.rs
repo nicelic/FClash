@@ -1,0 +1,177 @@
+use serde::Serialize;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ParsedYamlLine {
+    pub indent: usize,
+    pub is_item: bool,
+    pub content_column: usize,
+    pub content: String,
+    pub key: Option<String>,
+    pub value: Option<String>,
+}
+
+pub fn unquote_yaml(text: &str) -> String {
+    let mut value = text.trim();
+    let comment = if value.starts_with('#') {
+        Some(0)
+    } else {
+        value.find(" #")
+    };
+    if let Some(idx) = comment {
+        value = value[..idx].trim_end();
+    }
+    if value.len() >= 2
+        && ((value.starts_with('\'') && value.ends_with('\''))
+            || (value.starts_with('"') && value.ends_with('"')))
+    {
+        return value[1..value.len() - 1].to_string();
+    }
+    value.to_string()
+}
+
+pub fn parse_yaml_line(text: &str) -> Option<ParsedYamlLine> {
+    let bytes = text.as_bytes();
+    let mut indent = 0usize;
+    while indent < bytes.len() && bytes[indent] == b' ' {
+        indent += 1;
+    }
+    let rest = &text[indent..];
+    let (is_item, dash_len, content) = if let Some(after_dash) = rest.strip_prefix('-') {
+        if after_dash.is_empty() {
+            (true, 1, "")
+        } else if after_dash.starts_with(' ') {
+            let trimmed = after_dash.trim_start_matches(' ');
+            (true, 1 + (after_dash.len() - trimmed.len()), trimmed)
+        } else {
+            (false, 0, rest)
+        }
+    } else {
+        (false, 0, rest)
+    };
+    if !is_item && (content.is_empty() || content.starts_with('#')) {
+        return None;
+    }
+    let (key, value) = split_yaml_mapping(content)
+        .map(|(k, v)| (Some(unquote_yaml(k)), Some(unquote_yaml(v))))
+        .unwrap_or((None, None));
+    Some(ParsedYamlLine {
+        indent,
+        is_item,
+        content_column: indent + dash_len,
+        content: content.to_string(),
+        key,
+        value,
+    })
+}
+
+fn split_yaml_mapping(content: &str) -> Option<(&str, &str)> {
+    let bytes = content.as_bytes();
+    if bytes.is_empty() {
+        return None;
+    }
+    let first = bytes[0];
+    if matches!(first, b'#' | b'{' | b'[') {
+        return None;
+    }
+    if first == b'\'' || first == b'"' {
+        let quote = first;
+        let mut i = 1usize;
+        while i < bytes.len() {
+            if bytes[i] == quote {
+                i += 1;
+                break;
+            }
+            i += 1;
+        }
+        let after = &content[i..];
+        let colon = after.strip_prefix(':')?;
+        if colon.is_empty() {
+            return Some((&content[..i], ""));
+        }
+        if colon.starts_with(|c: char| c.is_whitespace()) {
+            return Some((&content[..i], colon.trim_start()));
+        }
+        return None;
+    }
+    if first == b'-' && (bytes.len() == 1 || bytes[1].is_ascii_whitespace()) {
+        return None;
+    }
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'#' && i > 0 && bytes[i - 1].is_ascii_whitespace() {
+            return None;
+        }
+        if bytes[i] == b':' {
+            let key = &content[..i];
+            let after = &content[i + 1..];
+            if after.is_empty() {
+                return Some((key, ""));
+            }
+            if after.starts_with(|c: char| c.is_whitespace()) {
+                return Some((key, after.trim_start()));
+            }
+        }
+        i += 1;
+    }
+    None
+}
+
+pub fn relax_yaml_scalar(text: &str) -> String {
+    let is_quote = text.starts_with('\'') || text.starts_with('"');
+    if text.len() > 1 && is_quote && text.as_bytes().last() == text.as_bytes().first() {
+        return text.to_string();
+    }
+    let unsafe_start = text.as_bytes().first().is_some_and(|b| {
+        matches!(
+            b,
+            b'-' | b'?'
+                | b':'
+                | b','
+                | b'['
+                | b']'
+                | b'{'
+                | b'}'
+                | b'#'
+                | b'&'
+                | b'*'
+                | b'!'
+                | b'|'
+                | b'>'
+                | b'%'
+                | b'@'
+                | b'`'
+                | b'\''
+                | b'"'
+        )
+    });
+    if !unsafe_start && !text.contains(": ") && !text.contains(" #") && !text.ends_with(':') {
+        text.to_string()
+    } else {
+        format!("'{}'", text.replace('\'', "''"))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_mapping_and_list_items() {
+        let item = parse_yaml_line("  - name: 'hk' # node").unwrap();
+        assert_eq!(item.indent, 2);
+        assert!(item.is_item);
+        assert_eq!(item.content_column, 4);
+        assert_eq!(item.key.as_deref(), Some("name"));
+        assert_eq!(item.value.as_deref(), Some("hk"));
+        assert!(parse_yaml_line("   # comment").is_none());
+    }
+
+    #[test]
+    fn quotes_unsafe_scalars() {
+        assert_eq!(relax_yaml_scalar("plain"), "plain");
+        assert_eq!(relax_yaml_scalar("a: b"), "'a: b'");
+        assert_eq!(relax_yaml_scalar("it's"), "it's");
+        assert_eq!(relax_yaml_scalar(":bad"), "':bad'");
+    }
+}

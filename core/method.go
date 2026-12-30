@@ -48,6 +48,14 @@ func dispatchMethodCallMode(call *MethodCall, binaryMode bool, reply func(data [
 		go handleCrash()
 		return
 	}
+	if isInlineMethod(call.Method) {
+		if binaryMode {
+			reply(handleMethodCallBinary(call))
+			return
+		}
+		reply(handleMethodCall(call))
+		return
+	}
 	safeGo(string(call.Method), func() {
 		if binaryMode {
 			reply(handleMethodCallBinary(call))
@@ -55,6 +63,15 @@ func dispatchMethodCallMode(call *MethodCall, binaryMode bool, reply func(data [
 		}
 		reply(handleMethodCall(call))
 	})
+}
+
+func isInlineMethod(method CoreMethod) bool {
+	switch method {
+	case getTrafficMethod, getTotalTrafficMethod, setHostActiveMethod:
+		return true
+	default:
+		return false
+	}
 }
 
 func handleCrash() {

@@ -2,12 +2,12 @@
     all(feature = "windows-service", target_os = "windows"),
     target_os = "linux"
 )))]
-use crate::service::hub::run_service;
+use crate::service::http::new_runtime;
 #[cfg(not(any(
     all(feature = "windows-service", target_os = "windows"),
     target_os = "linux"
 )))]
-use tokio::runtime::Runtime;
+use crate::service::hub::run_service;
 
 mod service;
 
@@ -26,7 +26,7 @@ pub fn main() -> anyhow::Result<()> {
     target_os = "linux"
 )))]
 fn main() {
-    if let Ok(rt) = Runtime::new() {
+    if let Ok(rt) = new_runtime() {
         rt.block_on(async {
             let _ = run_service().await;
         });

@@ -9,6 +9,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:rust_api/rust_api.dart';
 
 class Request {
   late final Dio dio;
@@ -132,19 +133,7 @@ final request = Request();
 /// Some subscription servers send a gzip or zlib body without saying so in
 /// Content-Encoding, which is the only signal dart:io decompresses on.
 Uint8List decompressUnlabeled(Uint8List bytes) {
-  final codec = switch (bytes) {
-    [0x1f, 0x8b, ...] => gzip,
-    [0x78, final flags, ...] when (0x78 << 8 | flags) % 31 == 0 => zlib,
-    _ => null,
-  };
-  if (codec == null) {
-    return bytes;
-  }
-  try {
-    return Uint8List.fromList(codec.decode(bytes));
-  } on FormatException {
-    return bytes;
-  }
+  return RustUtilsFfi.instance.decompressUnlabeled(bytes) ?? bytes;
 }
 
 /// dart:io turns [Uri.userInfo] into Basic credentials still percent-encoded.

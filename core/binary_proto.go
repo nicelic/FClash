@@ -5,6 +5,7 @@ import (
 	"encoding/binary"
 	"encoding/json"
 	"strconv"
+	"sync"
 )
 
 const (
@@ -86,18 +87,35 @@ func encodeBinaryJSONResponse(reqID uint32, responseJSON []byte) []byte {
 	return out
 }
 
+const maxPooledJSONBufferCap = 256 * 1024
+
+var binaryJSONBufferPool = sync.Pool{
+	New: func() any {
+		return new(bytes.Buffer)
+	},
+}
+
 func encodeBinaryJSONWithHeader(kind, flags byte, reqID uint32, value any) ([]byte, error) {
-	var buf bytes.Buffer
+	buf := binaryJSONBufferPool.Get().(*bytes.Buffer)
+	buf.Reset()
+	defer func() {
+		if buf.Cap() <= maxPooledJSONBufferCap {
+			buf.Reset()
+			binaryJSONBufferPool.Put(buf)
+		}
+	}()
 	var header [binFrameHeaderSize]byte
 	encodeBinaryHeader(header[:], kind, flags, reqID)
 	buf.Write(header[:])
-	if err := json.NewEncoder(&buf).Encode(value); err != nil {
+	if err := json.NewEncoder(buf).Encode(value); err != nil {
 		return nil, err
 	}
-	out := buf.Bytes()
-	if len(out) > binFrameHeaderSize && out[len(out)-1] == '\n' {
-		out = out[:len(out)-1]
+	raw := buf.Bytes()
+	if len(raw) > binFrameHeaderSize && raw[len(raw)-1] == '\n' {
+		raw = raw[:len(raw)-1]
 	}
+	out := make([]byte, len(raw))
+	copy(out, raw)
 	return out, nil
 }
 

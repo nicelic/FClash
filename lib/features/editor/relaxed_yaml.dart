@@ -1,6 +1,7 @@
 import 'dart:math';
 
 import 'package:collection/collection.dart';
+import 'package:rust_api/editor.dart';
 
 import 'clash_schema.dart';
 
@@ -44,7 +45,6 @@ final _freeKeyPattern = RegExp(
   r'''^('[^']*'|"[^"]*"|[^\s#'"{\[\-][^#]*?)\s*:(?:\s+(.*))?$''',
 );
 final _nodeStart = RegExp(r'^[\[{|>]');
-final _plainUnsafeStart = RegExp(r'''^[-?:,\[\]{}#&*!|>%@`'"]''');
 final _listSeparator = RegExp('[,，]');
 const _opaque = YamlSchema.map({});
 
@@ -268,15 +268,6 @@ class _Relaxer {
     return index < 0 ? text : text.substring(0, index).trimRight();
   }
 
-  static String _scalar(String text) {
-    if (text.length > 1 && _isQuote(text) && text.endsWith(text[0])) {
-      return text;
-    }
-    final plain =
-        !_plainUnsafeStart.hasMatch(text) &&
-        !text.contains(': ') &&
-        !text.contains(' #') &&
-        !text.endsWith(':');
-    return plain ? text : "'${text.replaceAll("'", "''")}'";
-  }
+  static String _scalar(String text) =>
+      RustEditorFfi.instance.relaxYamlScalar(text);
 }

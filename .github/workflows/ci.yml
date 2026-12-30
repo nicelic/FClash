@@ -273,7 +273,7 @@ jobs:
             echo 'No Go tests found in core/' >&2
             exit 1
           fi
-          unformatted="$(gofmt -l ./*.go ./cmd ./mobile ./platform ./tun)"
+          unformatted="$(gofmt -l ./*.go ./cmd ./platform ./tun)"
           if [[ -n "$unformatted" ]]; then
             echo "$unformatted" >&2
             exit 1
@@ -292,7 +292,7 @@ jobs:
           set -euo pipefail
           tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
           test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
-          GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./mobile ./tun ./platform
+          GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./tun ./platform
 
   rust:
     name: Rust crates

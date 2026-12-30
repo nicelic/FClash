@@ -1,8 +1,20 @@
 pub mod api;
 mod editor;
+mod ffi_cidr;
+mod ffi_common;
+mod ffi_compress;
+mod ffi_core_bridge;
+mod ffi_editor;
+mod ffi_ip_risk;
 #[cfg(not(target_os = "android"))]
 mod ffi_ipc;
+mod ffi_md5;
+mod ffi_profile;
+mod ffi_sys;
 mod frb_generated;
 mod hotkey;
 mod ipc;
+mod live;
+mod profile;
 mod script;
+mod stats;

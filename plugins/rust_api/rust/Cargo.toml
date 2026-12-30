@@ -11,6 +11,13 @@ crate-type = ["cdylib", "staticlib"]
 flutter_rust_bridge = "=2.13.0"
 rquickjs = { version = "0.12", default-features = false }
 ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
+flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
+zip = { version = "2.4", default-features = false, features = ["deflate"] }
+memchr = "2.7"
+regex = "1.11"
+redb = "2.6"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["preserve_order"] }
 
 # The IPC server exists so a desktop Core process can talk to the app. Android
 # loads the Core in-process, so nothing below is built into the Android library.
@@ -19,7 +26,7 @@ interprocess = { version = "2", features = ["tokio"] }
 tokio = { version = "1.36", features = ["io-util", "macros", "rt", "sync"] }
 global-hotkey = "0.8"
 
-[target.'cfg(all(unix, not(target_os = "android")))'.dependencies]
+[target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 # rquickjs ships pre-generated bindings for every target this project builds
@@ -49,6 +56,3 @@ opt-level = 0
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
-
-[dev-dependencies]
-serde_json = "1"

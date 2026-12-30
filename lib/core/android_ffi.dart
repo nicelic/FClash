@@ -86,12 +86,10 @@ final class AndroidCoreFfi {
   final _FreeDart _free;
   final _SetHostActiveDart _setHostActive;
   final int freeFnAddress;
-  final Map<int, Completer<Uint8List?>> _pending = {};
   final Map<int, Completer<AndroidRawBuffer?>> _pendingRaw = {};
   late final ffi.NativeCallable<_ReplyNativeCallback> _replyCallable;
   ffi.NativeCallable<_EventNativeCallback>? _eventCallable;
   ffi.Pointer<ffi.Uint8>? _scratchPtr;
-  void Function(Uint8List data)? _onEvent;
   void Function(int address, int length, int freeFnAddress)? _onRawEvent;
   int _nextReqId = 1;
 
@@ -117,66 +115,35 @@ final class AndroidCoreFfi {
 
   void _handleReply(int ctx, int reqId, ffi.Pointer<ffi.Uint8> data, int len) {
     final rawCompleter = _pendingRaw.remove(reqId);
-    if (rawCompleter != null) {
-      if (rawCompleter.isCompleted) {
-        if (data != ffi.nullptr) {
-          _free(data.cast<ffi.Void>());
-        }
-        return;
-      }
-      if (data == ffi.nullptr || len <= 0) {
-        if (data != ffi.nullptr) {
-          _free(data.cast<ffi.Void>());
-        }
-        rawCompleter.complete(null);
-        return;
-      }
-      rawCompleter.complete((
-        address: data.address,
-        length: len,
-        freeFnAddress: freeFnAddress,
-      ));
-      return;
-    }
-    final completer = _pending.remove(reqId);
-    if (completer == null || completer.isCompleted) {
+    if (rawCompleter == null || rawCompleter.isCompleted) {
       if (data != ffi.nullptr) {
         _free(data.cast<ffi.Void>());
       }
       return;
     }
-    Uint8List? bytes;
-    if (data != ffi.nullptr && len > 0) {
-      bytes = Uint8List.fromList(data.asTypedList(len));
+    if (data == ffi.nullptr || len <= 0) {
+      if (data != ffi.nullptr) {
+        _free(data.cast<ffi.Void>());
+      }
+      rawCompleter.complete(null);
+      return;
     }
-    if (data != ffi.nullptr) {
-      _free(data.cast<ffi.Void>());
-    }
-    completer.complete(bytes);
+    rawCompleter.complete((
+      address: data.address,
+      length: len,
+      freeFnAddress: freeFnAddress,
+    ));
   }
 
   void _handleEvent(int ctx, ffi.Pointer<ffi.Uint8> data, int len) {
     final rawListener = _onRawEvent;
-    if (rawListener != null) {
-      if (data == ffi.nullptr || len <= 0) {
-        if (data != ffi.nullptr) {
-          _free(data.cast<ffi.Void>());
-        }
-        return;
-      }
-      rawListener(data.address, len, freeFnAddress);
-      return;
-    }
-    final listener = _onEvent;
-    if (listener == null || data == ffi.nullptr || len <= 0) {
+    if (rawListener == null || data == ffi.nullptr || len <= 0) {
       if (data != ffi.nullptr) {
         _free(data.cast<ffi.Void>());
       }
       return;
     }
-    final bytes = Uint8List.fromList(data.asTypedList(len));
-    _free(data.cast<ffi.Void>());
-    listener(bytes);
+    rawListener(data.address, len, freeFnAddress);
   }
 
   void freeBuffer(int address) {
@@ -240,34 +207,9 @@ final class AndroidCoreFfi {
     return invokeRawCancellable(payload).future;
   }
 
-  Future<Uint8List?> invoke(Uint8List payload) {
-    final reqId = _nextReqId++;
-    final completer = Completer<Uint8List?>();
-    _pending[reqId] = completer;
-    try {
-      _sendInvoke(reqId, payload);
-    } catch (error) {
-      _pending.remove(reqId);
-      if (!completer.isCompleted) {
-        completer.completeError(error);
-      }
-    }
-    return completer.future;
-  }
-
-  void setEventListener(void Function(Uint8List data) onEvent) {
-    _onRawEvent = null;
-    _onEvent = onEvent;
-    _eventCallable ??= ffi.NativeCallable<_EventNativeCallback>.listener(
-      _handleEvent,
-    );
-    _setEventListener(_eventCallable!.nativeFunction, 0);
-  }
-
   void setRawEventListener(
     void Function(int address, int length, int freeFnAddress) onRawEvent,
   ) {
-    _onEvent = null;
     _onRawEvent = onRawEvent;
     _eventCallable ??= ffi.NativeCallable<_EventNativeCallback>.listener(
       _handleEvent,
@@ -276,7 +218,6 @@ final class AndroidCoreFfi {
   }
 
   void clearEventListener() {
-    _onEvent = null;
     _onRawEvent = null;
     _setEventListener(ffi.nullptr, 0);
   }

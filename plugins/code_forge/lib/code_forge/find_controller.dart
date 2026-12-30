@@ -2,9 +2,9 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/widgets.dart';
+import 'package:rust_api/editor.dart';
 
 import 'controller.dart';
-import 'text_offsets.dart';
 
 /// Controller for managing text search functionality in [CodeForge].
 ///
@@ -168,11 +168,16 @@ class FindController extends ChangeNotifier {
     _currentMatchIndex = index < _matches.length ? index : 0;
   }
 
-  List<TextRange> _search(String text) => text.toScalarRanges(
-    _buildRegExp(_lastQuery)
-        .allMatches(text)
-        .map((m) => TextRange(start: m.start, end: m.end)),
-  );
+  List<TextRange> _search(String text) {
+    final hits = RustEditorFfi.instance.find(
+      text,
+      _lastQuery,
+      isRegex: _isRegex,
+      caseSensitive: _caseSensitive,
+      wholeWord: _matchWholeWord,
+    );
+    return [for (final hit in hits) TextRange(start: hit.start, end: hit.end)];
+  }
 
   /// The number of matches found for the current query.
   int get matchCount => _matches.length;

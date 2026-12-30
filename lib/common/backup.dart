@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:archive/archive_io.dart';
+import 'package:rust_api/rust_api.dart';
 import 'package:drift/drift.dart';
 import 'package:drift_flutter/drift_flutter.dart';
 import 'package:fl_clash/common/common.dart';
@@ -112,20 +112,27 @@ Future<void> writeBackupArchive({
   required String homeDirPath,
   required Iterable<String> entries,
 }) async {
-  final encoder = ZipFileEncoder()..create(archivePath);
-  try {
-    encoder.addArchiveFile(
-      ArchiveFile.string(configJsonName, json.encode(configMap)),
+  if (!await File(databaseSnapshotPath).exists()) {
+    throw FileSystemException(
+      'Database snapshot does not exist',
+      databaseSnapshotPath,
     );
-    await encoder.addFile(File(databaseSnapshotPath), backupDatabaseName);
-    for (final entry in entries) {
-      final file = File(BackupEntries.resolve(homeDirPath, entry));
-      if (await file.exists()) {
-        await encoder.addFile(file, entry);
-      }
-    }
-  } finally {
-    await encoder.close();
+  }
+  final status = RustUtilsFfi.instance.writeBackupZip(
+    archivePath: archivePath,
+    configEntryName: configJsonName,
+    configJson: json.encode(configMap),
+    entries: [
+      (sourcePath: databaseSnapshotPath, archiveName: backupDatabaseName),
+      for (final entry in entries)
+        (
+          sourcePath: BackupEntries.resolve(homeDirPath, entry),
+          archiveName: entry,
+        ),
+    ],
+  );
+  if (status != 0) {
+    throw FileSystemException('Failed to write backup archive', archivePath);
   }
 }
 
@@ -218,52 +225,13 @@ Future<MigrationData> readBackupArchive({
 }
 
 Future<void> _extract(String archivePath, String stagingDirPath) async {
-  await Directory(stagingDirPath).create(recursive: true);
-  final input = InputFileStream(archivePath);
-  try {
-    final Archive archive;
-    try {
-      archive = ZipDecoder().decodeStream(input);
-    } on Exception {
-      throw const BackupException(BackupFailure.invalid);
-    }
-    for (final file in archive.files) {
-      if (!file.isFile) {
-        continue;
-      }
-      final outPath = _stagedEntryPath(stagingDirPath, file.name);
-      if (outPath == null) {
-        continue;
-      }
-      await Directory(dirname(outPath)).create(recursive: true);
-      final output = OutputFileStream(outPath);
-      try {
-        file.writeContent(output);
-      } finally {
-        await output.close();
-      }
-    }
-  } finally {
-    await input.close();
+  final status = RustUtilsFfi.instance.extractBackupZip(
+    archivePath,
+    stagingDirPath,
+  );
+  if (status != 0) {
+    throw const BackupException(BackupFailure.invalid);
   }
-}
-
-/// `posix.normalize` collapses `a/../b`, but a name that starts with `../`
-/// normalizes to itself and an absolute one stays absolute, so either would
-/// write wherever the archive asks. A backup file is untrusted input.
-String? _stagedEntryPath(String stagingDirPath, String name) {
-  final normalized = posix.normalize(name.replaceAll('\\', '/'));
-  if (normalized.isEmpty ||
-      posix.isAbsolute(normalized) ||
-      normalized == '..' ||
-      normalized.startsWith('../')) {
-    return null;
-  }
-  final outPath = normalize(BackupEntries.resolve(stagingDirPath, normalized));
-  if (!isWithin(stagingDirPath, outPath)) {
-    return null;
-  }
-  return outPath;
 }
 
 Map<String, Object?> _decodeConfig(String source) {

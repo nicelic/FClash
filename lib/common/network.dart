@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:ffi/ffi.dart';
 import 'package:flutter/foundation.dart';
+import 'package:rust_api/rust_api.dart';
 
 typedef NetworkInterfaceLister =
     Future<List<NetworkInterface>> Function({bool includeLoopback});
@@ -720,13 +721,17 @@ Map<String, bool> _readLinuxOperStates(Iterable<String> names) {
 
 Future<List<DefaultRouteCandidate>> _readDefaultRoutes() async {
   try {
-    if (Platform.isLinux) {
-      final procFile = File('/proc/net/route');
-      if (procFile.existsSync()) {
-        final routes = parseLinuxProcNetRoute(await procFile.readAsString());
-        if (routes.isNotEmpty) {
-          return routes;
-        }
+    if (Platform.isLinux || Platform.isMacOS) {
+      final nativeRoutes = RustUtilsFfi.instance.defaultRoutes();
+      if (nativeRoutes.isNotEmpty || Platform.isMacOS) {
+        return [
+          for (final route in nativeRoutes)
+            DefaultRouteCandidate(
+              metric: route.metric,
+              interfaceName: route.interfaceName,
+              nextHop: route.gateway.isEmpty ? null : route.gateway,
+            ),
+        ];
       }
       final executable = File('/sbin/ip').existsSync()
           ? '/sbin/ip'
@@ -743,20 +748,6 @@ Future<List<DefaultRouteCandidate>> _readDefaultRoutes() async {
         return const [];
       }
       return parseLinuxDefaultRoutes(result.stdout.toString());
-    }
-    if (Platform.isMacOS) {
-      final executable = File('/usr/sbin/netstat').existsSync()
-          ? '/usr/sbin/netstat'
-          : 'netstat';
-      final result = await Process.run(executable, [
-        '-rn',
-        '-f',
-        'inet',
-      ]).timeout(_routeCommandTimeout);
-      if (result.exitCode != 0) {
-        return const [];
-      }
-      return parseMacOsDefaultRoutes(result.stdout.toString());
     }
   } on Object {
     return const [];
