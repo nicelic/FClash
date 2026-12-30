@@ -528,7 +528,9 @@ mod tests {
         }));
         let (read, mut write) = tokio::io::split(client);
         write
-            .write_all(b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip\r\n\r\n")
+            .write_all(
+                b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nTransfer-Encoding: gzip\r\n\r\n",
+            )
             .await
             .unwrap();
         write.shutdown().await.unwrap();
