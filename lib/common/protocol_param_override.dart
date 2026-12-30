@@ -1,13 +1,9 @@
 import 'dart:convert';
-import 'dart:io';
 
-import 'package:crypto/crypto.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart';
-import 'package:path/path.dart' as p;
 import 'package:rust_api/rust_api.dart';
-import 'package:yaml/yaml.dart';
 
 const _bytesPerMiB = 1048576;
 const _maxRateMbPerSec = 100000;
@@ -1206,30 +1202,6 @@ Future<ProviderCacheCountResult> countProxiesInProviderCachesTask(
   return (counts: counts, uncachedCount: result.uncachedCount);
 }
 
-File? _resolveProviderCacheFile(
-  String providersDirPath,
-  String name,
-  Map<dynamic, dynamic> provider,
-  String? rawPath,
-) {
-  final urlKey = _findMapKeyNormalized(provider, 'url');
-  final url = urlKey == null ? '' : provider[urlKey]?.toString().trim() ?? '';
-  final key = url.isNotEmpty ? '$name@$url' : 'proxy-providers/$name';
-  final candidates = <String>[
-    p.join(providersDirPath, md5.convert(utf8.encode(key)).toString()),
-    if (url.isNotEmpty)
-      p.join(providersDirPath, md5.convert(utf8.encode(url)).toString()),
-    if (rawPath != null && rawPath.isNotEmpty && p.isAbsolute(rawPath)) rawPath,
-  ];
-  for (final candidate in candidates) {
-    final file = File(candidate);
-    if (file.existsSync()) {
-      return file;
-    }
-  }
-  return null;
-}
-
 bool hasHysteriaSingleStreamWindow(ProtocolParamOverride rule) {
   if (rule.protocol != ProtocolParamType.hysteria) {
     return false;
@@ -1251,60 +1223,4 @@ bool hasHysteriaSingleStreamWindow(ProtocolParamOverride rule) {
   return conn.isValid &&
       conn.yamlValue != null &&
       (!total.isValid || total.yamlValue == null);
-}
-
-YamlNode? _findDirectValueNode(YamlMap map, String canonicalKey) {
-  for (final entry in map.nodes.entries) {
-    final rawKey = entry.key;
-    final keyValue = rawKey is YamlNode ? rawKey.value : rawKey;
-    if (keyValue != null &&
-        normalizeProtocolYamlKey(keyValue.toString()) == canonicalKey) {
-      return entry.value;
-    }
-  }
-  return null;
-}
-
-dynamic _yamlNodeToPlain(YamlNode node, [Set<YamlMap>? activeMerges]) {
-  if (node is YamlScalar) {
-    return node.value;
-  }
-  if (node is YamlList) {
-    return [
-      for (final item in node.nodes) _yamlNodeToPlain(item, activeMerges),
-    ];
-  }
-  if (node is YamlMap) {
-    final seen = activeMerges ?? Set<YamlMap>.identity();
-    final result = <String, dynamic>{};
-    if (seen.add(node)) {
-      final merged = _findDirectValueNode(node, '<<');
-      if (merged is YamlMap) {
-        final base = _yamlNodeToPlain(merged, seen);
-        if (base is Map<String, dynamic>) {
-          result.addAll(base);
-        }
-      } else if (merged is YamlList) {
-        for (final item in merged.nodes.reversed) {
-          if (item is YamlMap) {
-            final base = _yamlNodeToPlain(item, seen);
-            if (base is Map<String, dynamic>) {
-              result.addAll(base);
-            }
-          }
-        }
-      }
-      seen.remove(node);
-    }
-    for (final entry in node.nodes.entries) {
-      final rawKey = entry.key;
-      final keyText = (rawKey is YamlNode ? rawKey.value : rawKey)?.toString();
-      if (keyText == null || keyText == '<<') {
-        continue;
-      }
-      result[keyText] = _yamlNodeToPlain(entry.value, seen);
-    }
-    return result;
-  }
-  return node.value;
 }

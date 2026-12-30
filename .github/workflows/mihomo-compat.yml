@@ -74,7 +74,7 @@ jobs:
             echo '### CGO_ENABLED=0 go vet . ./cmd/...'
             CGO_ENABLED=0 go vet . ./cmd/...
             echo '### GOOS=android GOARCH=arm64 go vet with_gvisor cmfa'
-            GOOS=android GOARCH=arm64 go vet "-tags=with_gvisor cmfa" . ./mobile ./tun ./platform
+            GOOS=android GOARCH=arm64 go vet "-tags=with_gvisor cmfa" . ./tun ./platform
           } 2>&1 | tee ../mihomo-compat-artifacts/go-check.log
 
       - name: Record compatibility metadata

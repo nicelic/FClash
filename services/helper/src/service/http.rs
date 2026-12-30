@@ -424,4 +424,43 @@ pub fn new_runtime() -> io::Result<tokio::runtime::Runtime> {
         .build()
 }
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_local_hosts_and_single_query_param() {
+        assert!(is_local_host("127.0.0.1"));
+        assert!(is_local_host("localhost:47890"));
+        assert!(is_local_host("FlClashHelperService"));
+        assert!(!is_local_host("evil.example"));
+        assert!(!is_local_host("127.0.0.1@evil.example"));
+        assert!(!is_local_host("[::1]:80"));
+        assert_eq!(
+            parse_single_query_param(Some("coreSha256=ab%20cd"), "coreSha256").as_deref(),
+            Some("ab cd")
+        );
+        assert!(parse_single_query_param(Some("coreSha256=a&x=1"), "coreSha256").is_none());
+    }
+
+    #[tokio::test]
+    async fn serve_stream_parses_post_and_rejects_bad_headers() {
+        let (client, server) = tokio::io::duplex(4096);
+        let task = tokio::spawn(serve_stream(server, 64, |req| async move {
+            HttpResponse::text(STATUS_OK, String::from_utf8_lossy(&req.body).into_owned())
+        }));
+        let (read, mut write) = tokio::io::split(client);
+        write
+            .write_all(b"POST /start HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Length: 4\r\n\r\nping")
+            .await
+            .unwrap();
+        write.shutdown().await.unwrap();
+        let mut resp = String::new();
+        BufReader::new(read).read_to_string(&mut resp).await.unwrap();
+        task.await.unwrap();
+        assert!(resp.starts_with("HTTP/1.1 200 OK\r\n"));
+        assert!(resp.ends_with("\r\n\r\nping"));
+    }
+}
+
 

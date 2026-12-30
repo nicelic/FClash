@@ -79,20 +79,12 @@ fn decode_counters(bytes: &[u8]) -> Option<[u64; 4]> {
     ])
 }
 
-fn read_i64(sys: &impl ReadableTable<&'static str, &'static [u8]>, key: &'static str) -> i64 {
-    sys.get(key)
-        .ok()
-        .flatten()
-        .and_then(|g| g.value().try_into().ok().map(i64::from_le_bytes))
-        .unwrap_or(0)
+fn decode_i64(bytes: &[u8]) -> i64 {
+    bytes.try_into().ok().map(i64::from_le_bytes).unwrap_or(0)
 }
 
-fn read_i32(sys: &impl ReadableTable<&'static str, &'static [u8]>, key: &'static str) -> i32 {
-    sys.get(key)
-        .ok()
-        .flatten()
-        .and_then(|g| g.value().try_into().ok().map(i32::from_le_bytes))
-        .unwrap_or(0)
+fn decode_i32(bytes: &[u8]) -> i32 {
+    bytes.try_into().ok().map(i32::from_le_bytes).unwrap_or(0)
 }
 
 pub fn ingest(
@@ -109,8 +101,16 @@ pub fn ingest(
     {
         let mut sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
         let mut totals = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
-        let cycle_start = read_i64(&sys, "cycle_start");
-        let reset_days = read_i32(&sys, "reset_days");
+        let cycle_start = sys
+            .get("cycle_start")
+            .ok()
+            .flatten()
+            .map_or(0, |g| decode_i64(g.value()));
+        let reset_days = sys
+            .get("reset_days")
+            .ok()
+            .flatten()
+            .map_or(0, |g| decode_i32(g.value()));
         if reset_days > 0
             && cycle_start > 0
             && now_millis.saturating_sub(cycle_start) >= i64::from(reset_days) * MILLIS_PER_DAY
@@ -169,8 +169,16 @@ pub fn query(db: &Database) -> Result<TrafficSnapshot, String> {
     let txn = db.begin_read().map_err(|e| e.to_string())?;
     let sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
     let totals = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
-    let cycle_start_millis = read_i64(&sys, "cycle_start");
-    let reset_days = read_i32(&sys, "reset_days");
+    let cycle_start_millis = sys
+        .get("cycle_start")
+        .ok()
+        .flatten()
+        .map_or(0, |g| decode_i64(g.value()));
+    let reset_days = sys
+        .get("reset_days")
+        .ok()
+        .flatten()
+        .map_or(0, |g| decode_i32(g.value()));
     let mut rows = Vec::new();
     for item in totals.iter().map_err(|e| e.to_string())? {
         let (k, v) = item.map_err(|e| e.to_string())?;
@@ -212,6 +220,7 @@ pub fn reset(db: &Database, now_millis: i64) -> Result<(), String> {
         let mut sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
         sys.insert("cycle_start", now_millis.to_le_bytes().as_slice())
             .map_err(|e| e.to_string())?;
+        drop(sys);
         let _ = txn.delete_table(TRAFFIC_TOTALS);
         let _ = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
     }

@@ -361,81 +361,59 @@ pub fn query(
     let mut records = Vec::new();
 
     match sort {
-        "countAsc" | "countDesc" => {
-            let idx = txn.open_table(IDX_COUNT).map_err(|e| e.to_string())?;
+        "countAsc" | "countDesc" | "recentAsc" | "recentDesc" => {
+            let is_count = sort.starts_with("count");
+            let desc = sort.ends_with("Desc");
+            let idx = txn
+                .open_table(if is_count { IDX_COUNT } else { IDX_RECENT })
+                .map_err(|e| e.to_string())?;
             let iter = idx
                 .range(start.as_slice()..end.as_slice())
                 .map_err(|e| e.to_string())?;
-            let mut collect = |item: Result<(redb::AccessGuard<&[u8]>, redb::AccessGuard<()>), redb::StorageError>| -> Result<(), String> {
-                let (k, _) = item.map_err(|e| e.to_string())?;
-                let bytes = k.value();
-                if bytes.len() <= 17 {
-                    return Ok(());
-                }
-                let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter) {
-                    return Ok(());
-                }
-                let ekey = entry_key(proc_id, kind, val);
-                if let Some((count, last_seen)) = entries
-                    .get(ekey.as_slice())
-                    .map_err(|e| e.to_string())?
-                    .and_then(|g| decode_entry_val(g.value()))
-                {
-                    records.push(EndpointRecord {
-                        value: val.to_string(),
-                        count,
-                        last_seen_millis: last_seen,
-                    });
-                }
-                Ok(())
-            };
-            if sort == "countDesc" {
+            let mut matched_vals = Vec::new();
+            if desc {
                 for item in iter.rev() {
-                    collect(item)?;
+                    let (k, _) = item.map_err(|e| e.to_string())?;
+                    let bytes = k.value();
+                    if bytes.len() <= 17 {
+                        continue;
+                    }
+                    let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
+                    if !lower_filter.is_empty()
+                        && !val.to_ascii_lowercase().contains(&lower_filter)
+                    {
+                        continue;
+                    }
+                    matched_vals.push(val.to_string());
                 }
             } else {
                 for item in iter {
-                    collect(item)?;
+                    let (k, _) = item.map_err(|e| e.to_string())?;
+                    let bytes = k.value();
+                    if bytes.len() <= 17 {
+                        continue;
+                    }
+                    let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
+                    if !lower_filter.is_empty()
+                        && !val.to_ascii_lowercase().contains(&lower_filter)
+                    {
+                        continue;
+                    }
+                    matched_vals.push(val.to_string());
                 }
             }
-        }
-        "recentAsc" | "recentDesc" => {
-            let idx = txn.open_table(IDX_RECENT).map_err(|e| e.to_string())?;
-            let iter = idx
-                .range(start.as_slice()..end.as_slice())
-                .map_err(|e| e.to_string())?;
-            let mut collect = |item: Result<(redb::AccessGuard<&[u8]>, redb::AccessGuard<()>), redb::StorageError>| -> Result<(), String> {
-                let (k, _) = item.map_err(|e| e.to_string())?;
-                let bytes = k.value();
-                if bytes.len() <= 17 {
-                    return Ok(());
-                }
-                let val = std::str::from_utf8(&bytes[17..]).unwrap_or("");
-                if !lower_filter.is_empty() && !val.to_ascii_lowercase().contains(&lower_filter) {
-                    return Ok(());
-                }
-                let ekey = entry_key(proc_id, kind, val);
+            for val in matched_vals {
+                let ekey = entry_key(proc_id, kind, &val);
                 if let Some((count, last_seen)) = entries
                     .get(ekey.as_slice())
                     .map_err(|e| e.to_string())?
                     .and_then(|g| decode_entry_val(g.value()))
                 {
                     records.push(EndpointRecord {
-                        value: val.to_string(),
+                        value: val,
                         count,
                         last_seen_millis: last_seen,
                     });
-                }
-                Ok(())
-            };
-            if sort == "recentDesc" {
-                for item in iter.rev() {
-                    collect(item)?;
-                }
-            } else {
-                for item in iter {
-                    collect(item)?;
                 }
             }
         }
@@ -509,6 +487,7 @@ pub fn reset_all(db: &Database) -> Result<u64, String> {
             .map_err(|e| e.to_string())?;
         sys.insert("next_proc_id", 1u64.to_le_bytes().as_slice())
             .map_err(|e| e.to_string())?;
+        drop(sys);
         let _ = txn.delete_table(PROC_BY_KEY);
         let _ = txn.delete_table(PROC_META);
         let _ = txn.delete_table(ENTRIES);
