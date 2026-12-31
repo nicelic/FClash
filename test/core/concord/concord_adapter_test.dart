@@ -639,168 +639,163 @@ void main() {
     expect(await adapter.setHostActive(true), isTrue);
   });
 
-  test(
-    'consumes watch snapshots, resubscribes on resync, handles applied, '
-    'and filters geo-ip',
-    () async {
-      final channel = _FakeChannel();
-      final rpc = ConcordRpcClient(channel);
-      final adapter = _TestConcordAdapter();
-      final recorder = _Recorder();
-      coreEventManager.addListener(recorder);
-      addTearDown(() async {
-        coreEventManager.removeListener(recorder);
-        adapter.detachClient();
-        await rpc.close();
-      });
+  test('consumes watch snapshots, resubscribes on resync, handles applied, '
+      'and filters geo-ip', () async {
+    final channel = _FakeChannel();
+    final rpc = ConcordRpcClient(channel);
+    final adapter = _TestConcordAdapter();
+    final recorder = _Recorder();
+    coreEventManager.addListener(recorder);
+    addTearDown(() async {
+      coreEventManager.removeListener(recorder);
+      adapter.detachClient();
+      await rpc.close();
+    });
 
-      var nextSub = 10;
-      var generalSeq = 1;
-      var generalPicks = <String, String>{'G1': 'N1'};
-      final subsByMethod = <String, int>{};
-      Map<String, Object?>? lastPatch;
-      channel.handler = (method, params) {
-        switch (method) {
-          case 'core.hello' || 'core.init':
-            return <String, Object?>{};
-          case 'events.watch':
-            final sub = nextSub++;
-            subsByMethod[method] = sub;
-            return {'sub': sub};
-          case 'traffic.watch':
-            final sub = nextSub++;
-            subsByMethod[method] = sub;
-            return {
-              'sub': sub,
-              'snapshot': {
-                'up': 5,
-                'down': 6,
-                'totalUp': 50,
-                'totalDown': 60,
-              },
-            };
-          case 'connection.watch':
-            final sub = nextSub++;
-            subsByMethod[method] = sub;
-            return {
-              'sub': sub,
-              'snapshot': {
-                'connections': [
-                  {
-                    'id': 9,
-                    'start': 1700000000000,
-                    'network': 'tcp',
-                    'host': 'snap.example',
-                    'upload': 12,
-                    'download': 34,
-                  },
-                ],
-              },
-            };
-          case 'route.watch':
-            final sub = nextSub++;
-            subsByMethod[method] = sub;
-            return {
-              'sub': sub,
-              'snapshot': {'epoch': 7, 'version': 11, 'running': true},
-            };
-          case 'log.watch':
-            final sub = nextSub++;
-            subsByMethod[method] = sub;
-            return {'sub': sub};
-          case 'config.general':
-            return {'seq': generalSeq, 'selections': generalPicks};
-          case 'config.patch':
-            lastPatch = params;
-            return {'seq': ++generalSeq};
-          default:
-            return <String, Object?>{};
-        }
-      };
-
-      adapter.attachClient(rpc);
-      expect(
-        await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
-        isTrue,
-      );
-      expect((await adapter.getTraffic()).up, 5);
-      expect((await adapter.getTotalTraffic())?.down, 60);
-      expect((await adapter.getConnections()).single.id, '9');
-      final routeSnap = await adapter.watchRoute(true);
-      expect(routeSnap?.coreEpoch, 7);
-      expect(routeSnap?.picksVersion, 11);
-      await adapter.startLog();
-
-      final oldEventsSub = subsByMethod['events.watch']!;
-      final oldConnSub = subsByMethod['connection.watch']!;
-      final oldLogSub = subsByMethod['log.watch']!;
-      final oldRouteSub = subsByMethod['route.watch']!;
-      channel.calls.clear();
-
-      channel.emitBatch(oldEventsSub, const [], resync: true);
-      channel.emitBatch(oldConnSub, const [], resync: true);
-      channel.emitBatch(oldLogSub, const [], resync: true);
-      channel.emitBatch(oldRouteSub, const [], resync: true);
-      await Future<void>.delayed(Duration.zero);
-
-      expect(subsByMethod['events.watch'], greaterThan(oldEventsSub));
-      expect(subsByMethod['connection.watch'], greaterThan(oldConnSub));
-      expect(subsByMethod['log.watch'], greaterThan(oldLogSub));
-      expect(subsByMethod['route.watch'], greaterThan(oldRouteSub));
-      expect(
-        channel.calls.where(
-          (c) =>
-              c['method'] == r'$/credit' &&
-              const {oldEventsSub, oldConnSub, oldLogSub, oldRouteSub}.contains(
-                (c['params'] as Map?)?['sub'],
-              ),
-        ),
-        isEmpty,
-      );
-
-      generalSeq = 5;
-      generalPicks = {'G1': 'N2'};
-      final prevRouteCount = recorder.routes.length;
-      channel.emitBatch(subsByMethod['events.watch']!, const [
-        {
-          'type': 'stateChanged',
-          'seq': 4,
-          'origin': 'controller',
-          'change': {'type': 'applied'},
-        },
-      ]);
-      await Future<void>.delayed(Duration.zero);
-      expect(recorder.routes.length, greaterThan(prevRouteCount));
-      expect(recorder.routes.last.picks['G1'], 'N2');
-
-      expect(
-        await adapter.updateConfig(
-          const UpdateParams(
-            tun: Tun(),
-            mixedPort: 7890,
-            allowLan: false,
-            findProcessMode: FindProcessMode.always,
-            mode: Mode.rule,
-            logLevel: LogLevel.info,
-            tcpConcurrent: true,
-            externalController: ExternalControllerStatus.open,
-            unifiedDelay: true,
-            geoXUrl: {
-              'geoip': 'drop1',
-              'geo-ip': 'drop2',
-              'mmdb': 'https://m',
-              'asn': 'https://a',
-              'geosite': 'https://s',
+    var nextSub = 10;
+    var generalSeq = 1;
+    var generalPicks = <String, String>{'G1': 'N1'};
+    final subsByMethod = <String, int>{};
+    Map<String, Object?>? lastPatch;
+    channel.handler = (method, params) {
+      switch (method) {
+        case 'core.hello' || 'core.init':
+          return <String, Object?>{};
+        case 'events.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return {'sub': sub};
+        case 'traffic.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return {
+            'sub': sub,
+            'snapshot': {'up': 5, 'down': 6, 'totalUp': 50, 'totalDown': 60},
+          };
+        case 'connection.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return {
+            'sub': sub,
+            'snapshot': {
+              'connections': [
+                {
+                  'id': 9,
+                  'start': 1700000000000,
+                  'network': 'tcp',
+                  'host': 'snap.example',
+                  'upload': 12,
+                  'download': 34,
+                },
+              ],
             },
-          ),
+          };
+        case 'route.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return {
+            'sub': sub,
+            'snapshot': {'epoch': 7, 'version': 11, 'running': true},
+          };
+        case 'log.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return {'sub': sub};
+        case 'config.general':
+          return {'seq': generalSeq, 'selections': generalPicks};
+        case 'config.patch':
+          lastPatch = params;
+          return {'seq': ++generalSeq};
+        default:
+          return <String, Object?>{};
+      }
+    };
+
+    adapter.attachClient(rpc);
+    expect(
+      await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      isTrue,
+    );
+    expect((await adapter.getTraffic()).up, 5);
+    expect((await adapter.getTotalTraffic())?.down, 60);
+    expect((await adapter.getConnections()).single.id, '9');
+    final routeSnap = await adapter.watchRoute(true);
+    expect(routeSnap?.coreEpoch, 7);
+    expect(routeSnap?.picksVersion, 11);
+    await adapter.startLog();
+
+    final oldEventsSub = subsByMethod['events.watch']!;
+    final oldConnSub = subsByMethod['connection.watch']!;
+    final oldLogSub = subsByMethod['log.watch']!;
+    final oldRouteSub = subsByMethod['route.watch']!;
+    channel.calls.clear();
+
+    channel.emitBatch(oldEventsSub, const [], resync: true);
+    channel.emitBatch(oldConnSub, const [], resync: true);
+    channel.emitBatch(oldLogSub, const [], resync: true);
+    channel.emitBatch(oldRouteSub, const [], resync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(subsByMethod['events.watch'], greaterThan(oldEventsSub));
+    expect(subsByMethod['connection.watch'], greaterThan(oldConnSub));
+    expect(subsByMethod['log.watch'], greaterThan(oldLogSub));
+    expect(subsByMethod['route.watch'], greaterThan(oldRouteSub));
+    expect(
+      channel.calls.where(
+        (c) =>
+            c['method'] == r'$/credit' &&
+            const {
+              oldEventsSub,
+              oldConnSub,
+              oldLogSub,
+              oldRouteSub,
+            }.contains((c['params'] as Map?)?['sub']),
+      ),
+      isEmpty,
+    );
+
+    generalSeq = 5;
+    generalPicks = {'G1': 'N2'};
+    final prevRouteCount = recorder.routes.length;
+    channel.emitBatch(subsByMethod['events.watch']!, const [
+      {
+        'type': 'stateChanged',
+        'seq': 4,
+        'origin': 'controller',
+        'change': {'type': 'applied'},
+      },
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    expect(recorder.routes.length, greaterThan(prevRouteCount));
+    expect(recorder.routes.last.picks['G1'], 'N2');
+
+    expect(
+      await adapter.updateConfig(
+        const UpdateParams(
+          tun: Tun(),
+          mixedPort: 7890,
+          allowLan: false,
+          findProcessMode: FindProcessMode.always,
+          mode: Mode.rule,
+          logLevel: LogLevel.info,
+          tcpConcurrent: true,
+          externalController: ExternalControllerStatus.open,
+          unifiedDelay: true,
+          geoXUrl: {
+            'geoip': 'drop1',
+            'geo-ip': 'drop2',
+            'mmdb': 'https://m',
+            'asn': 'https://a',
+            'geosite': 'https://s',
+          },
         ),
-        isEmpty,
-      );
-      expect(lastPatch?['geoxUrl'], {
-        'mmdb': 'https://m',
-        'asn': 'https://a',
-        'geosite': 'https://s',
-      });
-    },
-  );
+      ),
+      isEmpty,
+    );
+    expect(lastPatch?['geoxUrl'], {
+      'mmdb': 'https://m',
+      'asn': 'https://a',
+      'geosite': 'https://s',
+    });
+  });
 }

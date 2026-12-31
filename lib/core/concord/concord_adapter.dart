@@ -169,12 +169,14 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
             return;
           }
           _trafficSub = null;
-          unawaited(_ensureTrafficWatch(rpc).catchError((Object error) {
-            commonPrint.log(
-              'Concord traffic.watch resubscribe failed: $error',
-              logLevel: coreFailureLogLevel(error),
-            );
-          }));
+          unawaited(
+            _ensureTrafficWatch(rpc).catchError((Object error) {
+              commonPrint.log(
+                'Concord traffic.watch resubscribe failed: $error',
+                logLevel: coreFailureLogLevel(error),
+              );
+            }),
+          );
           return;
         }
         _streamState.applyTrafficBatch(batch.data);
@@ -234,7 +236,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
         }
         final connections = snapshot is Map ? snapshot['connections'] : null;
         _streamState.applyConnectionBatch(
-          connections is List ? [{'opened': connections}] : const [],
+          connections is List
+              ? [
+                  {'opened': connections},
+                ]
+              : const [],
           resync: true,
         );
       },

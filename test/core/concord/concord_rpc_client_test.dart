@@ -185,7 +185,9 @@ void main() {
           'sub': 11,
           'seq': 1,
           'data': [
-            {'closed': [1]},
+            {
+              'closed': [1],
+            },
           ],
         },
       });
