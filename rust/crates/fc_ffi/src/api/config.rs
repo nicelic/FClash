@@ -5,7 +5,10 @@ use fc_config::{
         AppAccessBuildRequest, AppAccessCloseTarget, AppAccessControlConfig, AppAccessMatchType,
         ConnectionProcessRef,
     },
-    common::{escape_regex_pattern, fnv1a_hex, merge_exclude_filter},
+    common::{
+        escape_regex_pattern, fnv1a_hex, is_reserved_or_derived_proxy_chain_name,
+        merge_exclude_filter,
+    },
     custom_import::{read_custom_profile_import, CustomImportAppState},
     direct_ip_version::{apply_direct_ip_version, IpVersion},
     md5::md5_hex,
@@ -19,8 +22,8 @@ use fc_config::{
     proxy_chain::{
         apply_proxy_chains_with_metadata, can_set_proxy_chain_hop_counts,
         estimate_proxy_chain_derived_proxy_count, find_proxy_chain_name_conflicts,
-        format_proxy_chain_display_name, is_reserved_or_derived_proxy_chain_name,
-        is_valid_proxy_chain_expected_status, is_valid_proxy_chain_test_url,
+        format_proxy_chain_display_name, is_valid_proxy_chain_expected_status,
+        is_valid_proxy_chain_test_url,
         normalize_config_names, reconcile_proxy_chains, validate_proxy_chain_fields, ProxyChain,
     },
     rule_fields::parse_raw_rule_fields,
