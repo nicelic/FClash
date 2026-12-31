@@ -89,26 +89,27 @@ void main() {
   test(
     'ConcordDirectLauncher writes token to stdin and stops process',
     () async {
-    if (Platform.isWindows) {
-      return;
-    }
-    final dir = Directory.systemTemp.createTempSync('concord_launcher_test_');
-    final script = File('${dir.path}/fake_concord.sh')
-      ..writeAsStringSync('#!/bin/sh\nhead -n 1 >/dev/null\nsleep 10\n');
-    await Process.run('chmod', ['+x', script.path]);
-    addTearDown(() => dir.deleteSync(recursive: true));
+      if (Platform.isWindows) {
+        return;
+      }
+      final dir = Directory.systemTemp.createTempSync('concord_launcher_test_');
+      final script = File('${dir.path}/fake_concord.sh')
+        ..writeAsStringSync('#!/bin/sh\nhead -n 1 >/dev/null\nsleep 10\n');
+      await Process.run('chmod', ['+x', script.path]);
+      addTearDown(() => dir.deleteSync(recursive: true));
 
-    String? issued;
-    final launcher = ConcordDirectLauncher(
-      corePath: script.path,
-      onTokenIssued: (token) => issued = token,
-    );
-    final lease = await launcher.start(
-      sessionId: sessionId,
-      address: 'sock-test',
-    );
-    expect(issued, hasLength(32));
-    expect(lease.pid, greaterThan(0));
-    await lease.stop(const Duration(seconds: 2));
-  });
+      String? issued;
+      final launcher = ConcordDirectLauncher(
+        corePath: script.path,
+        onTokenIssued: (token) => issued = token,
+      );
+      final lease = await launcher.start(
+        sessionId: sessionId,
+        address: 'sock-test',
+      );
+      expect(issued, hasLength(32));
+      expect(lease.pid, greaterThan(0));
+      await lease.stop(const Duration(seconds: 2));
+    },
+  );
 }

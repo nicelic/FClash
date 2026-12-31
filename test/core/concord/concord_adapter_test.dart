@@ -424,7 +424,12 @@ void main() {
     );
     expect(await adapter.validateFilters(['f1']), ['invalid filter']);
     expect(await adapter.convertProxies('/tmp/s.yaml'), hasLength(1));
-    expect(await adapter.encodeShareLinks([{'name': 'p1'}]), ['ss://abc']);
+    expect(
+      await adapter.encodeShareLinks([
+        {'name': 'p1'},
+      ]),
+      ['ss://abc'],
+    );
     expect(await adapter.decodeShareLinks(['ss://abc']), hasLength(1));
     expect((await adapter.getConfig('/tmp/c.yaml'))['rule'], ['MATCH,DIRECT']);
 
@@ -564,10 +569,20 @@ void main() {
     };
     expect(await adapter.validateConfig('/tmp/c.yaml'), isEmpty);
     expect(await adapter.decryptConfig('/tmp/c.yaml', 'k'), isEmpty);
-    expect(await adapter.validateProxies([{'name': 'a'}]), ['']);
+    expect(
+      await adapter.validateProxies([
+        {'name': 'a'},
+      ]),
+      [''],
+    );
     expect(await adapter.validateFilters(['f1']), ['']);
     expect(await adapter.convertProxies('/tmp/s.yaml'), isEmpty);
-    expect(await adapter.encodeShareLinks([{'name': 'a'}]), ['']);
+    expect(
+      await adapter.encodeShareLinks([
+        {'name': 'a'},
+      ]),
+      [''],
+    );
     expect(await adapter.decodeShareLinks(['ss://a']), [[]]);
     await expectLater(
       adapter.getConfig('/tmp/c.yaml'),
