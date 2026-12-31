@@ -1,0 +1,154 @@
+import 'package:fl_clash/core/concord/concord_stream_state.dart';
+import 'package:fl_clash/core/connection_delta.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  test('tracks traffic batches and resets cleanly', () {
+    final state = ConcordStreamState();
+
+    state.applyTrafficBatch(const []);
+    state.applyTrafficBatch(const ['invalid']);
+    state.applyTrafficBatch(const [
+      {'up': 10, 'down': 20, 'totalUp': 100, 'totalDown': 200},
+      {'up': 30, 'down': 40, 'totalUp': 130, 'totalDown': 240},
+    ]);
+
+    expect(state.currentTraffic.up, 30);
+    expect(state.currentTraffic.down, 40);
+    expect(state.totalTraffic.up, 130);
+    expect(state.totalTraffic.down, 240);
+
+    state.resetTraffic();
+    expect(state.currentTraffic.up, 0);
+    expect(state.totalTraffic.down, 0);
+  });
+
+  test('applies connection open, counter, close, and resync deltas', () {
+    final state = ConcordStreamState();
+
+    state.applyConnectionBatch(const [
+      'ignored',
+      {
+        'opened': [
+          'bad',
+          {'id': ''},
+          {
+            'id': 1,
+            'start': 1700000000000,
+            'network': 'tcp',
+            'sourceIp': '127.0.0.1',
+            'sourcePort': 50000,
+            'destinationIp': '1.1.1.1',
+            'destinationPort': 443,
+            'host': 'example.com',
+            'dnsMode': 'fake-ip',
+            'process': 'curl',
+            'processPath': '/usr/bin/curl',
+            'uid': 1000,
+            'upload': 10,
+            'download': 20,
+            'chains': ['DIRECT'],
+            'rule': 'MATCH',
+            'rulePayload': '',
+            'sourceAsn': 'AS1',
+            'destinationAsn': 'AS2',
+          },
+          {
+            'id': 2,
+            'start': 1700000001000,
+            'network': 'udp',
+            'sourceIp': '127.0.0.1',
+            'sourcePort': 50001,
+            'destinationIp': '8.8.8.8',
+            'destinationPort': 53,
+            'dnsMode': 'normal',
+            'process': 'app',
+            'upload': 5,
+            'download': 6,
+            'chains': ['ProxyNode'],
+          },
+          {
+            'id': 3,
+            'start': 1700000002000,
+            'network': 'tcp',
+            'sourceIp': '127.0.0.1',
+            'sourcePort': 50002,
+            'destinationPort': 80,
+            'dnsMode': 'redir-host',
+            'uid': 42,
+            'chains': <String>[],
+          },
+          {
+            'id': 4,
+            'start': 1700000003000,
+            'network': 'tcp',
+            'sourceIp': '127.0.0.1',
+            'sourcePort': 50003,
+            'destinationPort': 80,
+            'dnsMode': 'hosts',
+          },
+        ],
+      },
+    ]);
+
+    expect(state.connectionCount, 4);
+    final first = state.connections.firstWhere((c) => c.id == '1');
+    expect(first.metadata.host, 'example.com');
+    expect(first.metadata.dnsMode, DnsMode.fakeIp);
+    expect(first.metadata.sourceIPASN, 'AS1');
+    expect(first.metadata.destinationIPASN, 'AS2');
+
+    final release = state.buildDelta(
+      const ConnectionsDeltaRequest(sessionId: 's', release: true),
+    );
+    expect(release.total, 4);
+    expect(release.added, isEmpty);
+
+    final full = state.buildDelta(
+      const ConnectionsDeltaRequest(sessionId: 's', full: true),
+    );
+    expect(full.full, isTrue);
+    expect(full.added, hasLength(4));
+
+    state.applyConnectionBatch(const [
+      {
+        'counters': [
+          'bad',
+          {'id': '999', 'upload': 1, 'download': 1},
+          {'id': 1, 'upload': 35, 'download': 70},
+        ],
+        'closed': ['', 2],
+      },
+    ]);
+
+    expect(state.connectionCount, 3);
+    final delta = state.buildDelta(
+      ConnectionsDeltaRequest(sessionId: 's', epoch: full.epoch),
+    );
+    expect(delta.full, isFalse);
+    expect(delta.updates, hasLength(1));
+    expect(delta.updates.single.upload, 35);
+    expect(delta.updates.single.download, 70);
+    expect(delta.closed, ['2']);
+
+    state.applyConnectionBatch(const [
+      {
+        'opened': [
+          {'id': 10, 'start': 1700000004000, 'network': 'tcp'},
+        ],
+      },
+    ], resync: true);
+    expect(state.connectionCount, 1);
+
+    final afterResync = state.buildDelta(
+      ConnectionsDeltaRequest(sessionId: 's', epoch: full.epoch),
+    );
+    expect(afterResync.full, isTrue);
+    expect(afterResync.added.single.id, '10');
+
+    state.resetAll();
+    expect(state.connectionCount, 0);
+    expect(state.connections, isEmpty);
+  });
+}

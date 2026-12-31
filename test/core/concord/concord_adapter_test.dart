@@ -1,0 +1,602 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fl_clash/common/path.dart';
+import 'package:fl_clash/core/concord/concord_adapter.dart';
+import 'package:fl_clash/core/concord/concord_rpc_client.dart';
+import 'package:fl_clash/core/connection_delta.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/core/method.dart';
+import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+final class _FakeChannel implements ConcordFrameChannel {
+  final _frames = StreamController<Uint8List>.broadcast();
+  final _disconnects = StreamController<Object?>.broadcast();
+  final List<Map<String, Object?>> calls = [];
+  Object? Function(String method, Map<String, Object?> params)? handler;
+
+  @override
+  Stream<Uint8List> get frames => _frames.stream;
+
+  @override
+  Stream<Object?> get disconnects => _disconnects.stream;
+
+  @override
+  void send(Uint8List frame) {
+    final msg = jsonDecode(utf8.decode(frame)) as Map<String, Object?>;
+    calls.add(msg);
+    final id = msg['id'];
+    if (id == null) {
+      return;
+    }
+    final method = msg['method']?.toString() ?? '';
+    final params = (msg['params'] as Map?)?.cast<String, Object?>() ?? const {};
+    try {
+      final result = handler?.call(method, params);
+      deliver({'jsonrpc': '2.0', 'id': id, 'result': result});
+    } on CoreMethodException catch (error) {
+      deliver({
+        'jsonrpc': '2.0',
+        'id': id,
+        'error': {
+          'code': -32000,
+          'message': error.message,
+          'data': {'kind': error.code},
+        },
+      });
+    }
+  }
+
+  void deliver(Map<String, Object?> payload) {
+    _frames.add(Uint8List.fromList(utf8.encode(jsonEncode(payload))));
+  }
+
+  void emitBatch(int sub, List<Object?> data, {bool resync = false}) {
+    deliver({
+      'jsonrpc': '2.0',
+      'method': r'$/event',
+      'params': {'sub': sub, 'seq': 1, 'data': data, 'resync': resync},
+    });
+  }
+
+  @override
+  Future<void> close() async {
+    await _frames.close();
+    await _disconnects.close();
+  }
+}
+
+final class _TestConcordAdapter extends ConcordCoreAdapter {
+  @override
+  Future<CoreLifecycleResult> start() async => const CoreLifecycleResult(
+    revision: 1,
+    outcome: CoreLifecycleOutcome.applied,
+  );
+
+  @override
+  Future<CoreLifecycleResult> restart() => start();
+
+  @override
+  Future<CoreLifecycleResult> stop() => start();
+
+  @override
+  Future<CoreLifecycleResult> close() => start();
+}
+
+final class _Recorder with CoreEventListener {
+  final List<Log> logs = [];
+  final List<Delay> delays = [];
+  final List<String> loaded = [];
+  final List<String> loops = [];
+  final List<String> geoEvents = [];
+  final List<RouteSnapshot> routes = [];
+
+  @override
+  void onLog(Log log) => logs.add(log);
+
+  @override
+  void onDelay(Delay delay) => delays.add(delay);
+
+  @override
+  void onLoaded(String providerName) => loaded.add(providerName);
+
+  @override
+  void onDialerLoop(String proxyName) => loops.add(proxyName);
+
+  @override
+  void onGeoUpdate(
+    String geoType,
+    bool updating,
+    bool skipped,
+    String? error,
+  ) => geoEvents.add('$geoType:$updating:$skipped:${error ?? ''}');
+
+  @override
+  void onRouteChanged(RouteSnapshot snapshot) => routes.add(snapshot);
+}
+
+void main() {
+  late Directory tempDir;
+
+  setUpAll(() {
+    tempDir = Directory.systemTemp.createTempSync('concord_adapter_test_');
+    AppPath.supportDirectory = () async => tempDir;
+    AppPath.temporaryDirectory = () async => tempDir;
+    AppPath.cacheDirectory = () async => tempDir;
+    AppPath.downloadDirectory = () async => tempDir;
+  });
+
+  tearDownAll(() {
+    tempDir.deleteSync(recursive: true);
+  });
+
+  test('init, streams, events, and all RPC adapter methods', () async {
+    final channel = _FakeChannel();
+    final rpc = ConcordRpcClient(channel);
+    final adapter = _TestConcordAdapter()..attachClient(rpc);
+    final recorder = _Recorder();
+    coreEventManager.addListener(recorder);
+    addTearDown(() async {
+      coreEventManager.removeListener(recorder);
+      adapter.detachClient();
+      await rpc.close();
+    });
+
+    var failNext = false;
+    channel.handler = (method, params) {
+      if (failNext) {
+        failNext = false;
+        throw const CoreMethodException(code: 'failed', message: 'boom');
+      }
+      return switch (method) {
+        'core.hello' => {'ok': true},
+        'core.init' => {'ok': true},
+        'core.releaseMemory' => {'ok': true},
+        'events.watch' => {'sub': 1},
+        'traffic.watch' => {'sub': 2},
+        'connection.watch' => {'sub': 3},
+        'log.watch' => {'sub': 4},
+        'route.watch' => {'sub': 5},
+        'config.general' => {
+          'seq': 1,
+          'fellBack': false,
+          'selections': {'G1': 'N1'},
+        },
+        'config.validate' => {
+          'issues': [
+            {'message': 'bad rule'},
+          ],
+        },
+        'config.decrypt' => {'text': 'decrypted'},
+        'validate.proxies' => {
+          'issues': [
+            {'index': 1, 'message': 'invalid proxy'},
+          ],
+        },
+        'validate.filters' => {
+          'issues': [
+            {'index': 0, 'message': 'invalid filter'},
+          ],
+        },
+        'convert.subscription' => {
+          'proxies': [
+            {'name': 'p1', 'type': 'ss'},
+          ],
+        },
+        'convert.encodeLinks' => {
+          'links': ['ss://abc'],
+        },
+        'convert.decodeLinks' => {
+          'results': [
+            [
+              {'name': 'p1'},
+            ],
+          ],
+        },
+        'profile.inspect' => {
+          'config': {
+            'rules': ['MATCH,DIRECT'],
+          },
+        },
+        'config.apply' => {
+          'warnings': [
+            {'level': 'warning', 'message': 'minor'},
+          ],
+        },
+        'config.patch' => {'ok': true},
+        'proxy.groups' => {
+          'order': ['G1'],
+          'groups': [
+            {
+              'name': 'G1',
+              'type': 'Selector',
+              'now': 'N1',
+              'all': ['N1'],
+              'expectedStatus': '200',
+              'fixed': 'N1',
+              'hidden': false,
+              'icon': '',
+            },
+          ],
+          'nodes': [
+            {'name': 'N1', 'type': 'ss', 'provider': 'sub1'},
+          ],
+        },
+        'proxy.states' => {
+          'proxies': [
+            {
+              'name': 'N1',
+              'udp': true,
+              'alive': true,
+              'history': <Object?>[],
+              'extra': [
+                {'url': 'https://example.com', 'alive': true, 'history': []},
+              ],
+            },
+          ],
+        },
+        'proxy.select' => {'seq': 5, 'changed': true},
+        'engine.start' || 'engine.stop' => {'ok': true},
+        'provider.list' => {
+          'providers': [
+            {
+              'name': 'sub1',
+              'type': 'Proxy',
+              'path': '/tmp/sub1.yaml',
+              'count': 2,
+              'vehicleType': 'HTTP',
+              'updatedAt': 1700000000000,
+              'subscriptionInfo': {
+                'upload': 1,
+                'download': 2,
+                'total': 10,
+                'expire': 99,
+              },
+            },
+          ],
+        },
+        'provider.get' => {
+          'name': 'sub1',
+          'type': 'Proxy',
+          'count': 2,
+          'vehicleType': 'HTTP',
+          'updatedAt': 1700000000000,
+        },
+        'geo.update' ||
+        'provider.sideLoad' ||
+        'provider.update' => {'ok': true},
+        'ruleSet.dump' => {'text': 'payload: []'},
+        'ruleSet.compile' => {'behavior': 'domain', 'format': 'mrs'},
+        'delay.test' => {
+          'name': 'N1',
+          'url': 'https://example.com',
+          'value': 88,
+        },
+        'probe.outboundIp' => {
+          'url': 'https://ip.example',
+          'body': '1.2.3.4',
+          'delay': 55,
+          'chains': ['N1'],
+          'epoch': 2,
+          'version': 3,
+        },
+        'probe.services' => {
+          'items': [
+            {
+              'name': 'yt',
+              'status': 'ok',
+              'region': 'US',
+              'delay': 60,
+              'chains': ['N1'],
+              'checkedAt': 10,
+              'epoch': 2,
+              'version': 3,
+            },
+          ],
+        },
+        'core.stats' => {
+          'rss': 1000,
+          'process': {'nativeHeapInUseBytes': 400},
+          'sharedIdleBytes': 100,
+        },
+        'traffic.reset' ||
+        'debug.crash' ||
+        'connection.close' ||
+        'network.reset' ||
+        'profile.clearEffect' => {'ok': true},
+        _ => const <String, Object?>{},
+      };
+    };
+
+    expect(await adapter.isInit, isFalse);
+    expect(
+      await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      isTrue,
+    );
+    expect(await adapter.isInit, isTrue);
+
+    await adapter.startLog();
+    await adapter.watchRoute(true);
+    channel.emitBatch(1, [
+      {'type': 'delay', 'name': 'N1', 'url': 'https://t', 'value': 42},
+      {'type': 'delay', 'name': 'N2', 'url': 'https://t', 'value': 0},
+      {'type': 'dialerLoop', 'name': 'N1'},
+      {
+        'type': 'resourceUpdate',
+        'kind': 'geo',
+        'name': 'MMDB',
+        'phase': 'updating',
+      },
+      {
+        'type': 'resourceUpdate',
+        'kind': 'geo',
+        'name': 'MMDB',
+        'phase': 'unchanged',
+      },
+      {
+        'type': 'resourceUpdate',
+        'kind': 'geo',
+        'name': 'ASN',
+        'phase': 'failed',
+        'error': 'net',
+      },
+      {
+        'type': 'resourceUpdate',
+        'kind': 'proxyProvider',
+        'name': 'sub1',
+        'phase': 'updated',
+      },
+      {
+        'type': 'resourceUpdate',
+        'kind': 'ruleProvider',
+        'name': 'rp1',
+        'phase': 'failed',
+        'error': 'bad',
+      },
+      {
+        'type': 'stateChanged',
+        'seq': 1,
+        'change': {'type': 'selected', 'group': 'G1', 'proxy': 'OLD'},
+      },
+      {
+        'type': 'stateChanged',
+        'seq': 2,
+        'change': {'type': 'selected', 'group': 'G1', 'proxy': 'N2'},
+      },
+      {
+        'type': 'stateChanged',
+        'seq': 3,
+        'change': {
+          'type': 'general',
+          'fellBack': true,
+          'selections': {'BAD': 'X'},
+        },
+      },
+      {
+        'type': 'stateChanged',
+        'seq': 4,
+        'change': {
+          'type': 'general',
+          'fellBack': false,
+          'selections': {'G1': 'N3'},
+        },
+      },
+    ]);
+    channel.emitBatch(2, [
+      {'up': 11, 'down': 22, 'totalUp': 111, 'totalDown': 222},
+    ]);
+    channel.emitBatch(3, [
+      {
+        'opened': [
+          {'id': 77, 'start': 1700000000000, 'network': 'tcp'},
+        ],
+      },
+    ]);
+    channel.emitBatch(4, [
+      {'level': 'info', 'text': 'hello'},
+    ]);
+    channel.emitBatch(5, [
+      {'epoch': 9, 'version': 12},
+    ]);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(recorder.delays, hasLength(2));
+    expect(recorder.loops, ['N1']);
+    expect(recorder.geoEvents, hasLength(3));
+    expect(recorder.loaded, ['sub1']);
+    expect(recorder.logs.single.payload, 'hello');
+    expect(recorder.routes.single.picks['G1'], 'N3');
+
+    expect(await adapter.forceGc(), isTrue);
+    expect(await adapter.validateConfig('/tmp/c.yaml'), 'bad rule');
+    expect(await adapter.decryptConfig('/tmp/c.yaml', 'k'), 'decrypted');
+    expect(
+      await adapter.validateProxies([
+        {'name': 'a'},
+        {'name': 'b'},
+      ]),
+      ['', 'invalid proxy'],
+    );
+    expect(await adapter.validateFilters(['f1']), ['invalid filter']);
+    expect(await adapter.convertProxies('/tmp/s.yaml'), hasLength(1));
+    expect(await adapter.encodeShareLinks([{'name': 'p1'}]), ['ss://abc']);
+    expect(await adapter.decodeShareLinks(['ss://abc']), hasLength(1));
+    expect((await adapter.getConfig('/tmp/c.yaml'))['rule'], ['MATCH,DIRECT']);
+
+    expect(
+      await adapter.setupConfig(
+        const SetupParams(selectedMap: {'G1': 'N1'}, testUrl: 'https://t'),
+      ),
+      isEmpty,
+    );
+    const updateBase = UpdateParams(
+      tun: Tun(mtu: 1400),
+      mixedPort: 7890,
+      allowLan: false,
+      findProcessMode: FindProcessMode.always,
+      mode: Mode.rule,
+      logLevel: LogLevel.info,
+      tcpConcurrent: true,
+      externalController: ExternalControllerStatus.open,
+      unifiedDelay: true,
+      geoXUrl: {'geoip': 'skip', 'mmdb': 'https://m'},
+    );
+    expect(await adapter.updateConfig(updateBase), isEmpty);
+    expect(
+      await adapter.updateConfig(
+        updateBase.copyWith(interfaceName: 'eth0', tun: const Tun(mtu: 1500)),
+      ),
+      isEmpty,
+    );
+
+    final proxies = await adapter.getProxies();
+    expect(proxies.all, ['G1']);
+    expect(proxies.proxies['G1'], isNotNull);
+    expect(proxies.proxies['N1'], isNotNull);
+    expect(
+      (await adapter.changeProxy(
+        const ChangeProxyParams(groupName: 'G1', proxyName: 'N1'),
+      )).changed,
+      isTrue,
+    );
+    expect(await adapter.startListener(), isTrue);
+    expect(await adapter.stopListener(), isTrue);
+    expect(await adapter.getExternalProviders(), hasLength(1));
+    expect((await adapter.getExternalProvider('sub1'))?.name, 'sub1');
+    expect(await adapter.updateGeoData('GEOIP'), isEmpty);
+    expect(await adapter.updateGeoData('MMDB'), isEmpty);
+    expect(
+      await adapter.sideLoadExternalProvider(providerName: 's', data: 'd'),
+      isEmpty,
+    );
+    expect(await adapter.updateExternalProvider('s'), isEmpty);
+    expect(await adapter.dumpRuleSet('/tmp/r.yaml'), 'payload: []');
+    final compiled = await adapter.compileRuleSet('r', url: 'https://u');
+    expect(compiled.behavior, RuleProviderBehavior.domain);
+    expect(compiled.format, RuleProviderFormat.mrs);
+    expect((await adapter.asyncTestDelay('https://t', 'N1'))?.value, 88);
+    await expectLater(
+      adapter.probe(const ProbeParams(url: 'https://t', timeout: 1000)),
+      throwsA(isA<CoreMethodException>()),
+    );
+    await expectLater(
+      adapter.invokeMethod<void>(method: CoreMethod.getVersion),
+      throwsA(isA<CoreMethodException>()),
+    );
+    expect(
+      (await adapter.outboundIp(
+        const OutboundIpParams(timeout: 1000, urls: ['https://ip']),
+      ))?.body,
+      '1.2.3.4',
+    );
+    expect(
+      await adapter.serviceCheck(
+        const ServiceCheckParams(timeout: 1000, names: ['yt']),
+      ),
+      hasLength(1),
+    );
+    final mem = await adapter.getMemoryStats();
+    expect(mem?.rss, 1000);
+    expect(mem?.heapInuse, 400);
+    expect((await adapter.getTraffic()).up, 11);
+    expect((await adapter.getTotalTraffic())?.down, 222);
+    await adapter.resetTraffic();
+    expect((await adapter.getConnections()), hasLength(1));
+    expect(await adapter.getConnectionCount(), 1);
+    expect(
+      (await adapter.getConnectionsDelta(
+        const ConnectionsDeltaRequest(sessionId: 's', full: true),
+      ))?.added,
+      hasLength(1),
+    );
+    expect(await adapter.closeConnection('bad'), isFalse);
+    expect(await adapter.closeConnection('77'), isTrue);
+    expect(await adapter.closeConnections(), isTrue);
+    expect(await adapter.resetConnections(), isTrue);
+    expect(await adapter.setHostActive(false), isFalse);
+    expect(await adapter.clearEffect(1), isEmpty);
+    expect(await adapter.crash(), isTrue);
+    await adapter.watchRoute(false);
+    adapter.stopLog();
+
+    failNext = true;
+    expect(await adapter.updateGeoData('MMDB'), 'boom');
+    failNext = true;
+    expect(await adapter.updateExternalProvider('s'), 'boom');
+    failNext = true;
+    expect(
+      await adapter.sideLoadExternalProvider(providerName: 's', data: 'd'),
+      'boom',
+    );
+    failNext = true;
+    expect(await adapter.clearEffect(1), 'boom');
+    failNext = true;
+    expect(
+      await adapter.setupConfig(
+        const SetupParams(selectedMap: {}, testUrl: ''),
+      ),
+      'boom',
+    );
+    failNext = true;
+    expect(await adapter.updateConfig(updateBase), 'boom');
+
+    channel.handler = (method, params) => switch (method) {
+      'config.validate' => {'issues': <Object?>[]},
+      'config.decrypt' || 'ruleSet.dump' => <String, Object?>{},
+      'validate.proxies' || 'validate.filters' => {'issues': <Object?>[]},
+      'convert.subscription' ||
+      'convert.encodeLinks' ||
+      'convert.decodeLinks' ||
+      'proxy.groups' ||
+      'provider.list' ||
+      'probe.services' => <String, Object?>{},
+      'profile.inspect' => <String, Object?>{},
+      'provider.get' ||
+      'delay.test' ||
+      'probe.outboundIp' ||
+      'core.stats' => null,
+      _ => <String, Object?>{},
+    };
+    expect(await adapter.validateConfig('/tmp/c.yaml'), isEmpty);
+    expect(await adapter.decryptConfig('/tmp/c.yaml', 'k'), isEmpty);
+    expect(await adapter.validateProxies([{'name': 'a'}]), ['']);
+    expect(await adapter.validateFilters(['f1']), ['']);
+    expect(await adapter.convertProxies('/tmp/s.yaml'), isEmpty);
+    expect(await adapter.encodeShareLinks([{'name': 'a'}]), ['']);
+    expect(await adapter.decodeShareLinks(['ss://a']), [[]]);
+    await expectLater(
+      adapter.getConfig('/tmp/c.yaml'),
+      throwsA(isA<CoreMethodException>()),
+    );
+    expect((await adapter.getProxies()).all, isEmpty);
+    expect(await adapter.getExternalProviders(), isEmpty);
+    expect(await adapter.getExternalProvider('x'), isNull);
+    expect(await adapter.dumpRuleSet('/tmp/r.yaml'), isEmpty);
+    expect(await adapter.asyncTestDelay('https://t', 'N1'), isNull);
+    expect(
+      await adapter.outboundIp(const OutboundIpParams(timeout: 1000)),
+      isNull,
+    );
+    expect(
+      await adapter.serviceCheck(const ServiceCheckParams(timeout: 1000)),
+      isEmpty,
+    );
+    expect(await adapter.getMemoryStats(), isNull);
+
+    channel.emitBatch(1, const [
+      {'type': 'dialerLoop', 'name': ''},
+      {'type': 'stateChanged', 'seq': 99, 'change': 'bad'},
+    ], resync: true);
+    await Future<void>.delayed(Duration.zero);
+
+    adapter.detachClient();
+    await adapter.resetTraffic();
+    await adapter.startLog();
+    expect(await adapter.setHostActive(true), isTrue);
+  });
+}
