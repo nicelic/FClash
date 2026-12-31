@@ -857,11 +857,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
     final geoxUrl = <String, String>{
       for (final entry in updateParams.geoXUrl.entries)
-        if (const {
-          'mmdb',
-          'asn',
-          'geosite',
-        }.contains(entry.key.toLowerCase()))
+        if (const {'mmdb', 'asn', 'geosite'}.contains(entry.key.toLowerCase()))
           entry.key.toLowerCase(): entry.value,
     };
 

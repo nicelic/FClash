@@ -821,101 +821,101 @@ void main() {
     );
   });
 
-  test(
-    'init resets isInit on stream failure and updateConfig keeps '
-    'last applied on error',
-    () async {
-      final channel = _FakeChannel();
-      final rpc = ConcordRpcClient(channel);
-      final adapter = _TestConcordAdapter()..attachClient(rpc);
-      addTearDown(() async {
-        adapter.detachClient();
-        await rpc.close();
-      });
+  test('init resets isInit on stream failure and updateConfig keeps '
+      'last applied on error', () async {
+    final channel = _FakeChannel();
+    final rpc = ConcordRpcClient(channel);
+    final adapter = _TestConcordAdapter()..attachClient(rpc);
+    addTearDown(() async {
+      adapter.detachClient();
+      await rpc.close();
+    });
 
-      channel.handler = (method, params) {
-        if (method == 'events.watch') {
-          throw const CoreMethodException(
-            code: 'internal',
-            message: 'watch failed',
-          );
-        }
-        return const <String, Object?>{};
-      };
-      await expectLater(
-        adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
-        throwsA(isA<CoreMethodException>()),
-      );
-      expect(await adapter.isInit, isFalse);
+    channel.handler = (method, params) {
+      if (method == 'events.watch') {
+        throw const CoreMethodException(
+          code: 'internal',
+          message: 'watch failed',
+        );
+      }
+      return const <String, Object?>{};
+    };
+    await expectLater(
+      adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      throwsA(isA<CoreMethodException>()),
+    );
+    expect(await adapter.isInit, isFalse);
 
-      var nextSub = 1;
-      var failPatch = false;
-      var applyCount = 0;
-      String? statsView;
-      Map<String, Object?>? lastPatch;
-      channel.handler = (method, params) {
-        switch (method) {
-          case 'events.watch':
-          case 'traffic.watch':
-          case 'connection.watch':
-            return {'sub': nextSub++};
-          case 'core.stats':
-            statsView = params['view']?.toString();
-            return {'rss': 500, 'process': {'nativeHeapInUseBytes': 200}};
-          case 'config.patch':
-            if (failPatch) {
-              throw const CoreMethodException(
-                code: 'rejected',
-                message: 'patch denied',
-              );
-            }
-            lastPatch = params;
-            return {'seq': 2};
-          case 'config.apply':
-            applyCount++;
-            return const <String, Object?>{};
-          default:
-            return const <String, Object?>{};
-        }
-      };
+    var nextSub = 1;
+    var failPatch = false;
+    var applyCount = 0;
+    String? statsView;
+    Map<String, Object?>? lastPatch;
+    channel.handler = (method, params) {
+      switch (method) {
+        case 'events.watch':
+        case 'traffic.watch':
+        case 'connection.watch':
+          return {'sub': nextSub++};
+        case 'core.stats':
+          statsView = params['view']?.toString();
+          return {
+            'rss': 500,
+            'process': {'nativeHeapInUseBytes': 200},
+          };
+        case 'config.patch':
+          if (failPatch) {
+            throw const CoreMethodException(
+              code: 'rejected',
+              message: 'patch denied',
+            );
+          }
+          lastPatch = params;
+          return {'seq': 2};
+        case 'config.apply':
+          applyCount++;
+          return const <String, Object?>{};
+        default:
+          return const <String, Object?>{};
+      }
+    };
 
-      expect(
-        await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
-        isTrue,
-      );
-      final mem = await adapter.getMemoryStats();
-      expect(statsView, 'detail');
-      expect(mem?.heapInuse, 200);
+    expect(
+      await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      isTrue,
+    );
+    final mem = await adapter.getMemoryStats();
+    expect(statsView, 'detail');
+    expect(mem?.heapInuse, 200);
 
-      const base = UpdateParams(
-        tun: Tun(),
-        mixedPort: 7890,
-        allowLan: false,
-        findProcessMode: FindProcessMode.always,
-        mode: Mode.rule,
-        logLevel: LogLevel.info,
-        tcpConcurrent: true,
-        externalController: ExternalControllerStatus.open,
-        unifiedDelay: true,
-        geoXUrl: {'MMDB': 'https://m', 'GEOIP': 'drop'},
-      );
-      expect(await adapter.updateConfig(base), isEmpty);
-      expect(lastPatch?['geoxUrl'], {'mmdb': 'https://m'});
-      expect(applyCount, 0);
+    const base = UpdateParams(
+      tun: Tun(),
+      mixedPort: 7890,
+      allowLan: false,
+      findProcessMode: FindProcessMode.always,
+      mode: Mode.rule,
+      logLevel: LogLevel.info,
+      tcpConcurrent: true,
+      externalController: ExternalControllerStatus.open,
+      unifiedDelay: true,
+      geoXUrl: {'MMDB': 'https://m', 'GEOIP': 'drop'},
+    );
+    expect(await adapter.updateConfig(base), isEmpty);
+    expect(lastPatch?['geoxUrl'], {'mmdb': 'https://m'});
+    expect(applyCount, 0);
 
-      failPatch = true;
-      expect(
-        await adapter.updateConfig(base.copyWith(interfaceName: 'eth0')),
-        'patch denied',
-      );
-      expect(applyCount, 0);
+    failPatch = true;
+    expect(
+      await adapter.updateConfig(base.copyWith(interfaceName: 'eth0')),
+      'patch denied',
+    );
+    expect(applyCount, 0);
 
-      failPatch = false;
-      expect(
-        await adapter.updateConfig(base.copyWith(interfaceName: 'eth0')),
-        isEmpty,
-      );
-      expect(applyCount, 1);
-    },
-  );
+    failPatch = false;
+    expect(
+      await adapter.updateConfig(base.copyWith(interfaceName: 'eth0')),
+      isEmpty,
+    );
+    expect(applyCount, 1);
+  });
 }
