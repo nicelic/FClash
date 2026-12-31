@@ -228,8 +228,8 @@ echo "Using Concord NDK: ${ANDROID_NDK_HOME} (clang=$(command -v clang || echo m
 rm -rf android/core/src/main/jniLibs
 
 for spec in \
-  'aarch64-linux-android:arm64-v8a:aarch64-linux-android' \
   'armv7-linux-androideabi:armeabi-v7a:armv7a-linux-androideabi' \
+  'aarch64-linux-android:arm64-v8a:aarch64-linux-android' \
   'x86_64-linux-android:x86_64:x86_64-linux-android'; do
   IFS=':' read -r triple abi clang_prefix <<< "${spec}"
   clang="${host}bin/${clang_prefix}${api}-clang"
@@ -291,10 +291,20 @@ EOF
       echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME}" >&2
       echo "clang=$(command -v clang || echo missing)" >&2
       env | grep -iE '^(LIBCLANG|CLANG|BINDGEN|ANDROID_NDK|NDK)' | sort >&2 || true
+      clang --version >&2 || true
+      cmake --version >&2 || true
+      rustc +"${CONCORD_RUST_VERSION}" --version >&2 || true
+      find /usr/lib -maxdepth 3 -name 'libclang*.so*' 2>/dev/null | head -n 30 >&2 || true
       find "target/${triple}/release/build" -path '*boring-sys*/out/bindings.rs' -type f 2>/dev/null | while IFS= read -r bf; do
         echo "=== ${bf} ($(wc -l < "${bf}") lines) ===" >&2
-        head -n 30 "${bf}" >&2 || true
+        nl -ba "${bf}" >&2 || true
+        echo "=== end ${bf} ===" >&2
+        err_h="$(dirname "${bf}")/boringssl/include/openssl/err.h"
+        ls -la "${err_h}" >&2 || true
       done
+      echo "=== Re-run boring-sys with RUST_LOG=bindgen=warn -vv ===" >&2
+      cargo +"${CONCORD_RUST_VERSION}" clean -p boring-sys --target "${triple}" >&2 || true
+      RUST_LOG=bindgen=warn cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p boring-sys -vv 2>&1 | tail -n 200 >&2 || true
       exit 1
     fi
   )
