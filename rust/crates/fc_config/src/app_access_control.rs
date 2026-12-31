@@ -1,3 +1,4 @@
+use crate::common::escape_regex_pattern;
 use crate::rule_fields::parse_raw_rule_fields;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
@@ -1791,20 +1792,6 @@ fn has_balanced_parens(value: &str) -> bool {
         }
     }
     depth == 0
-}
-
-fn escape_regex_pattern(input: &str) -> String {
-    let mut out = String::with_capacity(input.len() + 8);
-    for ch in input.chars() {
-        if matches!(
-            ch,
-            '.' | '*' | '+' | '?' | '^' | '$' | '{' | '}' | '(' | ')' | '|' | '[' | ']' | '\\'
-        ) {
-            out.push('\\');
-        }
-        out.push(ch);
-    }
-    out
 }
 
 fn build_process_matcher_top_level(rule: &AppAccessRule, target: &str) -> String {

@@ -1,5 +1,6 @@
 use crate::common::{
-    is_reserved_or_derived_proxy_chain_name, merge_exclude_filter, PROXY_CHAIN_RESERVED_NAMES,
+    escape_regex_pattern, is_reserved_or_derived_proxy_chain_name, merge_exclude_filter,
+    PROXY_CHAIN_RESERVED_NAMES,
 };
 use crate::rule_fields::parse_raw_rule_fields;
 use regex::{Regex, RegexBuilder};
@@ -330,7 +331,7 @@ pub fn apply_direct_ip_version(
         .collect();
 
     let outbound_name = allocate_direct_outbound_name(base_name, root);
-    let exclude_pattern = format!("^{}$", regex::escape(&outbound_name));
+    let exclude_pattern = format!("^{}$", escape_regex_pattern(&outbound_name));
     let mut rewritten_groups = HashSet::new();
 
     if let Some(groups) = root.get_mut("proxy-groups").and_then(Value::as_array_mut) {

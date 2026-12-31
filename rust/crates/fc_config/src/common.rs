@@ -48,6 +48,21 @@ pub fn is_private_ipv4(ip: IpAddr) -> bool {
     PRIVATE_CIDRS.iter().any(|cidr| ip_in_cidr(ip, cidr))
 }
 
+/// Escapes regex metacharacters identically to Dart's `RegExp.escape` (leaves `-` unescaped).
+pub fn escape_regex_pattern(input: &str) -> String {
+    let mut out = String::with_capacity(input.len() + 8);
+    for ch in input.chars() {
+        if matches!(
+            ch,
+            '.' | '*' | '+' | '?' | '^' | '$' | '{' | '}' | '(' | ')' | '|' | '[' | ']' | '\\'
+        ) {
+            out.push('\\');
+        }
+        out.push(ch);
+    }
+    out
+}
+
 pub fn merge_exclude_filter(existing: Option<&str>, addition: &str) -> String {
     let trimmed_add = addition.trim();
     let trimmed_existing = existing.map(str::trim).unwrap_or("");
