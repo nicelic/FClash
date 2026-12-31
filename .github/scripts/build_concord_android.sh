@@ -198,6 +198,33 @@ print(f'ELF OK: {path} ({expected_machine})')
 PY
 }
 
+if [[ -n "${CONCORD_NDK_VERSION:-}" ]]; then
+  ndk_rev="$(sed -nE 's/^Pkg\.Revision[[:space:]]*=[[:space:]]*([^[:space:]]+).*$/\1/p' "${ANDROID_NDK_HOME}/source.properties" | head -n 1 | tr -d '\r')"
+  if [[ "${ndk_rev}" != "${CONCORD_NDK_VERSION}" ]]; then
+    echo "::error::Concord NDK revision mismatch: expected ${CONCORD_NDK_VERSION}, got ${ndk_rev:-missing} (${ANDROID_NDK_HOME})" >&2
+    exit 1
+  fi
+fi
+export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
+clean_path="$(python3 - "${PATH}" "${ANDROID_NDK_HOME}" <<'PY'
+import os
+import sys
+
+path_val, want_ndk = sys.argv[1], os.path.realpath(sys.argv[2]).replace('\\', '/')
+kept = []
+for entry in path_val.split(':'):
+    if not entry:
+        continue
+    real = (os.path.realpath(entry) if os.path.exists(entry) else entry).replace('\\', '/')
+    if ('/ndk/' in real or real.endswith('/ndk')) and not (real == want_ndk or real.startswith(want_ndk + '/')):
+        continue
+    kept.append(entry)
+print(':'.join(kept))
+PY
+)"
+export PATH="${clean_path}"
+echo "Using Concord NDK: ${ANDROID_NDK_HOME} (clang=$(command -v clang || echo missing))"
+
 rm -rf android/core/src/main/jniLibs
 
 for spec in \
@@ -257,8 +284,19 @@ EOF
     export CONCORD_TSNET_REQUIRED=1
     export CONCORD_BUILD_ID="${CONCORD_COMMIT}-${asset_version#v}"
     export GO="${CONCORD_GO}"
-    cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android \
-      --message-format=json-render-diagnostics > "${cargo_json}"
+    if ! cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android \
+      --message-format=json-render-diagnostics > "${cargo_json}"; then
+      echo "::error::Concord cargo build failed for ${abi}; diagnostics:" >&2
+      echo "PATH=${PATH}" >&2
+      echo "ANDROID_NDK_HOME=${ANDROID_NDK_HOME}" >&2
+      echo "clang=$(command -v clang || echo missing)" >&2
+      env | grep -iE '^(LIBCLANG|CLANG|BINDGEN|ANDROID_NDK|NDK)' | sort >&2 || true
+      find "target/${triple}/release/build" -path '*boring-sys*/out/bindings.rs' -type f 2>/dev/null | while IFS= read -r bf; do
+        echo "=== ${bf} ($(wc -l < "${bf}") lines) ===" >&2
+        head -n 30 "${bf}" >&2 || true
+      done
+      exit 1
+    fi
   )
 
   dest="android/core/src/main/jniLibs/${abi}"

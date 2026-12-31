@@ -40,6 +40,7 @@ env:
   CONCORD_ASSET_VERSION: 'v0.1.1.3'
   CONCORD_RUST_VERSION: '1.100.0'
   CONCORD_GO_VERSION: '1.27.3'
+  CONCORD_NDK_VERSION: '28.2.13676358'
   CONCORD_CA_BUNDLE: 'cacert-2026-09-25.pem'
   CONCORD_CA_SHA256: 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505'
   CONCORD_SHA256SUMS_SHA256: '43baab0b22f2f36782c5f786cb5e85d8f4df8ca091b36dfba0e1438ce78739d0'
@@ -406,19 +407,35 @@ jobs:
           add-to-path: true
           link-to-sdk: true
 
+      - name: Setup NDK for Concord (Android)
+        if: matrix.platform == 'android'
+        id: concord-ndk
+        shell: bash
+        env:
+          CONCORD_NDK_VERSION: ${{ env.CONCORD_NDK_VERSION }}
+        run: |
+          set -euo pipefail
+          sdk_root="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-}}"
+          test -n "${sdk_root}" || { echo '::error::ANDROID_SDK_ROOT is not set' >&2; exit 1; }
+          "${sdk_root}/cmdline-tools/latest/bin/sdkmanager" --install "ndk;${CONCORD_NDK_VERSION}" > /dev/null
+          ndk_dir="${sdk_root}/ndk/${CONCORD_NDK_VERSION}"
+          test -d "${ndk_dir}" || { echo "::error::Missing Concord NDK directory: ${ndk_dir}" >&2; exit 1; }
+          echo "ndk-path=${ndk_dir}" >> "${GITHUB_OUTPUT}"
+
       - name: Restore Concord Android library cache
         if: matrix.platform == 'android'
         id: concord-android-cache
         uses: actions/cache@v6
         with:
           path: android/core/src/main/jniLibs
-          key: concord-android-v3-${{ env.CONCORD_TAG }}-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_BUNDLE }}-${{ env.CONCORD_CA_SHA256 }}-${{ hashFiles('.github/scripts/build_concord_android.sh', 'android/gradle/libs.versions.toml') }}
+          key: concord-android-v4-${{ env.CONCORD_TAG }}-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.CONCORD_NDK_VERSION }}-${{ env.CONCORD_CA_BUNDLE }}-${{ env.CONCORD_CA_SHA256 }}-${{ hashFiles('.github/scripts/build_concord_android.sh', 'android/gradle/libs.versions.toml') }}
 
       - name: Build Concord Android libraries
         if: matrix.platform == 'android' && steps.concord-android-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
-          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: ${{ steps.concord-ndk.outputs.ndk-path }}
+          CONCORD_NDK_VERSION: ${{ env.CONCORD_NDK_VERSION }}
         run: bash .github/scripts/build_concord_android.sh
 
       - name: Verify staged Concord Android libraries
