@@ -1029,11 +1029,7 @@ void main() {
     await expectLater(
       adapter.compileRuleSet('rs'),
       throwsA(
-        isA<CoreMethodException>().having(
-          (e) => e.code,
-          'code',
-          'unsupported',
-        ),
+        isA<CoreMethodException>().having((e) => e.code, 'code', 'unsupported'),
       ),
     );
     compiledBehavior = 'unknown-behavior';
@@ -1041,11 +1037,7 @@ void main() {
     await expectLater(
       adapter.compileRuleSet('rs'),
       throwsA(
-        isA<CoreMethodException>().having(
-          (e) => e.code,
-          'code',
-          'unsupported',
-        ),
+        isA<CoreMethodException>().having((e) => e.code, 'code', 'unsupported'),
       ),
     );
 
