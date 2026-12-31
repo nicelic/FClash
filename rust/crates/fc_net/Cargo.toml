@@ -5,5 +5,9 @@ version.workspace = true
 
 [dependencies]
 fc_types = { path = "../fc_types" }
+getrandom = "0.2"
+hmac = "0.12"
 serde = { workspace = true }
 serde_json = { workspace = true }
+sha2 = { workspace = true }
+subtle = "2.6"

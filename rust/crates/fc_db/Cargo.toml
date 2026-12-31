@@ -5,5 +5,6 @@ version.workspace = true
 
 [dependencies]
 fc_types = { path = "../fc_types" }
+rusqlite = { version = "0.44.0", features = ["bundled"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
