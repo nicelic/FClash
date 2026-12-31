@@ -9,6 +9,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/database.dart';
+import 'package:fl_clash/providers/kernel.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/widgets/widgets.dart';
 import 'package:flutter/services.dart';
@@ -60,10 +61,12 @@ class _ResourcesViewState extends ConsumerState<ResourcesView>
     if (!mounted) {
       return;
     }
+    final supportsGeoIp = ref.read(kernelCapabilitiesProvider).supportsGeoIpDat;
     final resources = _readResources();
     final loads = <String, Future<FileInfo?>>{
       for (final type in GeoResource.values)
-        type.updatingKey: _geoFileInfo(type),
+        if (supportsGeoIp || type != GeoResource.GEOIP)
+          type.updatingKey: _geoFileInfo(type),
       for (final provider in resources.ruleProviders)
         provider.updatingKey: provider.fileInfo,
       for (final script in resources.scripts)
@@ -160,10 +163,17 @@ class _ResourcesViewState extends ConsumerState<ResourcesView>
     final autoUpdate = ref.watch(
       patchClashConfigProvider.select((state) => state.geoAutoUpdate),
     );
+    final supportsGeoIp = ref.watch(
+      kernelCapabilitiesProvider.select((c) => c.supportsGeoIpDat),
+    );
+    final geoResources = [
+      for (final geoResource in GeoResource.values)
+        if (supportsGeoIp || geoResource != GeoResource.GEOIP) geoResource,
+    ];
     final resources = _resources;
     final (:iconSets, :ruleProviders, :scripts) = resources ?? _noResources;
     final resourceKeys = [
-      for (final geoResource in GeoResource.values) geoResource.updatingKey,
+      for (final geoResource in geoResources) geoResource.updatingKey,
       for (final iconSet in iconSets) iconSet.updatingKey,
       for (final provider in ruleProviders) provider.updatingKey,
       for (final script in scripts) script.updatingKey,
@@ -217,7 +227,7 @@ class _ResourcesViewState extends ConsumerState<ResourcesView>
             generateSectionV3(
               title: appLocalizations.geoResources,
               items: [
-                for (final geoResource in GeoResource.values)
+                for (final geoResource in geoResources)
                   _GeoResourceItem(geoResource, preloaded: _fileInfos),
               ],
             ),

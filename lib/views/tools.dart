@@ -274,8 +274,9 @@ class _CoreVersionItem extends ConsumerWidget {
     if (confirmed != true || !context.mounted) {
       return;
     }
+    final container = ProviderScope.containerOf(context, listen: false);
     await switchKernel(
-      ref,
+      container,
       target,
       onSuccess: (label) {
         if (!context.mounted) return;

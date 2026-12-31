@@ -1,13 +1,10 @@
 import 'dart:async';
 import 'dart:ffi' as ffi;
-import 'dart:io';
 import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:ffi/ffi.dart';
-import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/desktop/model.dart';
-import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
@@ -245,46 +242,11 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
   Future<bool> startListener() async {
     final listenerStarted = await super.startListener();
     final serviceStarted = await _service?.start() ?? false;
-    if (!serviceStarted) {
-      return false;
-    }
-    final tunHandle = await _service?.getConcordTunHandle() ?? 0;
-    if (tunHandle > 0 && Platform.isAndroid) {
-      final options = globalState.container.read(vpnOptionsProvider).value;
-      final tun = globalState.container.read(patchClashConfigProvider).tun;
-      final rpc = client;
-      if (rpc != null && !rpc.isClosed) {
-        await rpc.call<Object?>('tun.start', {
-          'source': {'kind': 'inherited', 'handle': tunHandle},
-          'mtu': tun.mtu,
-          'address': [
-            '198.18.0.1/30',
-            if (options?.ipv6 == true) 'fdfe:dcba:9876::1/126',
-          ],
-          'dns': ['198.18.0.2'],
-          'congestionController': normalizeTunCongestionForKernel(
-            tun.congestionController,
-            KernelKind.concord,
-          ),
-        });
-      }
-    }
     return listenerStarted && serviceStarted;
   }
 
   @override
   Future<bool> stopListener() async {
-    final rpc = client;
-    if (rpc != null && !rpc.isClosed) {
-      try {
-        await rpc.call<Object?>('tun.stop', const {});
-      } catch (error) {
-        commonPrint.log(
-          'Concord tun.stop failed: $error',
-          logLevel: LogLevel.debug,
-        );
-      }
-    }
     final serviceStopped = await _service?.stop() ?? false;
     final listenerStopped = await super.stopListener();
     return serviceStopped && listenerStopped;

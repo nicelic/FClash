@@ -326,7 +326,10 @@ final class ConcordStreamState {
 
   static TrackerInfo _trackerFromConcord(Map<String, Object?> map) {
     final startMs = (map['start'] as num?)?.toInt() ?? 0;
-    final host = map['host']?.toString() ?? map['sniffHost']?.toString() ?? '';
+    final rawHost = map['host']?.toString() ?? '';
+    final host = rawHost.isNotEmpty
+        ? rawHost
+        : (map['sniffHost']?.toString() ?? '');
     return TrackerInfo(
       id: map['id']?.toString() ?? '',
       upload: (map['upload'] as num?)?.toInt() ?? 0,

@@ -40,6 +40,7 @@ jmethodID g_on_protect = nullptr;
 jmethodID g_on_resolve_uid = nullptr;
 jmethodID g_on_resolve_package = nullptr;
 jmethodID g_on_traffic_totals = nullptr;
+jmethodID g_on_tun_fault = nullptr;
 
 pthread_key_t g_thread_key;
 pthread_once_t g_thread_key_once = PTHREAD_ONCE_INIT;
@@ -54,6 +55,8 @@ FnConcordSend fn_send = nullptr;
 FnConcordClose fn_close = nullptr;
 std::atomic<uint64_t> g_internal_session{0};
 std::atomic<uint64_t> g_traffic_sub{0};
+std::atomic<uint64_t> g_engine_state_sub{0};
+std::atomic<uint64_t> g_last_tun_start_id{0};
 std::atomic<uint64_t> g_next_rpc_id{1000};
 std::atomic<bool> g_started{false};
 
@@ -85,6 +88,23 @@ JNIEnv* ensure_jni_env() {
 
 void on_rust_thread_start(void*) {
     ensure_jni_env();
+}
+
+void notify_tun_fault(const std::string& message) {
+    JNIEnv* env = ensure_jni_env();
+    if (env == nullptr || g_class == nullptr || g_on_tun_fault == nullptr) {
+        return;
+    }
+    jstring jmsg = env->NewStringUTF(message.c_str());
+    if (jmsg == nullptr) {
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        return;
+    }
+    env->CallStaticVoidMethod(g_class, g_on_tun_fault, jmsg);
+    env->DeleteLocalRef(jmsg);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+    }
 }
 
 bool host_protect(void*, int32_t fd) {
@@ -172,51 +192,117 @@ bool extract_int64_field(const std::string& json, const char* key, int64_t* out)
     return true;
 }
 
+void send_credit(uint64_t sub) {
+    uint64_t session = g_internal_session.load();
+    if (session == 0 || fn_send == nullptr || sub == 0) {
+        return;
+    }
+    std::string credit =
+        "{\"jsonrpc\":\"2.0\",\"method\":\"$/credit\",\"params\":{\"sub\":" +
+        std::to_string(sub) + ",\"n\":1}}";
+    fn_send(
+        session,
+        reinterpret_cast<const uint8_t*>(credit.data()),
+        credit.size());
+}
+
+void emit_traffic_totals(const std::string& msg) {
+    if (msg.find("\"totalUp\"") == std::string::npos) {
+        return;
+    }
+    int64_t total_up = 0;
+    int64_t total_down = 0;
+    if (!extract_int64_field(msg, "totalUp", &total_up) ||
+        !extract_int64_field(msg, "totalDown", &total_down)) {
+        return;
+    }
+    JNIEnv* env = ensure_jni_env();
+    if (env != nullptr && g_class != nullptr && g_on_traffic_totals != nullptr) {
+        env->CallStaticVoidMethod(
+            g_class, g_on_traffic_totals,
+            static_cast<jlong>(total_up),
+            static_cast<jlong>(total_down));
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+    }
+}
+
+std::string extract_message_from(const std::string& json, size_t start_pos) {
+    const std::string needle = "\"message\":\"";
+    size_t pos = json.find(needle, start_pos);
+    if (pos == std::string::npos) {
+        return "";
+    }
+    pos += needle.size();
+    std::string out;
+    bool escaped = false;
+    for (size_t i = pos; i < json.size(); ++i) {
+        char ch = json[i];
+        if (escaped) {
+            out.push_back(ch);
+            escaped = false;
+        } else if (ch == '\\') {
+            escaped = true;
+        } else if (ch == '"') {
+            break;
+        } else {
+            out.push_back(ch);
+        }
+    }
+    return out;
+}
+
 bool on_internal_message(void*, const uint8_t* data, size_t len) {
     if (data == nullptr || len == 0) {
         return true;
     }
     std::string msg(reinterpret_cast<const char*>(data), len);
-    int64_t msg_id = 0;
-    if (msg.find("\"method\":\"") == std::string::npos &&
-        extract_int64_field(msg, "id", &msg_id) && msg_id == 100) {
-        int64_t sub = 0;
-        if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
-            g_traffic_sub.store(static_cast<uint64_t>(sub));
+    const bool is_event = msg.find("\"method\":\"") != std::string::npos;
+    if (!is_event) {
+        int64_t msg_id = 0;
+        if (extract_int64_field(msg, "id", &msg_id)) {
+            if (msg_id == 100) {
+                int64_t sub = 0;
+                if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
+                    g_traffic_sub.store(static_cast<uint64_t>(sub));
+                }
+                emit_traffic_totals(msg);
+                return true;
+            }
+            if (msg_id == 101) {
+                int64_t sub = 0;
+                if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
+                    g_engine_state_sub.store(static_cast<uint64_t>(sub));
+                }
+                return true;
+            }
+            uint64_t tun_start_id = g_last_tun_start_id.load();
+            if (tun_start_id > 0 && msg_id == static_cast<int64_t>(tun_start_id) &&
+                msg.find("\"error\":") != std::string::npos) {
+                std::string detail = extract_message_from(msg, 0);
+                notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
+                return true;
+            }
         }
         return true;
     }
-    if (msg.find("\"totalUp\"") != std::string::npos) {
-        int64_t total_up = 0;
-        int64_t total_down = 0;
-        if (extract_int64_field(msg, "totalUp", &total_up) &&
-            extract_int64_field(msg, "totalDown", &total_down)) {
-            JNIEnv* env = ensure_jni_env();
-            if (env != nullptr && g_class != nullptr && g_on_traffic_totals != nullptr) {
-                env->CallStaticVoidMethod(
-                    g_class, g_on_traffic_totals,
-                    static_cast<jlong>(total_up),
-                    static_cast<jlong>(total_down));
-                if (env->ExceptionCheck()) {
-                    env->ExceptionClear();
-                }
-            }
-        }
+
+    int64_t ev_sub_raw = 0;
+    if (!extract_int64_field(msg, "sub", &ev_sub_raw) || ev_sub_raw <= 0) {
+        return true;
     }
-    uint64_t sub = g_traffic_sub.load();
-    if (sub > 0 && fn_send != nullptr &&
-        msg.find("\"method\":\"") != std::string::npos &&
-        msg.find("\"sub\":") != std::string::npos) {
-        uint64_t session = g_internal_session.load();
-        if (session > 0) {
-            std::string credit =
-                "{\"jsonrpc\":\"2.0\",\"method\":\"$/credit\",\"params\":{\"sub\":" +
-                std::to_string(sub) + ",\"n\":1}}";
-            fn_send(
-                session,
-                reinterpret_cast<const uint8_t*>(credit.data()),
-                credit.size());
+    const uint64_t ev_sub = static_cast<uint64_t>(ev_sub_raw);
+    if (ev_sub == g_traffic_sub.load()) {
+        emit_traffic_totals(msg);
+        send_credit(ev_sub);
+    } else if (ev_sub == g_engine_state_sub.load()) {
+        size_t tun_fault_pos = msg.find("\"service\":\"tun\"");
+        if (tun_fault_pos != std::string::npos) {
+            std::string detail = extract_message_from(msg, tun_fault_pos);
+            notify_tun_fault(detail.empty() ? "TUN fault" : detail);
         }
+        send_credit(ev_sub);
     }
     return true;
 }
@@ -225,24 +311,32 @@ bool load_symbols_locked() {
     if (g_lib != nullptr) {
         return true;
     }
-    g_lib = dlopen("libconcord.so", RTLD_NOW | RTLD_GLOBAL);
-    if (g_lib == nullptr) {
+    void* lib = dlopen("libconcord.so", RTLD_NOW | RTLD_GLOBAL);
+    if (lib == nullptr) {
         LOGE("dlopen libconcord.so failed: %s", dlerror());
         return false;
     }
-    fn_start = reinterpret_cast<FnConcordStart>(dlsym(g_lib, "concord_start"));
-    fn_set_host =
-        reinterpret_cast<FnConcordSetPlatformHost>(dlsym(g_lib, "concord_set_platform_host"));
-    fn_adopt_fd = reinterpret_cast<FnConcordAdoptFd>(dlsym(g_lib, "concord_adopt_fd"));
-    fn_open_callback =
-        reinterpret_cast<FnConcordOpenCallback>(dlsym(g_lib, "concord_open_callback"));
-    fn_send = reinterpret_cast<FnConcordSend>(dlsym(g_lib, "concord_send"));
-    fn_close = reinterpret_cast<FnConcordClose>(dlsym(g_lib, "concord_close"));
-    if (fn_start == nullptr || fn_set_host == nullptr || fn_adopt_fd == nullptr ||
-        fn_open_callback == nullptr || fn_send == nullptr || fn_close == nullptr) {
+    auto s_start = reinterpret_cast<FnConcordStart>(dlsym(lib, "concord_start"));
+    auto s_set_host =
+        reinterpret_cast<FnConcordSetPlatformHost>(dlsym(lib, "concord_set_platform_host"));
+    auto s_adopt_fd = reinterpret_cast<FnConcordAdoptFd>(dlsym(lib, "concord_adopt_fd"));
+    auto s_open_callback =
+        reinterpret_cast<FnConcordOpenCallback>(dlsym(lib, "concord_open_callback"));
+    auto s_send = reinterpret_cast<FnConcordSend>(dlsym(lib, "concord_send"));
+    auto s_close = reinterpret_cast<FnConcordClose>(dlsym(lib, "concord_close"));
+    if (s_start == nullptr || s_set_host == nullptr || s_adopt_fd == nullptr ||
+        s_open_callback == nullptr || s_send == nullptr || s_close == nullptr) {
         LOGE("missing required symbol in libconcord.so");
+        dlclose(lib);
         return false;
     }
+    g_lib = lib;
+    fn_start = s_start;
+    fn_set_host = s_set_host;
+    fn_adopt_fd = s_adopt_fd;
+    fn_open_callback = s_open_callback;
+    fn_send = s_send;
+    fn_close = s_close;
     return true;
 }
 
@@ -261,6 +355,9 @@ void open_internal_session_locked() {
     const char* watch =
         "{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":\"traffic.watch\",\"params\":{\"intervalMs\":1000,\"credit\":4}}";
     fn_send(session, reinterpret_cast<const uint8_t*>(watch), strlen(watch));
+    const char* state_watch =
+        "{\"jsonrpc\":\"2.0\",\"id\":101,\"method\":\"engine.state\",\"params\":{\"credit\":4}}";
+    fn_send(session, reinterpret_cast<const uint8_t*>(state_watch), strlen(state_watch));
 }
 
 }  // namespace
@@ -285,8 +382,10 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     g_on_resolve_package =
         env->GetStaticMethodID(g_class, "onResolvePackage", "(I)Ljava/lang/String;");
     g_on_traffic_totals = env->GetStaticMethodID(g_class, "onTrafficTotals", "(JJ)V");
+    g_on_tun_fault = env->GetStaticMethodID(g_class, "onTunFault", "(Ljava/lang/String;)V");
     if (g_on_protect == nullptr || g_on_resolve_uid == nullptr ||
-        g_on_resolve_package == nullptr || g_on_traffic_totals == nullptr) {
+        g_on_resolve_package == nullptr || g_on_traffic_totals == nullptr ||
+        g_on_tun_fault == nullptr) {
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;
@@ -346,16 +445,29 @@ Java_com_follow_clash_core_ConcordCore_nativeSendInternalRpc(
         return JNI_FALSE;
     }
     const char* method_utf = env->GetStringUTFChars(method, nullptr);
+    if (method_utf == nullptr || method_utf[0] == '\0') {
+        if (method_utf != nullptr) {
+            env->ReleaseStringUTFChars(method, method_utf);
+        }
+        return JNI_FALSE;
+    }
     const char* params_utf =
         params_json != nullptr ? env->GetStringUTFChars(params_json, nullptr) : "{}";
-    uint64_t req_id = g_next_rpc_id.fetch_add(1);
-    std::string payload = std::string("{\"jsonrpc\":\"2.0\",\"id\":") +
-        std::to_string(req_id) + ",\"method\":\"" + (method_utf != nullptr ? method_utf : "") +
-        "\",\"params\":" + (params_utf != nullptr ? params_utf : "{}") + "}";
-    if (method_utf != nullptr) {
+    if (params_utf == nullptr) {
         env->ReleaseStringUTFChars(method, method_utf);
+        return JNI_FALSE;
     }
-    if (params_json != nullptr && params_utf != nullptr) {
+    uint64_t req_id = g_next_rpc_id.fetch_add(1);
+    if (strcmp(method_utf, "tun.start") == 0) {
+        g_last_tun_start_id.store(req_id);
+    } else if (strcmp(method_utf, "tun.stop") == 0) {
+        g_last_tun_start_id.store(0);
+    }
+    std::string payload = std::string("{\"jsonrpc\":\"2.0\",\"id\":") +
+        std::to_string(req_id) + ",\"method\":\"" + method_utf +
+        "\",\"params\":" + params_utf + "}";
+    env->ReleaseStringUTFChars(method, method_utf);
+    if (params_json != nullptr) {
         env->ReleaseStringUTFChars(params_json, params_utf);
     }
     int32_t rc = fn_send(

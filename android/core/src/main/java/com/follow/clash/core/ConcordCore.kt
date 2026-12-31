@@ -1,5 +1,7 @@
 package com.follow.clash.core
 
+import org.json.JSONArray
+import org.json.JSONObject
 import java.net.InetSocketAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -7,7 +9,6 @@ import java.util.concurrent.atomic.AtomicLong
 object ConcordCore {
     private val jniLoaded = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
-    private val lastTunHandle = AtomicLong(0L)
     private val totalUp = AtomicLong(0L)
     private val totalDown = AtomicLong(0L)
 
@@ -19,6 +20,9 @@ object ConcordCore {
 
     @Volatile
     private var resolvePackageCallback: ((Int) -> String)? = null
+
+    @Volatile
+    private var tunFaultCallback: ((String) -> Unit)? = null
 
     private fun ensureLoaded(): Boolean {
         if (jniLoaded.get()) {
@@ -63,7 +67,7 @@ object ConcordCore {
         protectCallback = null
         resolveUidCallback = null
         resolvePackageCallback = null
-        lastTunHandle.set(0L)
+        tunFaultCallback = null
         if (started.get()) {
             runCatching { nativeSetPlatformHost(false) }
         }
@@ -73,25 +77,73 @@ object ConcordCore {
         if (!start() || fd < 0) {
             return 0L
         }
-        val handle = nativeAdoptFd(fd)
-        lastTunHandle.set(handle)
-        return handle
+        return nativeAdoptFd(fd)
     }
 
-    fun consumeLastTunHandle(): Long = lastTunHandle.get()
+    fun startTun(
+        handle: Long,
+        mtu: Int,
+        ipv6: Boolean,
+        congestionController: String?,
+        onFault: ((String) -> Unit)? = null,
+    ): Boolean {
+        if (!started.get() || handle <= 0L) {
+            return false
+        }
+        tunFaultCallback = onFault
+        val normalizedCongestion = when (congestionController) {
+            "cubic", "reno", "bbr" -> congestionController
+            else -> "cubic"
+        }
+        val addresses = JSONArray().put("198.18.0.1/30").apply {
+            if (ipv6) {
+                put("fdfe:dcba:9876::1/126")
+            }
+        }
+        val dns = JSONArray().put("198.18.0.2").apply {
+            if (ipv6) {
+                put("fdfe:dcba:9876::2")
+            }
+        }
+        val params = JSONObject()
+            .put(
+                "source",
+                JSONObject()
+                    .put("kind", "inherited")
+                    .put("handle", handle),
+            )
+            .put("mtu", mtu)
+            .put("address", addresses)
+            .put("dns", dns)
+            .put("congestionController", normalizedCongestion)
+        val sent = runCatching {
+            nativeSendInternalRpc("tun.start", params.toString())
+        }.getOrDefault(false)
+        if (!sent) {
+            tunFaultCallback = null
+        }
+        return sent
+    }
+
+    fun stopTun() {
+        tunFaultCallback = null
+        if (!started.get()) {
+            return
+        }
+        runCatching {
+            nativeSendInternalRpc("tun.stop", "{}")
+        }
+    }
 
     fun updateDns(dnsServers: List<String>) {
         if (!started.get()) {
             return
         }
-        val jsonArray = dnsServers.joinToString(prefix = "[", postfix = "]") { server ->
-            "\"${server.replace("\\", "\\\\").replace("\"", "\\\"")}\""
-        }
+        val params = JSONObject()
+            .put("dnsServers", JSONArray(dnsServers))
+            .put("interfaceChanged", false)
         runCatching {
-            nativeSendInternalRpc(
-                "network.update",
-                """{"dnsServers":$jsonArray,"interfaceChanged":false}""",
-            )
+            nativeSendInternalRpc("network.update", params.toString())
         }
     }
 
@@ -140,6 +192,11 @@ object ConcordCore {
     fun onTrafficTotals(up: Long, down: Long) {
         totalUp.set(up)
         totalDown.set(down)
+    }
+
+    @JvmStatic
+    fun onTunFault(message: String) {
+        tunFaultCallback?.invoke(message)
     }
 
     private fun parseSocketAddress(raw: String): InetSocketAddress? {

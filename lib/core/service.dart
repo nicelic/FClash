@@ -161,4 +161,4 @@ class CoreService extends CoreHandlerInterface implements ProxiesGroupsFetcher {
   }
 }
 
-final coreService = system.isDesktop ? CoreService() : null;
+CoreService? get coreService => system.isDesktop ? CoreService() : null;

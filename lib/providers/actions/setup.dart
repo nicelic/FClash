@@ -996,6 +996,19 @@ class SetupAction extends _$SetupAction {
             await globalState.safeRun(() => onUpdated?.call());
             throw MessageException(message);
           }
+          if (KernelSelection.active == KernelKind.concord) {
+            final patchMessage = await _core.updateConfig(
+              realPatchConfig.toUpdateParams(
+                bypassPrivateRoute: networkSetting.bypassPrivateRoute,
+                authentication: networkSetting.authentication.credentials,
+                skipCertVerify: !ref.read(appSettingProvider).checkCertificate,
+              ),
+            );
+            if (patchMessage.isNotEmpty) {
+              await globalState.safeRun(() => onUpdated?.call());
+              throw MessageException(patchMessage);
+            }
+          }
           ref
               .read(activeDirectOutboundProvider.notifier)
               .setSnapshot(realProfile?.directOutbound);

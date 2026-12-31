@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
@@ -57,7 +58,6 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         when (call.method) {
             "init" -> initialize(call, result)
             "initConcord" -> initializeConcord(result)
-            "getConcordTunHandle" -> result.success(ConcordCore.consumeLastTunHandle())
             "restartAppWithKernel" -> restartAppWithKernel(call, result)
             "shutdown" -> shutdown(result)
             "invokeMethod" -> invokeMethod(call, result)
@@ -105,7 +105,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
             return
         }
         scope.launch {
-            runCatching { ServiceState.requestStop() }
+            runCatching {
+                withTimeoutOrNull(3_000L) {
+                    ServiceState.requestStop().await()
+                }
+            }
             val saved = KernelSelector.persistKernelSync(GlobalState.application, target)
             if (!saved) {
                 result.success(false)

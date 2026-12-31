@@ -76,6 +76,7 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
   void _failHandshake(Object error) {
     _handshakeTimer?.cancel();
     _handshakeTimer = null;
+    _handshake = null;
     final completer = _handshakeCompleter;
     if (completer != null && !completer.isCompleted) {
       completer.completeError(error);
@@ -264,7 +265,6 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   }) : _lifecycle = lifecycle,
        _channel = channel,
        _rpcClient = rpcClient {
-    attachClient(rpcClient);
     _crashSubscription = _lifecycle.crashEvents.listen((failure) {
       coreEventManager.sendEvent(
         CoreEvent(
@@ -278,8 +278,14 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   @override
   Future<CoreLifecycleResult> start() async {
     final result = await _lifecycle.start();
-    if (result.outcome != CoreLifecycleOutcome.superseded) {
-      await _channel.handshakeComplete;
+    if (result.outcome == CoreLifecycleOutcome.applied) {
+      try {
+        await _channel.handshakeComplete;
+      } catch (_) {
+        detachClient();
+        await _lifecycle.stop();
+        rethrow;
+      }
       attachClient(_rpcClient);
     }
     return result;
@@ -288,8 +294,14 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   @override
   Future<CoreLifecycleResult> restart() async {
     final result = await _lifecycle.restart();
-    if (result.outcome != CoreLifecycleOutcome.superseded) {
-      await _channel.handshakeComplete;
+    if (result.outcome == CoreLifecycleOutcome.applied) {
+      try {
+        await _channel.handshakeComplete;
+      } catch (_) {
+        detachClient();
+        await _lifecycle.stop();
+        rethrow;
+      }
       attachClient(_rpcClient);
     }
     return result;

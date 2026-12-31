@@ -105,7 +105,9 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       {'delays': true, 'state': true, 'credit': _defaultCredit},
       (batch) {
         if (batch.resync) {
-          unawaited(_syncGeneralState(rpc));
+          unawaited(
+            _syncGeneralState(rpc, emitRouteChanged: _routeSub != null),
+          );
         } else {
           _handleEventsBatch(batch.data);
         }
@@ -200,7 +202,10 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     });
   }
 
-  Future<void> _syncGeneralState(ConcordRpcClient rpc) async {
+  Future<void> _syncGeneralState(
+    ConcordRpcClient rpc, {
+    bool emitRouteChanged = false,
+  }) async {
     try {
       final result = await rpc.call<Object?>('config.general');
       if (result is! Map) {
@@ -222,6 +227,14 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
               if (entry.key != null && entry.value != null)
                 entry.key.toString(): entry.value.toString(),
           });
+        if (emitRouteChanged) {
+          coreEventManager.sendEvent(
+            CoreEvent(
+              type: CoreEventType.routeChanged,
+              data: _currentRouteSnapshot().toJson(),
+            ),
+          );
+        }
       }
     } catch (error) {
       commonPrint.log(
@@ -302,6 +315,14 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
               } else {
                 _currentPicks[group] = proxy;
               }
+              if (_routeSub != null) {
+                events.add(
+                  CoreEvent(
+                    type: CoreEventType.routeChanged,
+                    data: _currentRouteSnapshot().toJson(),
+                  ),
+                );
+              }
             }
           } else if (changeType == 'general') {
             if (change['fellBack'] == true) {
@@ -316,6 +337,14 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
                     if (entry.key != null && entry.value != null)
                       entry.key.toString(): entry.value.toString(),
                 });
+              if (_routeSub != null) {
+                events.add(
+                  CoreEvent(
+                    type: CoreEventType.routeChanged,
+                    data: _currentRouteSnapshot().toJson(),
+                  ),
+                );
+              }
             }
           }
       }
@@ -332,8 +361,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   );
 
   static int _normalizeDelay(Object? value) {
-    final numeric = (value as num?)?.toInt() ?? -1;
-    return numeric > 0 ? numeric : delayTimedOutValue;
+    final numeric = (value as num?)?.toInt() ?? delayTimedOutValue;
+    if (numeric > 0) {
+      return numeric;
+    }
+    return numeric < 0 ? numeric : delayTimedOutValue;
   }
 
   static void _logWarnings(Object? rawWarnings) {
@@ -539,6 +571,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     final configPath = await appPath.configFilePath;
     _lastTestUrl = setupParams.testUrl;
     _lastSkipCertVerify = setupParams.skipCertVerify;
+    _lastAppliedInterfaceName = null;
+    _lastAppliedTunExtras = null;
     _currentPicks
       ..clear()
       ..addAll(setupParams.selectedMap);
@@ -873,9 +907,15 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
         expire: (rawSub['expire'] as num?)?.toInt() ?? 0,
       );
     }
+    final rawType = m['type']?.toString() ?? '';
+    final normalizedType = switch (rawType.toLowerCase()) {
+      'proxy' => 'Proxy',
+      'rule' => 'Rule',
+      _ => rawType,
+    };
     return ExternalProvider(
       name: m['name']?.toString() ?? '',
-      type: m['type']?.toString() ?? '',
+      type: normalizedType,
       path: m['path']?.toString(),
       count: (m['count'] as num?)?.toInt() ?? 0,
       subscriptionInfo: subscriptionInfo,
@@ -890,6 +930,17 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       commonPrint.log(
         '[concord] Skipping GEOIP.dat update (Concord uses MMDB)',
         logLevel: LogLevel.info,
+      );
+      coreEventManager.sendEvent(
+        CoreEvent(
+          type: CoreEventType.geoUpdate,
+          data: <String, dynamic>{
+            'type': 'GEOIP',
+            'updating': false,
+            'skipped': true,
+            'error': null,
+          },
+        ),
       );
       return '';
     }
@@ -950,10 +1001,10 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     final map = res is Map ? res : const {};
     return (
       behavior: RuleProviderBehavior.values.byName(
-        map['behavior']?.toString() ?? 'classical',
+        (map['behavior']?.toString() ?? 'classical').toLowerCase(),
       ),
       format: RuleProviderFormat.values.byName(
-        map['format']?.toString() ?? 'yaml',
+        (map['format']?.toString() ?? 'yaml').toLowerCase(),
       ),
     );
   }

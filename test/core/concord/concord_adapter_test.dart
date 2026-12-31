@@ -246,7 +246,7 @@ void main() {
           'providers': [
             {
               'name': 'sub1',
-              'type': 'Proxy',
+              'type': 'proxy',
               'path': '/tmp/sub1.yaml',
               'count': 2,
               'vehicleType': 'HTTP',
@@ -258,11 +258,18 @@ void main() {
                 'expire': 99,
               },
             },
+            {
+              'name': 'rp1',
+              'type': 'rule',
+              'path': '/tmp/rp1.yaml',
+              'count': 5,
+              'vehicleType': 'File',
+            },
           ],
         },
         'provider.get' => {
           'name': 'sub1',
-          'type': 'Proxy',
+          'type': 'proxy',
           'count': 2,
           'vehicleType': 'HTTP',
           'updatedAt': 1700000000000,
@@ -410,7 +417,10 @@ void main() {
     expect(recorder.geoEvents, hasLength(3));
     expect(recorder.loaded, ['sub1']);
     expect(recorder.logs.single.payload, 'hello');
-    expect(recorder.routes.single.picks['G1'], 'N3');
+    expect(recorder.routes, hasLength(4));
+    expect(recorder.routes.last.picks['G1'], 'N3');
+    expect(recorder.routes.last.coreEpoch, 9);
+    expect(recorder.routes.last.picksVersion, 12);
 
     expect(await adapter.forceGc(), isTrue);
     expect(await adapter.validateConfig('/tmp/c.yaml'), 'bad rule');
@@ -471,9 +481,17 @@ void main() {
     );
     expect(await adapter.startListener(), isTrue);
     expect(await adapter.stopListener(), isTrue);
-    expect(await adapter.getExternalProviders(), hasLength(1));
-    expect((await adapter.getExternalProvider('sub1'))?.name, 'sub1');
+    final listedProviders = await adapter.getExternalProviders();
+    expect(listedProviders, hasLength(2));
+    expect(listedProviders.first.type, 'Proxy');
+    expect(listedProviders.last.type, 'Rule');
+    final fetchedProvider = await adapter.getExternalProvider('sub1');
+    expect(fetchedProvider?.name, 'sub1');
+    expect(fetchedProvider?.type, 'Proxy');
     expect(await adapter.updateGeoData('GEOIP'), isEmpty);
+    await Future<void>.delayed(Duration.zero);
+    expect(recorder.geoEvents, hasLength(4));
+    expect(recorder.geoEvents.last, 'GEOIP:false:true:');
     expect(await adapter.updateGeoData('MMDB'), isEmpty);
     expect(
       await adapter.sideLoadExternalProvider(providerName: 's', data: 'd'),
@@ -485,6 +503,12 @@ void main() {
     expect(compiled.behavior, RuleProviderBehavior.domain);
     expect(compiled.format, RuleProviderFormat.mrs);
     expect((await adapter.asyncTestDelay('https://t', 'N1'))?.value, 88);
+    final savedHandler = channel.handler;
+    channel.handler = (method, params) => method == 'delay.test'
+        ? {'name': 'N1', 'url': 'https://t', 'value': -2}
+        : <String, Object?>{};
+    expect((await adapter.asyncTestDelay('https://t', 'N1'))?.value, -2);
+    channel.handler = savedHandler;
     await expectLater(
       adapter.probe(const ProbeParams(url: 'https://t', timeout: 1000)),
       throwsA(isA<CoreMethodException>()),

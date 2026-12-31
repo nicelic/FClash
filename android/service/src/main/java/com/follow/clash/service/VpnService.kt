@@ -6,7 +6,10 @@ import android.net.ConnectivityManager
 import android.net.ProxyInfo
 import android.os.Binder
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.ParcelFileDescriptor
 import androidx.core.content.getSystemService
 import com.follow.clash.common.AccessControlMode
 import com.follow.clash.common.GlobalState
@@ -34,6 +37,7 @@ import android.net.VpnService as SystemVpnService
 class VpnService : SystemVpnService(), ManagedService {
     private val modules = ServiceModules(this)
     private val binder = LocalBinder()
+    private val mainHandler = Handler(Looper.getMainLooper())
     private val tunLock = Any()
     private var tunRunning = false
 
@@ -285,7 +289,30 @@ class VpnService : SystemVpnService(), ManagedService {
                         resolveUid = this::resolveUid,
                         resolvePackage = this::resolvePackage,
                     )
-                    hostReady && ConcordCore.adoptFd(fd) > 0L
+                    if (!hostReady) {
+                        runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
+                        false
+                    } else {
+                        val handle = ConcordCore.adoptFd(fd)
+                        if (handle > 0L) {
+                            ConcordCore.startTun(
+                                handle = handle,
+                                mtu = options.tunMtu,
+                                ipv6 = options.ipv6,
+                                congestionController = options.congestionController,
+                                onFault = { message ->
+                                    GlobalState.log("Concord TUN fault: $message")
+                                    mainHandler.post {
+                                        if (synchronized(tunLock) { tunRunning }) {
+                                            stop()
+                                        }
+                                    }
+                                },
+                            )
+                        } else {
+                            false
+                        }
+                    }
                 } else {
                     Core.startTun(
                         fd = fd,
@@ -419,8 +446,10 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     private fun stopTunLocked() {
+        mainHandler.removeCallbacksAndMessages(null)
         if (tunRunning) {
             if (KernelSelector.isConcord) {
+                ConcordCore.stopTun()
                 ConcordCore.clearPlatformHost()
             } else {
                 Core.stopTun()

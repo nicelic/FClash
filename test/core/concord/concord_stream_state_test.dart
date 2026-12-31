@@ -86,6 +86,8 @@ void main() {
             'sourceIp': '127.0.0.1',
             'sourcePort': 50003,
             'destinationPort': 80,
+            'host': '',
+            'sniffHost': 'sniff.example',
             'dnsMode': 'hosts',
           },
         ],
@@ -95,6 +97,8 @@ void main() {
     expect(state.connectionCount, 4);
     final first = state.connections.firstWhere((c) => c.id == '1');
     expect(first.metadata.host, 'example.com');
+    final fourth = state.connections.firstWhere((c) => c.id == '4');
+    expect(fourth.metadata.host, 'sniff.example');
     expect(first.metadata.dnsMode, DnsMode.fakeIp);
     expect(first.metadata.sourceIPASN, 'AS1');
     expect(first.metadata.destinationIPASN, 'AS2');

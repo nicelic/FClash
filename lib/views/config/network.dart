@@ -1300,12 +1300,11 @@ class NetworkOptionsSection extends ConsumerWidget {
     );
     final appLocalizations = context.appLocalizations;
     final footer = [
-      if (system.isDesktop) ...[
-        appLocalizations.tunDesc,
-        if (!capabilities.supportsTunStackSelection)
-          appLocalizations.concordTunNotice,
-        if (isCustomInterfaceName) appLocalizations.interfaceNameDesc,
-      ],
+      if (system.isDesktop) appLocalizations.tunDesc,
+      if (!capabilities.supportsTunStackSelection)
+        appLocalizations.concordTunNotice,
+      if (system.isDesktop && isCustomInterfaceName)
+        appLocalizations.interfaceNameDesc,
     ];
     return generateSectionV3(
       title: appLocalizations.options,

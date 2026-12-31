@@ -420,10 +420,6 @@ class Service {
     return await methodChannel.invokeMethod<String>('initConcord') ?? '';
   }
 
-  Future<int> getConcordTunHandle() async {
-    return await methodChannel.invokeMethod<int>('getConcordTunHandle') ?? 0;
-  }
-
   Future<bool> restartAppWithKernel(KernelKind kernel) async {
     return await methodChannel.invokeMethod<bool>(
           'restartAppWithKernel',

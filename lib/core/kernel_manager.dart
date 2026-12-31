@@ -6,33 +6,40 @@ import 'package:fl_clash/core/service.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
+import 'package:fl_clash/state.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' show join;
+import 'package:rust_api/rust_api.dart';
 
 Future<void> switchKernel(
-  WidgetRef ref,
+  ProviderContainer container,
   KernelKind target, {
   required void Function(String message) onSuccess,
   required void Function(String error) onError,
 }) async {
-  final current = ref.read(activeKernelProvider);
-  if (current == target || ref.read(kernelSwitchingProvider)) {
+  final current = container.read(activeKernelProvider);
+  if (current == target || container.read(kernelSwitchingProvider)) {
     return;
   }
-  ref.read(kernelSwitchingProvider.notifier).setSwitching(true);
+  container.read(kernelSwitchingProvider.notifier).setSwitching(true);
   try {
     if (system.isAndroid) {
+      final homeDirPath = await appPath.homeDirPath;
+      RustStatsFfi.maybeInstance?.close();
       final restarted = await service?.restartAppWithKernel(target) ?? false;
       if (!restarted) {
+        RustStatsFfi.maybeInstance?.open(join(homeDirPath, 'stats.redb'));
         throw StateError('Failed to persist kernel selection on Android');
       }
       return;
     }
 
-    if (ref.read(isStartProvider)) {
-      await ref.read(setupActionProvider.notifier).setRunning(false);
+    if (container.read(isStartProvider)) {
+      await container.read(setupActionProvider.notifier).setRunning(false);
     }
     coreController.stopLog();
-    ref.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+    globalState.lastConfigMd5 = null;
+    container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
 
     final closeResult = await coreController.close();
     if (closeResult.outcome == CoreLifecycleOutcome.superseded) {
@@ -46,30 +53,40 @@ Future<void> switchKernel(
 
     final saved = await preferences.setActiveKernel(target);
     if (!saved) {
+      coreController.selectBackend(current);
       throw StateError('Failed to persist kernel selection');
     }
     coreController.selectBackend(target);
-    ref.read(activeKernelProvider.notifier).setActive(target);
+    container.read(activeKernelProvider.notifier).setActive(target);
 
-    ref.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
     final startResult = await coreController.start();
     if (startResult.outcome == CoreLifecycleOutcome.superseded) {
       throw StateError('New kernel start was superseded');
     }
-    final version = ref.read(versionProvider);
+    final version = container.read(versionProvider);
     final initOk = await coreController.init(version);
     if (!initOk) {
       throw StateError('New kernel initialization failed');
     }
-    ref.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-    await ref.read(setupActionProvider.notifier).applyProfile(force: true);
-    if (ref.read(appSettingProvider).openLogs) {
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+    final applied = await container
+        .read(setupActionProvider.notifier)
+        .applyProfile(force: true);
+    if (!applied) {
+      throw StateError('Failed to apply profile on ${target.displayLabel}');
+    }
+    if (container.read(appSettingProvider).openLogs) {
       coreController.startLog();
     }
     onSuccess(target.displayLabel);
   } catch (error) {
+    if (container.read(coreStatusProvider) == CoreStatus.connecting) {
+      container.read(coreStatusProvider.notifier).value =
+          CoreStatus.disconnected;
+    }
     onError(error.toString());
   } finally {
-    ref.read(kernelSwitchingProvider.notifier).setSwitching(false);
+    container.read(kernelSwitchingProvider.notifier).setSwitching(false);
   }
 }

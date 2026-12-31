@@ -89,6 +89,7 @@ class ResourcesAction extends _$ResourcesAction {
       }
     }
 
+    final supportsGeoIp = ref.read(kernelCapabilitiesProvider).supportsGeoIpDat;
     final (iconSets, scripts, providers) = await (
       database.iconSetsDao.query().get(),
       database.scriptsDao.query().get(),
@@ -96,14 +97,15 @@ class ResourcesAction extends _$ResourcesAction {
     ).wait;
     await Future.wait([
       for (final geoResource in GeoResource.values)
-        update(
-          geoResource.updatingKey,
-          geoResource.name,
-          () => geoResourceAction.updateGeoResource(
-            geoResource,
-            announceSuccess: false,
+        if (supportsGeoIp || geoResource != GeoResource.GEOIP)
+          update(
+            geoResource.updatingKey,
+            geoResource.name,
+            () => geoResourceAction.updateGeoResource(
+              geoResource,
+              announceSuccess: false,
+            ),
           ),
-        ),
       for (final iconSet in iconSets)
         if (iconSet.isRemote)
           update(
