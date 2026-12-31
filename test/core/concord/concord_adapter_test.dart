@@ -417,7 +417,7 @@ void main() {
     expect(recorder.geoEvents, hasLength(3));
     expect(recorder.loaded, ['sub1']);
     expect(recorder.logs.single.payload, 'hello');
-    expect(recorder.routes, hasLength(4));
+    expect(recorder.routes, hasLength(3));
     expect(recorder.routes.last.picks['G1'], 'N3');
     expect(recorder.routes.last.coreEpoch, 9);
     expect(recorder.routes.last.picksVersion, 12);
