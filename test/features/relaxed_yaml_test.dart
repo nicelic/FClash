@@ -185,7 +185,7 @@ proxy-groups:
           EditorSchema.dns,
           dns.applyOverrideYaml,
         ),
-        throwsA(isA<YamlException>()),
+        throwsA(isA<FormatException>()),
       );
     });
   });

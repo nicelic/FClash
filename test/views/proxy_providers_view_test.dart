@@ -51,6 +51,7 @@ void main() {
   late Directory home;
 
   setUpAll(() {
+    editorNativeLibraryOverride = false;
     core = _MockCoreHandlerInterface();
     CoreController.resetInstance();
     CoreController.test(core);
@@ -60,6 +61,7 @@ void main() {
   setUp(() => reset(core));
 
   tearDownAll(() {
+    editorNativeLibraryOverride = null;
     CoreController.resetInstance();
     if (home.existsSync()) home.deleteSync(recursive: true);
   });
@@ -441,6 +443,7 @@ void main() {
 
     await tester.tap(find.byGlyph(AppGlyphs.sync));
     await tester.pumpAndSettle();
+    await tester.pump(const Duration(milliseconds: 700));
 
     final l10n = currentAppLocalizations;
     expect(

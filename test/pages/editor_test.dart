@@ -16,6 +16,8 @@ void main() {
   testWidgets('shows the unavailable state without the native editor library', (
     tester,
   ) async {
+    editorNativeLibraryOverride = false;
+    addTearDown(() => editorNativeLibraryOverride = null);
     await tester.pumpWidget(
       TestApp(
         overrides: [_viewSizeOverride],

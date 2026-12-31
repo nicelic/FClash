@@ -34,8 +34,11 @@ import 'package:rust_api/rust_api.dart' show isRustLibInitialized;
 export 'package:fl_clash/features/editor/editor.dart'
     show EditorSchema, readRelaxed;
 
+@visibleForTesting
+bool? editorNativeLibraryOverride;
+
 void _requireRustLib() {
-  if (!isRustLibInitialized) {
+  if (!(editorNativeLibraryOverride ?? isRustLibInitialized)) {
     throw StateError('RustLib is not initialized');
   }
 }
