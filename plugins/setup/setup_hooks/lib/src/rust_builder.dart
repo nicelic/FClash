@@ -130,16 +130,16 @@ class RustBuilder {
     final inputs = collectFiles(
       _helperPath,
       excludedDirectories: const {'target', '.git', '.idea'},
-    )
-      ..add(p.join(_workspacePath, 'Cargo.toml'))
-      ..add(p.join(_workspacePath, 'Cargo.lock'))
-      ..addAll(
-        collectFiles(
-          p.join(_workspacePath, 'crates', 'fc_types'),
-          excludedDirectories: const {'target', '.git', '.idea'},
-        ),
-      )
-      ..addAll(harnessInputs);
+    );
+    inputs.add(p.join(_workspacePath, 'Cargo.toml'));
+    inputs.add(p.join(_workspacePath, 'Cargo.lock'));
+    inputs.addAll(
+      collectFiles(
+        p.join(_workspacePath, 'crates', 'fc_types'),
+        excludedDirectories: const {'target', '.git', '.idea'},
+      ),
+    );
+    inputs.addAll(harnessInputs);
     builder.addFiles(inputs);
     return builder.finishWithInputs();
   }
