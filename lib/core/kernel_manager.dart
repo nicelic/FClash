@@ -26,7 +26,13 @@ Future<void> switchKernel(
     if (system.isAndroid) {
       final homeDirPath = await appPath.homeDirPath;
       RustStatsFfi.maybeInstance?.close();
-      final restarted = await service?.restartAppWithKernel(target) ?? false;
+      final bool restarted;
+      try {
+        restarted = await service?.restartAppWithKernel(target) ?? false;
+      } catch (_) {
+        RustStatsFfi.maybeInstance?.open(join(homeDirPath, 'stats.redb'));
+        rethrow;
+      }
       if (!restarted) {
         RustStatsFfi.maybeInstance?.open(join(homeDirPath, 'stats.redb'));
         throw StateError('Failed to persist kernel selection on Android');
@@ -64,13 +70,29 @@ Future<void> switchKernel(
         container.read(coreStatusProvider.notifier).value =
             CoreStatus.connecting;
         final rollbackStart = await coreController.start();
-        if (rollbackStart.outcome != CoreLifecycleOutcome.superseded &&
-            await coreController.init(version)) {
-          container.read(coreStatusProvider.notifier).value =
-              CoreStatus.connected;
-          await container
-              .read(setupActionProvider.notifier)
-              .applyProfile(force: true);
+        if (rollbackStart.outcome != CoreLifecycleOutcome.superseded) {
+          var rollbackReady = false;
+          try {
+            rollbackReady = await coreController.init(version);
+          } catch (_) {
+            try {
+              await coreController.stop();
+            } catch (_) {}
+            rethrow;
+          }
+          if (rollbackReady) {
+            container.read(coreStatusProvider.notifier).value =
+                CoreStatus.connected;
+            await container
+                .read(setupActionProvider.notifier)
+                .applyProfile(force: true);
+          } else {
+            try {
+              await coreController.stop();
+            } catch (_) {}
+            container.read(coreStatusProvider.notifier).value =
+                CoreStatus.disconnected;
+          }
         } else {
           container.read(coreStatusProvider.notifier).value =
               CoreStatus.disconnected;
@@ -89,8 +111,19 @@ Future<void> switchKernel(
     if (startResult.outcome == CoreLifecycleOutcome.superseded) {
       throw StateError('New kernel start was superseded');
     }
-    final initOk = await coreController.init(version);
+    final bool initOk;
+    try {
+      initOk = await coreController.init(version);
+    } catch (_) {
+      try {
+        await coreController.stop();
+      } catch (_) {}
+      rethrow;
+    }
     if (!initOk) {
+      try {
+        await coreController.stop();
+      } catch (_) {}
       throw StateError('New kernel initialization failed');
     }
     container.read(coreStatusProvider.notifier).value = CoreStatus.connected;

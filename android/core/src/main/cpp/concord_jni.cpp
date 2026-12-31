@@ -174,13 +174,7 @@ size_t host_resolve_package(void*, int32_t uid, uint8_t* buffer, size_t capacity
     return len;
 }
 
-bool extract_int64_field(const std::string& json, const char* key, int64_t* out) {
-    std::string needle = std::string("\"") + key + "\":";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) {
-        return false;
-    }
-    pos += needle.size();
+bool extract_int64_at(const std::string& json, size_t pos, int64_t* out) {
     while (pos < json.size() && (json[pos] == ' ' || json[pos] == '\t')) {
         pos++;
     }
@@ -191,6 +185,24 @@ bool extract_int64_field(const std::string& json, const char* key, int64_t* out)
     }
     *out = static_cast<int64_t>(parsed);
     return true;
+}
+
+bool extract_int64_field(const std::string& json, const char* key, int64_t* out) {
+    std::string needle = std::string("\"") + key + "\":";
+    size_t pos = json.find(needle);
+    if (pos == std::string::npos) {
+        return false;
+    }
+    return extract_int64_at(json, pos + needle.size(), out);
+}
+
+bool extract_last_int64_field(const std::string& json, const char* key, int64_t* out) {
+    std::string needle = std::string("\"") + key + "\":";
+    size_t pos = json.rfind(needle);
+    if (pos == std::string::npos) {
+        return false;
+    }
+    return extract_int64_at(json, pos + needle.size(), out);
 }
 
 void send_credit(uint64_t sub) {
@@ -213,8 +225,8 @@ void emit_traffic_totals(const std::string& msg) {
     }
     int64_t total_up = 0;
     int64_t total_down = 0;
-    if (!extract_int64_field(msg, "totalUp", &total_up) ||
-        !extract_int64_field(msg, "totalDown", &total_down)) {
+    if (!extract_last_int64_field(msg, "totalUp", &total_up) ||
+        !extract_last_int64_field(msg, "totalDown", &total_down)) {
         return;
     }
     JNIEnv* env = ensure_jni_env();
@@ -229,16 +241,45 @@ void emit_traffic_totals(const std::string& msg) {
     }
 }
 
-std::string extract_message_from(const std::string& json, size_t start_pos) {
+size_t find_json_delim_end(
+    const std::string& json, size_t start_pos, size_t limit, char open_ch, char close_ch) {
+    bool in_string = false;
+    bool escaped = false;
+    int depth = 0;
+    for (size_t i = start_pos; i < limit; ++i) {
+        char ch = json[i];
+        if (in_string) {
+            if (escaped) {
+                escaped = false;
+            } else if (ch == '\\') {
+                escaped = true;
+            } else if (ch == '"') {
+                in_string = false;
+            }
+        } else if (ch == '"') {
+            in_string = true;
+        } else if (ch == open_ch) {
+            depth++;
+        } else if (ch == close_ch) {
+            if (depth == 0) {
+                return i;
+            }
+            depth--;
+        }
+    }
+    return limit;
+}
+
+std::string extract_message_from(const std::string& json, size_t start_pos, size_t end_pos) {
     const std::string needle = "\"message\":\"";
     size_t pos = json.find(needle, start_pos);
-    if (pos == std::string::npos) {
+    if (pos == std::string::npos || pos >= end_pos) {
         return "";
     }
     pos += needle.size();
     std::string out;
     bool escaped = false;
-    for (size_t i = pos; i < json.size(); ++i) {
+    for (size_t i = pos; i < end_pos; ++i) {
         char ch = json[i];
         if (escaped) {
             out.push_back(ch);
@@ -264,8 +305,10 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
     const bool is_event =
         msg.compare(0, sizeof(kEventPrefix) - 1, kEventPrefix) == 0;
     if (!is_event) {
+        static constexpr char kIdPrefix[] = "{\"jsonrpc\":\"2.0\",\"id\":";
         int64_t msg_id = 0;
-        if (extract_int64_field(msg, "id", &msg_id)) {
+        if (msg.compare(0, sizeof(kIdPrefix) - 1, kIdPrefix) == 0 &&
+            extract_int64_at(msg, sizeof(kIdPrefix) - 1, &msg_id)) {
             const bool has_error = msg.find(",\"error\":") != std::string::npos;
             if (msg_id == 100) {
                 if (!has_error) {
@@ -290,7 +333,7 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
             if (tun_start_id > 0 && msg_id == static_cast<int64_t>(tun_start_id) &&
                 g_last_tun_start_id.compare_exchange_strong(tun_start_id, 0)) {
                 if (has_error) {
-                    std::string detail = extract_message_from(msg, 0);
+                    std::string detail = extract_message_from(msg, 0, msg.size());
                     notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
                 }
                 return true;
@@ -310,9 +353,12 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
     } else if (ev_sub == g_engine_state_sub.load()) {
         size_t faults_pos = msg.find("\"faults\":[");
         if (faults_pos != std::string::npos) {
-            size_t tun_fault_pos = msg.find("\"service\":\"tun\"", faults_pos);
-            if (tun_fault_pos != std::string::npos) {
-                std::string detail = extract_message_from(msg, tun_fault_pos);
+            size_t array_start = faults_pos + sizeof("\"faults\":[") - 1;
+            size_t faults_end = find_json_delim_end(msg, array_start, msg.size(), '[', ']');
+            size_t tun_fault_pos = msg.find("\"service\":\"tun\"", array_start);
+            if (tun_fault_pos != std::string::npos && tun_fault_pos < faults_end) {
+                size_t obj_end = find_json_delim_end(msg, tun_fault_pos, faults_end, '{', '}');
+                std::string detail = extract_message_from(msg, tun_fault_pos, obj_end);
                 notify_tun_fault(detail.empty() ? "TUN fault" : detail);
             }
         }
@@ -491,6 +537,10 @@ Java_com_follow_clash_core_ConcordCore_nativeSendInternalRpc(
         session,
         reinterpret_cast<const uint8_t*>(payload.data()),
         payload.size());
+    if (rc == 0) {
+        uint64_t expected = req_id;
+        g_last_tun_start_id.compare_exchange_strong(expected, 0);
+    }
     return rc != 0 ? JNI_TRUE : JNI_FALSE;
 }
 

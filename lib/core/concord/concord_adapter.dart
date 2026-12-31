@@ -225,7 +225,22 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
           );
           return;
         }
-        _streamState.applyConnectionBatch(batch.data, resync: false);
+        final newlyOpened = _streamState.applyConnectionBatch(
+          batch.data,
+          resync: false,
+        );
+        if (newlyOpened.isNotEmpty) {
+          coreEventManager.sendEvents([
+            for (final info in newlyOpened)
+              CoreEvent(
+                type: CoreEventType.request,
+                data: <String, dynamic>{
+                  ...info.toJson(),
+                  'metadata': info.metadata.toJson(),
+                },
+              ),
+          ]);
+        }
         if (gen == _connWatchGen) {
           rpc.sendCredit(batch.sub, 1);
         }
@@ -580,7 +595,12 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       if (system.isAndroid && params.version > 0) 'sdkInt': params.version,
     });
     _initialized = true;
-    await _startCoreStreams(rpc);
+    try {
+      await _startCoreStreams(rpc);
+    } catch (_) {
+      _initialized = false;
+      rethrow;
+    }
     return true;
   }
 
@@ -827,9 +847,6 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   Future<String> updateConfig(UpdateParams updateParams) async {
     final rpc = _requireClient();
     final externalController = updateParams.externalController.value;
-    _lastExternalController = externalController;
-    _lastSecret = updateParams.secret;
-    _lastSkipCertVerify = updateParams.skipCertVerify;
 
     final tunExtras = _tunReapplySignature(updateParams.tun);
     final needsReapply =
@@ -837,13 +854,15 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
             _lastAppliedInterfaceName != updateParams.interfaceName) ||
         (_lastAppliedTunExtras != null &&
             !_mapsEqual(_lastAppliedTunExtras, tunExtras));
-    _lastAppliedInterfaceName = updateParams.interfaceName;
-    _lastAppliedTunExtras = tunExtras;
 
     final geoxUrl = <String, String>{
       for (final entry in updateParams.geoXUrl.entries)
-        if (const {'mmdb', 'asn', 'geosite'}.contains(entry.key.toLowerCase()))
-          entry.key: entry.value,
+        if (const {
+          'mmdb',
+          'asn',
+          'geosite',
+        }.contains(entry.key.toLowerCase()))
+          entry.key.toLowerCase(): entry.value,
     };
 
     try {
@@ -870,6 +889,9 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
         'options': {'skipCertVerify': updateParams.skipCertVerify},
       };
       await rpc.call<Object?>('config.patch', patchParams);
+      _lastExternalController = externalController;
+      _lastSecret = updateParams.secret;
+      _lastSkipCertVerify = updateParams.skipCertVerify;
       if (needsReapply) {
         final configPath = await appPath.configFilePath;
         final applyError = await _applyWholeConfig(
@@ -882,6 +904,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
           return applyError;
         }
       }
+      _lastAppliedInterfaceName = updateParams.interfaceName;
+      _lastAppliedTunExtras = tunExtras;
       return '';
     } on CoreMethodException catch (error) {
       return error.message;
@@ -1267,7 +1291,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   @override
   Future<CoreMemoryStats?> getMemoryStats() async {
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>('core.stats', {'view': 'summary'});
+    final res = await rpc.call<Object?>('core.stats', {'view': 'detail'});
     if (res is! Map) {
       return null;
     }

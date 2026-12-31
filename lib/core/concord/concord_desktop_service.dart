@@ -10,6 +10,7 @@ import 'package:fl_clash/core/desktop/lifecycle.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
@@ -75,7 +76,12 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
       return;
     }
     _handshakeTimer = Timer(const Duration(seconds: 5), () {
-      _failHandshake(TimeoutException('Concord IPC handshake timed out'));
+      final error = TimeoutException('Concord IPC handshake timed out');
+      _authenticated = false;
+      _failHandshake(error);
+      if (!_disconnects.isClosed) {
+        _disconnects.add(error);
+      }
     });
   }
 
@@ -128,6 +134,9 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
 
   @override
   void send(Uint8List frame) {
+    if (!_authenticated) {
+      throw StateError('Concord IPC channel is not authenticated');
+    }
     _transport.send(frame);
   }
 
@@ -228,6 +237,7 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   late final StreamSubscription<DesktopCoreFailure> _crashSubscription;
   Future<CoreLifecycleResult>? _closeOperation;
   String _currentToken = '';
+  int _sessionEpoch = 0;
 
   factory ConcordDesktopService() =>
       _instance ??= ConcordDesktopService._create();
@@ -289,41 +299,58 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
 
   @override
   Future<CoreLifecycleResult> start() async {
+    final epoch = _sessionEpoch;
     final result = await _lifecycle.start();
     if (result.outcome == CoreLifecycleOutcome.applied) {
-      await _awaitHandshakeAndAttach();
+      await _awaitHandshakeAndAttach(epoch);
     }
     return result;
   }
 
   @override
   Future<CoreLifecycleResult> restart() async {
+    final epoch = _sessionEpoch;
     final result = await _lifecycle.restart();
     if (result.outcome == CoreLifecycleOutcome.applied) {
-      await _awaitHandshakeAndAttach();
+      await _awaitHandshakeAndAttach(epoch);
     }
     return result;
   }
 
-  Future<void> _awaitHandshakeAndAttach() async {
+  Future<void> _awaitHandshakeAndAttach(int epoch) async {
     try {
       await _channel.handshakeComplete;
+      if (epoch != _sessionEpoch || _closeOperation != null) {
+        return;
+      }
       if (!_channel.isAuthenticated) {
         throw StateError('Concord IPC disconnected before handshake completed');
       }
     } catch (_) {
-      detachClient();
-      try {
-        await _lifecycle.stop();
-      } catch (_) {}
+      if (epoch == _sessionEpoch) {
+        detachClient();
+        try {
+          await _lifecycle.stop();
+        } catch (_) {}
+      }
       rethrow;
+    }
+    if (epoch != _sessionEpoch || _closeOperation != null) {
+      return;
     }
     attachClient(_rpcClient);
   }
 
   @override
   Future<CoreLifecycleResult> stop() async {
+    _sessionEpoch++;
     detachClient();
+    _rpcClient.failAll(
+      const CoreMethodException(
+        code: 'transport_disconnected',
+        message: 'Concord desktop service stopped',
+      ),
+    );
     return _lifecycle.stop();
   }
 
@@ -333,6 +360,7 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   }
 
   Future<CoreLifecycleResult> _close() async {
+    _sessionEpoch++;
     detachClient();
     try {
       return await _lifecycle.close();

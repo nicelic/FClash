@@ -305,6 +305,7 @@ class VpnService : SystemVpnService(), ManagedService {
                                     mainHandler.post {
                                         if (synchronized(tunLock) { tunRunning }) {
                                             stop()
+                                            notifyVpnRevoked()
                                         }
                                     }
                                 },

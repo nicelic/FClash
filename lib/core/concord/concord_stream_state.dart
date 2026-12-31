@@ -22,6 +22,8 @@ final class _TrackedConnection {
       info.copyWith(upload: upload, download: download);
 }
 
+enum _TrafficKind { ignore, direct, proxy }
+
 final class ConcordStreamState {
   final Map<String, _TrackedConnection> _connections = {};
   final Set<String> _pendingAddedIds = {};
@@ -31,6 +33,7 @@ final class ConcordStreamState {
   final List<Map<String, Object?>> _pendingEndpoints = [];
 
   int _epoch = 1;
+  bool _deltaSessionActive = false;
   int _lastDeltaUs = DateTime.now().microsecondsSinceEpoch;
   Traffic _currentTraffic = const Traffic();
   Traffic _totalTraffic = const Traffic();
@@ -51,6 +54,7 @@ final class ConcordStreamState {
     _pendingClosedIds.clear();
     _pendingTrafficByProcess.clear();
     _pendingEndpoints.clear();
+    _deltaSessionActive = false;
     _currentTraffic = const Traffic();
     _totalTraffic = const Traffic();
     _epoch++;
@@ -77,7 +81,11 @@ final class ConcordStreamState {
     _totalTraffic = Traffic(up: totalUp, down: totalDown);
   }
 
-  void applyConnectionBatch(List<Object?> items, {bool resync = false}) {
+  List<TrackerInfo> applyConnectionBatch(
+    List<Object?> items, {
+    bool resync = false,
+  }) {
+    final newlyOpened = <TrackerInfo>[];
     // Preserve byte totals across resync to avoid double-counting stats.redb.
     final prevTotals = resync
         ? <String, (int, int)>{
@@ -117,7 +125,10 @@ final class ConcordStreamState {
             upload: info.upload,
             download: info.download,
           );
-          if (previous == null) {
+          if (!resync && previous == null && map['failure'] == null) {
+            newlyOpened.add(info);
+          }
+          if (_deltaSessionActive && previous == null) {
             _pendingAddedIds.add(info.id);
             _pendingClosedIds.remove(info.id);
           }
@@ -154,11 +165,13 @@ final class ConcordStreamState {
           entry.upload = nextUp;
           entry.download = nextDown;
           if (deltaUp != 0 || deltaDown != 0) {
-            _pendingUpdates[id] = ConnectionCounterDelta(
-              id: id,
-              upload: nextUp,
-              download: nextDown,
-            );
+            if (_deltaSessionActive) {
+              _pendingUpdates[id] = ConnectionCounterDelta(
+                id: id,
+                upload: nextUp,
+                download: nextDown,
+              );
+            }
             _recordTrafficDelta(entry.info, deltaUp, deltaDown);
           }
         }
@@ -171,13 +184,16 @@ final class ConcordStreamState {
             continue;
           }
           _connections.remove(id);
-          _pendingAddedIds.remove(id);
+          final wasPendingAdd = _pendingAddedIds.remove(id);
           _pendingUpdates.remove(id);
-          _pendingClosedIds.add(id);
+          if (_deltaSessionActive && !wasPendingAdd) {
+            _pendingClosedIds.add(id);
+          }
         }
       }
     }
     _flushStatsToRust(nowMillis);
+    return newlyOpened;
   }
 
   ConnectionsDelta buildDelta(ConnectionsDeltaRequest request) {
@@ -186,9 +202,14 @@ final class ConcordStreamState {
     _lastDeltaUs = nowUs;
 
     if (request.release) {
+      _deltaSessionActive = false;
+      _pendingAddedIds.clear();
+      _pendingUpdates.clear();
+      _pendingClosedIds.clear();
       return ConnectionsDelta(epoch: _epoch, total: _connections.length);
     }
 
+    _deltaSessionActive = true;
     if (request.full || request.epoch != _epoch) {
       _pendingAddedIds.clear();
       _pendingUpdates.clear();
@@ -222,11 +243,13 @@ final class ConcordStreamState {
   }
 
   String _processKey(TrackerInfo info) {
-    if (info.metadata.processPath.isNotEmpty) {
-      return info.metadata.processPath;
-    }
-    if (info.metadata.process.isNotEmpty) {
-      return info.metadata.process;
+    final process = info.metadata.process.trim();
+    final processPath = info.metadata.processPath.trim();
+    final raw = Platform.isAndroid
+        ? (process.isNotEmpty ? process : processPath)
+        : (processPath.isNotEmpty ? processPath : process);
+    if (raw.isNotEmpty) {
+      return Platform.isWindows ? raw.toLowerCase() : raw;
     }
     if (info.metadata.uid != 0) {
       return 'uid:${info.metadata.uid}';
@@ -234,16 +257,26 @@ final class ConcordStreamState {
     return '';
   }
 
-  bool _isDirect(TrackerInfo info) {
+  _TrafficKind _classifyTraffic(TrackerInfo info) {
     if (info.chains.isEmpty) {
-      return true;
+      return _TrafficKind.ignore;
     }
     final exit = info.chains.first.toUpperCase();
-    return exit == 'DIRECT';
+    if (exit == 'DIRECT') {
+      return _TrafficKind.direct;
+    }
+    if (exit == 'REJECT' || exit == 'REJECT-DROP') {
+      return _TrafficKind.ignore;
+    }
+    return _TrafficKind.proxy;
   }
 
   void _recordTrafficDelta(TrackerInfo info, int deltaUp, int deltaDown) {
     if (deltaUp <= 0 && deltaDown <= 0) {
+      return;
+    }
+    final kind = _classifyTraffic(info);
+    if (kind == _TrafficKind.ignore) {
       return;
     }
     final key = _processKey(info);
@@ -254,7 +287,7 @@ final class ConcordStreamState {
       key,
       () => [0, 0, 0, 0],
     );
-    if (_isDirect(info)) {
+    if (kind == _TrafficKind.direct) {
       if (deltaUp > 0) bucket[0] += deltaUp;
       if (deltaDown > 0) bucket[1] += deltaDown;
     } else {
@@ -263,25 +296,72 @@ final class ConcordStreamState {
     }
   }
 
+  static String? _parseIpLiteral(String raw) {
+    var trimmed = raw.trim();
+    if (trimmed.isEmpty) {
+      return null;
+    }
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      trimmed = trimmed.substring(1, trimmed.length - 1);
+    }
+    final addr = InternetAddress.tryParse(trimmed);
+    if (addr == null) {
+      return null;
+    }
+    final bytes = addr.rawAddress;
+    if (bytes.every((b) => b == 0)) {
+      return null;
+    }
+    if (addr.type == InternetAddressType.IPv6 &&
+        bytes.length == 16 &&
+        bytes.take(10).every((b) => b == 0) &&
+        bytes[10] == 0xff &&
+        bytes[11] == 0xff) {
+      return '${bytes[12]}.${bytes[13]}.${bytes[14]}.${bytes[15]}';
+    }
+    return addr.address;
+  }
+
   void _recordEndpoint(TrackerInfo info, int nowMillis) {
     final key = _processKey(info);
     if (key.isEmpty) {
       return;
     }
-    final host = info.metadata.host;
-    final ip = info.metadata.destinationIP;
-    final isDomain = host.isNotEmpty;
-    final value = isDomain ? host : ip;
-    if (value.isEmpty) {
-      return;
+    var ip = _parseIpLiteral(info.metadata.destinationIP);
+    ip ??= _parseIpLiteral(info.metadata.remoteDestination);
+    String? domain;
+    final rawHost = info.metadata.host.trim();
+    if (rawHost.isNotEmpty) {
+      final hostIp = _parseIpLiteral(rawHost);
+      if (hostIp != null) {
+        ip ??= hostIp;
+      } else {
+        final normalized = rawHost.endsWith('.')
+            ? rawHost.substring(0, rawHost.length - 1).toLowerCase()
+            : rawHost.toLowerCase();
+        if (normalized.isNotEmpty) {
+          domain = normalized;
+        }
+      }
     }
-    _pendingEndpoints.add({
-      'processKey': key,
-      'kind': isDomain ? 2 : 1,
-      'value': value,
-      'countDelta': 1,
-      'lastSeenMillis': nowMillis,
-    });
+    if (ip != null) {
+      _pendingEndpoints.add({
+        'processKey': key,
+        'kind': 1,
+        'value': ip,
+        'countDelta': 1,
+        'lastSeenMillis': nowMillis,
+      });
+    }
+    if (domain != null) {
+      _pendingEndpoints.add({
+        'processKey': key,
+        'kind': 2,
+        'value': domain,
+        'countDelta': 1,
+        'lastSeenMillis': nowMillis,
+      });
+    }
   }
 
   void _flushStatsToRust(int nowMillis) {

@@ -205,6 +205,45 @@ void main() {
     },
   );
 
+  test('subscribe drops stream handler after resync', () async {
+    final channel = _FakeFrameChannel();
+    final client = ConcordRpcClient(channel);
+    addTearDown(client.close);
+
+    final batches = <ConcordStreamBatch>[];
+    final subFuture = client.subscribe('events.watch', {
+      'state': true,
+    }, batches.add);
+    final req = channel.sent.single;
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'id': req['id'],
+      'result': {'sub': 19},
+    });
+    await subFuture;
+
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'method': r'$/event',
+      'params': {'sub': 19, 'seq': 1, 'resync': true},
+    });
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'method': r'$/event',
+      'params': {
+        'sub': 19,
+        'seq': 2,
+        'data': [
+          {'type': 'dialerLoop', 'name': 'X'},
+        ],
+      },
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(batches, hasLength(1));
+    expect(batches.single.resync, isTrue);
+  });
+
   test('subscribe throws immediately when client is closed', () async {
     final channel = _FakeFrameChannel();
     final client = ConcordRpcClient(channel);

@@ -313,12 +313,16 @@ final class ConcordRpcClient {
     if (listener == null) {
       return;
     }
+    final isResync = params['resync'] == true;
+    if (isResync) {
+      _streams.remove(sub);
+    }
     final rawData = params['data'];
     final batch = ConcordStreamBatch(
       sub: sub,
       seq: (params['seq'] as num?)?.toInt() ?? 0,
       data: rawData is List ? rawData : const [],
-      resync: params['resync'] == true,
+      resync: isResync,
       dropped: (params['dropped'] as num?)?.toInt() ?? 0,
     );
     listener(batch);

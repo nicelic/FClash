@@ -1,5 +1,6 @@
 package com.follow.clash.core
 
+import android.os.ParcelFileDescriptor
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetSocketAddress
@@ -35,6 +36,7 @@ object ConcordCore {
         }.getOrDefault(false)
     }
 
+    @Synchronized
     fun start(): Boolean {
         if (started.get()) {
             return true
@@ -74,7 +76,11 @@ object ConcordCore {
     }
 
     fun adoptFd(fd: Int): Long {
-        if (!start() || fd < 0) {
+        if (fd < 0) {
+            return 0L
+        }
+        if (!start()) {
+            runCatching { ParcelFileDescriptor.adoptFd(fd).close() }
             return 0L
         }
         return nativeAdoptFd(fd)

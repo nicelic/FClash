@@ -204,4 +204,108 @@ void main() {
     expect(state.connections.single.upload, 150);
     expect(state.connections.single.download, 260);
   });
+
+  test(
+    'delta release clears pending queues and same-batch close omits phantom',
+    () {
+      final state = ConcordStreamState();
+
+      final initialOpened = state.applyConnectionBatch(const [
+        {
+          'opened': [
+            {
+              'id': 1,
+              'start': 1700000000000,
+              'network': 'tcp',
+              'host': 'Example.COM.',
+              'destinationIp': '::ffff:1.1.1.1',
+              'process': 'curl',
+              'chains': ['DIRECT'],
+              'upload': 10,
+              'download': 20,
+            },
+            {
+              'id': 2,
+              'start': 1700000000001,
+              'network': 'tcp',
+              'host': '1.2.3.4',
+              'chains': ['REJECT'],
+              'upload': 5,
+              'download': 6,
+            },
+            {
+              'id': 3,
+              'start': 1700000000002,
+              'network': 'tcp',
+              'host': 'fail.example',
+              'failure': {'kind': 'refused', 'message': 'refused'},
+            },
+          ],
+          'closed': [3],
+        },
+      ]);
+      expect(initialOpened.map((e) => e.id).toList(), ['1', '2']);
+
+      final full = state.buildDelta(
+        const ConnectionsDeltaRequest(sessionId: 's', full: true),
+      );
+      expect(full.added.map((e) => e.id).toSet(), {'1', '2'});
+
+      final transient = state.applyConnectionBatch(const [
+        {
+          'opened': [
+            {
+              'id': 9,
+              'start': 1700000000010,
+              'network': 'tcp',
+              'host': 'short.example',
+              'chains': ['REJECT-DROP'],
+            },
+          ],
+          'closed': [9],
+        },
+      ]);
+      expect(transient.map((e) => e.id).toList(), ['9']);
+      final delta = state.buildDelta(
+        ConnectionsDeltaRequest(sessionId: 's', epoch: full.epoch),
+      );
+      expect(delta.added, isEmpty);
+      expect(delta.closed, isEmpty);
+
+      final repeatOpened = state.applyConnectionBatch(const [
+        {
+          'opened': [
+            {
+              'id': 1,
+              'start': 1700000000000,
+              'network': 'tcp',
+              'host': 'Example.COM.',
+            },
+          ],
+        },
+      ]);
+      expect(repeatOpened, isEmpty);
+
+      state.buildDelta(
+        const ConnectionsDeltaRequest(sessionId: 's', release: true),
+      );
+      state.applyConnectionBatch(const [
+        {
+          'opened': [
+            {'id': 20, 'start': 1700000000020, 'network': 'tcp'},
+          ],
+          'counters': [
+            {'id': 1, 'upload': 99, 'download': 199},
+          ],
+          'closed': [2],
+        },
+      ]);
+      final reopened = state.buildDelta(
+        ConnectionsDeltaRequest(sessionId: 's', epoch: full.epoch, full: true),
+      );
+      expect(reopened.full, isTrue);
+      expect(reopened.added.map((e) => e.id).toSet(), {'1', '20'});
+      expect(reopened.closed, isEmpty);
+    },
+  );
 }
