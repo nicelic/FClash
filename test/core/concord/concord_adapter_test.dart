@@ -490,7 +490,7 @@ void main() {
       throwsA(isA<CoreMethodException>()),
     );
     await expectLater(
-      adapter.invokeMethod<void>(method: CoreMethod.getVersion),
+      adapter.invokeMethod<void>(method: CoreMethod.getIsInit),
       throwsA(isA<CoreMethodException>()),
     );
     expect(
@@ -527,7 +527,7 @@ void main() {
     expect(await adapter.clearEffect(1), isEmpty);
     expect(await adapter.crash(), isTrue);
     await adapter.watchRoute(false);
-    adapter.stopLog();
+    await adapter.stopLog();
 
     failNext = true;
     expect(await adapter.updateGeoData('MMDB'), 'boom');
