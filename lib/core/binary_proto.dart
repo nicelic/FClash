@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:rust_api/rust_api.dart';
 
 const binFrameMagic = 0xF1;
 const binFrameVersion = 1;
@@ -41,32 +42,19 @@ Uint8List encodeBinaryControlFrame(
   int flags, {
   int reqId = 0,
   Uint8List? payload,
-}) {
-  final extra = payload?.length ?? 0;
-  final out = Uint8List(binFrameHeaderSize + extra);
-  out[0] = binFrameMagic;
-  out[1] = binFrameVersion;
-  out[2] = binKindControl;
-  out[3] = flags;
-  ByteData.sublistView(out).setUint32(4, reqId, Endian.little);
-  if (payload != null && extra > 0) {
-    out.setRange(binFrameHeaderSize, out.length, payload);
-  }
-  return out;
-}
+}) => encodeBinaryControlFrameSync(
+  flags: flags,
+  reqId: reqId,
+  payload: payload ?? Uint8List(0),
+);
 
 Map<String, Object?> decodeBinaryTrafficPairFrame(Uint8List frame) {
-  if (frame.length < binFrameHeaderSize + 16) {
-    throw const FormatException('Truncated binary traffic frame');
+  try {
+    final decoded = json.decode(decodeBinaryTrafficPairJsonSync(frame: frame));
+    return Map<String, Object?>.from(decoded as Map);
+  } catch (error) {
+    throw FormatException(error.toString());
   }
-  final data = ByteData.sublistView(frame);
-  final reqId = data.getUint32(4, Endian.little);
-  final up = data.getInt64(8, Endian.little);
-  final down = data.getInt64(16, Endian.little);
-  return {
-    'id': '$reqId',
-    'result': {'up': up, 'down': down},
-  };
 }
 
 void _requireBytes(Uint8List frame, int pos, int need) {

@@ -47,6 +47,8 @@ String _sanitizeUtf16(String text) {
   return out?.toString() ?? text;
 }
 
+Object? toYamlJsonValue(Object? value) => _toJsonValue(value);
+
 Object? _toJsonValue(Object? value) => switch (value) {
   null || bool() || int() => value,
   final String text => _sanitizeUtf16(text),

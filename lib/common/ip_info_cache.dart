@@ -4,117 +4,23 @@ import 'dart:io';
 
 import 'package:fl_clash/common/path.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:rust_api/rust_api.dart';
 
 enum IpCategory { public, lan, tun }
 
-String normalizeIpInput(String rawIp) {
-  var cleanIp = rawIp.trim();
-  if (cleanIp.startsWith('[') && cleanIp.contains(']')) {
-    cleanIp = cleanIp.substring(1, cleanIp.indexOf(']'));
-  } else if (cleanIp.contains(':') && !cleanIp.contains('::')) {
-    final parts = cleanIp.split(':');
-    if (parts.length == 2 && int.tryParse(parts[1]) != null) {
-      cleanIp = parts[0];
-    }
-  }
-  return cleanIp;
-}
+String normalizeIpInput(String rawIp) => normalizeIpInputSync(rawIp: rawIp);
 
-bool isTunIp(String ip, [InternetAddress? parsedAddress]) {
-  final address = parsedAddress ?? InternetAddress.tryParse(ip.trim());
-  if (address == null) {
-    return false;
-  }
-  if (address.type == InternetAddressType.IPv4) {
-    final raw = address.rawAddress;
-    final p0 = raw[0];
-    final p1 = raw[1];
-    final p2 = raw[2];
-    if (p0 == 198 && p1 == 51 && p2 == 100) {
-      return true;
-    }
-    if (p0 == 198 && (p1 == 18 || p1 == 19)) {
-      return true;
-    }
-  } else if (address.type == InternetAddressType.IPv6) {
-    final clean = ip.trim().toLowerCase();
-    if (clean.startsWith('fdfe:dcba:9876:')) {
-      return true;
-    }
-  }
-  return false;
-}
+bool isTunIp(String ip, [InternetAddress? parsedAddress]) =>
+    isTunIpSync(ip: ip);
 
-bool isPrivateOrReservedIp(String ip, [InternetAddress? parsedAddress]) {
-  final address = parsedAddress ?? InternetAddress.tryParse(ip.trim());
-  if (address == null) {
-    return false;
-  }
-  if (address.isLoopback || address.isLinkLocal || address.isMulticast) {
-    return true;
-  }
-  if (address.type == InternetAddressType.IPv4) {
-    final raw = address.rawAddress;
-    final p0 = raw[0];
-    final p1 = raw[1];
-    final p2 = raw[2];
-    if (p0 == 0 || p0 == 10 || p0 == 127 || p0 >= 224) {
-      return true;
-    }
-    if (p0 == 100 && p1 >= 64 && p1 <= 127) {
-      return true;
-    }
-    if (p0 == 169 && p1 == 254) {
-      return true;
-    }
-    if (p0 == 172 && p1 >= 16 && p1 <= 31) {
-      return true;
-    }
-    if (p0 == 192 &&
-        (p1 == 168 ||
-            (p1 == 0 && (p2 == 0 || p2 == 2)) ||
-            (p1 == 88 && p2 == 99))) {
-      return true;
-    }
-    if (p0 == 198 && (p1 == 18 || p1 == 19 || (p1 == 51 && p2 == 100))) {
-      return true;
-    }
-    if (p0 == 203 && p1 == 0 && p2 == 113) {
-      return true;
-    }
-  } else if (address.type == InternetAddressType.IPv6) {
-    final clean = ip.trim().toLowerCase();
-    if (clean == '::1' || clean == '::') {
-      return true;
-    }
-    if (clean.startsWith('fe8') ||
-        clean.startsWith('fe9') ||
-        clean.startsWith('fea') ||
-        clean.startsWith('feb') ||
-        clean.startsWith('fc') ||
-        clean.startsWith('fd') ||
-        clean.startsWith('ff') ||
-        clean.startsWith('2001:db8:')) {
-      return true;
-    }
-  }
-  return false;
-}
+bool isPrivateOrReservedIp(String ip, [InternetAddress? parsedAddress]) =>
+    isPrivateOrReservedIpSync(ip: ip);
 
-IpCategory classifyIp(String ip) {
-  final clean = ip.trim();
-  final address = InternetAddress.tryParse(clean);
-  if (address == null) {
-    return IpCategory.public;
-  }
-  if (isTunIp(clean, address)) {
-    return IpCategory.tun;
-  }
-  if (isPrivateOrReservedIp(clean, address)) {
-    return IpCategory.lan;
-  }
-  return IpCategory.public;
-}
+IpCategory classifyIp(String ip) => switch (classifyIpSync(ip: ip)) {
+  'tun' => IpCategory.tun,
+  'lan' => IpCategory.lan,
+  _ => IpCategory.public,
+};
 
 bool _isTaiwanText(String? text) {
   if (text == null || text.isEmpty) {
@@ -142,51 +48,17 @@ bool _isTaiwanText(String? text) {
       trimmed.contains('臺灣');
 }
 
-final _alpha2CountryPattern = RegExp(r'^[A-Z]{2}$');
 final _asnPrefixPattern = RegExp(r'^(AS\d+)', caseSensitive: false);
 
 String normalizeCountryCode(
   String countryCode, [
   String? country,
   String? province,
-]) {
-  final clean = countryCode.trim().toUpperCase();
-  if (clean.length == 2 && _alpha2CountryPattern.hasMatch(clean)) {
-    if (clean == 'CN') {
-      if (_isTaiwanText(province) || _isTaiwanText(country)) {
-        return 'TW';
-      }
-      if (province == '香港' || country == '香港') {
-        return 'HK';
-      }
-      if (province == '澳门' ||
-          province == '澳門' ||
-          country == '澳门' ||
-          country == '澳門') {
-        return 'MO';
-      }
-    }
-    return clean;
-  }
-  if (_isTaiwanText(clean) ||
-      _isTaiwanText(country) ||
-      _isTaiwanText(province)) {
-    return 'TW';
-  }
-  if (clean == 'HK' || clean == 'HKG' || country == '香港' || province == '香港') {
-    return 'HK';
-  }
-  if (clean == 'MO' ||
-      clean == 'MAC' ||
-      clean == 'MFM' ||
-      country == '澳门' ||
-      country == '澳門' ||
-      province == '澳门' ||
-      province == '澳門') {
-    return 'MO';
-  }
-  return clean;
-}
+]) => normalizeCountryCodeSync(
+  countryCode: countryCode,
+  country: country,
+  province: province,
+);
 
 String? normalizeCountry(
   String? country, [

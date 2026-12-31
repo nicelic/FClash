@@ -8,27 +8,23 @@ typedef ShakingStoreArgs = ({
 });
 
 Future<List<String>> shakingProfileTask(ShakingStoreArgs data) async {
-  return compute<
-    ({ShakingStoreArgs args, RootIsolateToken token}),
-    List<String>
-  >(_shakingProfileTask, (args: data, token: RootIsolateToken.instance!));
-}
-
-Future<List<String>> _shakingProfileTask(
-  ({ShakingStoreArgs args, RootIsolateToken token}) data,
-) async {
-  BackgroundIsolateBinaryMessenger.ensureInitialized(data.token);
-  return shakeOrphanFiles(
-    profileIds: data.args.profileIds,
-    scriptIds: data.args.scriptIds,
-    providerFileNames: data.args.providerFileNames,
-    liveGroupMemberIds: data.args.liveGroupMemberIds,
-    profilesDirPath: await appPath.profilesPath,
-    rawProfilesDirPath: await appPath.rawProfilesRootPath,
-    groupMembersDirPath: await appPath.groupMembersRootPath,
-    providersDirPath: await appPath.getProvidersRootPath(),
-    providerCacheDirPath: await appPath.providerCacheRootPath,
-    scriptsDirPath: await appPath.scriptsDirPath,
+  return shakeOrphanFilesJson(
+    requestJson: json.encode({
+      'profileIds': data.profileIds.toList(),
+      'scriptIds': data.scriptIds.toList(),
+      'providerFileNames': data.providerFileNames.toList(),
+      if (data.liveGroupMemberIds != null)
+        'liveGroupMemberIds': {
+          for (final entry in data.liveGroupMemberIds!.entries)
+            '${entry.key}': entry.value.toList(),
+        },
+      'profilesDirPath': await appPath.profilesPath,
+      'rawProfilesDirPath': await appPath.rawProfilesRootPath,
+      'groupMembersDirPath': await appPath.groupMembersRootPath,
+      'providersDirPath': await appPath.getProvidersRootPath(),
+      'providerCacheDirPath': await appPath.providerCacheRootPath,
+      'scriptsDirPath': await appPath.scriptsDirPath,
+    }),
   );
 }
 
@@ -105,32 +101,6 @@ List<String> shakeOrphanFiles({
   return targets;
 }
 
-// Best-effort: a legacy url shared by two providers, or any rename failure,
-// just leaves the file to be re-downloaded under the new path.
-void _migrateLegacyProviderFile({
-  required String legacyPath,
-  required String newPath,
-}) {
-  if (legacyPath == newPath || File(newPath).existsSync()) {
-    return;
-  }
-  try {
-    final legacyFile = File(legacyPath);
-    if (legacyFile.existsSync()) {
-      Directory(dirname(newPath)).createSync(recursive: true);
-      legacyFile.renameSync(newPath);
-    }
-  } catch (error) {
-    debugPrint('migrateLegacyProviderFile failed: $error');
-  }
-}
-
-Future<String> encodeLogsTask(List<Log> data) async {
-  return compute<List<Log>, String>(_encodeLogsTask, data);
-}
-
-Future<String> _encodeLogsTask(List<Log> data) async {
-  final logsRaw = data.map((item) => item.toString());
-  final logsRawString = logsRaw.join('\n');
-  return logsRawString;
+Future<String> encodeLogsTask(List<Log> data) {
+  return Future.value(data.map((item) => item.toString()).join('\n'));
 }

@@ -25,6 +25,9 @@ Object? loadPlainYaml(String content) {
   try {
     encoded = parseYamlToJsonSync(content: content);
   } catch (error) {
+    if (!isRustLibInitialized) {
+      rethrow;
+    }
     throw FormatException(error.toString());
   }
   return _restoreYamlValue(json.decode(encoded));

@@ -1,13 +1,13 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
-import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'package:fl_clash/common/task.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:rust_api/rust_api.dart';
 
 import 'binary_proto.dart';
 import 'connection_delta.dart';
@@ -18,9 +18,6 @@ final coreFrameDecoder = utf8.decoder.fuse(json.decoder);
 
 const backgroundDecodeThresholdBytes = 16 * 1024;
 const _defaultIdleTimeout = Duration(minutes: 5);
-
-const _rpcIdPrefix = [123, 34, 105, 100, 34, 58]; // {"id":
-const _maxPeekedIdLength = 64;
 
 enum FrameDecodeKind { raw, connectionsDelta, proxiesGroups, eventBatch }
 
@@ -40,71 +37,20 @@ final class ProxiesGroupsDecodeParams {
   });
 }
 
-bool looksLikeRpcResponse(Uint8List frame) {
-  if (isBinaryCoreFrame(frame)) {
-    final kind = binaryFrameKind(frame);
-    return kind == binKindResponseJson ||
-        kind == binKindTrafficPair ||
-        kind == binKindConnDelta;
-  }
-  if (frame.length < _rpcIdPrefix.length) {
-    return false;
-  }
-  for (var i = 0; i < _rpcIdPrefix.length; i++) {
-    if (frame[i] != _rpcIdPrefix[i]) {
-      return false;
-    }
-  }
-  return true;
-}
+bool looksLikeRpcResponse(Uint8List frame) =>
+    looksLikeRpcResponseSync(frame: frame);
 
-String? peekRpcResponseId(Uint8List frame) {
-  if (isBinaryCoreFrame(frame)) {
-    final kind = binaryFrameKind(frame);
-    if (kind == binKindResponseJson ||
-        kind == binKindTrafficPair ||
-        kind == binKindConnDelta) {
-      return '${binaryFrameReqId(frame)}';
-    }
-    return null;
-  }
-  if (!looksLikeRpcResponse(frame) ||
-      frame.length <= _rpcIdPrefix.length + 1 ||
-      frame[_rpcIdPrefix.length] != 34) {
-    return null;
-  }
-  final start = _rpcIdPrefix.length + 1;
-  final endLimit = frame.length < start + _maxPeekedIdLength
-      ? frame.length
-      : start + _maxPeekedIdLength;
-  for (var i = start; i < endLimit; i++) {
-    final byte = frame[i];
-    if (byte == 34) {
-      return String.fromCharCodes(frame, start, i);
-    }
-    if (byte == 92 || byte < 0x20 || byte > 0x7e) {
-      return null;
-    }
-  }
-  return null;
-}
+String? peekRpcResponseId(Uint8List frame) =>
+    peekRpcResponseIdSync(frame: frame);
 
 final class FrameDecodeWorker {
   final void Function(Object? decoded, Object? error)? _onResult;
   final void Function(String reqId, Object error)? _onRequestError;
   final Duration idleTimeout;
   final Map<int, Completer<Object?>?> _waiters = {};
-  final Map<int, String> _tokenReqIds = {};
-  final Set<int> _nativeTokens = {};
-  ReceivePort? _receivePort;
-  ReceivePort? _exitPort;
-  StreamSubscription<Object?>? _subscription;
-  Completer<SendPort?>? _sendPort;
-  Isolate? _isolate;
-  Timer? _idleTimer;
-  Timer? _killTimer;
+  final Map<int, _PlainFreeDart> _plainFreeCache = {};
+  final Map<int, _SizedFreeDart> _sizedFreeCache = {};
   var _nextToken = 0;
-  var _isolateGeneration = 0;
   var _closed = false;
 
   FrameDecodeWorker({
@@ -125,7 +71,7 @@ final class FrameDecodeWorker {
     if (_closed) {
       return;
     }
-    _submit(
+    _dispatch(
       frame,
       kind: kind,
       completer: null,
@@ -143,7 +89,7 @@ final class FrameDecodeWorker {
       return Future.error(StateError('Frame decode worker is closed'));
     }
     final completer = Completer<Object?>();
-    _submit(
+    _dispatch(
       frame,
       kind: kind,
       completer: completer,
@@ -170,10 +116,10 @@ final class FrameDecodeWorker {
       isSizedFree: isSizedFree,
     );
     if (_closed) {
-      _releaseNativeBuffer(spec);
+      _releaseNativeBuffer(spec, _plainFreeCache, _sizedFreeCache);
       return;
     }
-    _submitNative(
+    _dispatchNative(
       spec,
       kind: kind,
       completer: null,
@@ -199,11 +145,11 @@ final class FrameDecodeWorker {
       isSizedFree: isSizedFree,
     );
     if (_closed) {
-      _releaseNativeBuffer(spec);
+      _releaseNativeBuffer(spec, _plainFreeCache, _sizedFreeCache);
       return Future.error(StateError('Frame decode worker is closed'));
     }
     final completer = Completer<Object?>();
-    _submitNative(
+    _dispatchNative(
       spec,
       kind: kind,
       completer: completer,
@@ -212,294 +158,83 @@ final class FrameDecodeWorker {
     return completer.future;
   }
 
-  void _submit(
+  void _dispatchNative(
+    _NativeBufferSpec spec, {
+    required FrameDecodeKind kind,
+    required Completer<Object?>? completer,
+    ProxiesGroupsDecodeParams? groupsParams,
+    String? reqId,
+  }) {
+    final Uint8List bytes;
+    try {
+      bytes = spec.address == 0 || spec.length <= 0
+          ? Uint8List(0)
+          : Uint8List.fromList(
+              ffi.Pointer<ffi.Uint8>.fromAddress(
+                spec.address,
+              ).asTypedList(spec.length),
+            );
+    } finally {
+      _releaseNativeBuffer(spec, _plainFreeCache, _sizedFreeCache);
+    }
+    _dispatch(
+      bytes,
+      kind: kind,
+      completer: completer,
+      groupsParams: groupsParams,
+      reqId: reqId,
+    );
+  }
+
+  void _dispatch(
     Uint8List frame, {
     required FrameDecodeKind kind,
     required Completer<Object?>? completer,
     ProxiesGroupsDecodeParams? groupsParams,
     String? reqId,
   }) {
-    _idleTimer?.cancel();
-    _idleTimer = null;
     final token = ++_nextToken;
     _waiters[token] = completer;
-    if (reqId != null) {
-      _tokenReqIds[token] = reqId;
-    }
-    final sendPortFuture = _ensureStarted();
-    final generation = _isolateGeneration;
-    unawaited(
-      _post(
-        token: token,
-        generation: generation,
-        sendPortFuture: sendPortFuture,
-        transferable: TransferableTypedData.fromList([frame]),
-        kind: kind,
-        groupsParams: groupsParams,
-        reqId: reqId,
-      ),
-    );
-  }
-
-  void _submitNative(
-    _NativeBufferSpec native, {
-    required FrameDecodeKind kind,
-    required Completer<Object?>? completer,
-    ProxiesGroupsDecodeParams? groupsParams,
-    String? reqId,
-  }) {
-    _idleTimer?.cancel();
-    _idleTimer = null;
-    final token = ++_nextToken;
-    _waiters[token] = completer;
-    if (reqId != null) {
-      _tokenReqIds[token] = reqId;
-    }
-    _nativeTokens.add(token);
-    final sendPortFuture = _ensureStarted();
-    final generation = _isolateGeneration;
-    unawaited(
-      _post(
-        token: token,
-        generation: generation,
-        sendPortFuture: sendPortFuture,
-        native: native,
-        kind: kind,
-        groupsParams: groupsParams,
-        reqId: reqId,
-      ),
-    );
-  }
-
-  Future<SendPort?> _ensureStarted() {
-    final existing = _sendPort;
-    if (existing != null) {
-      return existing.future;
-    }
-    final generation = ++_isolateGeneration;
-    final receivePort = ReceivePort();
-    final sendPort = Completer<SendPort?>();
-    _receivePort = receivePort;
-    _sendPort = sendPort;
-    _subscription = receivePort.listen(
-      (message) => _handleMessage(generation, message),
-    );
-    unawaited(_spawn(generation, receivePort.sendPort, sendPort));
-    return sendPort.future;
-  }
-
-  Future<void> _spawn(
-    int generation,
-    SendPort mainPort,
-    Completer<SendPort?> sendPort,
-  ) async {
-    try {
-      final isolate = await Isolate.spawn<SendPort>(
-        _frameDecodeWorkerEntry,
-        mainPort,
-        debugName: 'core-frame-decoder',
-      );
-      if (_closed || generation != _isolateGeneration) {
-        isolate.kill(priority: Isolate.immediate);
+    scheduleMicrotask(() {
+      if (_closed) {
         return;
       }
-      _isolate = isolate;
-    } catch (error) {
-      if (!sendPort.isCompleted) {
-        sendPort.completeError(error);
+      final active = _waiters.remove(token);
+      Object? decoded;
+      String? error;
+      try {
+        decoded = _decodeFramePayload(
+          frame,
+          coreFrameDecoder,
+          kind,
+          groupsParams,
+        );
+      } catch (err) {
+        error = err.toString();
       }
-      if (generation == _isolateGeneration) {
-        _stopIsolate();
-      }
-    }
-  }
-
-  Future<void> _post({
-    required int token,
-    required int generation,
-    required Future<SendPort?> sendPortFuture,
-    TransferableTypedData? transferable,
-    _NativeBufferSpec? native,
-    required FrameDecodeKind kind,
-    ProxiesGroupsDecodeParams? groupsParams,
-    String? reqId,
-  }) async {
-    var sent = false;
-    try {
-      final sendPort = await sendPortFuture;
-      if (_closed || generation != _isolateGeneration || sendPort == null) {
-        if (native != null) {
-          _releaseNativeBuffer(native);
-        }
-        _failWaiter(token, StateError('Frame decode worker stopped'));
-        return;
-      }
-      sendPort.send(
-        _WorkerTask(
-          token: token,
-          payload: transferable,
-          native: native,
-          kind: kind,
-          groupsParams: groupsParams,
-          reqId: reqId,
-        ),
-      );
-      sent = true;
-    } catch (error) {
-      if (!sent && native != null) {
-        _releaseNativeBuffer(native);
-      }
-      _failWaiter(token, error);
-    }
-  }
-
-  void _handleMessage(int generation, Object? message) {
-    if (_closed || generation != _isolateGeneration) {
-      return;
-    }
-    if (message is SendPort) {
-      final sendPort = _sendPort;
-      if (sendPort != null && !sendPort.isCompleted) {
-        sendPort.complete(message);
-      }
-      return;
-    }
-    if (message is _FrameDecodeOutcome) {
-      _nativeTokens.remove(message.token);
-      final reqId = _tokenReqIds.remove(message.token) ?? message.reqId;
-      final completer = _waiters.remove(message.token);
-      final error = message.error;
-      if (completer != null) {
+      if (active != null) {
         if (error != null) {
-          completer.completeError(FormatException(error));
+          active.completeError(FormatException(error));
         } else {
-          completer.complete(message.decoded);
+          active.complete(decoded);
         }
       } else if (error != null && reqId != null && _onRequestError != null) {
         _onRequestError(reqId, FormatException(error));
       } else {
-        _onResult?.call(message.decoded, error);
-      }
-      _scheduleIdleStop();
-    }
-  }
-
-  void _failWaiter(int token, Object error) {
-    _nativeTokens.remove(token);
-    final reqId = _tokenReqIds.remove(token);
-    final hasWaiter = _waiters.containsKey(token);
-    if (!hasWaiter) {
-      return;
-    }
-    final completer = _waiters.remove(token);
-    if (completer != null) {
-      if (!completer.isCompleted) {
-        completer.completeError(error);
-      }
-    } else if (!_closed) {
-      if (reqId != null && _onRequestError != null) {
-        _onRequestError(reqId, error);
-      } else {
-        _onResult?.call(null, error);
-      }
-    }
-    _scheduleIdleStop();
-  }
-
-  void releaseIdle() {
-    if (_closed ||
-        _waiters.isNotEmpty ||
-        (_isolate == null && _sendPort == null)) {
-      return;
-    }
-    _stopIsolate();
-  }
-
-  void _scheduleIdleStop() {
-    if (_closed ||
-        _waiters.isNotEmpty ||
-        (_isolate == null && _sendPort == null)) {
-      return;
-    }
-    _idleTimer?.cancel();
-    _idleTimer = Timer(idleTimeout, () {
-      _idleTimer = null;
-      if (!_closed && _waiters.isEmpty) {
-        _stopIsolate();
+        _onResult?.call(decoded, error);
       }
     });
   }
 
-  void _stopIsolate({bool immediate = false}) {
-    _idleTimer?.cancel();
-    _idleTimer = null;
-    _killTimer?.cancel();
-    _killTimer = null;
-    _exitPort?.close();
-    _exitPort = null;
-    _isolateGeneration++;
-    final sendPort = _sendPort;
-    _sendPort = null;
-    final isolate = _isolate;
-    _isolate = null;
-    if (sendPort != null && !sendPort.isCompleted) {
-      sendPort.complete(null);
-      isolate?.kill(priority: Isolate.immediate);
-    } else if (!immediate && sendPort != null && isolate != null) {
-      unawaited(
-        sendPort.future.then((port) {
-          port?.send(null);
-        }),
-      );
-      final exitPort = ReceivePort();
-      _exitPort = exitPort;
-      Timer? fallback;
-      fallback = Timer(const Duration(seconds: 2), () {
-        if (identical(_killTimer, fallback)) {
-          _killTimer = null;
-        }
-        if (identical(_exitPort, exitPort)) {
-          _exitPort = null;
-        }
-        exitPort.close();
-        isolate.kill(priority: Isolate.immediate);
-      });
-      _killTimer = fallback;
-      isolate.addOnExitListener(exitPort.sendPort);
-      exitPort.listen((_) {
-        fallback?.cancel();
-        if (identical(_killTimer, fallback)) {
-          _killTimer = null;
-        }
-        if (identical(_exitPort, exitPort)) {
-          _exitPort = null;
-        }
-        exitPort.close();
-      });
-    } else {
-      isolate?.kill(priority: Isolate.immediate);
-    }
-    final subscription = _subscription;
-    _subscription = null;
-    if (subscription != null) {
-      unawaited(subscription.cancel());
-    }
-    final receivePort = _receivePort;
-    _receivePort = null;
-    receivePort?.close();
-  }
+  void releaseIdle() {}
 
   void close() {
     if (_closed) {
       return;
     }
     _closed = true;
-    final hasNativeInFlight = _nativeTokens.isNotEmpty;
-    _nativeTokens.clear();
-    _tokenReqIds.clear();
     final pending = _waiters.values.toList(growable: false);
     _waiters.clear();
-    _stopIsolate(immediate: !hasNativeInFlight);
     final error = StateError('Frame decode worker is closed');
     for (final completer in pending) {
       if (completer != null && !completer.isCompleted) {
@@ -533,10 +268,10 @@ final class _NativeBufferSpec {
 }
 
 void _releaseNativeBuffer(
-  _NativeBufferSpec spec, [
-  Map<int, _PlainFreeDart>? plainCache,
-  Map<int, _SizedFreeDart>? sizedCache,
-]) {
+  _NativeBufferSpec spec,
+  Map<int, _PlainFreeDart> plainCache,
+  Map<int, _SizedFreeDart> sizedCache,
+) {
   if (spec.address == 0 || spec.freeFnAddress == 0) {
     return;
   }
@@ -544,14 +279,10 @@ void _releaseNativeBuffer(
     if (spec.capacity <= 0) {
       return;
     }
-    final freeFn = sizedCache != null
-        ? (sizedCache[spec.freeFnAddress] ??=
-              ffi.Pointer<ffi.NativeFunction<_SizedFreeNative>>.fromAddress(
-                spec.freeFnAddress,
-              ).asFunction<_SizedFreeDart>())
-        : ffi.Pointer<ffi.NativeFunction<_SizedFreeNative>>.fromAddress(
-            spec.freeFnAddress,
-          ).asFunction<_SizedFreeDart>();
+    final freeFn = sizedCache[spec.freeFnAddress] ??=
+        ffi.Pointer<ffi.NativeFunction<_SizedFreeNative>>.fromAddress(
+          spec.freeFnAddress,
+        ).asFunction<_SizedFreeDart>();
     freeFn(
       ffi.Pointer<ffi.Uint8>.fromAddress(spec.address),
       spec.length,
@@ -559,98 +290,11 @@ void _releaseNativeBuffer(
     );
     return;
   }
-  final freeFn = plainCache != null
-      ? (plainCache[spec.freeFnAddress] ??=
-            ffi.Pointer<ffi.NativeFunction<_PlainFreeNative>>.fromAddress(
-              spec.freeFnAddress,
-            ).asFunction<_PlainFreeDart>())
-      : ffi.Pointer<ffi.NativeFunction<_PlainFreeNative>>.fromAddress(
-          spec.freeFnAddress,
-        ).asFunction<_PlainFreeDart>();
+  final freeFn = plainCache[spec.freeFnAddress] ??=
+      ffi.Pointer<ffi.NativeFunction<_PlainFreeNative>>.fromAddress(
+        spec.freeFnAddress,
+      ).asFunction<_PlainFreeDart>();
   freeFn(ffi.Pointer<ffi.Void>.fromAddress(spec.address));
-}
-
-final class _WorkerTask {
-  final int token;
-  final TransferableTypedData? payload;
-  final _NativeBufferSpec? native;
-  final FrameDecodeKind kind;
-  final ProxiesGroupsDecodeParams? groupsParams;
-  final String? reqId;
-
-  const _WorkerTask({
-    required this.token,
-    this.payload,
-    this.native,
-    required this.kind,
-    this.groupsParams,
-    this.reqId,
-  });
-}
-
-final class _FrameDecodeOutcome {
-  final int token;
-  final Object? decoded;
-  final String? error;
-  final String? reqId;
-
-  const _FrameDecodeOutcome({
-    required this.token,
-    this.decoded,
-    this.error,
-    this.reqId,
-  });
-}
-
-void _frameDecodeWorkerEntry(SendPort mainPort) {
-  final commandPort = ReceivePort();
-  mainPort.send(commandPort.sendPort);
-  final plainFreeCache = <int, _PlainFreeDart>{};
-  final sizedFreeCache = <int, _SizedFreeDart>{};
-  commandPort.listen((message) {
-    if (message == null) {
-      commandPort.close();
-      return;
-    }
-    if (message is! _WorkerTask) {
-      return;
-    }
-    final native = message.native;
-    try {
-      final bytes = native != null
-          ? (native.address == 0 || native.length <= 0
-                ? Uint8List(0)
-                : ffi.Pointer<ffi.Uint8>.fromAddress(
-                    native.address,
-                  ).asTypedList(native.length))
-          : message.payload!.materialize().asUint8List();
-      final decoded = _decodeFramePayload(
-        bytes,
-        coreFrameDecoder,
-        message.kind,
-        message.groupsParams,
-      );
-      mainPort.send(
-        _FrameDecodeOutcome(
-          token: message.token,
-          decoded: decoded,
-          reqId: message.reqId,
-        ),
-      );
-    } catch (error) {
-      mainPort.send(
-        _FrameDecodeOutcome(
-          token: message.token,
-          error: error.toString(),
-          reqId: message.reqId,
-        ),
-      );
-    } finally {
-      if (native != null) {
-        _releaseNativeBuffer(native, plainFreeCache, sizedFreeCache);
-      }
-    }
-  });
 }
 
 Object? _decodeFramePayload(

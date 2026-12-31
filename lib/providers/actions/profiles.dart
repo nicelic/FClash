@@ -392,7 +392,7 @@ class ProfilesAction extends _$ProfilesAction {
       groupNames: groupNames.toSet(),
     );
     try {
-      return await compute(readCustomProfileImport, (bytes: bytes, app: app));
+      return readCustomProfileImport((bytes: bytes, app: app));
     } on CustomImportException catch (error) {
       final appLocalizations = currentAppLocalizations;
       throw MessageException(switch (error.issue) {

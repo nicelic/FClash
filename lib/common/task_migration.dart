@@ -2,19 +2,10 @@ part of 'task.dart';
 
 Future<MigrationData> oldToNowTask(Map<String, Object?> data) async {
   final homeDir = await appPath.homeDirPath;
-  return compute<
-    ({Map<String, Object?> configMap, String sourcePath, String targetPath}),
-    MigrationData
-  >(_oldToNowTask, (configMap: data, sourcePath: homeDir, targetPath: homeDir));
-}
-
-Future<MigrationData> _oldToNowTask(
-  ({Map<String, Object?> configMap, String sourcePath, String targetPath}) data,
-) {
   return migrateLegacyConfig(
-    configMap: data.configMap,
-    sourcePath: data.sourcePath,
-    targetPath: data.targetPath,
+    configMap: data,
+    sourcePath: homeDir,
+    targetPath: homeDir,
   );
 }
 
@@ -141,15 +132,6 @@ Future<MigrationData> migrateLegacyConfig({
   );
 }
 
-Future<List<T>> mapListTask<T, S>(List<S> results, T Function(S) mapper) async {
-  return compute<({List<S> results, T Function(S) mapper}), List<T>>(
-    _mapListTask,
-    (results: results, mapper: mapper),
-  );
-}
-
-Future<List<T>> _mapListTask<T, S>(
-  ({List<S> results, T Function(S) mapper}) args,
-) async {
-  return args.results.map((item) => args.mapper(item)).toList();
+Future<List<T>> mapListTask<T, S>(List<S> results, T Function(S) mapper) {
+  return Future.value(results.map(mapper).toList());
 }

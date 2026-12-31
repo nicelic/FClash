@@ -1,8 +1,10 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:rust_api/rust_api.dart';
 
 const autoUpdateMaxWakeupDelay = Duration(minutes: 30);
 const autoUpdateClockSkewTolerance = Duration(minutes: 5);
@@ -74,18 +76,10 @@ int? _asInt(Object? value) {
 int _toUnixSeconds(DateTime time) =>
     time.toUtc().millisecondsSinceEpoch ~/ 1000;
 
-DateTime _fromUnixSeconds(int seconds) =>
-    DateTime.fromMillisecondsSinceEpoch(seconds * 1000, isUtc: true);
-
 Duration computeAutoUpdateRetryBackoff(int failCount) {
-  if (failCount <= 0) {
-    return autoUpdateRetryBackoff.first;
-  }
-  final index = failCount - 1;
-  if (index >= autoUpdateRetryBackoff.length) {
-    return autoUpdateRetryBackoff.last;
-  }
-  return autoUpdateRetryBackoff[index];
+  return Duration(
+    seconds: computeAutoUpdateRetryBackoffSecs(failCount: failCount),
+  );
 }
 
 Duration computeNextAutoUpdateDelay({
@@ -95,68 +89,36 @@ Duration computeNextAutoUpdateDelay({
   AutoUpdateEntry? entry,
   bool requireSuccessTimestamp = false,
 }) {
-  if (interval <= Duration.zero) {
-    return autoUpdateMaxWakeupDelay;
-  }
-  final nowUtc = now.toUtc();
-  final lastSuccessUtc = lastSuccess?.toUtc();
-  final lastCheckedUtc = entry?.lastCheckedAtSec == null
-      ? null
-      : _fromUnixSeconds(entry!.lastCheckedAtSec!);
-  final retryAtUtc = entry?.nextRetryAtSec == null
-      ? null
-      : _fromUnixSeconds(entry!.nextRetryAtSec!);
-
-  DateTime? base;
-  if (requireSuccessTimestamp && lastSuccessUtc == null) {
-    base = null;
-  } else if (lastSuccessUtc != null && lastCheckedUtc != null) {
-    base = lastSuccessUtc.isAfter(lastCheckedUtc)
-        ? lastSuccessUtc
-        : lastCheckedUtc;
-  } else {
-    base = lastSuccessUtc ?? lastCheckedUtc;
-  }
-
-  final DateTime dueAt;
-  if (base == null) {
-    dueAt = nowUtc;
-  } else if (base.isAfter(nowUtc.add(autoUpdateClockSkewTolerance))) {
-    // Re-anchor backward clock jumps so scheduling does not stall.
-    dueAt = nowUtc.add(interval);
-  } else {
-    dueAt = base.add(interval);
-  }
-
-  final effectiveDue = retryAtUtc != null && retryAtUtc.isAfter(dueAt)
-      ? retryAtUtc
-      : dueAt;
-  final remaining = effectiveDue.difference(nowUtc);
-  return remaining <= Duration.zero ? Duration.zero : remaining;
+  final secs = computeNextAutoUpdateDelaySecs(
+    nowSec: _toUnixSeconds(now),
+    lastSuccessSec: lastSuccess == null ? null : _toUnixSeconds(lastSuccess),
+    intervalSecs: interval.inSeconds,
+    entryJson: entry == null ? null : json.encode(entry.toJson()),
+    requireSuccessTimestamp: requireSuccessTimestamp,
+  );
+  return Duration(seconds: secs);
 }
 
 Duration clampAutoUpdateWakeup(Duration delay) {
-  if (delay <= Duration.zero) {
-    return Duration.zero;
-  }
-  return delay > autoUpdateMaxWakeupDelay ? autoUpdateMaxWakeupDelay : delay;
+  return Duration(
+    seconds: clampAutoUpdateWakeupSecs(delaySecs: delay.inSeconds),
+  );
 }
 
 AutoUpdateEntry recordAutoUpdateSuccess(DateTime now) {
-  return AutoUpdateEntry(lastCheckedAtSec: _toUnixSeconds(now));
+  final raw = recordAutoUpdateSuccessJson(nowSec: _toUnixSeconds(now));
+  return AutoUpdateEntry.fromJson(json.decode(raw))!;
 }
 
 AutoUpdateEntry recordAutoUpdateFailure(
   DateTime now,
   AutoUpdateEntry? previous,
 ) {
-  final nextFailCount = (previous?.failCount ?? 0) + 1;
-  final retryAt = now.toUtc().add(computeAutoUpdateRetryBackoff(nextFailCount));
-  return AutoUpdateEntry(
-    lastCheckedAtSec: previous?.lastCheckedAtSec,
-    nextRetryAtSec: _toUnixSeconds(retryAt),
-    failCount: nextFailCount,
+  final raw = recordAutoUpdateFailureJson(
+    nowSec: _toUnixSeconds(now),
+    previousJson: previous == null ? null : json.encode(previous.toJson()),
   );
+  return AutoUpdateEntry.fromJson(json.decode(raw))!;
 }
 
 typedef AutoUpdateStateLoader = Future<Map<String, Object?>> Function();

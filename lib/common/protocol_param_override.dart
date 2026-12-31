@@ -2,7 +2,6 @@ import 'dart:convert';
 
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:flutter/foundation.dart';
 import 'package:rust_api/rust_api.dart';
 
 const _bytesPerMiB = 1048576;
@@ -723,16 +722,12 @@ Map<String, dynamic> applyNodeOverridesToProvidersMap(
 Future<NodeOverrideApplyResult> applyNodeOverridesToConfigTask(
   NodeOverrideApplyRequest request,
 ) {
-  return compute(_applyNodeOverridesToConfigEntry, request);
-}
-
-NodeOverrideApplyResult _applyNodeOverridesToConfigEntry(
-  NodeOverrideApplyRequest request,
-) {
-  return applyNodeOverridesToConfig(
-    request.rawConfig,
-    protocolOverrides: request.protocolOverrides,
-    outboundOverride: request.outboundOverride,
+  return Future.value(
+    applyNodeOverridesToConfig(
+      request.rawConfig,
+      protocolOverrides: request.protocolOverrides,
+      outboundOverride: request.outboundOverride,
+    ),
   );
 }
 

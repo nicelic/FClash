@@ -80,10 +80,6 @@ typedef BackupArchiveRequest = ({
 typedef RestoreArchiveRequest = ({String archivePath, String stagingDirPath});
 
 Future<void> backupTask(BackupArchiveRequest request) {
-  return compute(_backupTask, request);
-}
-
-Future<void> _backupTask(BackupArchiveRequest request) {
   return writeBackupArchive(
     archivePath: request.archivePath,
     configMap: request.configMap,
@@ -94,10 +90,6 @@ Future<void> _backupTask(BackupArchiveRequest request) {
 }
 
 Future<MigrationData> restoreTask(RestoreArchiveRequest request) {
-  return compute(_restoreTask, request);
-}
-
-Future<MigrationData> _restoreTask(RestoreArchiveRequest request) {
   return readBackupArchive(
     archivePath: request.archivePath,
     stagingDirPath: request.stagingDirPath,
