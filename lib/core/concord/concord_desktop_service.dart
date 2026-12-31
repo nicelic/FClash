@@ -176,11 +176,9 @@ final class ConcordDirectLauncher implements CoreProcessLauncher {
   }) async {
     final token = generateConcordToken();
     onTokenIssued(token);
-    final process = await Process.start(
-      corePath,
-      [address],
-      workingDirectory: p.dirname(corePath),
-    );
+    final args = [address];
+    final dir = p.dirname(corePath);
+    final process = await Process.start(corePath, args, workingDirectory: dir);
     try {
       process.stdin.writeln(token);
       await process.stdin.flush();

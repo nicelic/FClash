@@ -24,7 +24,10 @@ fn main() {
     println!("cargo:rustc-env=CORE_NAME={}", core_name);
     println!("cargo:rustc-env=CONCORD_CORE_SHA256={}", concord_sha256);
     println!("cargo:rustc-env=CONCORD_CORE_NAME={}", concord_name);
-    println!("cargo:rustc-env=CONCORD_TSNET_SHA256={}", concord_tsnet_sha256);
+    println!(
+        "cargo:rustc-env=CONCORD_TSNET_SHA256={}",
+        concord_tsnet_sha256
+    );
     println!("cargo:rustc-env=CONCORD_TSNET_NAME={}", concord_tsnet_name);
     println!("cargo:rerun-if-env-changed=CORE_SHA256");
     println!("cargo:rerun-if-env-changed=CORE_NAME");
