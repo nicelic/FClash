@@ -281,7 +281,7 @@ pub fn parse_non_negative_int(raw: &str) -> Option<i64> {
 }
 
 pub fn estimate_proxy_chain_derived_proxy_count(stage_counts: &[usize]) -> usize {
-    if stage_counts.len() < 2 || stage_counts.iter().any(|&c| c == 0) {
+    if stage_counts.len() < 2 || stage_counts.contains(&0) {
         return 0;
     }
     let relay_stages = &stage_counts[..stage_counts.len() - 1];
