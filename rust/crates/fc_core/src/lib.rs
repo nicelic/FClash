@@ -5,3 +5,4 @@
 
 pub mod binary_proto;
 pub mod core_manifest;
+pub mod process_models;
