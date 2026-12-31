@@ -126,9 +126,9 @@ pub fn parse_raw_rule_fields(raw: &str) -> Option<RawRuleFields> {
     if target.is_empty() {
         return None;
     }
-    let tail = fields
-        .get(3..)
-        .map_or_else(Vec::new, |rest| rest.iter().map(|s| (*s).to_string()).collect());
+    let tail = fields.get(3..).map_or_else(Vec::new, |rest| {
+        rest.iter().map(|s| (*s).to_string()).collect()
+    });
     Some(RawRuleFields {
         raw_action: raw_action.to_string(),
         upper_action,

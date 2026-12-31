@@ -34,7 +34,11 @@ impl IpMemoryCipher {
     }
 
     fn mask_byte(&self, index: usize) -> u8 {
-        let key = self.mask_key.get(index % self.mask_key.len()).copied().unwrap_or(0);
+        let key = self
+            .mask_key
+            .get(index % self.mask_key.len())
+            .copied()
+            .unwrap_or(0);
         key ^ ((index.wrapping_mul(31).wrapping_add(17)) as u8)
     }
 

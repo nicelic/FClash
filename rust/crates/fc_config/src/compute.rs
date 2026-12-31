@@ -59,7 +59,9 @@ impl GroupItem {
                 return now.to_string();
             }
         }
-        self.all.first().map_or_else(String::new, |p| p.name.clone())
+        self.all
+            .first()
+            .map_or_else(String::new, |p| p.name.clone())
     }
 }
 
@@ -276,11 +278,9 @@ pub fn compute_hide_timeout(
                     if proxy.name == selected {
                         return true;
                     }
-                    let state = real_states
-                        .entry(proxy.name.clone())
-                        .or_insert_with(|| {
-                            compute_real_selected_proxy_state(&proxy.name, &lookup, selected_map)
-                        });
+                    let state = real_states.entry(proxy.name.clone()).or_insert_with(|| {
+                        compute_real_selected_proxy_state(&proxy.name, &lookup, selected_map)
+                    });
                     if proxy_types
                         .get(state.proxy_name.as_str())
                         .is_some_and(|t| UNPROBEABLE_PROXY_TYPES.contains(t))

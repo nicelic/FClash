@@ -61,7 +61,9 @@ pub fn encode_binary_control_frame(flags: u8, req_id: u32, payload: &[u8]) -> Ve
 
 pub fn decode_binary_traffic_pair(frame: &[u8]) -> Result<TrafficPair, BackendError> {
     let Some(header) = parse_binary_header(frame) else {
-        return Err(BackendError::invalid_argument("Invalid binary frame header"));
+        return Err(BackendError::invalid_argument(
+            "Invalid binary frame header",
+        ));
     };
     if header.kind != BIN_KIND_TRAFFIC_PAIR {
         return Err(BackendError::invalid_argument("Not a traffic pair frame"));

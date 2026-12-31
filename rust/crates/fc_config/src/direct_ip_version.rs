@@ -409,6 +409,9 @@ mod tests {
             res.config["rules"],
             json!(["DOMAIN-SUFFIX,example.com,DIRECT-V4_2", "MATCH,DIRECT-V4_2"])
         );
-        assert_eq!(res.config["proxy-groups"][1]["exclude-filter"], "^DIRECT-V4_2$");
+        assert_eq!(
+            res.config["proxy-groups"][1]["exclude-filter"],
+            "^DIRECT-V4_2$"
+        );
     }
 }

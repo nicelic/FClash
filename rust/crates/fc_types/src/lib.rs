@@ -1,4 +1,7 @@
-#![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used, clippy::panic))]
+#![cfg_attr(
+    not(test),
+    deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
+)]
 
 use serde::{Deserialize, Serialize};
 
@@ -42,6 +45,9 @@ mod tests {
     fn backend_error_serializes_camel_case() {
         let err = BackendError::invalid_argument("missing field");
         let json = serde_json::to_string(&err).unwrap();
-        assert_eq!(json, r#"{"code":"invalid_argument","message":"missing field"}"#);
+        assert_eq!(
+            json,
+            r#"{"code":"invalid_argument","message":"missing field"}"#
+        );
     }
 }

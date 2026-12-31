@@ -82,11 +82,7 @@ fn is_non_string_plain_key(key: &str) -> bool {
         .or_else(|| key.strip_prefix('-'))
         .unwrap_or(key);
     let after_dot = rest.strip_prefix('.').unwrap_or(rest);
-    if after_dot
-        .as_bytes()
-        .first()
-        .is_some_and(u8::is_ascii_digit)
-    {
+    if after_dot.as_bytes().first().is_some_and(u8::is_ascii_digit) {
         return true;
     }
     matches!(rest, ".inf" | ".Inf" | ".INF") || matches!(key, ".nan" | ".NaN" | ".NAN")
