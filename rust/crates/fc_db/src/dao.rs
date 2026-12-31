@@ -260,7 +260,8 @@ impl AppDatabase {
                  unfold_set, \"order\", overrides, proxy_chain_defaults, group_members
                  FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map([], map_profile)?.collect()
+            let rows = stmt.query_map([], map_profile)?.collect();
+            rows
         })
     }
 
@@ -335,16 +336,18 @@ impl AppDatabase {
                 "SELECT id, label, last_update_time, url, \"order\"
                  FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map([], |row| {
-                Ok(ScriptRow {
-                    id: row.get(0)?,
-                    label: row.get(1)?,
-                    last_update_time: row.get(2)?,
-                    url: row.get(3)?,
-                    order: row.get(4)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(ScriptRow {
+                        id: row.get(0)?,
+                        label: row.get(1)?,
+                        last_update_time: row.get(2)?,
+                        url: row.get(3)?,
+                        order: row.get(4)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -380,7 +383,8 @@ impl AppDatabase {
                      FROM rules WHERE profile_id IS NULL
                      ORDER BY \"order\" ASC NULLS LAST",
                 )?;
-                stmt.query_map([], map_rule)?.collect()
+                let rows = stmt.query_map([], map_rule)?.collect();
+                rows
             }
             Some(pid) => {
                 let mut stmt = conn.prepare(
@@ -389,7 +393,8 @@ impl AppDatabase {
                      FROM rules WHERE profile_id = ?1
                      ORDER BY \"order\" ASC NULLS LAST",
                 )?;
-                stmt.query_map(params![pid], map_rule)?.collect()
+                let rows = stmt.query_map(params![pid], map_rule)?.collect();
+                rows
             }
         })
     }
@@ -406,7 +411,8 @@ impl AppDatabase {
                    )
                  ORDER BY (profile_id IS NULL) ASC, \"order\" ASC NULLS LAST",
             )?;
-            stmt.query_map(params![profile_id], map_rule)?.collect()
+            let rows = stmt.query_map(params![profile_id], map_rule)?.collect();
+            rows
         })
     }
 
@@ -490,19 +496,21 @@ impl AppDatabase {
                  FROM proxy_groups WHERE profile_id = ?1
                  ORDER BY \"order\" ASC NULLS LAST",
             )?;
-            stmt.query_map(params![profile_id], |row| {
-                Ok(ProxyGroupRow {
-                    id: row.get(0)?,
-                    profile_id: row.get(1)?,
-                    name: row.get(2)?,
-                    kind: row.get(3)?,
-                    proxies: row.get(4)?,
-                    use_providers: row.get(5)?,
-                    definition: row.get(6)?,
-                    order: row.get(7)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map(params![profile_id], |row| {
+                    Ok(ProxyGroupRow {
+                        id: row.get(0)?,
+                        profile_id: row.get(1)?,
+                        name: row.get(2)?,
+                        kind: row.get(3)?,
+                        proxies: row.get(4)?,
+                        use_providers: row.get(5)?,
+                        definition: row.get(6)?,
+                        order: row.get(7)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -549,18 +557,20 @@ impl AppDatabase {
                  FROM clash_providers WHERE kind = 'rule'
                  ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map([], |row| {
-                Ok(ClashProviderRow {
-                    id: row.get(0)?,
-                    kind: row.get(1)?,
-                    label: row.get(2)?,
-                    url: row.get(3)?,
-                    behavior: row.get(4)?,
-                    format: row.get(5)?,
-                    order: row.get(6)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(ClashProviderRow {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        label: row.get(2)?,
+                        url: row.get(3)?,
+                        behavior: row.get(4)?,
+                        format: row.get(5)?,
+                        order: row.get(6)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -596,15 +606,17 @@ impl AppDatabase {
                 "SELECT id, definition, \"order\", empty_options
                  FROM custom_proxies ORDER BY \"order\" ASC NULLS LAST",
             )?;
-            stmt.query_map([], |row| {
-                Ok(CustomProxyRow {
-                    id: row.get(0)?,
-                    definition: row.get(1)?,
-                    order: row.get(2)?,
-                    empty_options: row.get(3)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(CustomProxyRow {
+                        id: row.get(0)?,
+                        definition: row.get(1)?,
+                        order: row.get(2)?,
+                        empty_options: row.get(3)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -636,14 +648,16 @@ impl AppDatabase {
                 "SELECT profile_id, proxy_id, target
                  FROM proxy_dialers WHERE profile_id = ?1",
             )?;
-            stmt.query_map(params![profile_id], |row| {
-                Ok(ProxyDialerRow {
-                    profile_id: row.get(0)?,
-                    proxy_id: row.get(1)?,
-                    target: row.get(2)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map(params![profile_id], |row| {
+                    Ok(ProxyDialerRow {
+                        profile_id: row.get(0)?,
+                        proxy_id: row.get(1)?,
+                        target: row.get(2)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -683,8 +697,10 @@ impl AppDatabase {
                  FROM proxy_chains WHERE profile_id = ?1
                  ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map(params![profile_id], map_proxy_chain)?
-                .collect()
+            let rows = stmt
+                .query_map(params![profile_id], map_proxy_chain)?
+                .collect();
+            rows
         })
     }
 
@@ -751,8 +767,10 @@ impl AppDatabase {
                  FROM protocol_param_overrides WHERE profile_id = ?1
                  ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map(params![profile_id], map_protocol_override)?
-                .collect()
+            let rows = stmt
+                .query_map(params![profile_id], map_protocol_override)?
+                .collect();
+            rows
         })
     }
 
@@ -805,17 +823,19 @@ impl AppDatabase {
                 "SELECT id, name, url, icons, last_update_time, \"order\"
                  FROM icon_sets ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map([], |row| {
-                Ok(IconSetRow {
-                    id: row.get(0)?,
-                    name: row.get(1)?,
-                    url: row.get(2)?,
-                    icons: row.get(3)?,
-                    last_update_time: row.get(4)?,
-                    order: row.get(5)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(IconSetRow {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        url: row.get(2)?,
+                        icons: row.get(3)?,
+                        last_update_time: row.get(4)?,
+                        order: row.get(5)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
@@ -911,14 +931,16 @@ impl AppDatabase {
                 "SELECT process_key, payload_json, last_seen_ms
                  FROM seen_processes ORDER BY last_seen_ms DESC",
             )?;
-            stmt.query_map([], |row| {
-                Ok(SeenProcessRow {
-                    process_key: row.get(0)?,
-                    payload_json: row.get(1)?,
-                    last_seen_ms: row.get(2)?,
-                })
-            })?
-            .collect()
+            let rows = stmt
+                .query_map([], |row| {
+                    Ok(SeenProcessRow {
+                        process_key: row.get(0)?,
+                        payload_json: row.get(1)?,
+                        last_seen_ms: row.get(2)?,
+                    })
+                })?
+                .collect();
+            rows
         })
     }
 
