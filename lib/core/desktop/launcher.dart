@@ -39,11 +39,9 @@ final class DirectCoreLauncher implements CoreProcessLauncher {
     required String sessionId,
     required String address,
   }) async {
-    final process = await _startProcess(
-      corePath,
-      [address],
-      workingDirectory: p.dirname(corePath),
-    );
+    final dir = p.dirname(corePath);
+    final args = [address];
+    final process = await _startProcess(corePath, args, workingDirectory: dir);
     process.stdout.listen((_) {});
     process.stderr.listen((data) {
       final error = utf8.decode(data, allowMalformed: true);
