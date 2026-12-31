@@ -978,9 +978,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   @override
   Future<ProbeResult?> probe(ProbeParams params) {
-    throw const CoreMethodException(
-      code: 'unsupported',
-      message: 'Concord v0.1.1+3 does not expose generic CoreMethod.probe',
+    return Future.error(
+      const CoreMethodException(
+        code: 'unsupported',
+        message: 'Concord v0.1.1+3 does not expose generic CoreMethod.probe',
+      ),
     );
   }
 
