@@ -55,7 +55,7 @@ bundle="${runner_tmp}/${CONCORD_CA_BUNDLE}"
 rm -rf "${concord_dir}" "${wrap_root}" "${bundle}"
 mkdir -p "${concord_dir}" "${wrap_root}"
 cleanup() {
-  rm -rf "${concord_dir}" "${wrap_root}" "${bundle}"
+  rm -rf "${concord_dir}" "${wrap_root}" "${bundle}" "${runner_tmp}"/concord-cargo-*.jsonl
 }
 trap cleanup EXIT
 
@@ -239,6 +239,8 @@ exec ${clang_quoted} "\$@"
 EOF
   chmod 0755 "${cc_wrapper}"
 
+  cargo_json="${runner_tmp}/concord-cargo-${abi}.jsonl"
+  rm -f "${cargo_json}"
   (
     cd "${concord_dir}"
     unset CONCORD_VERSION
@@ -250,25 +252,74 @@ EOF
     export "BINDGEN_EXTRA_CLANG_ARGS_${under}=--sysroot=${host}sysroot --target=${clang_prefix}${api}"
     export "CFLAGS_${under}=-DNDEBUG"
     export "CXXFLAGS_${under}=-DNDEBUG"
-    export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+    export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384 -C link-arg=-Wl,-soname,libconcord.so"
     export BORING_BSSL_RUST_CPPLIB=c++_static
     export CONCORD_TSNET_REQUIRED=1
     export CONCORD_BUILD_ID="${CONCORD_COMMIT}-${asset_version#v}"
     export GO="${CONCORD_GO}"
-    cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android
+    cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android \
+      --message-format=json-render-diagnostics > "${cargo_json}"
   )
 
   dest="android/core/src/main/jniLibs/${abi}"
   mkdir -p "${dest}"
   cp "${concord_dir}/target/${triple}/release/libconcord.so" "${dest}/libconcord.so"
-  mapfile -t tsnet_candidates < <(find "${concord_dir}/target/${triple}/release/build" -path '*/concord-tsnet-*/out/libconcord_tsnet.so' -type f | LC_ALL=C sort)
-  if [[ "${#tsnet_candidates[@]}" -ne 1 || ! -s "${tsnet_candidates[0]}" ]]; then
-    echo "::error::Expected exactly 1 non-empty libconcord_tsnet.so for ${abi}, found ${#tsnet_candidates[@]}" >&2
-    exit 1
-  fi
-  cp "${tsnet_candidates[0]}" "${dest}/libconcord_tsnet.so"
+  tsnet_so="$(python3 - "${cargo_json}" "${concord_dir}/target/${triple}" "${abi}" <<'PY'
+import json
+import os
+import sys
+
+json_path, target_root, abi = sys.argv[1:4]
+target_real = os.path.realpath(target_root)
+candidates = []
+seen = set()
+with open(json_path, 'r', encoding='utf-8') as fp:
+    for line in fp:
+        line = line.strip()
+        if not line:
+            continue
+        msg = json.loads(line)
+        if msg.get('reason') != 'build-script-executed':
+            continue
+        pkg_id = msg.get('package_id') or ''
+        if '#concord-tsnet@' not in pkg_id and not pkg_id.startswith('concord-tsnet '):
+            continue
+        out_dir = msg.get('out_dir') or ''
+        if not out_dir:
+            continue
+        out_real = os.path.realpath(out_dir)
+        if os.path.commonpath([target_real, out_real]) != target_real:
+            continue
+        env_map = dict(msg.get('env') or [])
+        lib_name = env_map.get('CONCORD_TSNET_LIBRARY') or ''
+        if lib_name != 'libconcord_tsnet.so':
+            print(
+                f'::error::Unexpected CONCORD_TSNET_LIBRARY for {abi}: {lib_name!r} (out_dir={out_dir})',
+                file=sys.stderr,
+            )
+            sys.exit(1)
+        candidate = os.path.join(out_real, lib_name)
+        if candidate not in seen:
+            seen.add(candidate)
+            candidates.append(candidate)
+
+if (
+    len(candidates) != 1
+    or not os.path.isfile(candidates[0])
+    or os.path.islink(candidates[0])
+    or os.path.getsize(candidates[0]) == 0
+):
+    print(
+        f'::error::Expected exactly 1 non-empty libconcord_tsnet.so for {abi}, found {len(candidates)}: {candidates}',
+        file=sys.stderr,
+    )
+    sys.exit(1)
+print(candidates[0])
+PY
+)"
+  cp "${tsnet_so}" "${dest}/libconcord_tsnet.so"
   check_elf "${dest}/libconcord.so" "${abi}" 1
   check_elf "${dest}/libconcord_tsnet.so" "${abi}" 0
-  rm -rf "${concord_dir}/target/${triple}" "${toolchain}"
+  rm -rf "${concord_dir}/target/${triple}" "${toolchain}" "${cargo_json}"
   echo "Staged Concord ${abi}: libconcord.so + libconcord_tsnet.so"
 done

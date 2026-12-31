@@ -863,21 +863,64 @@ jobs:
               fi
             done
             local expected_flag="github.com/metacubex/mihomo/constant.Version=${mihomo_version}"
-            if ! printf '%s\n' "${info}" | tr -d '\r' | awk -v f="${expected_flag}" '
-              $1 == "build" && $2 ~ /^-ldflags=/ {
-                pos = index($0, f)
-                if (pos > 0) {
-                  before = substr($0, pos - 1, 1)
-                  after = substr($0, pos + length(f), 1)
-                  if ((before == " " || before == "=") && (after == "" || after ~ /[^0-9A-Za-z._-]/)) {
-                    found = 1
+            local has_ldflags
+            has_ldflags="$(printf '%s\n' "${info}" | tr -d '\r' | awk '$1 == "build" && $2 ~ /^-ldflags=/ { print; exit }')"
+            if [[ -n "${has_ldflags}" ]]; then
+              if ! printf '%s\n' "${info}" | tr -d '\r' | awk -v f="${expected_flag}" '
+                $1 == "build" && $2 ~ /^-ldflags=/ {
+                  pos = index($0, f)
+                  if (pos > 0) {
+                    before = substr($0, pos - 1, 1)
+                    after = substr($0, pos + length(f), 1)
+                    if ((before == " " || before == "=") && (after == "" || after ~ /[^0-9A-Za-z._-]/)) {
+                      found = 1
+                    }
                   }
                 }
-              }
-              END { exit (found ? 0 : 1) }
-            '; then
-              echo "::error::Expected -ldflags with ${expected_flag} in ${binary}" >&2
-              exit 1
+                END { exit (found ? 0 : 1) }
+              '; then
+                echo "::error::Expected -ldflags with ${expected_flag} in ${binary}, got '${has_ldflags}'" >&2
+                exit 1
+              fi
+            else
+              # Go omits -ldflags from `go version -m` when -trimpath is set (go.dev/issue/52372).
+              if ! printf '%s\n' "${info}" | tr -d '\r' | awk '$1 == "build" && $2 == "-trimpath=true" { found = 1 } END { exit (found ? 0 : 1) }'; then
+                echo "::error::Expected -ldflags with ${expected_flag} or -trimpath=true in ${binary}" >&2
+                exit 1
+              fi
+              local py_bin=''
+              for candidate in python3 python; do
+                if command -v "${candidate}" >/dev/null 2>&1 && "${candidate}" -c 'import sys' >/dev/null 2>&1; then
+                  py_bin="${candidate}"
+                  break
+                fi
+              done
+              if [[ -z "${py_bin}" ]]; then
+                echo "::error::Python is unavailable to verify embedded mihomo version in ${binary}" >&2
+                exit 1
+              fi
+              local info_file="${tmp_dir}/buildinfo.txt"
+              printf '%s\n' "${info}" > "${info_file}"
+              local py_binary="${binary}"
+              local py_info_file="${info_file}"
+              if command -v cygpath >/dev/null 2>&1; then
+                py_binary="$(cygpath -m "${binary}")"
+                py_info_file="$(cygpath -m "${info_file}")"
+              fi
+              "${py_bin}" - "${py_binary}" "${mihomo_version}" "${py_info_file}" <<'PY'
+          import sys
+
+          binary_path, want_version, info_path = sys.argv[1:4]
+          with open(binary_path, 'rb') as fp:
+              data = fp.read()
+          with open(info_path, 'rb') as fp:
+              info_bytes = fp.read()
+          needle = want_version.encode('ascii')
+          if data.count(needle) <= info_bytes.count(needle):
+              print(f'::error::Expected embedded mihomo version {want_version} outside Go buildinfo in {binary_path}', file=sys.stderr)
+              sys.exit(1)
+          print(f'Verified embedded mihomo version {want_version} in {binary_path}')
+          PY
             fi
           }
 
