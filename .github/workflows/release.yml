@@ -546,6 +546,28 @@ jobs:
                 return 0
               fi
               if [[ "${attempt}" -lt 2 ]]; then
+                if [[ -f "${log_name}" ]] && grep -Fq \
+                  -e 'mihomo-version.txt must' \
+                  -e 'must not contain a UTF-8 BOM' \
+                  -e 'has invalid version format:' \
+                  -e 'is required to package the app' \
+                  -e 'is required to build the Core' \
+                  -e 'build_config.yaml tags must not' \
+                  -e 'missing go.sum entry' \
+                  -e 'no required module provides package' \
+                  -e 'go: updates to go.mod needed' \
+                  -e 'build constraints exclude all Go files' \
+                  -e 'undefined: ' \
+                  -e 'cannot use ' \
+                  -e 'GradleException' \
+                  -e 'SECURITY ERROR' \
+                  -e 'checksum mismatch' \
+                  -e 'panicked at' \
+                  -e 'error[E' \
+                  "${log_name}"; then
+                  echo "::error::${{ matrix.id }} setup failed with a deterministic error; skipping retry." >&2
+                  return 1
+                fi
                 echo "::warning::${{ matrix.id }} setup failed on attempt ${attempt}; retrying in 20s"
                 sleep 20
               fi
@@ -730,6 +752,36 @@ jobs:
                 esac
                 ;;
             esac
+            local expected_cgo='0'
+            local required_tags='with_gvisor'
+            if [[ '${{ matrix.platform }}' == 'android' ]]; then
+              expected_cgo='1'
+              required_tags='with_gvisor cmfa'
+            fi
+            local cgo_actual
+            cgo_actual="$(printf '%s\n' "${info}" | tr -d '\r' | awk '$1 == "build" && index($2, "CGO_ENABLED=") == 1 { sub("^CGO_ENABLED=", "", $2); print $2 }')"
+            if [[ "${cgo_actual}" != "${expected_cgo}" ]]; then
+              echo "::error::Expected CGO_ENABLED=${expected_cgo} in ${binary}, got '${cgo_actual}'" >&2
+              exit 1
+            fi
+            local req_tag
+            for req_tag in ${required_tags}; do
+              if ! printf '%s\n' "${info}" | tr -d '\r' | awk -v tag="${req_tag}" '
+                $1 == "build" && index($2, "-tags=") == 1 {
+                  val = $0
+                  sub(/^[^=]*=/, "", val)
+                  gsub(/[" ,]+/, " ", val)
+                  n = split(val, parts, " ")
+                  for (i = 1; i <= n; i++) {
+                    if (parts[i] == tag) found = 1
+                  }
+                }
+                END { exit (found ? 0 : 1) }
+              '; then
+                echo "::error::Expected build tag ${req_tag} in ${binary}" >&2
+                exit 1
+              fi
+            done
             local expected_flag="github.com/metacubex/mihomo/constant.Version=${mihomo_version}"
             if ! printf '%s\n' "${info}" | tr -d '\r' | awk -v f="${expected_flag}" '
               $1 == "build" && $2 ~ /^-ldflags=/ {
@@ -996,6 +1048,11 @@ jobs:
               if ($gotCore -cne $stagedCoreHash) {
                 throw "$label FlClashCore.exe hash does not match staged Core."
               }
+              $helperBytes = [System.IO.File]::ReadAllBytes((Join-Path $dir 'FlClashHelperService.exe'))
+              $helperText = [System.Text.Encoding]::ASCII.GetString($helperBytes)
+              if (-not $helperText.Contains($stagedCoreHash)) {
+                throw "$label FlClashHelperService.exe does not embed expected coreSha256."
+              }
               if ([string]$manifest.concordSha256 -cne $stagedConcordHash) {
                 throw "$label manifest.json concordSha256 mismatch."
               }
@@ -1077,9 +1134,9 @@ jobs:
             for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
               test -s "${app_dir}/${doc}" || { echo "::error::Missing ${doc} beside concord in ${label}" >&2; exit 1; }
             done
-            python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" "${app_dir}/FlClashCore" "$stage_core_sha" <<'PY'
+            python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" "${app_dir}/FlClashCore" "$stage_core_sha" "${app_dir}/FlClashHelperService" <<'PY'
           import hashlib, json, sys
-          manifest_path, concord_path, tsnet_path, want_concord, want_tsnet, label, core_path, want_core = sys.argv[1:9]
+          manifest_path, concord_path, tsnet_path, want_concord, want_tsnet, label, core_path, want_core, helper_path = sys.argv[1:10]
           def sha(path):
               h = hashlib.sha256()
               with open(path, 'rb') as fp:
@@ -1093,6 +1150,11 @@ jobs:
           got_tsnet = sha(tsnet_path)
           if data.get('coreSha256') != want_core or got_core != want_core:
               print(f'::error::{label}: FlClashCore SHA256 mismatch (manifest={data.get("coreSha256")}, file={got_core}, staged={want_core})', file=sys.stderr)
+              sys.exit(1)
+          with open(helper_path, 'rb') as hf:
+              helper_bytes = hf.read()
+          if want_core.encode('ascii') not in helper_bytes:
+              print(f'::error::{label}: FlClashHelperService does not embed expected coreSha256 ({want_core})', file=sys.stderr)
               sys.exit(1)
           if data.get('concordSha256') != want_concord or got_concord != want_concord:
               print(f'::error::{label}: concord SHA256 mismatch (manifest={data.get("concordSha256")}, file={got_concord}, staged={want_concord})', file=sys.stderr)

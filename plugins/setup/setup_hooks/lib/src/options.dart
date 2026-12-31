@@ -50,12 +50,23 @@ class BuildConfig {
     if (!versionFile.existsSync()) {
       throw StateError('mihomo-version.txt is required to build the Core');
     }
-    final coreVersion = versionFile.readAsStringSync().trim();
-    if (coreVersion.isEmpty) {
-      throw StateError('mihomo-version.txt must not be empty');
+    final rawVersion = versionFile.readAsStringSync();
+    if (rawVersion.startsWith('\uFEFF')) {
+      throw StateError('mihomo-version.txt must not contain a UTF-8 BOM');
+    }
+    final coreVersion = rawVersion.trim();
+    if (!RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(coreVersion)) {
+      throw StateError(
+        'mihomo-version.txt must contain exactly vMAJOR.MINOR.PATCH, '
+        'got: $coreVersion',
+      );
+    }
+    final rawTags = yaml['tags'];
+    if (rawTags is String && rawTags.trim().isEmpty) {
+      throw StateError('build_config.yaml tags must not be blank');
     }
     return BuildConfig(
-      tags: yaml['tags'] as String? ?? _defaults.tags,
+      tags: (rawTags as String?)?.trim() ?? _defaults.tags,
       goLdflags: yaml['go_ldflags'] as String? ?? _defaults.goLdflags,
       coreVersion: coreVersion,
       coreDir: yaml['core_dir'] as String? ?? _defaults.coreDir,

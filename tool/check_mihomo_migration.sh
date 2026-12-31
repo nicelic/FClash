@@ -26,7 +26,15 @@ if git config -f .gitmodules --get submodule.core/Clash.Meta.branch >/dev/null; 
 fi
 
 grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
-! grep -Eq '^core_version:' build_config.yaml
+if grep -Eq '^[[:space:]]*core_version[[:space:]]*:' build_config.yaml; then
+  echo "build_config.yaml must not declare core_version" >&2
+  exit 1
+fi
+tags_value="$(sed -n 's/^tags:[[:space:]]*//p' build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+[[ -n "$tags_value" ]] || {
+  echo "Could not read tags from build_config.yaml" >&2
+  exit 1
+}
 [[ -f core/official_adapter.go && -f core/request_poll.go ]]
 [[ ! -e core/hooks.go ]]
 [[ ! -e core/certificate.go && ! -e core/certificate_test.go ]]
@@ -78,8 +86,10 @@ check_go_versions() {
 
 check_go_versions
 
-extract_replaces() {
-  awk '
+extract_directive() {
+  local directive="$1"
+  local file="$2"
+  awk -v dir="$directive" '
     BEGIN { in_block = 0 }
     {
       sub(/\r$/, "")
@@ -92,45 +102,80 @@ extract_replaces() {
         print $0
         next
       }
-      if ($0 ~ /^replace[ \t]*\($/) { in_block = 1; next }
-      if ($0 ~ /^replace[ \t]+/) {
-        sub(/^replace[ \t]+/, "")
+      if ($0 ~ ("^" dir "[ \t]*\\($")) { in_block = 1; next }
+      if ($0 ~ ("^" dir "[ \t]+")) {
+        sub("^" dir "[ \t]+", "")
         gsub(/[ \t]+/, " ")
         print $0
       }
     }
-  ' "$1" | sort
+  ' "$file" | sort
 }
 
 if [[ -f core/Clash.Meta/go.mod ]]; then
-  core_replaces="$(extract_replaces core/go.mod | grep -v -F 'github.com/metacubex/mihomo => ./Clash.Meta' || true)"
-  upstream_replaces="$(extract_replaces core/Clash.Meta/go.mod || true)"
+  core_replaces="$(extract_directive replace core/go.mod | grep -v -F 'github.com/metacubex/mihomo => ./Clash.Meta' || true)"
+  upstream_replaces="$(extract_directive replace core/Clash.Meta/go.mod || true)"
   if [[ "$core_replaces" != "$upstream_replaces" ]]; then
     echo "core/go.mod replace directives do not match core/Clash.Meta/go.mod:" >&2
     diff -u <(printf '%s\n' "$upstream_replaces") <(printf '%s\n' "$core_replaces") >&2 || true
     exit 1
   fi
+  core_excludes="$(extract_directive exclude core/go.mod || true)"
+  upstream_excludes="$(extract_directive exclude core/Clash.Meta/go.mod || true)"
+  if [[ "$core_excludes" != "$upstream_excludes" ]]; then
+    echo "core/go.mod exclude directives do not match core/Clash.Meta/go.mod:" >&2
+    diff -u <(printf '%s\n' "$upstream_excludes") <(printf '%s\n' "$core_excludes") >&2 || true
+    exit 1
+  fi
 fi
 
+gitlink_commit="$(git ls-tree HEAD core/Clash.Meta | awk '$2 == "commit" { print $3 }')"
+[[ "$gitlink_commit" =~ ^[0-9a-f]{40}$ ]] || {
+  echo "Missing or invalid gitlink commit for core/Clash.Meta: $gitlink_commit" >&2
+  exit 1
+}
+
+pinned_commit=""
 if [[ -e core/Clash.Meta/.git ]]; then
-  gitlink_commit="$(git ls-tree HEAD core/Clash.Meta | awk '$2 == "commit" { print $3 }')"
   pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
-  [[ -n "$gitlink_commit" && "$pinned_commit" == "$gitlink_commit" ]] || {
+  [[ "$pinned_commit" == "$gitlink_commit" ]] || {
     echo "submodule HEAD ($pinned_commit) does not match gitlink ($gitlink_commit)" >&2
     exit 1
   }
+  if [[ -n "$(git -C core/Clash.Meta status --porcelain)" ]]; then
+    echo "core/Clash.Meta has uncommitted changes" >&2
+    exit 1
+  fi
 fi
 
 if [[ "${1:-}" == "--remote" ]]; then
-  tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"
+  refs=""
+  for attempt in 1 2 3; do
+    if refs="$(git ls-remote "$url" "refs/tags/$version^{}" "refs/tags/$version")"; then
+      break
+    fi
+    if [[ "$attempt" -eq 3 ]]; then
+      echo "failed to query official mihomo tag $version" >&2
+      exit 1
+    fi
+    sleep $((attempt * 3))
+  done
+  tag_commit="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$version^{}" '$2 == ref { print $1; exit }')"
   if [[ -z "$tag_commit" ]]; then
-    tag_commit="$(git ls-remote "$url" "refs/tags/$version" | awk 'NR == 1 { print $1 }')"
+    tag_commit="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$version" '$2 == ref { print $1; exit }')"
   fi
-  pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
-  [[ -n "$tag_commit" && "$pinned_commit" == "$tag_commit" ]] || {
-    echo "submodule commit does not match official mihomo tag $version" >&2
+  [[ -n "$tag_commit" ]] || {
+    echo "Official mihomo tag not found: $version" >&2
     exit 1
   }
+  [[ "$gitlink_commit" == "$tag_commit" ]] || {
+    echo "gitlink commit ($gitlink_commit) does not match official mihomo tag $version ($tag_commit)" >&2
+    exit 1
+  }
+  if [[ -n "$pinned_commit" && "$pinned_commit" != "$tag_commit" ]]; then
+    echo "submodule commit ($pinned_commit) does not match official mihomo tag $version ($tag_commit)" >&2
+    exit 1
+  fi
 fi
 
 echo "mihomo migration checks passed for $version"

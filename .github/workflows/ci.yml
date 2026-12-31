@@ -288,7 +288,7 @@ jobs:
             echo "$unformatted" >&2
             exit 1
           fi
-          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          tags="$(sed -n 's/^tags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
           test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
           go test -count=1 "-tags=$tags" .
           go vet "-tags=$tags" . ./cmd/...
@@ -304,7 +304,7 @@ jobs:
           CGO_ENABLED: 0
         run: |
           set -euo pipefail
-          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          tags="$(sed -n 's/^tags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
           test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
           GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./tun ./platform
 

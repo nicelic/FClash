@@ -50,10 +50,18 @@ void main() {
       final mihomo = File(p.join(dir.path, 'mihomo-version.txt'))
         ..writeAsStringSync('  \n');
       expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
+      mihomo.writeAsStringSync('\uFEFFv1.19.36\n');
+      expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
+      mihomo.writeAsStringSync('v1.19.36+1\n');
+      expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
       mihomo.writeAsStringSync('v1.19.36\n');
       expect(setup.readMihomoVersion(dir.path), 'v1.19.36');
       final concord = File(p.join(dir.path, 'concord-version.txt'))
-        ..writeAsStringSync('v0.1.1+3\n');
+        ..writeAsStringSync('\uFEFFv0.1.1+3\n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
+      concord.writeAsStringSync('bad-version\n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
+      concord.writeAsStringSync('v0.1.1+3\n');
       expect(setup.readConcordVersion(dir.path), 'v0.1.1+3');
       concord.writeAsStringSync('  \n');
       expect(() => setup.readConcordVersion(dir.path), throwsStateError);

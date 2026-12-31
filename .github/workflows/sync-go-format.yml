@@ -16,7 +16,7 @@ env:
 jobs:
   sync:
     name: Sync Go formatting
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:

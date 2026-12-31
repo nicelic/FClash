@@ -90,7 +90,9 @@ val mihomoVersion =
     providers.fileContents(rootProject.layout.projectDirectory.file("../mihomo-version.txt")).asText.map { text ->
         if (text.startsWith("\uFEFF")) throw GradleException("mihomo-version.txt must not contain a UTF-8 BOM")
         text.trim().also { version ->
-            if (version.isEmpty()) throw GradleException("mihomo-version.txt must not be empty")
+            if (!Regex("^v\\d+\\.\\d+\\.\\d+$").matches(version)) {
+                throw GradleException("mihomo-version.txt must contain exactly vMAJOR.MINOR.PATCH, got: $version")
+            }
         }
     }
 
@@ -164,11 +166,16 @@ abstract class BuildCoreCShared : DefaultTask() {
         val godebug = ByteArrayOutputStream()
         execOperations.exec {
             workingDir(moduleDirectory)
+            environment("CGO_ENABLED", "0")
             commandLine(go, "list", "-f", "{{.DefaultGODEBUG}}", "./cmd/core")
             standardOutput = godebug
         }
+        val godebugValue = godebug.toString().trim()
+        if (godebugValue.isEmpty()) {
+            throw GradleException("go list returned empty DefaultGODEBUG")
+        }
         val finalLdflags =
-            "${ldflags.get()} -X=runtime.godebugDefault=${godebug.toString().trim()}".trim()
+            "${ldflags.get()} -X=runtime.godebugDefault=$godebugValue".trim()
 
         for (spec in targets.get()) {
             val parts = spec.split(":")
@@ -232,7 +239,11 @@ val buildCore =
         goarm64.set(providers.gradleProperty("goarm64").orElse(""))
         androidApi.set(libs.versions.minSdk.get().toInt())
         tags.set(buildConfig.map { config ->
-            val configured = (config["tags"] ?: "with_gvisor")
+            val rawTags = config["tags"]
+            if (rawTags != null && rawTags.isBlank()) {
+                throw GradleException("build_config.yaml tags must not be blank")
+            }
+            val configured = (rawTags ?: "with_gvisor")
                 .split(Regex("\\s+"))
                 .filter(String::isNotEmpty)
                 .filterNot { liteBuild && it == "with_gvisor" }

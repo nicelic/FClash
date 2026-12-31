@@ -43,16 +43,34 @@ runs:
           exit 1
         fi
 
+        retry_cmd() {
+          local attempt
+          for attempt in 1 2 3; do
+            if "$@"; then
+              return 0
+            fi
+            if [[ "$attempt" -lt 3 ]]; then
+              sleep $((attempt * 3))
+            fi
+          done
+          return 1
+        }
+
         if [[ ! -f core/Clash.Meta/go.mod ]]; then
           echo "core/Clash.Meta/go.mod missing after checkout; fetching pinned commit $gitlink_commit."
           rm -rf core/Clash.Meta
           git init -q core/Clash.Meta
           git -C core/Clash.Meta remote add origin "$url"
-          if ! git -C core/Clash.Meta fetch --depth 1 origin "$gitlink_commit"; then
+          if ! retry_cmd git -C core/Clash.Meta fetch --depth 1 origin "$gitlink_commit"; then
             echo "Direct commit fetch failed; retrying via tag $version."
-            git -C core/Clash.Meta fetch --depth 1 origin "refs/tags/$version"
+            retry_cmd git -C core/Clash.Meta fetch --depth 1 origin "refs/tags/$version"
           fi
           git -C core/Clash.Meta checkout --detach FETCH_HEAD
+        fi
+
+        if [[ ! -e core/Clash.Meta/.git ]]; then
+          echo '::error::core/Clash.Meta is not a git checkout'
+          exit 1
         fi
 
         pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
@@ -61,10 +79,16 @@ runs:
           exit 1
         fi
 
+        if [[ -n "$(git -C core/Clash.Meta status --porcelain)" ]]; then
+          echo '::error::core/Clash.Meta has uncommitted changes'
+          exit 1
+        fi
+
         if [[ "$VERIFY_REMOTE" == 'true' ]]; then
-          tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"
+          refs="$(retry_cmd git ls-remote "$url" "refs/tags/$version^{}" "refs/tags/$version")"
+          tag_commit="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$version^{}" '$2 == ref { print $1; exit }')"
           if [[ -z "$tag_commit" ]]; then
-            tag_commit="$(git ls-remote "$url" "refs/tags/$version" | awk 'NR == 1 { print $1 }')"
+            tag_commit="$(printf '%s\n' "$refs" | awk -v ref="refs/tags/$version" '$2 == ref { print $1; exit }')"
           fi
           if [[ -z "$tag_commit" ]]; then
             echo "::error::Official mihomo tag not found: $version"
@@ -77,8 +101,13 @@ runs:
         fi
 
         grep -Fqx 'replace github.com/metacubex/mihomo => ./Clash.Meta' core/go.mod
-        if grep -Eq '^core_version:' build_config.yaml; then
+        if grep -Eq '^[[:space:]]*core_version[[:space:]]*:' build_config.yaml; then
           echo '::error::build_config.yaml must not declare core_version'
+          exit 1
+        fi
+        tags_value="$(sed -n 's/^tags:[[:space:]]*//p' build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+        if [[ -z "$tags_value" ]]; then
+          echo '::error::Could not read tags from build_config.yaml'
           exit 1
         fi
         echo "mihomo submodule ready: $version ($(git -C core/Clash.Meta rev-parse --short HEAD))"

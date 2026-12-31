@@ -43,6 +43,8 @@ jobs:
         run: |
           set -euo pipefail
           go mod tidy
+          go mod verify
+          (cd .. && bash tool/check_mihomo_migration.sh)
 
       - name: Commit lock changes
         shell: bash

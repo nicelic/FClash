@@ -38,7 +38,7 @@ jobs:
           MIHOMO_REF_INPUT: ${{ inputs.MIHOMO_REF }}
         run: |
           set -euo pipefail
-          version="$(tr -d '[:space:]' < mihomo-version.txt)"
+          version="$(tr -d '\r\n' < mihomo-version.txt)"
           requested="${MIHOMO_REF_INPUT:-$version}"
           test "$requested" = "$version" || {
             echo "MIHOMO_REF must match mihomo-version.txt ($version)" >&2
@@ -63,6 +63,8 @@ jobs:
             go list -m all
             echo '### go mod download'
             go mod download
+            echo '### go mod verify'
+            go mod verify
             echo '### go mod tidy'
             go mod tidy
             if ! git diff --quiet -- go.mod go.sum; then
@@ -71,17 +73,23 @@ jobs:
             fi
             echo '### tool/check_mihomo_migration.sh --remote'
             (cd .. && bash tool/check_mihomo_migration.sh --remote)
-            tags="$(sed -n 's/^tags: *//p' ../build_config.yaml | tr -d "\r'\"")"
+            version="$(tr -d '\r\n' < ../mihomo-version.txt)"
+            tags="$(sed -n 's/^tags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
             test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
+            base_ldflags="$(sed -n 's/^go_ldflags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+            ldflags="${base_ldflags} -X github.com/metacubex/mihomo/constant.Version=${version}"
             echo "### CGO_ENABLED=0 go test -tags=$tags ."
             CGO_ENABLED=0 go test -count=1 "-tags=$tags" .
             echo "### CGO_ENABLED=0 go vet -tags=$tags . ./cmd/..."
             CGO_ENABLED=0 go vet "-tags=$tags" . ./cmd/...
             echo "### CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go vet -tags=$tags ."
             CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 go vet "-tags=$tags" .
-            echo "### CGO_ENABLED=0 go build -tags=$tags ./cmd/core"
-            CGO_ENABLED=0 go build "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
+            echo "### CGO_ENABLED=0 GOAMD64=v3 go build -tags=$tags ./cmd/core"
+            CGO_ENABLED=0 GOAMD64=v3 go build -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
             rm -f "${RUNNER_TEMP}/flclash-core-check"
+            echo "### CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOAMD64=v3 go build -tags=$tags ./cmd/core"
+            CGO_ENABLED=0 GOOS=darwin GOARCH=amd64 GOAMD64=v3 go build -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-darwin-amd64" ./cmd/core
+            rm -f "${RUNNER_TEMP}/flclash-core-darwin-amd64"
             echo "### GOOS=android GOARCH=arm64 go vet $tags cmfa"
             GOOS=android GOARCH=arm64 go vet "-tags=$tags cmfa" . ./tun ./platform
           } 2>&1 | tee ../mihomo-compat-artifacts/go-check.log
@@ -92,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p mihomo-compat-artifacts
-          tr -d '[:space:]' < mihomo-version.txt > mihomo-compat-artifacts/mihomo-version.txt
+          tr -d '\r\n' < mihomo-version.txt > mihomo-compat-artifacts/mihomo-version.txt
           if [[ -d core/Clash.Meta/.git || -f core/Clash.Meta/.git ]]; then
             git -C core/Clash.Meta rev-parse HEAD > mihomo-compat-artifacts/mihomo-commit.txt
           fi
@@ -152,11 +160,18 @@ jobs:
           GOOS: ${{ matrix.goos }}
         run: |
           set -euo pipefail
-          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml | tr -d "\r'\"")"
+          version="$(tr -d '\r\n' < ../mihomo-version.txt)"
+          tags="$(sed -n 's/^tags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
           test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
+          base_ldflags="$(sed -n 's/^go_ldflags:[[:space:]]*//p' ../build_config.yaml | head -n 1 | tr -d "\r'\"" | sed -E 's/^[[:space:]]+//; s/[[:space:]]+$//')"
+          ldflags="${base_ldflags} -X github.com/metacubex/mihomo/constant.Version=${version}"
           go test -count=1 "-tags=$tags" .
           go vet "-tags=$tags" . ./cmd/...
-          go build "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
+          if [[ "${GOOS}" == 'linux' ]]; then
+            GOAMD64=v3 go build -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
+          else
+            GOARM64=v8.0 go build -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
+          fi
           rm -f "${RUNNER_TEMP}/flclash-core-check"
 
       - name: Validate Unix IPC and Helper
@@ -203,17 +218,22 @@ jobs:
           GOOS: windows
         run: |
           $ErrorActionPreference = 'Stop'
+          $version = (Get-Content -LiteralPath '../mihomo-version.txt' -Raw -Encoding utf8).Trim()
           $tagsLine = Select-String -LiteralPath '../build_config.yaml' -Pattern '^tags:\s*(.+)$' | Select-Object -First 1
           if ($null -eq $tagsLine) {
             throw 'Could not read tags from build_config.yaml'
           }
           $tags = $tagsLine.Matches[0].Groups[1].Value.Trim().Trim("'", '"')
+          $ldflagsLine = Select-String -LiteralPath '../build_config.yaml' -Pattern '^go_ldflags:\s*(.+)$' | Select-Object -First 1
+          $baseLdflags = if ($null -ne $ldflagsLine) { $ldflagsLine.Matches[0].Groups[1].Value.Trim().Trim("'", '"') } else { '-w -s' }
+          $ldflags = "$baseLdflags -X github.com/metacubex/mihomo/constant.Version=$version".Trim()
+          $env:GOAMD64 = 'v3'
           go test -count=1 "-tags=$tags" .
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           go vet "-tags=$tags" . ./cmd/...
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $outExe = Join-Path $env:RUNNER_TEMP 'flclash-core-check.exe'
-          go build "-tags=$tags" -o $outExe ./cmd/core
+          go build -trimpath -buildvcs=false "-ldflags=$ldflags" "-tags=$tags" -o $outExe ./cmd/core
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Remove-Item -LiteralPath $outExe -Force -ErrorAction SilentlyContinue
 

@@ -199,8 +199,7 @@ git tag "$tag"
 echo "tagged $tag at $(git rev-parse --short HEAD)"
 
 if ((do_push)); then
-  git push origin "$branch"
-  git push origin "$tag"
+  git push --atomic origin "$branch" "$tag"
   echo "pushed $branch and $tag"
 else
   echo

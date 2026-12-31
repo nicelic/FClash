@@ -87,7 +87,7 @@ class GoBuilder {
       'GOARCH': target.goarch,
       'CGO_ENABLED': '0',
       if (target.goarch == 'amd64') 'GOAMD64': 'v3',
-      if (goArm64 != null) 'GOARM64': goArm64,
+      if (target.goarch == 'arm64') 'GOARM64': goArm64 ?? 'v8.0',
     };
   }
 

@@ -82,6 +82,8 @@ jobs:
               'error[E',
               'Official mihomo tag not found',
               'mihomo-version.txt must',
+              'must not contain a UTF-8 BOM',
+              'has invalid version format:',
               'build_config.yaml must not',
               'missing go.sum entry',
               'no required module provides package',
@@ -90,6 +92,25 @@ jobs:
               'undefined: ',
               'cannot use ',
               'GradleException',
+              'Unexpected mihomo submodule URL',
+              'must be pinned by gitlink',
+              'Missing or invalid gitlink commit',
+              'is not a git checkout',
+              'has uncommitted changes',
+              'replace directives do not match',
+              'exclude directives do not match',
+              'GO_VERSION must be identical',
+              'mihomo migration checks failed',
+              'Could not read tags from build_config.yaml',
+              'build_config.yaml tags must not be blank',
+              'is required to build the Core',
+              'is required to package the app',
+              'No Core build for',
+              'No Core for Flutter target platform',
+              'FlClashCore not found inside',
+              'code signature verification failed',
+              'SECURITY ERROR',
+              'checksum mismatch',
           )
 
           def is_deterministic_failure(job):
@@ -111,7 +132,7 @@ jobs:
               )
               if proc.returncode != 0:
                   return None
-              tail = proc.stdout[-120000:]
+              tail = proc.stdout[-262144:]
               for pattern in deterministic_patterns:
                   if pattern in tail:
                       return f'matched deterministic marker: {pattern}'

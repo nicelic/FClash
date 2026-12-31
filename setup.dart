@@ -136,22 +136,46 @@ Map<String, String> createBuildEnvironment(
   };
 }
 
+final _mihomoVersionPattern = RegExp(r'^v\d+\.\d+\.\d+$');
+final _concordVersionPattern = RegExp(
+  r'^v\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$',
+);
+
 String readMihomoVersion(String rootDir) {
-  return _readVersionFile(rootDir, 'mihomo-version.txt');
+  return _readVersionFile(
+    rootDir,
+    'mihomo-version.txt',
+    pattern: _mihomoVersionPattern,
+  );
 }
 
 String readConcordVersion(String rootDir) {
-  return _readVersionFile(rootDir, 'concord-version.txt');
+  return _readVersionFile(
+    rootDir,
+    'concord-version.txt',
+    pattern: _concordVersionPattern,
+  );
 }
 
-String _readVersionFile(String rootDir, String fileName) {
+String _readVersionFile(
+  String rootDir,
+  String fileName, {
+  required RegExp pattern,
+}) {
   final file = File(p.join(rootDir, fileName));
   if (!file.existsSync()) {
     throw StateError('$fileName is required to package the app');
   }
-  final version = file.readAsStringSync().trim();
+  final raw = file.readAsStringSync();
+  if (raw.startsWith('\uFEFF')) {
+    throw StateError('$fileName must not contain a UTF-8 BOM');
+  }
+  final version = raw.trim();
   if (version.isEmpty) {
     throw StateError('$fileName must not be empty');
+  }
+  if (!pattern.hasMatch(version)) {
+    throw StateError('$fileName has invalid version format: $version');
   }
   return version;
 }
@@ -211,18 +235,24 @@ Future<int> _package(
   final depExit = await _ensureDependencies(platform);
   if (depExit != 0) return depExit;
 
-  final activateResult = await Process.run('dart', [
-    'pub',
-    'global',
-    'activate',
-    '-s',
-    'git',
-    'https://github.com/chen08209/flutter_distributor.git',
-    '--git-ref',
-    'v0.6.11-flclash.3',
-    '--git-path',
-    'packages/flutter_distributor',
-  ]);
+  late ProcessResult activateResult;
+  for (var attempt = 1; attempt <= 2; attempt++) {
+    activateResult = await Process.run('dart', [
+      'pub',
+      'global',
+      'activate',
+      '-s',
+      'git',
+      'https://github.com/chen08209/flutter_distributor.git',
+      '--git-ref',
+      'v0.6.11-flclash.3',
+      '--git-path',
+      'packages/flutter_distributor',
+    ]);
+    if (activateResult.exitCode == 0 || attempt == 2) break;
+    stderr.writeln('dart pub global activate failed; retrying...');
+    await Future<void>.delayed(const Duration(seconds: 3));
+  }
   if (activateResult.exitCode != 0) {
     stderr.write(activateResult.stderr);
     return activateResult.exitCode;
@@ -683,19 +713,32 @@ Future<int> _ensureLinuxDependencies() async {
       'appimagetool-${appImageToolArch(_detectArch())}.AppImage';
   const tempTool = '/usr/local/bin/.appimagetool.tmp';
   final dlResult = await Process.run('wget', [
+    '--tries=3',
+    '--waitretry=2',
+    '--timeout=30',
     '-O',
     tempTool,
     'https://github.com/AppImage/AppImageKit/releases/download/continuous/$downloadName',
   ]);
-  if (dlResult.exitCode != 0) {
-    if (File(tempTool).existsSync()) {
-      File(tempTool).deleteSync();
+  final tempFile = File(tempTool);
+  if (dlResult.exitCode != 0 ||
+      !tempFile.existsSync() ||
+      tempFile.lengthSync() == 0) {
+    if (tempFile.existsSync()) {
+      tempFile.deleteSync();
     }
     stderr.write(dlResult.stderr);
-    return dlResult.exitCode;
+    return dlResult.exitCode != 0 ? dlResult.exitCode : 1;
   }
-  await Process.run('chmod', ['+x', tempTool]);
-  await File(tempTool).rename(appimagetool);
+  final chmodResult = await Process.run('chmod', ['+x', tempTool]);
+  if (chmodResult.exitCode != 0) {
+    if (tempFile.existsSync()) {
+      tempFile.deleteSync();
+    }
+    stderr.write(chmodResult.stderr);
+    return chmodResult.exitCode;
+  }
+  await tempFile.rename(appimagetool);
   return 0;
 }
 
