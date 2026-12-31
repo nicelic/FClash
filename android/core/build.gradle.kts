@@ -1,6 +1,7 @@
 import com.android.build.api.dsl.LibraryExtension
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import javax.inject.Inject
 
 plugins {
@@ -277,8 +278,8 @@ val verifyConcordJniLibs =
                 val abiDir = File(jniLibsDir, abi)
                 val core = File(abiDir, "libconcord.so")
                 val tsnet = File(abiDir, "libconcord_tsnet.so")
-                val hasCore = core.isFile && !java.nio.file.Files.isSymbolicLink(core.toPath()) && core.length() > 0L
-                val hasTsnet = tsnet.isFile && !java.nio.file.Files.isSymbolicLink(tsnet.toPath()) && tsnet.length() > 0L
+                val hasCore = core.isFile && !Files.isSymbolicLink(core.toPath()) && core.length() > 0L
+                val hasTsnet = tsnet.isFile && !Files.isSymbolicLink(tsnet.toPath()) && tsnet.length() > 0L
                 if (requireConcord && (!hasCore || !hasTsnet)) {
                     throw GradleException(
                         "Missing required Concord Android libraries for $abi under ${abiDir.path}",
