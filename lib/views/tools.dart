@@ -42,7 +42,7 @@ class _ToolViewState extends ConsumerState<ToolsView> {
     return generateSection(
       title: context.appLocalizations.other,
       items: [
-        const _CoreVersionItem(),
+        const CoreVersionItem(),
         const _DisclaimerItem(),
         if (enableDeveloperMode) const _DeveloperItem(),
         const _InfoItem(),
@@ -235,11 +235,29 @@ class _CustomResourcesItem extends StatelessWidget {
   }
 }
 
-class _CoreVersionItem extends ConsumerWidget {
-  const _CoreVersionItem();
+enum _KernelIndicatorState { hidden, connecting, connected, disconnected }
 
-  static const _activeDotColor = Color(0xFF22C55E);
-  static const _dotSize = 8.0;
+@visibleForTesting
+class CoreVersionItem extends ConsumerWidget {
+  const CoreVersionItem({super.key});
+
+  static _KernelIndicatorState _resolveIndicatorState({
+    required bool isActive,
+    required bool switching,
+    required CoreStatus coreStatus,
+  }) {
+    if (!isActive) {
+      return _KernelIndicatorState.hidden;
+    }
+    if (switching) {
+      return _KernelIndicatorState.connecting;
+    }
+    return switch (coreStatus) {
+      CoreStatus.connected => _KernelIndicatorState.connected,
+      CoreStatus.connecting => _KernelIndicatorState.connecting,
+      CoreStatus.disconnected => _KernelIndicatorState.disconnected,
+    };
+  }
 
   Future<void> _copy(BuildContext context, String rawVersion) async {
     await Clipboard.setData(ClipboardData(text: rawVersion));
@@ -298,14 +316,27 @@ class _CoreVersionItem extends ConsumerWidget {
     required KernelKind option,
     required KernelKind active,
     required bool switching,
+    required CoreStatus coreStatus,
   }) {
     final isActive = option == active;
+    final indicatorState = _resolveIndicatorState(
+      isActive: isActive,
+      switching: switching,
+      coreStatus: coreStatus,
+    );
+    final l10n = context.appLocalizations;
+    final statusLabel = switch (indicatorState) {
+      _KernelIndicatorState.hidden => null,
+      _KernelIndicatorState.connecting => l10n.connecting,
+      _KernelIndicatorState.connected => l10n.connected,
+      _KernelIndicatorState.disconnected => l10n.disconnected,
+    };
     final colorScheme = context.colorScheme;
     final textStyle = context.textTheme.labelMedium?.copyWith(
       color: isActive ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
       fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
     );
-    return InkWell(
+    final optionWidget = InkWell(
       customBorder: AppShape.sm,
       onTap: switching || isActive
           ? null
@@ -315,30 +346,24 @@ class _CoreVersionItem extends ConsumerWidget {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SizedBox(
-              width: _dotSize,
-              height: _dotSize,
-              child: isActive
-                  ? const DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: _activeDotColor,
-                        shape: BoxShape.circle,
-                      ),
-                    )
-                  : null,
-            ),
+            _KernelStatusIndicator(state: indicatorState),
             const SizedBox(width: 5),
             Text(option.displayLabel, style: textStyle),
           ],
         ),
       ),
     );
+    if (statusLabel == null) {
+      return optionWidget;
+    }
+    return Tooltip(message: statusLabel, child: optionWidget);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final activeKernel = ref.watch(activeKernelProvider);
     final switching = ref.watch(kernelSwitchingProvider);
+    final coreStatus = ref.watch(coreStatusProvider);
     final rawVersion = kernelVersionRaw(activeKernel);
     final label = kernelVersionLabel(activeKernel);
     final mihomoOption = _buildKernelOption(
@@ -347,6 +372,7 @@ class _CoreVersionItem extends ConsumerWidget {
       option: KernelKind.mihomo,
       active: activeKernel,
       switching: switching,
+      coreStatus: coreStatus,
     );
     final concordOption = _buildKernelOption(
       context,
@@ -354,6 +380,7 @@ class _CoreVersionItem extends ConsumerWidget {
       option: KernelKind.concord,
       active: activeKernel,
       switching: switching,
+      coreStatus: coreStatus,
     );
     final versionText = Text(rawVersion.isEmpty ? '—' : label);
     return LayoutBuilder(
@@ -390,6 +417,57 @@ class _CoreVersionItem extends ConsumerWidget {
           onTap: rawVersion.isEmpty ? null : () => _copy(context, rawVersion),
         );
       },
+    );
+  }
+}
+
+class _KernelStatusIndicator extends StatelessWidget {
+  const _KernelStatusIndicator({required this.state});
+
+  static const _slotSize = 10.0;
+  static const _dotSize = 8.0;
+
+  final _KernelIndicatorState state;
+
+  Widget _buildDot({required Key key, required Color color}) {
+    return SizedBox.square(
+      key: key,
+      dimension: _slotSize,
+      child: Center(
+        child: SizedBox.square(
+          dimension: _dotSize,
+          child: DecoratedBox(
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = context.colorScheme;
+    final child = switch (state) {
+      _KernelIndicatorState.hidden => const SizedBox.shrink(
+        key: ValueKey(_KernelIndicatorState.hidden),
+      ),
+      _KernelIndicatorState.connecting => const SizedBox.square(
+        key: ValueKey(_KernelIndicatorState.connecting),
+        dimension: _slotSize,
+        child: CommonCircleLoading(),
+      ),
+      _KernelIndicatorState.connected => _buildDot(
+        key: const ValueKey(_KernelIndicatorState.connected),
+        color: colorScheme.success,
+      ),
+      _KernelIndicatorState.disconnected => _buildDot(
+        key: const ValueKey(_KernelIndicatorState.disconnected),
+        color: colorScheme.error,
+      ),
+    };
+    return SizedBox.square(
+      dimension: _slotSize,
+      child: FadeThroughBox(alignment: Alignment.center, child: child),
     );
   }
 }
