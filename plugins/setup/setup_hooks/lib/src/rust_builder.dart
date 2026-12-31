@@ -27,6 +27,7 @@ class RustBuilder {
   final List<String> harnessInputs;
 
   String get _helperPath => p.join(rootDir, config.helperDir);
+  String get _workspacePath => p.join(rootDir, 'rust');
   String get _outputPath => p.join(rootDir, config.outputDir);
 
   Future<BuildExecution> build(
@@ -38,10 +39,15 @@ class RustBuilder {
     final triple = target.rustTriple;
     final args = [
       'build',
+      '--manifest-path',
+      p.join(_workspacePath, 'Cargo.toml'),
+      '--package',
+      'helper',
+      '--profile',
+      'helper-release',
       '--target',
       triple,
       if (target.goos == 'windows') ...['--features', 'windows-service'],
-      '--release',
     ];
     final env = {
       'CORE_SHA256': coreSha256,
@@ -53,10 +59,10 @@ class RustBuilder {
     };
 
     final srcPath = p.join(
-      _helperPath,
+      _workspacePath,
       'target',
       triple,
-      'release',
+      'helper-release',
       'helper${target.executableExtension}',
     );
     final destDir = p.join(_outputPath, target.platformDir);
@@ -81,7 +87,7 @@ class RustBuilder {
         await runCommandStream(
           'cargo',
           args,
-          workingDirectory: _helperPath,
+          workingDirectory: _workspacePath,
           environment: env,
         );
 
@@ -114,17 +120,26 @@ class RustBuilder {
 
     final cargoVersion = runCommand('cargo', [
       '--version',
-    ], workingDirectory: _helperPath);
+    ], workingDirectory: _workspacePath);
     builder.addValue('cargo_version', (cargoVersion.stdout as String).trim());
     final rustVersion = runCommand('rustc', [
       '-Vv',
-    ], workingDirectory: _helperPath);
+    ], workingDirectory: _workspacePath);
     builder.addValue('rustc_version', (rustVersion.stdout as String).trim());
 
     final inputs = collectFiles(
       _helperPath,
       excludedDirectories: const {'target', '.git', '.idea'},
-    )..addAll(harnessInputs);
+    )
+      ..add(p.join(_workspacePath, 'Cargo.toml'))
+      ..add(p.join(_workspacePath, 'Cargo.lock'))
+      ..addAll(
+        collectFiles(
+          p.join(_workspacePath, 'crates', 'fc_types'),
+          excludedDirectories: const {'target', '.git', '.idea'},
+        ),
+      )
+      ..addAll(harnessInputs);
     builder.addFiles(inputs);
     return builder.finishWithInputs();
   }

@@ -148,9 +148,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: compat-${{ matrix.platform }}
-          workspaces: |
-            services/helper
-            plugins/rust_api/rust
+          workspaces: rust
 
       - name: Validate independent Core
         working-directory: core
@@ -178,8 +176,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
-          cargo test --manifest-path services/helper/Cargo.toml
+          cargo test --manifest-path rust/Cargo.toml --workspace
 
   windows:
     name: Windows Core and Helper
@@ -208,7 +205,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: compat-windows
-          workspaces: services/helper
+          workspaces: rust
 
       - name: Validate Windows Core
         working-directory: core
@@ -241,4 +238,4 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
-          cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+          cargo test --manifest-path rust/Cargo.toml -p helper --features windows-service

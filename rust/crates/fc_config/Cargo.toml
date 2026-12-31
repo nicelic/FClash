@@ -1,0 +1,11 @@
+[package]
+name = "fc_config"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fc_types = { path = "../fc_types" }
+fc_yaml = { path = "../fc_yaml" }
+regex = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }

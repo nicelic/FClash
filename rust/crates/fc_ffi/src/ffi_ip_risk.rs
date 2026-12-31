@@ -355,13 +355,15 @@ pub fn parse_ip_risk_json(data: &[u8]) -> Option<Vec<u8>> {
 
 #[no_mangle]
 pub unsafe extern "C" fn flclash_parse_ip_risk(ptr: *const u8, len: usize) -> FfiSlice {
-    if ptr.is_null() || len == 0 {
-        return FfiSlice::empty();
-    }
-    match parse_ip_risk_json(std::slice::from_raw_parts(ptr, len)) {
-        Some(encoded) => FfiSlice::from_vec(encoded),
-        None => FfiSlice::empty(),
-    }
+    crate::panic_guard::guard_slice(|| {
+        if ptr.is_null() || len == 0 {
+            return FfiSlice::empty();
+        }
+        match parse_ip_risk_json(std::slice::from_raw_parts(ptr, len)) {
+            Some(encoded) => FfiSlice::from_vec(encoded),
+            None => FfiSlice::empty(),
+        }
+    })
 }
 
 #[cfg(test)]

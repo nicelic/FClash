@@ -10,7 +10,7 @@ void main(List<String> args) async {
       return;
     }
     await FlutterRustBridgeNativeAssetsBuilder(
-      cratePath: 'rust',
+      cratePath: '../../rust/crates/fc_ffi',
       extraCargoEnvironmentVariables: _bindgenEnvironment(input),
     ).run(input: input, output: output);
   });

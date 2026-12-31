@@ -373,7 +373,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.id }}-rust
-          workspaces: plugins/rust_api/rust
+          workspaces: rust
           cache-directories: .dart_tool/hooks_runner
 
       - name: Setup Rust cache (Linux / Windows)
@@ -381,9 +381,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: release-${{ matrix.id }}-rust
-          workspaces: |
-            services/helper
-            plugins/rust_api/rust
+          workspaces: rust
           cache-directories: .dart_tool/hooks_runner
 
       - name: Setup Java (Android)

@@ -15,6 +15,7 @@ mod frb_generated;
 mod hotkey;
 mod ipc;
 mod live;
+mod panic_guard;
 mod profile;
 mod script;
 mod stats;

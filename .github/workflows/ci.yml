@@ -88,7 +88,7 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ci-dart-rust-api
-          workspaces: plugins/rust_api/rust
+          workspaces: rust
           cache-directories: .dart_tool/hooks_runner
 
       - name: Verify changelog
@@ -322,19 +322,19 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ci-rust-linux
-          workspaces: |
-            services/helper
-            plugins/rust_api/rust
+          workspaces: rust
 
       - name: Check format
         run: |
-          cargo fmt --manifest-path services/helper/Cargo.toml -- --check
-          cargo fmt --manifest-path plugins/rust_api/rust/Cargo.toml -- --check
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
       - name: Run tests
         run: |
-          cargo test --manifest-path services/helper/Cargo.toml
-          cargo test --manifest-path plugins/rust_api/rust/Cargo.toml
+          cargo test --manifest-path rust/Cargo.toml --workspace
+
+      - name: Lint new backend crates
+        run: |
+          cargo clippy --manifest-path rust/Cargo.toml -p fc_types -p fc_yaml -p fc_config -p fc_db -p fc_net -p fc_core --all-targets -- -D warnings
 
   android-test:
     name: Android unit tests
@@ -424,10 +424,10 @@ jobs:
         uses: Swatinem/rust-cache@v2
         with:
           key: ci-rust-windows-helper
-          workspaces: services/helper
+          workspaces: rust
 
       - name: Check format
-        run: cargo fmt --manifest-path services/helper/Cargo.toml -- --check
+        run: cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
       - name: Test Concord staging on Windows
         shell: bash
@@ -450,4 +450,4 @@ jobs:
           test -s libclash/windows/CONCORD_THIRD_PARTY_NOTICES.md
 
       - name: Run Windows service tests
-        run: cargo test --manifest-path services/helper/Cargo.toml --features windows-service
+        run: cargo test --manifest-path rust/Cargo.toml -p helper --features windows-service

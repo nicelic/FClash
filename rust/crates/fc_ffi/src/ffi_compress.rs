@@ -174,49 +174,53 @@ pub unsafe extern "C" fn flclash_decompress_unlabeled(
     len: usize,
     out_ok: *mut i32,
 ) -> FfiSlice {
-    if !out_ok.is_null() {
-        *out_ok = 0;
-    }
-    if ptr.is_null() || len == 0 {
-        return FfiSlice::empty();
-    }
-    let bytes = std::slice::from_raw_parts(ptr, len);
-    match decompress_unlabeled(bytes, MAX_DECOMPRESS_BYTES) {
-        Some(out) => {
-            if !out_ok.is_null() {
-                *out_ok = 1;
-            }
-            FfiSlice::from_vec(out)
+    crate::panic_guard::guard_slice(|| {
+        if !out_ok.is_null() {
+            *out_ok = 0;
         }
-        None => FfiSlice::empty(),
-    }
+        if ptr.is_null() || len == 0 {
+            return FfiSlice::empty();
+        }
+        let bytes = std::slice::from_raw_parts(ptr, len);
+        match decompress_unlabeled(bytes, MAX_DECOMPRESS_BYTES) {
+            Some(out) => {
+                if !out_ok.is_null() {
+                    *out_ok = 1;
+                }
+                FfiSlice::from_vec(out)
+            }
+            None => FfiSlice::empty(),
+        }
+    })
 }
 
 /// Returns 0 on success, -1 on invalid request, -2 on I/O or zip error.
 #[no_mangle]
 pub unsafe extern "C" fn flclash_backup_write(ptr: *const u8, len: usize) -> i32 {
-    if ptr.is_null() || len == 0 {
-        return -1;
-    }
-    let Ok(req) =
-        serde_json::from_slice::<BackupWriteRequest>(std::slice::from_raw_parts(ptr, len))
-    else {
-        return -1;
-    };
-    let entries: Vec<(String, String)> = req
-        .entries
-        .into_iter()
-        .map(|item| (item.source_path, item.archive_name))
-        .collect();
-    match write_backup_zip(
-        Path::new(&req.archive_path),
-        &req.config_entry_name,
-        &req.config_json,
-        &entries,
-    ) {
-        Ok(()) => 0,
-        Err(_) => -2,
-    }
+    crate::panic_guard::guard_i32(-2, || {
+        if ptr.is_null() || len == 0 {
+            return -1;
+        }
+        let Ok(req) =
+            serde_json::from_slice::<BackupWriteRequest>(std::slice::from_raw_parts(ptr, len))
+        else {
+            return -1;
+        };
+        let entries: Vec<(String, String)> = req
+            .entries
+            .into_iter()
+            .map(|item| (item.source_path, item.archive_name))
+            .collect();
+        match write_backup_zip(
+            Path::new(&req.archive_path),
+            &req.config_entry_name,
+            &req.config_json,
+            &entries,
+        ) {
+            Ok(()) => 0,
+            Err(_) => -2,
+        }
+    })
 }
 
 /// Returns 0 on success, -1 on invalid args, -2 on invalid/unsafe archive or I/O error.
@@ -227,21 +231,23 @@ pub unsafe extern "C" fn flclash_backup_extract(
     staging_ptr: *const u8,
     staging_len: usize,
 ) -> i32 {
-    if archive_ptr.is_null() || staging_ptr.is_null() || archive_len == 0 || staging_len == 0 {
-        return -1;
-    }
-    let Ok(archive) = std::str::from_utf8(std::slice::from_raw_parts(archive_ptr, archive_len))
-    else {
-        return -1;
-    };
-    let Ok(staging) = std::str::from_utf8(std::slice::from_raw_parts(staging_ptr, staging_len))
-    else {
-        return -1;
-    };
-    match extract_backup_zip(Path::new(archive), Path::new(staging)) {
-        Ok(()) => 0,
-        Err(_) => -2,
-    }
+    crate::panic_guard::guard_i32(-2, || {
+        if archive_ptr.is_null() || staging_ptr.is_null() || archive_len == 0 || staging_len == 0 {
+            return -1;
+        }
+        let Ok(archive) = std::str::from_utf8(std::slice::from_raw_parts(archive_ptr, archive_len))
+        else {
+            return -1;
+        };
+        let Ok(staging) = std::str::from_utf8(std::slice::from_raw_parts(staging_ptr, staging_len))
+        else {
+            return -1;
+        };
+        match extract_backup_zip(Path::new(archive), Path::new(staging)) {
+            Ok(()) => 0,
+            Err(_) => -2,
+        }
+    })
 }
 
 #[cfg(test)]

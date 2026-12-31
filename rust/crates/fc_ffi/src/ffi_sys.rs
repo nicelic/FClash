@@ -344,30 +344,32 @@ fn extract_name_attr(tag_attrs: &str) -> Option<&str> {
 
 #[no_mangle]
 pub extern "C" fn flclash_process_alive(pid: i32) -> i32 {
-    i32::from(is_process_alive(pid))
+    crate::panic_guard::guard_i32(0, || i32::from(is_process_alive(pid)))
 }
 
 #[no_mangle]
 pub extern "C" fn flclash_default_routes() -> FfiSlice {
-    match serde_json::to_vec(&read_default_routes()) {
+    crate::panic_guard::guard_slice(|| match serde_json::to_vec(&read_default_routes()) {
         Ok(encoded) => FfiSlice::from_vec(encoded),
         Err(_) => FfiSlice::empty(),
-    }
+    })
 }
 
 #[no_mangle]
 pub unsafe extern "C" fn flclash_parse_android_fonts_xml(ptr: *const u8, len: usize) -> FfiSlice {
-    if ptr.is_null() || len == 0 {
-        return FfiSlice::empty();
-    }
-    let Ok(xml) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else {
-        return FfiSlice::empty();
-    };
-    let fonts = parse_android_fonts_xml(xml);
-    match serde_json::to_vec(&fonts) {
-        Ok(encoded) => FfiSlice::from_vec(encoded),
-        Err(_) => FfiSlice::empty(),
-    }
+    crate::panic_guard::guard_slice(|| {
+        if ptr.is_null() || len == 0 {
+            return FfiSlice::empty();
+        }
+        let Ok(xml) = std::str::from_utf8(std::slice::from_raw_parts(ptr, len)) else {
+            return FfiSlice::empty();
+        };
+        let fonts = parse_android_fonts_xml(xml);
+        match serde_json::to_vec(&fonts) {
+            Ok(encoded) => FfiSlice::from_vec(encoded),
+            Err(_) => FfiSlice::empty(),
+        }
+    })
 }
 
 #[derive(serde::Deserialize)]
@@ -422,24 +424,27 @@ pub fn match_icon_names(names: &[String], target: &str) -> Vec<(u32, u32, u32)> 
 /// Returns packed little-endian `[u32 index, u32 score, u32 length]` triples.
 #[no_mangle]
 pub unsafe extern "C" fn flclash_match_icon_names(ptr: *const u8, len: usize) -> FfiSlice {
-    if ptr.is_null() || len == 0 {
-        return FfiSlice::empty();
-    }
-    let Ok(req) = serde_json::from_slice::<MatchIconsRequest>(std::slice::from_raw_parts(ptr, len))
-    else {
-        return FfiSlice::empty();
-    };
-    let matches = match_icon_names(&req.names, &req.target);
-    if matches.is_empty() {
-        return FfiSlice::empty();
-    }
-    let mut out = Vec::with_capacity(matches.len() * 12);
-    for (idx, score, length) in matches {
-        out.extend_from_slice(&idx.to_le_bytes());
-        out.extend_from_slice(&score.to_le_bytes());
-        out.extend_from_slice(&length.to_le_bytes());
-    }
-    FfiSlice::from_vec(out)
+    crate::panic_guard::guard_slice(|| {
+        if ptr.is_null() || len == 0 {
+            return FfiSlice::empty();
+        }
+        let Ok(req) =
+            serde_json::from_slice::<MatchIconsRequest>(std::slice::from_raw_parts(ptr, len))
+        else {
+            return FfiSlice::empty();
+        };
+        let matches = match_icon_names(&req.names, &req.target);
+        if matches.is_empty() {
+            return FfiSlice::empty();
+        }
+        let mut out = Vec::with_capacity(matches.len() * 12);
+        for (idx, score, length) in matches {
+            out.extend_from_slice(&idx.to_le_bytes());
+            out.extend_from_slice(&score.to_le_bytes());
+            out.extend_from_slice(&length.to_le_bytes());
+        }
+        FfiSlice::from_vec(out)
+    })
 }
 
 #[cfg(test)]

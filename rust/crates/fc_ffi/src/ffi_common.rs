@@ -39,40 +39,52 @@ impl FfiSlice {
 
 #[no_mangle]
 pub extern "C" fn flclash_buf_alloc(len: usize) -> FfiAlloc {
-    if len == 0 {
-        return FfiAlloc {
+    crate::panic_guard::guard_val(
+        FfiAlloc {
             ptr: std::ptr::null_mut(),
             cap: 0,
-        };
-    }
-    let mut buf = Vec::<u8>::with_capacity(len);
-    let ptr = buf.as_mut_ptr();
-    let cap = buf.capacity();
-    std::mem::forget(buf);
-    FfiAlloc { ptr, cap }
+        },
+        || {
+            if len == 0 {
+                return FfiAlloc {
+                    ptr: std::ptr::null_mut(),
+                    cap: 0,
+                };
+            }
+            let mut buf = Vec::<u8>::with_capacity(len);
+            let ptr = buf.as_mut_ptr();
+            let cap = buf.capacity();
+            std::mem::forget(buf);
+            FfiAlloc { ptr, cap }
+        },
+    )
 }
 
 /// # Safety
 /// `ptr` and `cap` must come from `flclash_buf_alloc` or a returned `FfiSlice`.
 #[no_mangle]
 pub unsafe extern "C" fn flclash_buf_free(ptr: *mut u8, len: usize, cap: usize) {
-    if ptr.is_null() || cap == 0 {
-        return;
-    }
-    drop(Vec::from_raw_parts(ptr, len, cap));
+    crate::panic_guard::guard_unit(|| {
+        if ptr.is_null() || cap == 0 {
+            return;
+        }
+        drop(Vec::from_raw_parts(ptr, len, cap));
+    });
 }
 
 #[no_mangle]
 pub extern "C" fn flclash_i32_alloc() -> *mut i32 {
-    Box::into_raw(Box::new(0i32))
+    crate::panic_guard::guard_ptr(|| Box::into_raw(Box::new(0i32)))
 }
 
 /// # Safety
 /// `ptr` must come from `flclash_i32_alloc` and be freed at most once.
 #[no_mangle]
 pub unsafe extern "C" fn flclash_i32_free(ptr: *mut i32) {
-    if ptr.is_null() {
-        return;
-    }
-    drop(Box::from_raw(ptr));
+    crate::panic_guard::guard_unit(|| {
+        if ptr.is_null() {
+            return;
+        }
+        drop(Box::from_raw(ptr));
+    });
 }

@@ -1,0 +1,9 @@
+[package]
+name = "fc_core"
+edition.workspace = true
+version.workspace = true
+
+[dependencies]
+fc_types = { path = "../fc_types" }
+serde = { workspace = true }
+serde_json = { workspace = true }

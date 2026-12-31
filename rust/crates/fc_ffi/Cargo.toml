@@ -1,33 +1,39 @@
 [package]
-name = "rust_api"
-version = "0.1.0"
-edition = "2021"
+name = "fc_ffi"
+edition.workspace = true
+version.workspace = true
 
 [lib]
 name = "rust_api"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
+fc_config = { path = "../fc_config" }
+fc_core = { path = "../fc_core" }
+fc_db = { path = "../fc_db" }
+fc_net = { path = "../fc_net" }
+fc_types = { path = "../fc_types" }
+fc_yaml = { path = "../fc_yaml" }
 flutter_rust_bridge = "=2.13.0"
 rquickjs = { version = "0.12", default-features = false }
 ropey = { version = "1.6.1", default-features = false, features = ["simd"] }
-flate2 = { version = "1.1", default-features = false, features = ["rust_backend"] }
-zip = { version = "2.4", default-features = false, features = ["deflate"] }
-memchr = "2.7"
-regex = "1.11"
+flate2 = { workspace = true }
+zip = { workspace = true }
+memchr = { workspace = true }
+regex = { workspace = true }
 redb = "2.6"
-serde = { version = "1.0", features = ["derive"] }
-serde_json = { version = "1.0", features = ["preserve_order"] }
+serde = { workspace = true }
+serde_json = { workspace = true, features = ["preserve_order"] }
 
 # The IPC server exists so a desktop Core process can talk to the app. Android
 # loads the Core in-process, so nothing below is built into the Android library.
 [target.'cfg(not(target_os = "android"))'.dependencies]
 interprocess = { version = "2", features = ["tokio"] }
-tokio = { version = "1.36", features = ["io-util", "macros", "rt", "sync"] }
+tokio = { workspace = true }
 global-hotkey = "0.8"
 
 [target.'cfg(unix)'.dependencies]
-libc = "0.2"
+libc = { workspace = true }
 
 # rquickjs ships pre-generated bindings for every target this project builds
 # except the Android ones, which have to be generated during the build.
@@ -43,16 +49,6 @@ windows-sys = { version = "0.61", features = [
   "Win32_System_Threading",
   "Win32_UI_WindowsAndMessaging",
 ] }
-
-[profile.release]
-opt-level = "s"
-lto = true
-codegen-units = 1
-strip = true
-panic = "abort"
-
-[profile.dev]
-opt-level = 0
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(frb_expand)'] }
