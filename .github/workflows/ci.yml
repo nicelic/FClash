@@ -324,10 +324,6 @@ jobs:
           key: ci-rust-linux
           workspaces: rust
 
-      - name: Check format
-        run: |
-          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
-
       - name: Run tests
         run: |
           cargo test --manifest-path rust/Cargo.toml --workspace
@@ -335,6 +331,10 @@ jobs:
       - name: Lint new backend crates
         run: |
           cargo clippy --manifest-path rust/Cargo.toml -p fc_types -p fc_yaml -p fc_config -p fc_db -p fc_net -p fc_core --all-targets -- -D warnings
+
+      - name: Check format
+        run: |
+          cargo fmt --manifest-path rust/Cargo.toml --all -- --check
 
   android-test:
     name: Android unit tests

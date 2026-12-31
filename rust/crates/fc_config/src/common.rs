@@ -54,10 +54,15 @@ pub fn merge_exclude_filter(existing: Option<&str>, addition: &str) -> String {
     if trimmed_existing.is_empty() {
         return trimmed_add.to_string();
     }
-    if trimmed_add.is_empty() || trimmed_existing.split('|').any(|p| p == trimmed_add) {
+    if trimmed_add.is_empty()
+        || trimmed_existing
+            .split('`')
+            .map(str::trim)
+            .any(|p| p == trimmed_add)
+    {
         return trimmed_existing.to_string();
     }
-    format!("{trimmed_existing}|{trimmed_add}")
+    format!("{trimmed_existing}`{trimmed_add}")
 }
 
 #[cfg(test)]
@@ -72,7 +77,9 @@ mod tests {
         assert!(!is_reserved_or_derived_proxy_chain_name("HK-01"));
         assert!(is_private_ipv4(IpAddr::V4(Ipv4Addr::new(192, 168, 1, 5))));
         assert!(!is_private_ipv4(IpAddr::V4(Ipv4Addr::new(1, 1, 1, 1))));
-        assert_eq!(merge_exclude_filter(Some("a|b"), "c"), "a|b|c");
-        assert_eq!(merge_exclude_filter(Some("a|b"), "b"), "a|b");
+        assert_eq!(merge_exclude_filter(Some("a`b"), "c"), "a`b`c");
+        assert_eq!(merge_exclude_filter(Some("a`b"), "b"), "a`b");
+        assert_eq!(merge_exclude_filter(Some("a ` b"), "b"), "a ` b");
+        assert_eq!(merge_exclude_filter(None, "^__fc_chain__"), "^__fc_chain__");
     }
 }
