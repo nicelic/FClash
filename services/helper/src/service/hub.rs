@@ -569,16 +569,10 @@ fn start(start_params: StartParams) -> HttpResponse {
     launch(start_params)
 }
 
-/// Verify the target Core before releasing the running one so a failed
-/// switch leaves the existing managed Core alive.
+/// Releases the managed Core before anything else, so a request reaching this
+/// point must already be accepted: a rejected one has to leave it running.
 fn launch(start_params: StartParams) -> HttpResponse {
     let mut managed = lock_surviving_poison(&MANAGED_CORE);
-    let core = match VerifiedCore::open(start_params.kernel) {
-        Ok(core) => core,
-        Err(error) => {
-            return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
-        }
-    };
     if let Err(error) = release_managed_core(&mut managed) {
         log_message(format!(
             "Helper could not release the managed Core: {error}"
@@ -589,6 +583,12 @@ fn launch(start_params: StartParams) -> HttpResponse {
             STATUS_INTERNAL_SERVER_ERROR,
         );
     }
+    let core = match VerifiedCore::open(start_params.kernel) {
+        Ok(core) => core,
+        Err(error) => {
+            return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
+        }
+    };
 
     match core.spawn(
         start_params.kernel,
