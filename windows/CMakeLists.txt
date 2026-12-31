@@ -139,6 +139,8 @@ foreach(concord_file
     install(FILES "${CORE_ARTIFACTS_DIR}/${concord_file}"
       DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
       COMPONENT Runtime)
+  elseif("$ENV{FLCLASH_REQUIRE_CONCORD}" STREQUAL "1")
+    message(FATAL_ERROR "Missing required Concord artifact: ${CORE_ARTIFACTS_DIR}/${concord_file}")
   endif()
 endforeach()
 

@@ -83,6 +83,7 @@ jobs:
           import json
           import os
           import re
+          import subprocess
           import sys
 
           event_name = os.environ['EVENT_NAME']
@@ -103,10 +104,49 @@ jobs:
           with open('concord-version.txt', 'r', encoding='utf-8') as f:
               concord_file_version = f.read().strip()
           expected_concord = os.environ.get('CONCORD_TAG', '').strip()
+          expected_asset = os.environ.get('CONCORD_ASSET_VERSION', '').strip()
+          expected_commit = os.environ.get('CONCORD_COMMIT', '').strip()
           if concord_file_version != expected_concord:
               print(
                   f'::error::concord-version.txt ({concord_file_version}) does not match '
                   f'CONCORD_TAG ({expected_concord}).',
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          derived_asset = expected_concord.replace('+', '.')
+          if expected_asset != derived_asset:
+              print(
+                  f'::error::CONCORD_ASSET_VERSION ({expected_asset}) does not match '
+                  f'CONCORD_TAG ({expected_concord} -> {derived_asset}).',
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          if not re.fullmatch(r'[0-9a-f]{40}', expected_commit):
+              print(
+                  f'::error::CONCORD_COMMIT must be a 40-char lowercase SHA, got: {expected_commit}',
+                  file=sys.stderr,
+              )
+              sys.exit(1)
+          concord_url = 'https://github.com/concord-net/concord.git'
+          refs = subprocess.check_output(
+              ['git', 'ls-remote', concord_url, f'refs/tags/{expected_concord}^{{}}', f'refs/tags/{expected_concord}'],
+              text=True,
+              encoding='utf-8',
+              timeout=30,
+          ).splitlines()
+          ref_map = {}
+          for line in refs:
+              parts = line.split('\t', 1)
+              if len(parts) == 2:
+                  ref_map[parts[1]] = parts[0]
+          remote_commit = ref_map.get(f'refs/tags/{expected_concord}^{{}}') or ref_map.get(f'refs/tags/{expected_concord}')
+          if not remote_commit:
+              print(f'::error::Official Concord tag not found: {expected_concord}', file=sys.stderr)
+              sys.exit(1)
+          if remote_commit != expected_commit:
+              print(
+                  f'::error::CONCORD_COMMIT ({expected_commit}) does not match '
+                  f'{expected_concord} ({remote_commit}).',
                   file=sys.stderr,
               )
               sys.exit(1)
@@ -237,6 +277,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          test -s generated-dart.tar.gz
+          rm -rf lib/database/generated lib/models/generated lib/providers/generated lib/l10n
           tar -xzf generated-dart.tar.gz
           rm -f generated-dart.tar.gz
 
@@ -275,6 +317,7 @@ jobs:
         uses: actions/setup-go@v6
         with:
           go-version: ${{ env.CONCORD_GO_VERSION }}
+          cache: false
 
       - name: Record Concord Go path (Android)
         if: matrix.platform == 'android'
@@ -342,100 +385,28 @@ jobs:
         uses: actions/cache@v6
         with:
           path: android/core/src/main/jniLibs
-          key: concord-android-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_SHA256 }}
+          key: concord-android-v2-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_SHA256 }}-${{ hashFiles('.github/scripts/build_concord_android.sh') }}
 
       - name: Build Concord Android libraries
         if: matrix.platform == 'android' && steps.concord-android-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
+        run: bash .github/scripts/build_concord_android.sh
+
+      - name: Verify staged Concord Android libraries
+        if: matrix.platform == 'android'
+        shell: bash
         run: |
           set -euo pipefail
-          concord_dir="${RUNNER_TEMP}/concord-src"
-          rm -rf "${concord_dir}"
-          mkdir -p "${concord_dir}"
-          git -C "${concord_dir}" init -q
-          git -C "${concord_dir}" remote add origin https://github.com/concord-net/concord.git
-          git -C "${concord_dir}" fetch --depth 1 origin "${CONCORD_COMMIT}"
-          git -C "${concord_dir}" checkout -q --detach FETCH_HEAD
-          actual_commit="$(git -C "${concord_dir}" rev-parse HEAD)"
-          if [[ "${actual_commit}" != "${CONCORD_COMMIT}" ]]; then
-            echo "::error::Concord commit mismatch: expected ${CONCORD_COMMIT}, got ${actual_commit}" >&2
-            exit 1
-          fi
-
-          bundle="${RUNNER_TEMP}/${CONCORD_CA_BUNDLE}"
-          curl -fsSL --retry 3 -o "${bundle}" "https://curl.se/ca/${CONCORD_CA_BUNDLE}"
-          echo "${CONCORD_CA_SHA256}  ${bundle}" | sha256sum -c -
-          mkdir -p "${concord_dir}/assets"
-          cp "${bundle}" "${concord_dir}/assets/ca-certificates.crt"
-
-          host="$(ls -d "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/)"
-          readelf_bin="${host}bin/llvm-readelf"
-          check_page_align() {
-            local so_path="$1"
-            local abi="$2"
-            if [[ "${abi}" != 'arm64-v8a' && "${abi}" != 'x86_64' ]]; then
-              return 0
-            fi
-            python3 - "${readelf_bin}" "${so_path}" <<'PY'
-          import subprocess, sys
-          readelf, path = sys.argv[1], sys.argv[2]
-          out = subprocess.check_output([readelf, '-lW', path], text=True)
-          aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
-          if not aligns:
-              print(f'::error::No PT_LOAD segments found in {path}', file=sys.stderr)
-              sys.exit(1)
-          bad = [hex(a) for a in aligns if a < 0x4000]
-          if bad:
-              print(f'::error::{path} has PT_LOAD alignment < 16KB: {bad}', file=sys.stderr)
-              sys.exit(1)
-          print(f'16KB align OK: {path} ({[hex(a) for a in aligns]})')
-          PY
-          }
-
-          api=24
-          for spec in \
-            'aarch64-linux-android:arm64-v8a:aarch64-linux-android' \
-            'armv7-linux-androideabi:armeabi-v7a:armv7a-linux-androideabi' \
-            'x86_64-linux-android:x86_64:x86_64-linux-android'; do
-            IFS=':' read -r triple abi clang_prefix <<< "${spec}"
-            clang="${host}bin/${clang_prefix}${api}-clang"
-            under="${triple//-/_}"
-            upper="${under^^}"
-            toolchain="${RUNNER_TEMP}/concord-${abi}.toolchain.cmake"
-            printf 'set(ANDROID_ABI "%s")\nset(ANDROID_PLATFORM "android-%s")\ninclude("%s")\n' \
-              "${abi}" "${api}" "${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" > "${toolchain}"
-            (
-              cd "${concord_dir}"
-              unset CONCORD_VERSION
-              export "CC_${under}=${clang}"
-              export "CXX_${under}=${clang}++"
-              export "AR_${under}=${host}bin/llvm-ar"
-              export "CARGO_TARGET_${upper}_LINKER=${clang}"
-              export "CMAKE_TOOLCHAIN_FILE_${under}=${toolchain}"
-              export "BINDGEN_EXTRA_CLANG_ARGS_${under}=--sysroot=${host}sysroot --target=${clang_prefix}${api}"
-              export "CFLAGS_${under}=-DNDEBUG"
-              export "CXXFLAGS_${under}=-DNDEBUG"
-              export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
-              export "CGO_LDFLAGS=-Wl,-z,max-page-size=16384"
-              export BORING_BSSL_RUST_CPPLIB=c++_static
-              export CONCORD_TSNET_REQUIRED=1
-              export CONCORD_BUILD_ID="${CONCORD_TAG}"
-              export GO="${CONCORD_GO}"
-              cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android
-            )
-            dest="android/core/src/main/jniLibs/${abi}"
-            mkdir -p "${dest}"
-            cp "${concord_dir}/target/${triple}/release/libconcord.so" "${dest}/libconcord.so"
-            tsnet_so="$(ls -t "${concord_dir}/target/${triple}/release/build"/concord-tsnet-*/out/libconcord_tsnet.so | head -n 1)"
-            test -s "${tsnet_so}"
-            cp "${tsnet_so}" "${dest}/libconcord_tsnet.so"
-            check_page_align "${dest}/libconcord.so" "${abi}"
-            check_page_align "${dest}/libconcord_tsnet.so" "${abi}"
-            echo "Staged Concord ${abi}: libconcord.so + libconcord_tsnet.so"
+          for abi in arm64-v8a armeabi-v7a x86_64; do
+            for lib in libconcord.so libconcord_tsnet.so; do
+              test -s "android/core/src/main/jniLibs/${abi}/${lib}" || {
+                echo "::error::Missing staged android/core/src/main/jniLibs/${abi}/${lib}" >&2
+                exit 1
+              }
+            done
           done
-          rm -rf "${concord_dir}"
 
       - name: Pin Inno Setup (Windows)
         if: matrix.platform == 'windows'
@@ -786,6 +757,17 @@ jobs:
                 exit 1
               fi
             done
+            if [[ ! -x "${app_macos}/concord" ]]; then
+              echo "::error::concord is not executable inside ${dmg}" >&2
+              exit 1
+            fi
+            stage_tsnet="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage/libconcord_tsnet.dylib"
+            expected_tsnet_sha="$(shasum -a 256 "${stage_tsnet}" | awk '{print $1}')"
+            actual_tsnet_sha="$(shasum -a 256 "${app_macos}/libconcord_tsnet.dylib" | awk '{print $1}')"
+            if [[ "${actual_tsnet_sha}" != "${expected_tsnet_sha}" ]]; then
+              echo "::error::libconcord_tsnet.dylib inside ${dmg} was modified (expected ${expected_tsnet_sha}, got ${actual_tsnet_sha})" >&2
+              exit 1
+            fi
             for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
               if [[ ! -f "${app_resources}/${doc}" ]]; then
                 echo "::error::${doc} not found inside ${dmg}" >&2
@@ -942,32 +924,72 @@ jobs:
           $installDir = Join-Path $env:RUNNER_TEMP 'flclash-installer-validation'
           Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
           New-Item -ItemType Directory -Path $installDir -Force | Out-Null
-          $result = Start-Process -FilePath $setup.FullName -ArgumentList @(
-            '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir"
-          ) -Wait -PassThru
-          if ($result.ExitCode -ne 0) {
-            throw "Windows installer silent install check failed with exit code $($result.ExitCode)."
-          }
-          foreach ($file in @(
-            'FlClash.exe',
-            'FlClashCore.exe',
-            'FlClashHelperService.exe',
-            'manifest.json',
-            'concord.exe',
-            'concord_tsnet.dll',
-            'CONCORD_LICENSE',
-            'CONCORD_THIRD_PARTY_NOTICES.md'
-          )) {
-            if (-not (Test-Path (Join-Path $installDir $file))) {
-              throw "Windows installer did not install $file."
+          try {
+            $result = Start-Process -FilePath $setup.FullName -ArgumentList @(
+              '/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', "/DIR=$installDir"
+            ) -Wait -PassThru
+            if ($result.ExitCode -ne 0) {
+              throw "Windows installer silent install check failed with exit code $($result.ExitCode)."
             }
+            $requiredFiles = @(
+              'FlClash.exe',
+              'FlClashCore.exe',
+              'FlClashHelperService.exe',
+              'manifest.json',
+              'concord.exe',
+              'concord_tsnet.dll',
+              'CONCORD_LICENSE',
+              'CONCORD_THIRD_PARTY_NOTICES.md'
+            )
+            foreach ($file in $requiredFiles) {
+              if (-not (Test-Path -LiteralPath (Join-Path $installDir $file) -PathType Leaf)) {
+                throw "Windows installer did not install $file."
+              }
+            }
+            $stageDir = Join-Path $env:RUNNER_TEMP 'concord-stage'
+            $stagedConcordHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+            $stagedTsnetHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord_tsnet.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+            $assertConcordDir = {
+              param([string]$dir, [string]$label)
+              $manifest = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
+              if ([string]$manifest.concordSha256 -ne $stagedConcordHash) {
+                throw "$label manifest.json concordSha256 mismatch."
+              }
+              if ([string]$manifest.concordTsnetSha256 -ne $stagedTsnetHash) {
+                throw "$label manifest.json concordTsnetSha256 mismatch."
+              }
+              $gotConcord = (Get-FileHash -LiteralPath (Join-Path $dir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+              $gotTsnet = (Get-FileHash -LiteralPath (Join-Path $dir 'concord_tsnet.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($gotConcord -ne $stagedConcordHash -or $gotTsnet -ne $stagedTsnetHash) {
+                throw "$label Concord binary hashes do not match staged Concord."
+              }
+            }
+            & $assertConcordDir $installDir 'Windows installer'
+          } finally {
+            Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
           }
-          $manifest = Get-Content -LiteralPath (Join-Path $installDir 'manifest.json') -Raw | ConvertFrom-Json
-          if ([string]$manifest.concordSha256 -notmatch '^[0-9a-f]{64}$') {
-            throw "Windows manifest.json is missing a valid concordSha256."
+          $zip = Get-ChildItem -LiteralPath dist -Filter '*windows-amd64.zip' -File |
+            Select-Object -First 1
+          if ($null -eq $zip) {
+            throw 'Windows portable zip artifact was not produced.'
           }
-          if ([string]$manifest.concordTsnetSha256 -notmatch '^[0-9a-f]{64}$') {
-            throw "Windows manifest.json is missing a valid concordTsnetSha256."
+          $zipDir = Join-Path $env:RUNNER_TEMP 'flclash-zip-validation'
+          Remove-Item -LiteralPath $zipDir -Recurse -Force -ErrorAction SilentlyContinue
+          try {
+            Expand-Archive -LiteralPath $zip.FullName -DestinationPath $zipDir -Force
+            $zipConcord = Get-ChildItem -LiteralPath $zipDir -Recurse -Filter 'concord.exe' -File | Select-Object -First 1
+            if ($null -eq $zipConcord) {
+              throw 'Windows portable zip is missing concord.exe.'
+            }
+            $zipAppDir = Split-Path -Parent $zipConcord.FullName
+            foreach ($file in $requiredFiles) {
+              if (-not (Test-Path -LiteralPath (Join-Path $zipAppDir $file) -PathType Leaf)) {
+                throw "Windows portable zip is missing $file beside concord.exe."
+              }
+            }
+            & $assertConcordDir $zipAppDir 'Windows portable zip'
+          } finally {
+            Remove-Item -LiteralPath $zipDir -Recurse -Force -ErrorAction SilentlyContinue
           }
 
       - name: Validate Linux packages
@@ -990,23 +1012,67 @@ jobs:
               exit 1
             fi
           done
-          deb_file="$(find dist -maxdepth 1 -type f -name '*linux-amd64.deb' | head -n 1)"
-          deb_list="$(dpkg-deb -c "$deb_file")"
-          for f in concord libconcord_tsnet.so CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
-            grep -q "/${f}$" <<< "$deb_list" || { echo "::error::Missing ${f} in ${deb_file}" >&2; exit 1; }
-          done
-          rpm_file="$(find dist -maxdepth 1 -type f -name '*linux-amd64.rpm' | head -n 1)"
-          rpm_list="$(rpm -qlp "$rpm_file")"
-          for f in concord libconcord_tsnet.so CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
-            grep -q "/${f}$" <<< "$rpm_list" || { echo "::error::Missing ${f} in ${rpm_file}" >&2; exit 1; }
-          done
-          appimage_file="$(cd dist && pwd)/$(basename "$(find dist -maxdepth 1 -type f -name '*linux-amd64.AppImage' | head -n 1)")"
+          stage_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage"
+          stage_concord_sha="$(sha256sum "${stage_dir}/concord" | awk '{print $1}')"
+          stage_tsnet_sha="$(sha256sum "${stage_dir}/libconcord_tsnet.so" | awk '{print $1}')"
+          verify_tree() {
+            local root="$1"
+            local label="$2"
+            local concord_bin app_dir tsnet_lib manifest_file exe
+            concord_bin="$(find "$root" -name concord -type f -print -quit)"
+            test -n "$concord_bin" && test -x "$concord_bin" || { echo "::error::Missing executable concord in ${label}" >&2; exit 1; }
+            app_dir="$(dirname "$concord_bin")"
+            for exe in FlClash FlClashCore FlClashHelperService; do
+              test -x "${app_dir}/${exe}" || { echo "::error::Missing executable ${exe} beside concord in ${label}" >&2; exit 1; }
+            done
+            tsnet_lib="${app_dir}/libconcord_tsnet.so"
+            manifest_file="${app_dir}/manifest.json"
+            test -s "$tsnet_lib" || { echo "::error::Missing libconcord_tsnet.so beside concord in ${label}" >&2; exit 1; }
+            test -s "$manifest_file" || { echo "::error::Missing manifest.json beside concord in ${label}" >&2; exit 1; }
+            for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
+              test -s "${app_dir}/${doc}" || { echo "::error::Missing ${doc} beside concord in ${label}" >&2; exit 1; }
+            done
+            python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" <<'PY'
+          import hashlib, json, sys
+          manifest_path, concord_path, tsnet_path, want_concord, want_tsnet, label = sys.argv[1:7]
+          def sha(path):
+              h = hashlib.sha256()
+              with open(path, 'rb') as fp:
+                  for chunk in iter(lambda: fp.read(1024 * 1024), b''):
+                      h.update(chunk)
+              return h.hexdigest()
+          with open(manifest_path, 'r', encoding='utf-8') as mf:
+              data = json.load(mf)
+          got_concord = sha(concord_path)
+          got_tsnet = sha(tsnet_path)
+          if data.get('concordSha256') != want_concord or got_concord != want_concord:
+              print(f'::error::{label}: concord SHA256 mismatch (manifest={data.get("concordSha256")}, file={got_concord}, staged={want_concord})', file=sys.stderr)
+              sys.exit(1)
+          if data.get('concordTsnetSha256') != want_tsnet or got_tsnet != want_tsnet:
+              print(f'::error::{label}: libconcord_tsnet.so SHA256 mismatch (manifest={data.get("concordTsnetSha256")}, file={got_tsnet}, staged={want_tsnet})', file=sys.stderr)
+              sys.exit(1)
+          print(f'Verified Concord integrity in {label}')
+          PY
+          }
+
+          pkg_tmp="$(mktemp -d)"
+          trap 'rm -rf "$pkg_tmp"' EXIT
+
+          deb_file="$(find dist -maxdepth 1 -type f -name '*linux-amd64.deb' -print -quit)"
+          mkdir -p "$pkg_tmp/deb"
+          dpkg-deb -x "$deb_file" "$pkg_tmp/deb"
+          verify_tree "$pkg_tmp/deb" "$(basename "$deb_file")"
+
+          rpm_file="$(cd dist && pwd)/$(basename "$(find dist -maxdepth 1 -type f -name '*linux-amd64.rpm' -print -quit)")"
+          mkdir -p "$pkg_tmp/rpm"
+          (cd "$pkg_tmp/rpm" && rpm2cpio "$rpm_file" | cpio -idmu --quiet)
+          verify_tree "$pkg_tmp/rpm" "$(basename "$rpm_file")"
+
+          appimage_file="$(cd dist && pwd)/$(basename "$(find dist -maxdepth 1 -type f -name '*linux-amd64.AppImage' -print -quit)")"
           chmod +x "$appimage_file"
-          ai_tmp="$(mktemp -d)"
-          trap 'rm -rf "$ai_tmp"' EXIT
-          (cd "$ai_tmp" && "$appimage_file" --appimage-extract >/dev/null)
-          test -x "$(find "$ai_tmp/squashfs-root" -name concord -type f | head -n 1)" || { echo "::error::Missing executable concord in AppImage" >&2; exit 1; }
-          test -s "$(find "$ai_tmp/squashfs-root" -name libconcord_tsnet.so -type f | head -n 1)" || { echo "::error::Missing libconcord_tsnet.so in AppImage" >&2; exit 1; }
+          mkdir -p "$pkg_tmp/appimage"
+          (cd "$pkg_tmp/appimage" && "$appimage_file" --appimage-extract >/dev/null)
+          verify_tree "$pkg_tmp/appimage/squashfs-root" "$(basename "$appimage_file")"
 
       - name: Validate macOS DMG
         if: matrix.platform == 'macos'

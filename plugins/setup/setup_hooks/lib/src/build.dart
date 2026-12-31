@@ -64,27 +64,30 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
     notice: notice,
     harnessInputs: harnessInputs,
   ).build(target);
-  if (!target.hasHelper) {
-    _log.info('Done in ${stopwatch.elapsed}: ${core.primaryOutput}');
-    return _report([core]);
-  }
-
-  final coreSha256 = await calcSha256(core.primaryOutput);
   final concordDir = p.join(rootDir, config.outputDir, target.platformDir);
   final concordPath = p.join(
     concordDir,
     'concord${target.executableExtension}',
   );
   final concordTsnetPath = p.join(concordDir, target.concordTsnetLibraryName);
-  final hasConcord = File(concordPath).existsSync();
-  final hasConcordTsnet = File(concordTsnetPath).existsSync();
-  if (hasConcord != hasConcordTsnet) {
-    throw BuildException(
-      'Concord core and companion library must both be staged in $concordDir',
-    );
+  final requireConcord = Platform.environment['FLCLASH_REQUIRE_CONCORD'] == '1';
+  final hasConcord = validateConcordStaging(
+    concordDir: concordDir,
+    concordPath: concordPath,
+    concordTsnetPath: concordTsnetPath,
+    required: requireConcord,
+  );
+  final concordInputs = hasConcord
+      ? [concordPath, concordTsnetPath]
+      : const <String>[];
+  if (!target.hasHelper) {
+    _log.info('Done in ${stopwatch.elapsed}: ${core.primaryOutput}');
+    return _report([core], extraInputs: concordInputs);
   }
+
+  final coreSha256 = await calcSha256(core.primaryOutput);
   final concordSha256 = hasConcord ? await calcSha256(concordPath) : null;
-  final concordTsnetSha256 = hasConcordTsnet
+  final concordTsnetSha256 = hasConcord
       ? await calcSha256(concordTsnetPath)
       : null;
   final helper =
@@ -117,20 +120,50 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
     'Done in ${stopwatch.elapsed}: ${core.primaryOutput}, '
     '${helper.primaryOutput}',
   );
-  return _report([core, helper], extraOutputs: [manifestPath]);
+  return _report(
+    [core, helper],
+    extraInputs: concordInputs,
+    extraOutputs: [manifestPath],
+  );
+}
+
+bool validateConcordStaging({
+  required String concordDir,
+  required String concordPath,
+  required String concordTsnetPath,
+  required bool required,
+}) {
+  final hasConcord = _isNonEmptyFile(concordPath);
+  final hasConcordTsnet = _isNonEmptyFile(concordTsnetPath);
+  if (required && (!hasConcord || !hasConcordTsnet)) {
+    throw BuildException(
+      'Concord binaries are required but missing under $concordDir',
+    );
+  }
+  if (hasConcord != hasConcordTsnet) {
+    throw BuildException(
+      'Concord core and companion library must both be staged in $concordDir',
+    );
+  }
+  return hasConcord;
+}
+
+bool _isNonEmptyFile(String path) {
+  final file = File(path);
+  return file.existsSync() && file.lengthSync() > 0;
 }
 
 BuildReport _report(
   List<BuildExecution> results, {
+  List<String> extraInputs = const [],
   List<String> extraOutputs = const [],
 }) {
-  final inputs = <String>{};
-  final outputs = <String>{};
+  final inputs = <String>{...extraInputs};
+  final outputs = <String>{...extraOutputs};
   for (final result in results) {
     inputs.addAll(result.inputs);
     outputs.addAll(result.outputs);
   }
-  outputs.addAll(extraOutputs);
   return BuildReport(
     inputs: inputs.toList()..sort(),
     outputs: outputs.toList()..sort(),

@@ -243,6 +243,12 @@ class System {
     return "'${value.replaceAll("'", "'\\''")}'";
   }
 
+  @visibleForTesting
+  static String appleScriptShellCommand(String shell) {
+    final escaped = shell.replaceAll(r'\', r'\\').replaceAll('"', r'\"');
+    return 'do shell script "$escaped" with administrator privileges';
+  }
+
   Future<AuthorizeCode> authorizeCore() async {
     if (system.isAndroid) {
       return AuthorizeCode.error;
@@ -295,10 +301,7 @@ class System {
                 '${macOSElevationShell(concordPath)} && '
                 '${macOSCompanionElevationShell(concordTsnetPath)}'
           : macOSElevationShell(appPath.corePath);
-      final arguments = [
-        '-e',
-        'do shell script "$shell" with administrator privileges',
-      ];
+      final arguments = ['-e', appleScriptShellCommand(shell)];
       final result = await runProcess('osascript', arguments);
       if (result.exitCode != 0) {
         return AuthorizeCode.error;

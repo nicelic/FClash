@@ -57,8 +57,12 @@ jobs:
         run: |
           set -euo pipefail
           bash tool/hooks/test.sh
-          bash -n .github/scripts/stage_concord_desktop.sh
-          ! grep -q $'\r' .github/scripts/stage_concord_desktop.sh
+          for script in .github/scripts/*.sh; do
+            test -x "$script"
+            bash -n "$script"
+            ! grep -q $'\r' "$script"
+          done
+          python3 -m py_compile .github/scripts/generate_release_notes.py
 
       - name: Setup Flutter
         uses: subosito/flutter-action@v2

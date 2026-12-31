@@ -52,11 +52,17 @@ stage_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage"
 rm -rf "${work_dir}" "${stage_dir}"
 mkdir -p "${work_dir}" "${stage_dir}" "libclash/${platform}"
 
-curl -fsSL --retry 3 -o "${work_dir}/SHA256SUMS" "${base_url}/SHA256SUMS"
-curl -fsSL --retry 3 -o "${work_dir}/${archive}" "${base_url}/${archive}"
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "${work_dir}/SHA256SUMS" "${base_url}/SHA256SUMS"
+curl -fsSL --retry 3 --retry-delay 2 --connect-timeout 20 -o "${work_dir}/${archive}" "${base_url}/${archive}"
 
-sum_line="$(tr -d '\r' < "${work_dir}/SHA256SUMS" | awk -v f="${archive}" '$2 == f { print $1 "  " $2 }')"
-test -n "${sum_line}" || { echo "::error::Missing checksum for ${archive}" >&2; exit 1; }
+sum_lines="$(tr -d '\r' < "${work_dir}/SHA256SUMS" | awk -v f="${archive}" 'NF == 2 && $2 == f { print $1 "  " $2 }')"
+sum_count="$(printf '%s\n' "${sum_lines}" | sed '/^$/d' | wc -l | tr -d ' ')"
+test "${sum_count}" -eq 1 || { echo "::error::Expected 1 checksum line for ${archive}, found ${sum_count}" >&2; exit 1; }
+sum_line="${sum_lines}"
+if [[ ! "${sum_line}" =~ ^[0-9a-fA-F]{64}[[:space:]]{2} ]]; then
+  echo "::error::Invalid checksum format for ${archive}: ${sum_line}" >&2
+  exit 1
+fi
 if command -v sha256sum >/dev/null 2>&1; then
   (cd "${work_dir}" && printf '%s\n' "${sum_line}" | sha256sum -c -)
 else
@@ -75,7 +81,7 @@ if [[ "${ext}" == 'zip' ]]; then
     win_archive="${win_archive//\'/\'\'}"
     win_extract="${win_extract//\'/\'\'}"
     "${ps_bin}" -NoProfile -NonInteractive -Command \
-      "Expand-Archive -LiteralPath '${win_archive}' -DestinationPath '${win_extract}' -Force"
+      "\$ErrorActionPreference = 'Stop'; Expand-Archive -LiteralPath '${win_archive}' -DestinationPath '${win_extract}' -Force"
   fi
 else
   tar -xzf "${work_dir}/${archive}" -C "${work_dir}/extract"
@@ -83,6 +89,7 @@ fi
 
 test -s "${work_dir}/extract/${core_name}" || { echo "::error::Missing ${core_name} in ${archive}" >&2; exit 1; }
 test -s "${work_dir}/extract/${tsnet_name}" || { echo "::error::Missing ${tsnet_name} in ${archive}" >&2; exit 1; }
+test -s "${work_dir}/extract/dist.json" || { echo "::error::Missing dist.json in ${archive}" >&2; exit 1; }
 test -s "${work_dir}/extract/LICENSE" || { echo "::error::Missing LICENSE in ${archive}" >&2; exit 1; }
 test -s "${work_dir}/extract/THIRD_PARTY_NOTICES.md" || { echo "::error::Missing THIRD_PARTY_NOTICES.md in ${archive}" >&2; exit 1; }
 

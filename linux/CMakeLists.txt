@@ -124,6 +124,8 @@ foreach(concord_prog "concord" "libconcord_tsnet.so")
     install(PROGRAMS "${CORE_ARTIFACTS_DIR}/${concord_prog}"
       DESTINATION "${CMAKE_INSTALL_PREFIX}"
       COMPONENT Runtime)
+  elseif("$ENV{FLCLASH_REQUIRE_CONCORD}" STREQUAL "1")
+    message(FATAL_ERROR "Missing required Concord artifact: ${CORE_ARTIFACTS_DIR}/${concord_prog}")
   endif()
 endforeach()
 foreach(concord_doc "CONCORD_LICENSE" "CONCORD_THIRD_PARTY_NOTICES.md")
@@ -131,6 +133,8 @@ foreach(concord_doc "CONCORD_LICENSE" "CONCORD_THIRD_PARTY_NOTICES.md")
     install(FILES "${CORE_ARTIFACTS_DIR}/${concord_doc}"
       DESTINATION "${CMAKE_INSTALL_PREFIX}"
       COMPONENT Runtime)
+  elseif("$ENV{FLCLASH_REQUIRE_CONCORD}" STREQUAL "1")
+    message(FATAL_ERROR "Missing required Concord notice: ${CORE_ARTIFACTS_DIR}/${concord_doc}")
   endif()
 endforeach()
 

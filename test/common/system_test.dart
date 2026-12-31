@@ -345,6 +345,14 @@ void main() {
       );
     });
 
+    test('escapes backslashes and quotes for AppleScript shell commands', () {
+      expect(
+        System.appleScriptShellCommand(r'''chown "root" '/a\b' '''),
+        'do shell script '
+        r'''"chown \"root\" '/a\\b' " with administrator privileges''',
+      );
+    });
+
     test('Linux hands the Core to the requesting user\'s group', () {
       final shell = System.linuxElevationShell('/opt/FlClash/FlClashCore');
 
