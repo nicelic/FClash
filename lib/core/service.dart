@@ -33,6 +33,10 @@ class CoreService extends CoreHandlerInterface implements ProxiesGroupsFetcher {
     return _instance ??= CoreService._create();
   }
 
+  static void releaseInstance() {
+    _instance = null;
+  }
+
   @visibleForTesting
   static void resetInstance() {
     _instance = null;

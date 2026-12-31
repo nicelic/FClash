@@ -304,7 +304,7 @@ final class HelperClient {
         'address': address,
         'sessionId': sessionId,
         if (kernel != KernelKind.mihomo) 'kernel': kernel.id,
-        if (token != null) 'token': token,
+        'token': ?token,
       };
       final response = await _dio.post<Object?>(
         '$baseUrl/start',

@@ -41,7 +41,7 @@ Future<void> switchKernel(
     if (current == KernelKind.concord) {
       ConcordDesktopService.resetInstance();
     } else {
-      CoreService.resetInstance();
+      CoreService.releaseInstance();
     }
 
     final saved = await preferences.setActiveKernel(target);

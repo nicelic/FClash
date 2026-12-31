@@ -2,7 +2,6 @@ import 'dart:async';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/connection_delta.dart';
-import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
@@ -1061,10 +1060,10 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   }
 
   @override
-  FutureOr<Traffic> getTraffic() => _streamState.currentTraffic;
+  Future<Traffic> getTraffic() async => _streamState.currentTraffic;
 
   @override
-  FutureOr<Traffic?> getTotalTraffic({Duration? timeout}) =>
+  Future<Traffic?> getTotalTraffic({Duration? timeout}) async =>
       _streamState.totalTraffic;
 
   @override
@@ -1116,18 +1115,18 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   }
 
   @override
-  FutureOr<List<TrackerInfo>> getConnections() => _streamState.connections;
+  Future<List<TrackerInfo>> getConnections() async => _streamState.connections;
 
   @override
-  FutureOr<ConnectionsDelta?> getConnectionsDelta(
+  Future<ConnectionsDelta?> getConnectionsDelta(
     ConnectionsDeltaRequest request,
-  ) => _streamState.buildDelta(request);
+  ) async => _streamState.buildDelta(request);
 
   @override
-  FutureOr<int> getConnectionCount() => _streamState.connectionCount;
+  Future<int> getConnectionCount() async => _streamState.connectionCount;
 
   @override
-  FutureOr<bool> closeConnection(String id) async {
+  Future<bool> closeConnection(String id) async {
     final parsed = int.tryParse(id);
     if (parsed == null) {
       return false;
@@ -1140,14 +1139,14 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   }
 
   @override
-  FutureOr<bool> closeConnections() async {
+  Future<bool> closeConnections() async {
     final rpc = _requireClient();
     await rpc.call<Object?>('connection.close', {'all': true});
     return true;
   }
 
   @override
-  FutureOr<bool> resetConnections() async {
+  Future<bool> resetConnections() async {
     final rpc = _requireClient();
     await rpc.call<Object?>('network.reset', const {});
     return true;

@@ -11,6 +11,7 @@ import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/core/desktop/transport.dart';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/models/models.dart';
 
 import 'concord_adapter.dart';
 import 'concord_handshake.dart';
