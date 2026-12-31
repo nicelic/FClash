@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:logging/logging.dart';
@@ -50,11 +51,14 @@ class BuildConfig {
     if (!versionFile.existsSync()) {
       throw StateError('mihomo-version.txt is required to build the Core');
     }
-    final rawVersion = versionFile.readAsStringSync();
-    if (rawVersion.startsWith('\uFEFF')) {
+    final versionBytes = versionFile.readAsBytesSync();
+    if (versionBytes.length >= 3 &&
+        versionBytes[0] == 0xEF &&
+        versionBytes[1] == 0xBB &&
+        versionBytes[2] == 0xBF) {
       throw StateError('mihomo-version.txt must not contain a UTF-8 BOM');
     }
-    final coreVersion = rawVersion.trim();
+    final coreVersion = utf8.decode(versionBytes).trim();
     if (!RegExp(r'^v\d+\.\d+\.\d+$').hasMatch(coreVersion)) {
       throw StateError(
         'mihomo-version.txt must contain exactly vMAJOR.MINOR.PATCH, '

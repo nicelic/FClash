@@ -164,11 +164,14 @@ String _readVersionFile(
   if (!file.existsSync()) {
     throw StateError('$fileName is required to package the app');
   }
-  final raw = file.readAsStringSync();
-  if (raw.startsWith('\uFEFF')) {
+  final bytes = file.readAsBytesSync();
+  if (bytes.length >= 3 &&
+      bytes[0] == 0xEF &&
+      bytes[1] == 0xBB &&
+      bytes[2] == 0xBF) {
     throw StateError('$fileName must not contain a UTF-8 BOM');
   }
-  final version = raw.trim();
+  final version = utf8.decode(bytes).trim();
   if (version.isEmpty) {
     throw StateError('$fileName must not be empty');
   }
