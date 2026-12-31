@@ -18,7 +18,9 @@ const _coreSha256 =
 
 void main() {
   test('reads the port from the key the Windows service publishes it in', () {
-    final peer = File('services/helper/src/service/peer.rs').readAsStringSync();
+    final peer = File(
+      'rust/crates/helper/src/service/peer.rs',
+    ).readAsStringSync();
 
     expect(peer, contains('const PORT_KEY: &str = r"$helperPortKey";'));
     expect(peer, contains('const PORT_VALUE: &str = "$helperPortValue";'));

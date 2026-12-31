@@ -3,5 +3,5 @@ go_ldflags: "-w -s"
 core_dir: core
 core_name: FlClashCore
 output_dir: libclash
-helper_dir: services/helper
+helper_dir: rust/crates/helper
 helper_name: FlClashHelperService

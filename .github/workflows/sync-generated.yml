@@ -14,7 +14,7 @@ on:
         default: false
         type: boolean
       format_rust:
-        description: 'Run cargo fmt across the rust/ workspace and services/helper'
+        description: 'Run cargo fmt across the rust/ workspace'
         required: false
         default: false
         type: boolean
@@ -126,7 +126,7 @@ jobs:
             sync_paths+=(tool plugins setup.dart)
           fi
           if [[ "$FORMAT_RUST" == 'true' ]]; then
-            sync_paths+=(services/helper rust)
+            sync_paths+=(rust)
           fi
           if [[ "$UPDATE_CARGO_LOCK" == 'true' ]]; then
             sync_paths+=(rust/Cargo.lock)

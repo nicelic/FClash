@@ -35,7 +35,7 @@ class BuildConfig {
     coreDir: 'core',
     coreName: 'FlClashCore',
     outputDir: 'libclash',
-    helperDir: 'services/helper',
+    helperDir: 'rust/crates/helper',
     helperName: 'FlClashHelperService',
   );
 

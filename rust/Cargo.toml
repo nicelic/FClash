@@ -8,7 +8,7 @@ members = [
   "crates/fc_net",
   "crates/fc_core",
   "crates/fc_ffi",
-  "../services/helper",
+  "crates/helper",
 ]
 
 [workspace.package]
