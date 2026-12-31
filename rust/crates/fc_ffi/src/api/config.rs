@@ -23,8 +23,8 @@ use fc_config::{
         apply_proxy_chains_with_metadata, can_set_proxy_chain_hop_counts,
         estimate_proxy_chain_derived_proxy_count, find_proxy_chain_name_conflicts,
         format_proxy_chain_display_name, is_valid_proxy_chain_expected_status,
-        is_valid_proxy_chain_test_url,
-        normalize_config_names, reconcile_proxy_chains, validate_proxy_chain_fields, ProxyChain,
+        is_valid_proxy_chain_test_url, normalize_config_names, reconcile_proxy_chains,
+        validate_proxy_chain_fields, ProxyChain,
     },
     rule_fields::parse_raw_rule_fields,
 };
