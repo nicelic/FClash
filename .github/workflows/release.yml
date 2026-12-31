@@ -365,6 +365,7 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: ${{ env.CONCORD_RUST_VERSION }}
+          components: rustfmt
           targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
 
       - name: Setup Rust cache (Android / macOS)
