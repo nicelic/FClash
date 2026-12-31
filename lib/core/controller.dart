@@ -23,7 +23,7 @@ class CoreController {
 
   static CoreHandlerInterface _createBackend(KernelKind kernel) {
     if (kernel == KernelKind.concord) {
-      return system.isAndroid ? concordAndroidLib! : concordDesktopService!;
+      return system.isAndroid ? ConcordAndroidLib() : ConcordDesktopService();
     }
     return system.isAndroid ? coreLib! : coreService!;
   }

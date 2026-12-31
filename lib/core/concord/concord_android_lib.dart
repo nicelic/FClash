@@ -290,6 +290,3 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
     return serviceStopped && listenerStopped;
   }
 }
-
-ConcordAndroidLib? get concordAndroidLib =>
-    system.isAndroid ? ConcordAndroidLib() : null;

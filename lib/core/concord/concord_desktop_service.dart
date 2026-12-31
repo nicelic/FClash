@@ -316,6 +316,3 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
     }
   }
 }
-
-ConcordDesktopService? get concordDesktopService =>
-    system.isDesktop ? ConcordDesktopService() : null;

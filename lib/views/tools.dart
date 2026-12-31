@@ -340,32 +340,55 @@ class _CoreVersionItem extends ConsumerWidget {
     final switching = ref.watch(kernelSwitchingProvider);
     final rawVersion = kernelVersionRaw(activeKernel);
     final label = kernelVersionLabel(activeKernel);
-    final switcher = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        _buildKernelOption(
-          context,
-          ref,
-          option: KernelKind.mihomo,
-          active: activeKernel,
-          switching: switching,
-        ),
-        const SizedBox(width: 2),
-        _buildKernelOption(
-          context,
-          ref,
-          option: KernelKind.concord,
-          active: activeKernel,
-          switching: switching,
-        ),
-      ],
+    final mihomoOption = _buildKernelOption(
+      context,
+      ref,
+      option: KernelKind.mihomo,
+      active: activeKernel,
+      switching: switching,
     );
-    return ListItem(
-      leading: const GlyphIcon(AppGlyphs.layers),
-      title: Text(context.appLocalizations.core),
-      subtitle: Text(rawVersion.isEmpty ? '—' : label),
-      trailing: switcher,
-      onTap: rawVersion.isEmpty ? null : () => _copy(context, rawVersion),
+    final concordOption = _buildKernelOption(
+      context,
+      ref,
+      option: KernelKind.concord,
+      active: activeKernel,
+      switching: switching,
+    );
+    final versionText = Text(rawVersion.isEmpty ? '—' : label);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isCompact = constraints.maxWidth < 440;
+        return ListItem(
+          leading: const GlyphIcon(AppGlyphs.layers),
+          title: Text(context.appLocalizations.core),
+          subtitle: isCompact
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    versionText,
+                    const SizedBox(height: 6),
+                    Wrap(
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [mihomoOption, concordOption],
+                    ),
+                  ],
+                )
+              : versionText,
+          trailing: isCompact
+              ? null
+              : Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    mihomoOption,
+                    const SizedBox(width: 2),
+                    concordOption,
+                  ],
+                ),
+          onTap: rawVersion.isEmpty ? null : () => _copy(context, rawVersion),
+        );
+      },
     );
   }
 }
