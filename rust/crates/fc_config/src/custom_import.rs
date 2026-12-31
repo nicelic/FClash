@@ -836,16 +836,20 @@ rules:
   - DOMAIN-SUFFIX,example.com,Main
 "#;
         let app = CustomImportAppState {
-            group_names: HashSet::from(["Main".to_string()]),
+            group_names: HashSet::from(["NodeA".to_string()]),
             ..CustomImportAppState::default()
         };
         let res = read_custom_profile_import(yaml, &app).unwrap();
         assert_eq!(res.proxies.len(), 1);
+        assert_eq!(res.proxies[0]["name"], "NodeA-01");
         assert_eq!(res.proxy_groups.len(), 1);
-        assert_eq!(res.proxy_groups[0]["name"], "Main-01");
+        assert_eq!(res.proxy_groups[0]["name"], "Main");
         assert_eq!(res.proxy_groups[0]["include-all-proxies"], true);
-        assert_eq!(res.rules, vec!["DOMAIN-SUFFIX,example.com,Main-01"]);
-        assert_eq!(res.dialers.get("NodeA").map(String::as_str), Some("NodeA"));
+        assert_eq!(res.rules, vec!["DOMAIN-SUFFIX,example.com,Main"]);
+        assert_eq!(
+            res.dialers.get("NodeA-01").map(String::as_str),
+            Some("NodeA-01")
+        );
     }
 
     #[test]
