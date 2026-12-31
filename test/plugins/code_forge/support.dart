@@ -10,7 +10,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
 import 'package:flutter_test/flutter_test.dart';
 import 'package:re_highlight/languages/yaml.dart';
 import 'package:re_highlight/styles/atom-one-light.dart';
-import 'package:rust_api/rust_api.dart' show RustLib;
+import 'package:rust_api/rust_api.dart' show RustLib, isRustLibInitialized;
 
 const _libraryStem = 'rust_api';
 
@@ -30,6 +30,7 @@ List<String> get _libraryCandidates => [
 Future<void>? _nativeInit;
 
 Future<void> initEditorNative() => _nativeInit ??= () async {
+  if (isRustLibInitialized) return;
   final overrideDir =
       Platform.environment['FRB_DART_LOAD_EXTERNAL_LIBRARY_NATIVE_LIB_DIR'];
   if (overrideDir != null) return RustLib.init();

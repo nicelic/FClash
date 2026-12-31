@@ -1,5 +1,7 @@
+import 'dart:convert';
+
 import 'package:fl_clash/common/yaml_writer.dart';
-import 'package:yaml/yaml.dart';
+import 'package:rust_api/rust_api.dart';
 
 class Yaml {
   static Yaml? _instance;
@@ -18,31 +20,37 @@ class Yaml {
 
 final yaml = Yaml();
 
-/// Applies `<<` merge keys as mihomo does; package:yaml keeps them as keys.
-Object? loadPlainYaml(String content) => _plainYaml(loadYaml(content));
-
-Object? _plainYaml(Object? node) => switch (node) {
-  YamlMap() => _plainYamlMap(node),
-  YamlList() => [for (final item in node) _plainYaml(item)],
-  _ => node,
-};
-
-Map<String, Object?> _plainYamlMap(YamlMap node) {
-  final map = <String, Object?>{};
-  final merged = <Object?>[];
-  for (final MapEntry(:key, :value) in node.entries) {
-    if (key == '<<') {
-      merged.addAll(value is YamlList ? value : [value]);
-    } else {
-      map[key.toString()] = _plainYaml(value);
-    }
+Object? loadPlainYaml(String content) {
+  final String encoded;
+  try {
+    encoded = parseYamlToJsonSync(content: content);
+  } catch (error) {
+    throw FormatException(error.toString());
   }
-  for (final item in merged) {
-    if (item is YamlMap) {
-      for (final MapEntry(:key, :value) in _plainYamlMap(item).entries) {
-        map.putIfAbsent(key, () => value);
-      }
-    }
-  }
-  return map;
+  return _restoreYamlValue(json.decode(encoded));
 }
+
+Object? loadYamlScalar(String text) {
+  final encoded = parseYamlScalarJsonSync(text: text);
+  if (encoded == null) {
+    return null;
+  }
+  return _restoreYamlValue(json.decode(encoded));
+}
+
+Object? _restoreYamlValue(Object? value) => switch (value) {
+  Map<String, Object?> map
+      when map.length == 1 && map['__fc_yaml_float__'] is String =>
+    switch (map['__fc_yaml_float__']) {
+      'nan' => double.nan,
+      'inf' => double.infinity,
+      '-inf' => double.negativeInfinity,
+      _ => value,
+    },
+  Map map => {
+    for (final entry in map.entries)
+      entry.key.toString(): _restoreYamlValue(entry.value),
+  },
+  List list => [for (final item in list) _restoreYamlValue(item)],
+  _ => value,
+};

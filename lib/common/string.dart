@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:crypto/crypto.dart';
+import 'package:rust_api/rust_api.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 
@@ -147,10 +147,7 @@ extension StringExtension on String {
     }
   }
 
-  String toMd5() {
-    final bytes = utf8.encode(this);
-    return md5.convert(bytes).toString();
-  }
+  String toMd5() => md5HexSync(input: this);
 
   Future<T> decodeJson<T>() async {
     const thresholdLimit = 51200;

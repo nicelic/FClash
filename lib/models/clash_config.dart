@@ -5,7 +5,6 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/core.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:yaml/yaml.dart';
 
 part 'generated/clash_config.freezed.dart';
 
@@ -164,7 +163,7 @@ extension ProxyGroupExt on ProxyGroup {
   /// What [definitionYaml] leaves out, such as an option added without a
   /// value, was never there to remove, so it stays.
   ProxyGroup withDefinitionYaml(String content) {
-    final document = _plainYaml(loadYaml(content));
+    final document = loadPlainYaml(content);
     if (document is! Map<String, Object?> ||
         (document['name'] is! String && document['name'] is! num) ||
         document['type'] is! String) {
@@ -1296,15 +1295,6 @@ extension DnsOverrideExt on Dns {
   }
 }
 
-Object? _plainYaml(Object? node) => switch (node) {
-  YamlMap() => {
-    for (final entry in node.entries)
-      entry.key.toString(): _plainYaml(entry.value),
-  },
-  YamlList() => [for (final item in node) _plainYaml(item)],
-  _ => node,
-};
-
 Map<String, Object?> _overrideJson<K extends OverrideKey>(
   Map<String, Object?> json,
   List<K> values,
@@ -1354,7 +1344,7 @@ Set<K>? _applyOverrideYaml<K extends OverrideKey>(
   required String section,
   String Function(String field)? normalizeField,
 }) {
-  final document = _plainYaml(loadYaml(content));
+  final document = loadPlainYaml(content);
   if (document == null) {
     return null;
   }
@@ -1920,13 +1910,7 @@ String _ruleText(String line) {
   return comment < 0 ? text : text.substring(0, comment).trimRight();
 }
 
-Object? _loadScalar(String text) {
-  try {
-    return loadYaml(text);
-  } on YamlException {
-    return null;
-  }
-}
+Object? _loadScalar(String text) => loadYamlScalar(text);
 
 Rule _ruleAt(String value, int line, Map<String, List<int>> unusedIds) {
   final type = value.split(',').first.trim().toUpperCase();
