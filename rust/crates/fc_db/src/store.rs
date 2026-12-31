@@ -66,6 +66,17 @@ impl AppDatabase {
         f(&guard).map_err(|err| BackendError::new("db_query_error", err.to_string()))
     }
 
+    pub fn with_conn_mut<T, F>(&self, f: F) -> Result<T, BackendError>
+    where
+        F: FnOnce(&mut Connection) -> Result<T, rusqlite::Error>,
+    {
+        let mut guard = self
+            .conn
+            .lock()
+            .map_err(|_| BackendError::internal("database mutex poisoned"))?;
+        f(&mut guard).map_err(|err| BackendError::new("db_query_error", err.to_string()))
+    }
+
     pub fn kv_get(&self, key: &str) -> Result<Option<String>, BackendError> {
         self.with_conn(|conn| {
             conn.query_row(

@@ -1,0 +1,1120 @@
+use crate::store::AppDatabase;
+use fc_types::BackendError;
+use rusqlite::{params, OptionalExtension, Row};
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub const SEEN_PROCESSES_MAX_ENTRIES: i64 = 65_535;
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProfileRow {
+    pub id: i64,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub label: String,
+    pub current_group_name: Option<String>,
+    pub url: String,
+    pub age_secret_key: Option<String>,
+    pub last_update_date: Option<i64>,
+    pub extend_type: String,
+    pub script_id: Option<i64>,
+    pub match_target: Option<String>,
+    pub proxy_fallback_group: Option<String>,
+    pub auto_update_duration_millis: i64,
+    pub subscription_info: Option<String>,
+    pub auto_update: bool,
+    pub selected_map: String,
+    pub unfold_set: String,
+    pub order: Option<i64>,
+    pub overrides: Option<String>,
+    pub proxy_chain_defaults: Option<String>,
+    pub group_members: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ScriptRow {
+    pub id: i64,
+    pub label: String,
+    pub last_update_time: i64,
+    pub url: Option<String>,
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct RuleRow {
+    pub id: i64,
+    pub profile_id: Option<i64>,
+    pub rule_action: String,
+    pub content: Option<String>,
+    pub rule_target: Option<String>,
+    pub rule_provider: Option<String>,
+    pub sub_rule: Option<String>,
+    pub no_resolve: bool,
+    pub src: bool,
+    pub order: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DisabledRuleRow {
+    pub profile_id: i64,
+    pub rule_id: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyGroupRow {
+    pub id: i64,
+    pub profile_id: i64,
+    pub name: String,
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub proxies: Option<String>,
+    #[serde(rename = "use")]
+    pub use_providers: Option<String>,
+    pub definition: String,
+    pub order: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IconSetRow {
+    pub id: i64,
+    pub name: String,
+    pub url: String,
+    pub icons: String,
+    pub last_update_time: Option<i64>,
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClashProviderRow {
+    pub id: i64,
+    pub kind: String,
+    pub label: String,
+    pub url: String,
+    pub behavior: Option<String>,
+    pub format: Option<String>,
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CustomProxyRow {
+    pub id: i64,
+    pub definition: String,
+    pub order: Option<String>,
+    pub empty_options: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyDialerRow {
+    pub profile_id: i64,
+    pub proxy_id: i64,
+    pub target: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProxyChainRow {
+    pub id: i64,
+    pub profile_id: i64,
+    pub name: String,
+    pub relay_nodes: String,
+    pub extra_relay_hops: String,
+    pub landing_nodes: String,
+    pub strategy: String,
+    pub test_url: String,
+    pub interval: i64,
+    pub timeout: i64,
+    pub max_failed_times: i64,
+    pub lazy: bool,
+    pub tolerance: i64,
+    pub expected_status: String,
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ProtocolParamOverrideRow {
+    pub id: i64,
+    pub profile_id: i64,
+    pub protocol: String,
+    pub values: String,
+    pub fast_open: bool,
+    pub zero_rtt: bool,
+    pub disable_mtu_discovery: bool,
+    pub order: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SeenProcessRow {
+    pub process_key: String,
+    pub payload_json: String,
+    pub last_seen_ms: i64,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DatabaseSnapshot {
+    pub profiles: Vec<ProfileRow>,
+    pub scripts: Vec<ScriptRow>,
+    pub rules: Vec<RuleRow>,
+    pub disabled_rules: Vec<DisabledRuleRow>,
+    pub proxy_groups: Vec<ProxyGroupRow>,
+    pub icon_sets: Vec<IconSetRow>,
+    pub clash_providers: Vec<ClashProviderRow>,
+    pub custom_proxies: Vec<CustomProxyRow>,
+    pub proxy_dialers: Vec<ProxyDialerRow>,
+    pub proxy_chains: Vec<ProxyChainRow>,
+    pub protocol_param_overrides: Vec<ProtocolParamOverrideRow>,
+    pub kv_settings: BTreeMap<String, String>,
+}
+
+fn map_profile(row: &Row<'_>) -> rusqlite::Result<ProfileRow> {
+    Ok(ProfileRow {
+        id: row.get(0)?,
+        kind: row.get(1)?,
+        label: row.get(2)?,
+        current_group_name: row.get(3)?,
+        url: row.get(4)?,
+        age_secret_key: row.get(5)?,
+        last_update_date: row.get(6)?,
+        extend_type: row.get(7)?,
+        script_id: row.get(8)?,
+        match_target: row.get(9)?,
+        proxy_fallback_group: row.get(10)?,
+        auto_update_duration_millis: row.get(11)?,
+        subscription_info: row.get(12)?,
+        auto_update: row.get::<_, i64>(13)? != 0,
+        selected_map: row.get(14)?,
+        unfold_set: row.get(15)?,
+        order: row.get(16)?,
+        overrides: row.get(17)?,
+        proxy_chain_defaults: row.get(18)?,
+        group_members: row.get(19)?,
+    })
+}
+
+fn map_rule(row: &Row<'_>) -> rusqlite::Result<RuleRow> {
+    Ok(RuleRow {
+        id: row.get(0)?,
+        profile_id: row.get(1)?,
+        rule_action: row.get(2)?,
+        content: row.get(3)?,
+        rule_target: row.get(4)?,
+        rule_provider: row.get(5)?,
+        sub_rule: row.get(6)?,
+        no_resolve: row.get::<_, i64>(7)? != 0,
+        src: row.get::<_, i64>(8)? != 0,
+        order: row.get(9)?,
+    })
+}
+
+fn map_proxy_chain(row: &Row<'_>) -> rusqlite::Result<ProxyChainRow> {
+    Ok(ProxyChainRow {
+        id: row.get(0)?,
+        profile_id: row.get(1)?,
+        name: row.get(2)?,
+        relay_nodes: row.get(3)?,
+        extra_relay_hops: row.get(4)?,
+        landing_nodes: row.get(5)?,
+        strategy: row.get(6)?,
+        test_url: row.get(7)?,
+        interval: row.get(8)?,
+        timeout: row.get(9)?,
+        max_failed_times: row.get(10)?,
+        lazy: row.get::<_, i64>(11)? != 0,
+        tolerance: row.get(12)?,
+        expected_status: row.get(13)?,
+        order: row.get(14)?,
+    })
+}
+
+fn map_protocol_override(row: &Row<'_>) -> rusqlite::Result<ProtocolParamOverrideRow> {
+    Ok(ProtocolParamOverrideRow {
+        id: row.get(0)?,
+        profile_id: row.get(1)?,
+        protocol: row.get(2)?,
+        values: row.get(3)?,
+        fast_open: row.get::<_, i64>(4)? != 0,
+        zero_rtt: row.get::<_, i64>(5)? != 0,
+        disable_mtu_discovery: row.get::<_, i64>(6)? != 0,
+        order: row.get(7)?,
+    })
+}
+
+impl AppDatabase {
+    pub fn list_profiles(&self) -> Result<Vec<ProfileRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, type, label, current_group_name, url, age_secret_key,
+                 last_update_date, extend_type, script_id, match_target, proxy_fallback_group,
+                 auto_update_duration_millis, subscription_info, auto_update, selected_map,
+                 unfold_set, \"order\", overrides, proxy_chain_defaults, group_members
+                 FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map([], map_profile)?.collect()
+        })
+    }
+
+    pub fn upsert_profile(&self, row: &ProfileRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO profiles (
+                   id, type, label, current_group_name, url, age_secret_key,
+                   last_update_date, extend_type, script_id, match_target, proxy_fallback_group,
+                   auto_update_duration_millis, subscription_info, auto_update, selected_map,
+                   unfold_set, \"order\", overrides, proxy_chain_defaults, group_members
+                 ) VALUES (
+                   ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10,
+                   ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19, ?20
+                 ) ON CONFLICT(id) DO UPDATE SET
+                   type = excluded.type,
+                   label = excluded.label,
+                   current_group_name = excluded.current_group_name,
+                   url = excluded.url,
+                   age_secret_key = excluded.age_secret_key,
+                   last_update_date = excluded.last_update_date,
+                   extend_type = excluded.extend_type,
+                   script_id = excluded.script_id,
+                   match_target = excluded.match_target,
+                   proxy_fallback_group = excluded.proxy_fallback_group,
+                   auto_update_duration_millis = excluded.auto_update_duration_millis,
+                   subscription_info = excluded.subscription_info,
+                   auto_update = excluded.auto_update,
+                   selected_map = excluded.selected_map,
+                   unfold_set = excluded.unfold_set,
+                   \"order\" = excluded.\"order\",
+                   overrides = excluded.overrides,
+                   proxy_chain_defaults = excluded.proxy_chain_defaults,
+                   group_members = excluded.group_members",
+                params![
+                    row.id,
+                    row.kind,
+                    row.label,
+                    row.current_group_name,
+                    row.url,
+                    row.age_secret_key,
+                    row.last_update_date,
+                    row.extend_type,
+                    row.script_id,
+                    row.match_target,
+                    row.proxy_fallback_group,
+                    row.auto_update_duration_millis,
+                    row.subscription_info,
+                    i64::from(row.auto_update),
+                    row.selected_map,
+                    row.unfold_set,
+                    row.order,
+                    row.overrides,
+                    row.proxy_chain_defaults,
+                    row.group_members
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_profile(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM profiles WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_scripts(&self) -> Result<Vec<ScriptRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, label, last_update_time, url, \"order\"
+                 FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map([], |row| {
+                Ok(ScriptRow {
+                    id: row.get(0)?,
+                    label: row.get(1)?,
+                    last_update_time: row.get(2)?,
+                    url: row.get(3)?,
+                    order: row.get(4)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn upsert_script(&self, row: &ScriptRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO scripts (id, label, last_update_time, url, \"order\")
+                 VALUES (?1, ?2, ?3, ?4, ?5)
+                 ON CONFLICT(id) DO UPDATE SET
+                   label = excluded.label,
+                   last_update_time = excluded.last_update_time,
+                   url = excluded.url,
+                   \"order\" = excluded.\"order\"",
+                params![row.id, row.label, row.last_update_time, row.url, row.order],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_script(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM scripts WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_rules(&self, profile_id: Option<i64>) -> Result<Vec<RuleRow>, BackendError> {
+        self.with_conn(|conn| match profile_id {
+            None => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, profile_id, rule_action, content, rule_target,
+                     rule_provider, sub_rule, no_resolve, src, \"order\"
+                     FROM rules WHERE profile_id IS NULL
+                     ORDER BY \"order\" ASC NULLS LAST",
+                )?;
+                stmt.query_map([], map_rule)?.collect()
+            }
+            Some(pid) => {
+                let mut stmt = conn.prepare(
+                    "SELECT id, profile_id, rule_action, content, rule_target,
+                     rule_provider, sub_rule, no_resolve, src, \"order\"
+                     FROM rules WHERE profile_id = ?1
+                     ORDER BY \"order\" ASC NULLS LAST",
+                )?;
+                stmt.query_map(params![pid], map_rule)?.collect()
+            }
+        })
+    }
+
+    pub fn list_added_rules(&self, profile_id: i64) -> Result<Vec<RuleRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, rule_action, content, rule_target,
+                 rule_provider, sub_rule, no_resolve, src, \"order\"
+                 FROM rules
+                 WHERE (profile_id IS NULL OR profile_id = ?1)
+                   AND id NOT IN (
+                     SELECT rule_id FROM disabled_rules WHERE profile_id = ?1
+                   )
+                 ORDER BY (profile_id IS NULL) ASC, \"order\" ASC NULLS LAST",
+            )?;
+            stmt.query_map(params![profile_id], map_rule)?.collect()
+        })
+    }
+
+    pub fn upsert_rule(&self, row: &RuleRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO rules (
+                   id, profile_id, rule_action, content, rule_target,
+                   rule_provider, sub_rule, no_resolve, src, \"order\"
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                 ON CONFLICT(id) DO UPDATE SET
+                   profile_id = excluded.profile_id,
+                   rule_action = excluded.rule_action,
+                   content = excluded.content,
+                   rule_target = excluded.rule_target,
+                   rule_provider = excluded.rule_provider,
+                   sub_rule = excluded.sub_rule,
+                   no_resolve = excluded.no_resolve,
+                   src = excluded.src,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.profile_id,
+                    row.rule_action,
+                    row.content,
+                    row.rule_target,
+                    row.rule_provider,
+                    row.sub_rule,
+                    i64::from(row.no_resolve),
+                    i64::from(row.src),
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_rule(&self, rule_id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM rules WHERE id = ?1", params![rule_id])?;
+            Ok(())
+        })
+    }
+
+    pub fn set_rule_disabled(
+        &self,
+        profile_id: i64,
+        rule_id: i64,
+        disabled: bool,
+    ) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            if disabled {
+                conn.execute(
+                    "INSERT OR IGNORE INTO disabled_rules (profile_id, rule_id)
+                     VALUES (?1, ?2)",
+                    params![profile_id, rule_id],
+                )?;
+            } else {
+                conn.execute(
+                    "DELETE FROM disabled_rules WHERE profile_id = ?1 AND rule_id = ?2",
+                    params![profile_id, rule_id],
+                )?;
+            }
+            Ok(())
+        })
+    }
+
+    pub fn list_disabled_rule_ids(&self, profile_id: i64) -> Result<BTreeSet<i64>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT rule_id FROM disabled_rules WHERE profile_id = ?1")?;
+            let rows = stmt.query_map(params![profile_id], |r| r.get::<_, i64>(0))?;
+            rows.collect()
+        })
+    }
+
+    pub fn list_proxy_groups(&self, profile_id: i64) -> Result<Vec<ProxyGroupRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, name, type, proxies, use, definition, \"order\"
+                 FROM proxy_groups WHERE profile_id = ?1
+                 ORDER BY \"order\" ASC NULLS LAST",
+            )?;
+            stmt.query_map(params![profile_id], |row| {
+                Ok(ProxyGroupRow {
+                    id: row.get(0)?,
+                    profile_id: row.get(1)?,
+                    name: row.get(2)?,
+                    kind: row.get(3)?,
+                    proxies: row.get(4)?,
+                    use_providers: row.get(5)?,
+                    definition: row.get(6)?,
+                    order: row.get(7)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn upsert_proxy_group(&self, row: &ProxyGroupRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO proxy_groups (
+                   id, profile_id, name, type, proxies, use, definition, \"order\"
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                   profile_id = excluded.profile_id,
+                   name = excluded.name,
+                   type = excluded.type,
+                   proxies = excluded.proxies,
+                   use = excluded.use,
+                   definition = excluded.definition,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.profile_id,
+                    row.name,
+                    row.kind,
+                    row.proxies,
+                    row.use_providers,
+                    row.definition,
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_proxy_group(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM proxy_groups WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_clash_providers(&self) -> Result<Vec<ClashProviderRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, kind, label, url, behavior, format, \"order\"
+                 FROM clash_providers WHERE kind = 'rule'
+                 ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map([], |row| {
+                Ok(ClashProviderRow {
+                    id: row.get(0)?,
+                    kind: row.get(1)?,
+                    label: row.get(2)?,
+                    url: row.get(3)?,
+                    behavior: row.get(4)?,
+                    format: row.get(5)?,
+                    order: row.get(6)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn upsert_clash_provider(&self, row: &ClashProviderRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO clash_providers (id, kind, label, url, behavior, format, \"order\")
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                 ON CONFLICT(id) DO UPDATE SET
+                   kind = excluded.kind,
+                   label = excluded.label,
+                   url = excluded.url,
+                   behavior = excluded.behavior,
+                   format = excluded.format,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.kind,
+                    row.label,
+                    row.url,
+                    row.behavior,
+                    row.format,
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn list_custom_proxies(&self) -> Result<Vec<CustomProxyRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, definition, \"order\", empty_options
+                 FROM custom_proxies ORDER BY \"order\" ASC NULLS LAST",
+            )?;
+            stmt.query_map([], |row| {
+                Ok(CustomProxyRow {
+                    id: row.get(0)?,
+                    definition: row.get(1)?,
+                    order: row.get(2)?,
+                    empty_options: row.get(3)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn upsert_custom_proxy(&self, row: &CustomProxyRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO custom_proxies (id, definition, \"order\", empty_options)
+                 VALUES (?1, ?2, ?3, ?4)
+                 ON CONFLICT(id) DO UPDATE SET
+                   definition = excluded.definition,
+                   \"order\" = excluded.\"order\",
+                   empty_options = excluded.empty_options",
+                params![row.id, row.definition, row.order, row.empty_options],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_custom_proxy(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM custom_proxies WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_proxy_dialers(&self, profile_id: i64) -> Result<Vec<ProxyDialerRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT profile_id, proxy_id, target
+                 FROM proxy_dialers WHERE profile_id = ?1",
+            )?;
+            stmt.query_map(params![profile_id], |row| {
+                Ok(ProxyDialerRow {
+                    profile_id: row.get(0)?,
+                    proxy_id: row.get(1)?,
+                    target: row.get(2)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn set_proxy_dialer(
+        &self,
+        profile_id: i64,
+        proxy_id: i64,
+        target: Option<&str>,
+    ) -> Result<(), BackendError> {
+        self.with_conn(|conn| match target {
+            None => {
+                conn.execute(
+                    "DELETE FROM proxy_dialers WHERE profile_id = ?1 AND proxy_id = ?2",
+                    params![profile_id, proxy_id],
+                )?;
+                Ok(())
+            }
+            Some(t) => {
+                conn.execute(
+                    "INSERT INTO proxy_dialers (profile_id, proxy_id, target)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(profile_id, proxy_id) DO UPDATE SET
+                       target = excluded.target",
+                    params![profile_id, proxy_id, t],
+                )?;
+                Ok(())
+            }
+        })
+    }
+
+    pub fn list_proxy_chains(&self, profile_id: i64) -> Result<Vec<ProxyChainRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
+                 landing_nodes, strategy, test_url, interval, timeout,
+                 max_failed_times, lazy, tolerance, expected_status, \"order\"
+                 FROM proxy_chains WHERE profile_id = ?1
+                 ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map(params![profile_id], map_proxy_chain)?
+                .collect()
+        })
+    }
+
+    pub fn upsert_proxy_chain(&self, row: &ProxyChainRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO proxy_chains (
+                   id, profile_id, name, relay_nodes, extra_relay_hops,
+                   landing_nodes, strategy, test_url, interval, timeout,
+                   max_failed_times, lazy, tolerance, expected_status, \"order\"
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)
+                 ON CONFLICT(id) DO UPDATE SET
+                   profile_id = excluded.profile_id,
+                   name = excluded.name,
+                   relay_nodes = excluded.relay_nodes,
+                   extra_relay_hops = excluded.extra_relay_hops,
+                   landing_nodes = excluded.landing_nodes,
+                   strategy = excluded.strategy,
+                   test_url = excluded.test_url,
+                   interval = excluded.interval,
+                   timeout = excluded.timeout,
+                   max_failed_times = excluded.max_failed_times,
+                   lazy = excluded.lazy,
+                   tolerance = excluded.tolerance,
+                   expected_status = excluded.expected_status,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.profile_id,
+                    row.name,
+                    row.relay_nodes,
+                    row.extra_relay_hops,
+                    row.landing_nodes,
+                    row.strategy,
+                    row.test_url,
+                    row.interval,
+                    row.timeout,
+                    row.max_failed_times,
+                    i64::from(row.lazy),
+                    row.tolerance,
+                    row.expected_status,
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_proxy_chain(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM proxy_chains WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_protocol_param_overrides(
+        &self,
+        profile_id: i64,
+    ) -> Result<Vec<ProtocolParamOverrideRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, protocol, \"values\", fast_open,
+                 zero_rtt, disable_mtu_discovery, \"order\"
+                 FROM protocol_param_overrides WHERE profile_id = ?1
+                 ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map(params![profile_id], map_protocol_override)?
+                .collect()
+        })
+    }
+
+    pub fn upsert_protocol_param_override(
+        &self,
+        row: &ProtocolParamOverrideRow,
+    ) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO protocol_param_overrides (
+                   id, profile_id, protocol, \"values\", fast_open,
+                   zero_rtt, disable_mtu_discovery, \"order\"
+                 ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                 ON CONFLICT(id) DO UPDATE SET
+                   profile_id = excluded.profile_id,
+                   protocol = excluded.protocol,
+                   \"values\" = excluded.\"values\",
+                   fast_open = excluded.fast_open,
+                   zero_rtt = excluded.zero_rtt,
+                   disable_mtu_discovery = excluded.disable_mtu_discovery,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.profile_id,
+                    row.protocol,
+                    row.values,
+                    i64::from(row.fast_open),
+                    i64::from(row.zero_rtt),
+                    i64::from(row.disable_mtu_discovery),
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_protocol_param_override(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "DELETE FROM protocol_param_overrides WHERE id = ?1",
+                params![id],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn list_icon_sets(&self) -> Result<Vec<IconSetRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, name, url, icons, last_update_time, \"order\"
+                 FROM icon_sets ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map([], |row| {
+                Ok(IconSetRow {
+                    id: row.get(0)?,
+                    name: row.get(1)?,
+                    url: row.get(2)?,
+                    icons: row.get(3)?,
+                    last_update_time: row.get(4)?,
+                    order: row.get(5)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn upsert_icon_set(&self, row: &IconSetRow) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "INSERT INTO icon_sets (id, name, url, icons, last_update_time, \"order\")
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                 ON CONFLICT(id) DO UPDATE SET
+                   name = excluded.name,
+                   url = excluded.url,
+                   icons = excluded.icons,
+                   last_update_time = excluded.last_update_time,
+                   \"order\" = excluded.\"order\"",
+                params![
+                    row.id,
+                    row.name,
+                    row.url,
+                    row.icons,
+                    row.last_update_time,
+                    row.order
+                ],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn seen_process_get(&self, key: &str) -> Result<Option<SeenProcessRow>, BackendError> {
+        self.with_conn(|conn| {
+            conn.query_row(
+                "SELECT process_key, payload_json, last_seen_ms
+                 FROM seen_processes WHERE process_key = ?1",
+                params![key],
+                |row| {
+                    Ok(SeenProcessRow {
+                        process_key: row.get(0)?,
+                        payload_json: row.get(1)?,
+                        last_seen_ms: row.get(2)?,
+                    })
+                },
+            )
+            .optional()
+        })
+    }
+
+    pub fn seen_processes_upsert_batch(
+        &self,
+        items: &[SeenProcessRow],
+        max_entries: i64,
+    ) -> Result<(), BackendError> {
+        let cap = if max_entries <= 0 {
+            SEEN_PROCESSES_MAX_ENTRIES
+        } else {
+            max_entries
+        };
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO seen_processes (process_key, payload_json, last_seen_ms)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(process_key) DO UPDATE SET
+                       payload_json = excluded.payload_json,
+                       last_seen_ms = excluded.last_seen_ms",
+                )?;
+                for item in items {
+                    stmt.execute(params![
+                        item.process_key,
+                        item.payload_json,
+                        item.last_seen_ms
+                    ])?;
+                }
+            }
+            let count: i64 =
+                tx.query_row("SELECT COUNT(*) FROM seen_processes", [], |r| r.get(0))?;
+            if count > cap {
+                tx.execute(
+                    "DELETE FROM seen_processes WHERE process_key IN (
+                       SELECT process_key FROM seen_processes
+                       ORDER BY last_seen_ms ASC LIMIT ?1
+                     )",
+                    params![count - cap],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn seen_processes_list_all(&self) -> Result<Vec<SeenProcessRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT process_key, payload_json, last_seen_ms
+                 FROM seen_processes ORDER BY last_seen_ms DESC",
+            )?;
+            stmt.query_map([], |row| {
+                Ok(SeenProcessRow {
+                    process_key: row.get(0)?,
+                    payload_json: row.get(1)?,
+                    last_seen_ms: row.get(2)?,
+                })
+            })?
+            .collect()
+        })
+    }
+
+    pub fn export_snapshot(&self) -> Result<DatabaseSnapshot, BackendError> {
+        let profiles = self.list_profiles()?;
+        let scripts = self.list_scripts()?;
+        let (rules, disabled_rules, proxy_groups, proxy_dialers, proxy_chains, overrides) = self
+            .with_conn(|conn| {
+                let rules: Vec<RuleRow> = conn
+                    .prepare(
+                        "SELECT id, profile_id, rule_action, content, rule_target,
+                         rule_provider, sub_rule, no_resolve, src, \"order\"
+                         FROM rules ORDER BY \"order\" ASC NULLS LAST",
+                    )?
+                    .query_map([], map_rule)?
+                    .collect::<rusqlite::Result<_>>()?;
+                let disabled_rules: Vec<DisabledRuleRow> = conn
+                    .prepare("SELECT profile_id, rule_id FROM disabled_rules")?
+                    .query_map([], |r| {
+                        Ok(DisabledRuleRow {
+                            profile_id: r.get(0)?,
+                            rule_id: r.get(1)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                let proxy_groups: Vec<ProxyGroupRow> = conn
+                    .prepare(
+                        "SELECT id, profile_id, name, type, proxies, use, definition, \"order\"
+                         FROM proxy_groups ORDER BY \"order\" ASC NULLS LAST",
+                    )?
+                    .query_map([], |r| {
+                        Ok(ProxyGroupRow {
+                            id: r.get(0)?,
+                            profile_id: r.get(1)?,
+                            name: r.get(2)?,
+                            kind: r.get(3)?,
+                            proxies: r.get(4)?,
+                            use_providers: r.get(5)?,
+                            definition: r.get(6)?,
+                            order: r.get(7)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                let proxy_dialers: Vec<ProxyDialerRow> = conn
+                    .prepare("SELECT profile_id, proxy_id, target FROM proxy_dialers")?
+                    .query_map([], |r| {
+                        Ok(ProxyDialerRow {
+                            profile_id: r.get(0)?,
+                            proxy_id: r.get(1)?,
+                            target: r.get(2)?,
+                        })
+                    })?
+                    .collect::<rusqlite::Result<_>>()?;
+                let proxy_chains: Vec<ProxyChainRow> = conn
+                    .prepare(
+                        "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
+                         landing_nodes, strategy, test_url, interval, timeout,
+                         max_failed_times, lazy, tolerance, expected_status, \"order\"
+                         FROM proxy_chains ORDER BY profile_id ASC, \"order\" ASC NULLS LAST,
+                         id ASC",
+                    )?
+                    .query_map([], map_proxy_chain)?
+                    .collect::<rusqlite::Result<_>>()?;
+                let overrides: Vec<ProtocolParamOverrideRow> = conn
+                    .prepare(
+                        "SELECT id, profile_id, protocol, \"values\", fast_open,
+                         zero_rtt, disable_mtu_discovery, \"order\"
+                         FROM protocol_param_overrides
+                         ORDER BY profile_id ASC, \"order\" ASC NULLS LAST, id ASC",
+                    )?
+                    .query_map([], map_protocol_override)?
+                    .collect::<rusqlite::Result<_>>()?;
+                Ok((
+                    rules,
+                    disabled_rules,
+                    proxy_groups,
+                    proxy_dialers,
+                    proxy_chains,
+                    overrides,
+                ))
+            })?;
+        Ok(DatabaseSnapshot {
+            profiles,
+            scripts,
+            rules,
+            disabled_rules,
+            proxy_groups,
+            icon_sets: self.list_icon_sets()?,
+            clash_providers: self.list_clash_providers()?,
+            custom_proxies: self.list_custom_proxies()?,
+            proxy_dialers,
+            proxy_chains,
+            protocol_param_overrides: overrides,
+            kv_settings: self.kv_get_all()?,
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample_profile(id: i64, label: &str) -> ProfileRow {
+        ProfileRow {
+            id,
+            kind: "url".into(),
+            label: label.into(),
+            current_group_name: None,
+            url: "https://example.com/sub".into(),
+            age_secret_key: None,
+            last_update_date: None,
+            extend_type: "standard".into(),
+            script_id: None,
+            match_target: None,
+            proxy_fallback_group: None,
+            auto_update_duration_millis: 0,
+            subscription_info: None,
+            auto_update: false,
+            selected_map: "{}".into(),
+            unfold_set: "[]".into(),
+            order: Some(0),
+            overrides: None,
+            proxy_chain_defaults: None,
+            group_members: None,
+        }
+    }
+
+    #[test]
+    fn roundtrips_entities_and_cascades_profile_delete() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        db.upsert_profile(&sample_profile(1, "Main")).unwrap();
+        db.upsert_rule(&RuleRow {
+            id: 10,
+            profile_id: Some(1),
+            rule_action: "DOMAIN".into(),
+            content: Some("example.com".into()),
+            rule_target: Some("DIRECT".into()),
+            rule_provider: None,
+            sub_rule: None,
+            no_resolve: false,
+            src: false,
+            order: Some("a0".into()),
+        })
+        .unwrap();
+        db.upsert_rule(&RuleRow {
+            id: 20,
+            profile_id: None,
+            rule_action: "MATCH".into(),
+            content: None,
+            rule_target: Some("DIRECT".into()),
+            rule_provider: None,
+            sub_rule: None,
+            no_resolve: false,
+            src: false,
+            order: Some("a1".into()),
+        })
+        .unwrap();
+        let added = db.list_added_rules(1).unwrap();
+        assert_eq!(added.len(), 2);
+        assert_eq!(added[0].id, 10);
+        assert_eq!(added[1].id, 20);
+
+        db.set_rule_disabled(1, 20, true).unwrap();
+        assert_eq!(db.list_added_rules(1).unwrap().len(), 1);
+        assert!(db.list_disabled_rule_ids(1).unwrap().contains(&20));
+
+        db.delete_profile(1).unwrap();
+        assert!(db.list_rules(Some(1)).unwrap().is_empty());
+        assert!(db.list_disabled_rule_ids(1).unwrap().is_empty());
+        assert_eq!(db.list_rules(None).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn caps_seen_processes_by_last_seen_lru() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        let batch = vec![
+            SeenProcessRow {
+                process_key: "a".into(),
+                payload_json: "{}".into(),
+                last_seen_ms: 10,
+            },
+            SeenProcessRow {
+                process_key: "b".into(),
+                payload_json: "{}".into(),
+                last_seen_ms: 20,
+            },
+            SeenProcessRow {
+                process_key: "c".into(),
+                payload_json: "{}".into(),
+                last_seen_ms: 30,
+            },
+        ];
+        db.seen_processes_upsert_batch(&batch, 2).unwrap();
+        let all = db.seen_processes_list_all().unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].process_key, "c");
+        assert_eq!(all[1].process_key, "b");
+    }
+}
