@@ -25,7 +25,9 @@ pub struct ShakeOrphanFilesRequest {
 }
 
 fn file_stem_str(path: &Path) -> Option<String> {
-    path.file_stem().and_then(|s| s.to_str()).map(str::to_string)
+    path.file_stem()
+        .and_then(|s| s.to_str())
+        .map(str::to_string)
 }
 
 fn scan_dir<F>(dir: &Path, is_live: F, include_dirs: bool, out: &mut Vec<String>)

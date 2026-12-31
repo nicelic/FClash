@@ -56,7 +56,9 @@ impl AppDbBridge {
     pub fn auto_update_get_json(&self, entry_key: String) -> Result<Option<String>, String> {
         let rec = self.db.auto_update_get(&entry_key).map_err(|e| e.message)?;
         match rec {
-            Some(r) => serde_json::to_string(&r).map(Some).map_err(|e| e.to_string()),
+            Some(r) => serde_json::to_string(&r)
+                .map(Some)
+                .map_err(|e| e.to_string()),
             None => Ok(None),
         }
     }
@@ -70,7 +72,9 @@ impl AppDbBridge {
 
     #[frb(sync)]
     pub fn auto_update_remove(&self, entry_key: String) -> Result<(), String> {
-        self.db.auto_update_remove(&entry_key).map_err(|e| e.message)
+        self.db
+            .auto_update_remove(&entry_key)
+            .map_err(|e| e.message)
     }
 
     #[frb(sync)]
@@ -119,7 +123,10 @@ impl AppDbBridge {
     }
 
     pub fn list_added_rules_json(&self, profile_id: i64) -> Result<String, String> {
-        let rows = self.db.list_added_rules(profile_id).map_err(|e| e.message)?;
+        let rows = self
+            .db
+            .list_added_rules(profile_id)
+            .map_err(|e| e.message)?;
         serde_json::to_string(&rows).map_err(|e| e.to_string())
     }
 
@@ -265,10 +272,7 @@ impl AppDbBridge {
     }
 
     pub fn seen_processes_list_all_json(&self) -> Result<String, String> {
-        let rows = self
-            .db
-            .seen_processes_list_all()
-            .map_err(|e| e.message)?;
+        let rows = self.db.seen_processes_list_all().map_err(|e| e.message)?;
         serde_json::to_string(&rows).map_err(|e| e.to_string())
     }
 

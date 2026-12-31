@@ -1153,7 +1153,10 @@ fn normalize_group_name(raw: &str) -> NormalizedGroupName {
         if word.is_empty() {
             return;
         }
-        let lower_full: String = word.iter().map(|b| (b.to_ascii_lowercase()) as char).collect();
+        let lower_full: String = word
+            .iter()
+            .map(|b| (b.to_ascii_lowercase()) as char)
+            .collect();
         toks.insert(lower_full);
         let mut start = 0usize;
         for i in 1..word.len() {
@@ -1578,7 +1581,9 @@ fn score_group_candidate(
 
     let is_catch_all = ZH_CATCH_ALL_TOKENS.iter().any(|t| cjk.contains(t))
         || EN_CATCH_ALL_EXACT.contains(&norm.normalized.as_str())
-        || tokens.iter().any(|t| EN_CATCH_ALL_TOKENS.contains(&t.as_str()));
+        || tokens
+            .iter()
+            .any(|t| EN_CATCH_ALL_TOKENS.contains(&t.as_str()));
     if is_catch_all && !matched_primary {
         score += 25;
     }
@@ -1620,7 +1625,10 @@ fn detect_auto_fallback_group(
     rules: &[String],
     override_match_target: Option<&str>,
 ) -> Option<String> {
-    if let Some(trimmed) = override_match_target.map(str::trim).filter(|s| !s.is_empty()) {
+    if let Some(trimmed) = override_match_target
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+    {
         if classifier.is_usable_proxy_target(trimmed)
             && !classifier.defaults_to_direct_like(trimmed)
         {
@@ -2091,10 +2099,12 @@ mod tests {
                 }],
             )]),
         };
-        let groups = vec![json!({"name": "Proxy", "type": "select", "proxies": ["N1"]})
-            .as_object()
-            .cloned()
-            .unwrap()];
+        let groups = vec![
+            json!({"name": "Proxy", "type": "select", "proxies": ["N1"]})
+                .as_object()
+                .cloned()
+                .unwrap(),
+        ];
         let rules = vec![
             "GEOIP,private,DIRECT".to_string(),
             "DOMAIN-SUFFIX,cn,DIRECT".to_string(),
@@ -2114,7 +2124,10 @@ mod tests {
             built.prepend_rules,
             vec!["SUB-RULE,(PROCESS-NAME-REGEX,^foo.bar\\.exe$),flclash_force_proxy"]
         );
-        let sub = built.sub_rules.get(DEFAULT_FORCE_PROXY_SUB_RULE_NAME).unwrap();
+        let sub = built
+            .sub_rules
+            .get(DEFAULT_FORCE_PROXY_SUB_RULE_NAME)
+            .unwrap();
         assert_eq!(sub[0], "GEOIP,private,DIRECT");
         assert_eq!(sub[1], "DOMAIN-SUFFIX,cn,Proxy");
         assert_eq!(sub[2], "MATCH,Proxy");

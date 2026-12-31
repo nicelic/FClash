@@ -169,8 +169,7 @@ pub fn normalize_country_code(
             if province == Some("香港") || country == Some("香港") {
                 return "HK".to_string();
             }
-            if matches!(province, Some("澳门" | "澳門"))
-                || matches!(country, Some("澳门" | "澳門"))
+            if matches!(province, Some("澳门" | "澳門")) || matches!(country, Some("澳门" | "澳門"))
             {
                 return "MO".to_string();
             }

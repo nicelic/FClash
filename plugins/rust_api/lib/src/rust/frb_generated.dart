@@ -3,9 +3,15 @@
 
 // ignore_for_file: unused_import, unused_element, unnecessary_import, duplicate_ignore, invalid_use_of_internal_member, annotate_overrides, non_constant_identifier_names, curly_braces_in_flow_control_structures, prefer_const_literals_to_create_immutables, unused_field
 
+import 'api/config.dart';
+import 'api/core_proto.dart';
+import 'api/db.dart';
 import 'api/editor.dart';
 import 'api/hotkey.dart';
+import 'api/net.dart';
 import 'api/script.dart';
+import 'api/security.dart';
+import 'api/yaml.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'frb_generated.dart';
@@ -68,18 +74,237 @@ class RustLib extends BaseEntrypoint<RustLibApi, RustLibApiImpl, RustLibWire> {
   String get codegenVersion => '2.13.0';
 
   @override
-  int get rustContentHash => -1537665503;
+  int get rustContentHash => -1124395564;
 
   static const kDefaultExternalLibraryLoaderConfig =
       ExternalLibraryLoaderConfig(
         stem: 'rust_api',
-        ioDirectory: 'rust/target/release/',
+        ioDirectory: '../../rust/crates/fc_ffi/target/release/',
         webPrefix: 'pkg/',
         wasmBindgenName: 'wasm_bindgen',
       );
 }
 
 abstract class RustLibApi extends BaseApi {
+  String? crateApiDbAppDbBridgeAutoUpdateGetJson({
+    required AppDbBridge that,
+    required String entryKey,
+  });
+
+  void crateApiDbAppDbBridgeAutoUpdatePutJson({
+    required AppDbBridge that,
+    required String recordJson,
+  });
+
+  void crateApiDbAppDbBridgeAutoUpdateRemove({
+    required AppDbBridge that,
+    required String entryKey,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteCustomProxy({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteProfile({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteProtocolParamOverride({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteProxyChain({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteProxyGroup({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteRule({
+    required AppDbBridge that,
+    required PlatformInt64 ruleId,
+  });
+
+  Future<void> crateApiDbAppDbBridgeDeleteScript({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  });
+
+  Future<String> crateApiDbAppDbBridgeExportSnapshotJson({
+    required AppDbBridge that,
+  });
+
+  void crateApiDbAppDbBridgeIconRecordPut({
+    required AppDbBridge that,
+    required String url,
+    required PlatformInt64 nowMs,
+    required PlatformInt64 maxCapacity,
+  });
+
+  String? crateApiDbAppDbBridgeKvGet({
+    required AppDbBridge that,
+    required String key,
+  });
+
+  String crateApiDbAppDbBridgeKvGetAllJson({required AppDbBridge that});
+
+  void crateApiDbAppDbBridgeKvRemove({
+    required AppDbBridge that,
+    required String key,
+  });
+
+  void crateApiDbAppDbBridgeKvSet({
+    required AppDbBridge that,
+    required String key,
+    required String valueJson,
+    required PlatformInt64 nowMs,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListAddedRulesJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListClashProvidersJson({
+    required AppDbBridge that,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListCustomProxiesJson({
+    required AppDbBridge that,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListIconSetsJson({
+    required AppDbBridge that,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListProfilesJson({
+    required AppDbBridge that,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListProtocolParamOverridesJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListProxyChainsJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListProxyDialersJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListProxyGroupsJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListRulesJson({
+    required AppDbBridge that,
+    PlatformInt64? profileId,
+  });
+
+  Future<String> crateApiDbAppDbBridgeListScriptsJson({
+    required AppDbBridge that,
+  });
+
+  AppDbBridge crateApiDbAppDbBridgeOpen({required String path});
+
+  AppDbBridge crateApiDbAppDbBridgeOpenInMemory();
+
+  int crateApiDbAppDbBridgeSchemaVersion({required AppDbBridge that});
+
+  Future<String> crateApiDbAppDbBridgeSeenProcessesListAllJson({
+    required AppDbBridge that,
+  });
+
+  Future<void> crateApiDbAppDbBridgeSeenProcessesUpsertBatchJson({
+    required AppDbBridge that,
+    required String itemsJson,
+    required PlatformInt64 maxEntries,
+  });
+
+  Future<void> crateApiDbAppDbBridgeSetProxyDialer({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+    required PlatformInt64 proxyId,
+    String? target,
+  });
+
+  Future<void> crateApiDbAppDbBridgeSetRuleDisabled({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+    required PlatformInt64 ruleId,
+    required bool disabled,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertClashProviderJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertCustomProxyJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertIconSetJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertProfileJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertProtocolParamOverrideJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertProxyChainJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertProxyGroupJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertRuleJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  Future<void> crateApiDbAppDbBridgeUpsertScriptJson({
+    required AppDbBridge that,
+    required String rowJson,
+  });
+
+  ConcordResponderBridge crateApiSecurityConcordResponderBridgeCreate({
+    required String token,
+    Uint8List? responderNonce,
+  });
+
+  Uint8List? crateApiSecurityConcordResponderBridgeHandleFrame({
+    required ConcordResponderBridge that,
+    required List<int> frame,
+  });
+
+  bool crateApiSecurityConcordResponderBridgeIsComplete({
+    required ConcordResponderBridge that,
+  });
+
   List<String> crateApiEditorRopeBridgeCachedLinesRange({
     required RopeBridge that,
     required BigInt startLine,
@@ -127,10 +352,128 @@ abstract class RustLibApi extends BaseApi {
     required BigInt end,
   });
 
+  Uint32List crateApiSecuritySealedIpBridgeIpDigest({
+    required SealedIpBridge that,
+  });
+
+  String? crateApiSecuritySealedIpBridgeOpenJson({
+    required SealedIpBridge that,
+  });
+
+  bool crateApiSecuritySealedIpBridgeSameIpAs({
+    required SealedIpBridge that,
+    required String ip,
+  });
+
+  SealedIpBridge crateApiSecuritySealedIpBridgeSealJson({
+    required String snapshotJson,
+  });
+
+  String crateApiConfigApplyDirectIpVersionJsonSync({
+    required String rawConfigJson,
+    String? versionJson,
+  });
+
+  Future<String> crateApiConfigApplyNodeOverridesJson({
+    required String rawConfigJson,
+    required String protocolOverridesJson,
+    required String outboundOverrideJson,
+  });
+
+  Future<String> crateApiConfigApplyProxyChainsJson({
+    required String rawConfigJson,
+    required String chainsJson,
+  });
+
+  List<String> crateApiConfigBuildAllNodeOverrideExprsJsonSync({
+    required String protocolOverridesJson,
+    required String outboundOverrideJson,
+  });
+
+  Future<String> crateApiConfigBuildAppAccessRulesJson({
+    required String configJson,
+    required String platformKey,
+    required List<String> effectiveRules,
+    required String existingSubRulesJson,
+    required String proxyGroupDefsJson,
+    required List<String> proxyNames,
+    String? manualGroup,
+    String? overrideMatchTarget,
+  });
+
+  bool crateApiConfigCanSetChainHopCountsSync({
+    required Uint64List stageCounts,
+  });
+
+  PlatformInt64 crateApiNetClampAutoUpdateWakeupSecs({
+    required PlatformInt64 delaySecs,
+  });
+
+  String crateApiNetClassifyIpSync({required String ip});
+
+  PlatformInt64 crateApiNetComputeAutoUpdateRetryBackoffSecs({
+    required PlatformInt64 failCount,
+  });
+
+  Uint8List crateApiSecurityComputeConcordProofSync({
+    required String token,
+    required int role,
+    required List<int> initiatorNonce,
+    required List<int> responderNonce,
+  });
+
+  PlatformInt64 crateApiNetComputeNextAutoUpdateDelaySecs({
+    required PlatformInt64 nowSec,
+    PlatformInt64? lastSuccessSec,
+    required PlatformInt64 intervalSecs,
+    String? entryJson,
+    required bool requireSuccessTimestamp,
+  });
+
+  bool crateApiSecurityConstantTimeEqualsSync({
+    required List<int> a,
+    required List<int> b,
+  });
+
+  String crateApiConfigCountOutboundOverrideTargetsJsonSync({
+    required String rawConfigJson,
+  });
+
+  String crateApiConfigCountProxiesByProtocolJsonSync({
+    required String rawConfigJson,
+  });
+
+  int crateApiDbDbSchemaVersionSync();
+
+  String crateApiCoreProtoDecodeBinaryTrafficPairJsonSync({
+    required List<int> frame,
+  });
+
+  Uint8List crateApiCoreProtoEncodeBinaryControlFrameSync({
+    required int flags,
+    required int reqId,
+    required List<int> payload,
+  });
+
+  String crateApiConfigEscapeRegexPatternSync({required String input});
+
+  BigInt crateApiConfigEstimateChainDerivedCountSync({
+    required Uint64List stageCounts,
+  });
+
   Future<String> crateApiScriptEvaluateScript({
     required String script,
     required String config,
   });
+
+  String crateApiConfigExtractProcessBasenameSync({required String path});
+
+  String crateApiConfigFindProxyChainConflictsJsonSync({
+    required String chainsJson,
+    required String rawConfigJson,
+  });
+
+  String crateApiConfigFnv1AHexSync({required String input});
 
   Future<List<RustFoldRange>> crateApiEditorFoldsComputeAll({
     required RopeBridge rope,
@@ -141,6 +484,10 @@ abstract class RustLibApi extends BaseApi {
     required RopeBridge rope,
     required BigInt targetOffset,
   });
+
+  String crateApiConfigFormatChainDisplayNameSync({required String rawName});
+
+  String crateApiSecurityGenerateConcordTokenSync();
 
   List<GuideBlock> crateApiEditorGuidesComputeViewport({
     required RopeBridge rope,
@@ -153,11 +500,162 @@ abstract class RustLibApi extends BaseApi {
 
   Future<void> crateApiInitInitApp();
 
+  Uint32List crateApiSecurityIpDigestOfSync({required String ip});
+
+  bool crateApiConfigIsPrivateDirectRuleSync({required String rawRule});
+
+  bool crateApiNetIsPrivateOrReservedIpSync({required String ip});
+
+  bool crateApiConfigIsReservedOrDerivedChainNameSync({required String name});
+
+  bool crateApiNetIsTunIpSync({required String ip});
+
+  bool crateApiConfigIsValidChainExpectedStatusSync({required String raw});
+
+  bool crateApiConfigIsValidChainTestUrlSync({required String raw});
+
+  bool crateApiSecurityIsValidConcordTokenSync({required String token});
+
+  bool crateApiCoreProtoLooksLikeRpcResponseSync({required List<int> frame});
+
+  Future<String> crateApiConfigMakeRealProfileJson({
+    required String requestJson,
+  });
+
+  String crateApiConfigMd5HexSync({required String input});
+
+  String crateApiConfigMergeExcludeFilterSync({
+    String? existing,
+    required String addition,
+  });
+
+  List<String> crateApiNetMergeNodeIpsSync({
+    required List<String> existing,
+    required List<String> incoming,
+    required BigInt maxIps,
+  });
+
+  String crateApiConfigNormalizeConfigNamesJsonSync({
+    required String configJson,
+  });
+
+  String crateApiNetNormalizeCountryCodeSync({
+    required String countryCode,
+    String? country,
+    String? province,
+  });
+
+  String crateApiNetNormalizeIpInputSync({required String rawIp});
+
+  String crateApiConfigNormalizeProcessKeySync({
+    required String process,
+    required String processPath,
+    required String matchType,
+    required bool isWindows,
+  });
+
+  String? crateApiNetNormalizePublicIpSync({required String raw});
+
+  String? crateApiNetNormalizeRegionCodeSync({String? raw});
+
+  String crateApiConfigParseProtocolParamFieldJsonSync({
+    required String protocol,
+    required String fieldKey,
+    required String raw,
+  });
+
+  String? crateApiConfigParseRawRuleFieldsJsonSync({required String raw});
+
+  String? crateApiYamlParseYamlScalarJsonSync({required String text});
+
+  String crateApiYamlParseYamlToJsonSync({required String content});
+
+  String? crateApiCoreProtoPeekRpcResponseIdSync({required List<int> frame});
+
+  String crateApiConfigProcessKeyForRuleMatchingSync({
+    required String process,
+    required String processPath,
+    required String matchType,
+    required bool isWindows,
+  });
+
+  Future<String> crateApiConfigReadCustomProfileImportJson({
+    required List<int> yamlBytes,
+    required String appStateJson,
+  });
+
+  int? crateApiDbReadSqliteUserVersionBytesSync({required List<int> header});
+
+  Future<String> crateApiConfigReconcileProxyChainsJson({
+    required String chainsJson,
+    required List<String> availableProxyNames,
+    required List<String> availableGroupNames,
+    String? rawConfigJson,
+    required bool allowTinyReplace,
+  });
+
+  String crateApiNetRecordAutoUpdateFailureJson({
+    required PlatformInt64 nowSec,
+    String? previousJson,
+  });
+
+  String crateApiNetRecordAutoUpdateSuccessJson({
+    required PlatformInt64 nowSec,
+  });
+
+  List<String> crateApiConfigSelectMatchingConnectionIdsJsonSync({
+    required String connectionsJson,
+    required String targetsJson,
+  });
+
   Future<List<HotKeyFailure>> crateApiHotkeySetHotKeys({
     required List<HotKeySpec> specs,
   });
 
+  Future<List<String>> crateApiDbShakeOrphanFilesJson({
+    required String requestJson,
+  });
+
+  String crateApiConfigValidateProtocolParamInputsJsonSync({
+    required String protocol,
+    required String rawInputsJson,
+  });
+
+  String? crateApiConfigValidateProxyChainJsonSync({
+    required String chainJson,
+    required List<String> existingChainNames,
+    required List<String> rawProxyAllNames,
+    required List<String> rawGroupNames,
+  });
+
   Future<List<String>> crateApiEditorWordsExtract({required RopeBridge rope});
+
+  String crateApiYamlWriteYamlFromJsonSync({
+    required String jsonPayload,
+    required bool sanitize,
+  });
+
+  String crateApiYamlWriteYamlWithMd5JsonSync({
+    required String jsonPayload,
+    required bool sanitize,
+  });
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_AppDbBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_AppDbBridge;
+
+  CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_AppDbBridgePtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ConcordResponderBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ConcordResponderBridge;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_ConcordResponderBridgePtr;
 
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_RopeBridge;
@@ -166,6 +664,15 @@ abstract class RustLibApi extends BaseApi {
   get rust_arc_decrement_strong_count_RopeBridge;
 
   CrossPlatformFinalizerArg get rust_arc_decrement_strong_count_RopeBridgePtr;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_SealedIpBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_SealedIpBridge;
+
+  CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_SealedIpBridgePtr;
 }
 
 class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
@@ -175,6 +682,1666 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     required super.generalizedFrbRustBinding,
     required super.portManager,
   });
+
+  @override
+  String? crateApiDbAppDbBridgeAutoUpdateGetJson({
+    required AppDbBridge that,
+    required String entryKey,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(entryKey, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeAutoUpdateGetJsonConstMeta,
+        argValues: [that, entryKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeAutoUpdateGetJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_auto_update_get_json",
+        argNames: ["that", "entryKey"],
+      );
+
+  @override
+  void crateApiDbAppDbBridgeAutoUpdatePutJson({
+    required AppDbBridge that,
+    required String recordJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(recordJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeAutoUpdatePutJsonConstMeta,
+        argValues: [that, recordJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeAutoUpdatePutJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_auto_update_put_json",
+        argNames: ["that", "recordJson"],
+      );
+
+  @override
+  void crateApiDbAppDbBridgeAutoUpdateRemove({
+    required AppDbBridge that,
+    required String entryKey,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(entryKey, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeAutoUpdateRemoveConstMeta,
+        argValues: [that, entryKey],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeAutoUpdateRemoveConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_auto_update_remove",
+        argNames: ["that", "entryKey"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteCustomProxy({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 4,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteCustomProxyConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteCustomProxyConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_custom_proxy",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteProfile({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 5,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteProfileConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteProfileConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_profile",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteProtocolParamOverride({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 6,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteProtocolParamOverrideConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiDbAppDbBridgeDeleteProtocolParamOverrideConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_protocol_param_override",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteProxyChain({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 7,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteProxyChainConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteProxyChainConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_proxy_chain",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteProxyGroup({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 8,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteProxyGroupConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteProxyGroupConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_proxy_group",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteRule({
+    required AppDbBridge that,
+    required PlatformInt64 ruleId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(ruleId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 9,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteRuleConstMeta,
+        argValues: [that, ruleId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteRuleConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_rule",
+        argNames: ["that", "ruleId"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeDeleteScript({
+    required AppDbBridge that,
+    required PlatformInt64 id,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(id, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 10,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeDeleteScriptConstMeta,
+        argValues: [that, id],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeDeleteScriptConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_delete_script",
+        argNames: ["that", "id"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeExportSnapshotJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 11,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeExportSnapshotJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeExportSnapshotJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_export_snapshot_json",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiDbAppDbBridgeIconRecordPut({
+    required AppDbBridge that,
+    required String url,
+    required PlatformInt64 nowMs,
+    required PlatformInt64 maxCapacity,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(url, serializer);
+          sse_encode_i_64(nowMs, serializer);
+          sse_encode_i_64(maxCapacity, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 12)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeIconRecordPutConstMeta,
+        argValues: [that, url, nowMs, maxCapacity],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeIconRecordPutConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_icon_record_put",
+        argNames: ["that", "url", "nowMs", "maxCapacity"],
+      );
+
+  @override
+  String? crateApiDbAppDbBridgeKvGet({
+    required AppDbBridge that,
+    required String key,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(key, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 13)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeKvGetConstMeta,
+        argValues: [that, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeKvGetConstMeta => const TaskConstMeta(
+    debugName: "AppDbBridge_kv_get",
+    argNames: ["that", "key"],
+  );
+
+  @override
+  String crateApiDbAppDbBridgeKvGetAllJson({required AppDbBridge that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeKvGetAllJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeKvGetAllJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_kv_get_all_json",
+        argNames: ["that"],
+      );
+
+  @override
+  void crateApiDbAppDbBridgeKvRemove({
+    required AppDbBridge that,
+    required String key,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(key, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeKvRemoveConstMeta,
+        argValues: [that, key],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeKvRemoveConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_kv_remove",
+        argNames: ["that", "key"],
+      );
+
+  @override
+  void crateApiDbAppDbBridgeKvSet({
+    required AppDbBridge that,
+    required String key,
+    required String valueJson,
+    required PlatformInt64 nowMs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(key, serializer);
+          sse_encode_String(valueJson, serializer);
+          sse_encode_i_64(nowMs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 16)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeKvSetConstMeta,
+        argValues: [that, key, valueJson, nowMs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeKvSetConstMeta => const TaskConstMeta(
+    debugName: "AppDbBridge_kv_set",
+    argNames: ["that", "key", "valueJson", "nowMs"],
+  );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListAddedRulesJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 17,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListAddedRulesJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListAddedRulesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_added_rules_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListClashProvidersJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 18,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListClashProvidersJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListClashProvidersJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_clash_providers_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListCustomProxiesJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 19,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListCustomProxiesJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListCustomProxiesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_custom_proxies_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListIconSetsJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 20,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListIconSetsJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListIconSetsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_icon_sets_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListProfilesJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 21,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListProfilesJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListProfilesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_profiles_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListProtocolParamOverridesJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 22,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta:
+            kCrateApiDbAppDbBridgeListProtocolParamOverridesJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiDbAppDbBridgeListProtocolParamOverridesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_protocol_param_overrides_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListProxyChainsJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 23,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListProxyChainsJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListProxyChainsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_proxy_chains_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListProxyDialersJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 24,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListProxyDialersJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListProxyDialersJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_proxy_dialers_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListProxyGroupsJson({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 25,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListProxyGroupsJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListProxyGroupsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_proxy_groups_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListRulesJson({
+    required AppDbBridge that,
+    PlatformInt64? profileId,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_opt_box_autoadd_i_64(profileId, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 26,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListRulesJsonConstMeta,
+        argValues: [that, profileId],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListRulesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_rules_json",
+        argNames: ["that", "profileId"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeListScriptsJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 27,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeListScriptsJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeListScriptsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_list_scripts_json",
+        argNames: ["that"],
+      );
+
+  @override
+  AppDbBridge crateApiDbAppDbBridgeOpen({required String path}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 28)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeOpenConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeOpenConstMeta =>
+      const TaskConstMeta(debugName: "AppDbBridge_open", argNames: ["path"]);
+
+  @override
+  AppDbBridge crateApiDbAppDbBridgeOpenInMemory() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 29)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeOpenInMemoryConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeOpenInMemoryConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_open_in_memory",
+        argNames: [],
+      );
+
+  @override
+  int crateApiDbAppDbBridgeSchemaVersion({required AppDbBridge that}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 30)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeSchemaVersionConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeSchemaVersionConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_schema_version",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<String> crateApiDbAppDbBridgeSeenProcessesListAllJson({
+    required AppDbBridge that,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 31,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeSeenProcessesListAllJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeSeenProcessesListAllJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_seen_processes_list_all_json",
+        argNames: ["that"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeSeenProcessesUpsertBatchJson({
+    required AppDbBridge that,
+    required String itemsJson,
+    required PlatformInt64 maxEntries,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(itemsJson, serializer);
+          sse_encode_i_64(maxEntries, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 32,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeSeenProcessesUpsertBatchJsonConstMeta,
+        argValues: [that, itemsJson, maxEntries],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiDbAppDbBridgeSeenProcessesUpsertBatchJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_seen_processes_upsert_batch_json",
+        argNames: ["that", "itemsJson", "maxEntries"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeSetProxyDialer({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+    required PlatformInt64 proxyId,
+    String? target,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          sse_encode_i_64(proxyId, serializer);
+          sse_encode_opt_String(target, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 33,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeSetProxyDialerConstMeta,
+        argValues: [that, profileId, proxyId, target],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeSetProxyDialerConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_set_proxy_dialer",
+        argNames: ["that", "profileId", "proxyId", "target"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeSetRuleDisabled({
+    required AppDbBridge that,
+    required PlatformInt64 profileId,
+    required PlatformInt64 ruleId,
+    required bool disabled,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_i_64(profileId, serializer);
+          sse_encode_i_64(ruleId, serializer);
+          sse_encode_bool(disabled, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 34,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeSetRuleDisabledConstMeta,
+        argValues: [that, profileId, ruleId, disabled],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeSetRuleDisabledConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_set_rule_disabled",
+        argNames: ["that", "profileId", "ruleId", "disabled"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertClashProviderJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 35,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertClashProviderJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertClashProviderJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_clash_provider_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertCustomProxyJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 36,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertCustomProxyJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertCustomProxyJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_custom_proxy_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertIconSetJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 37,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertIconSetJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertIconSetJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_icon_set_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertProfileJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 38,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertProfileJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertProfileJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_profile_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertProtocolParamOverrideJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 39,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta:
+            kCrateApiDbAppDbBridgeUpsertProtocolParamOverrideJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiDbAppDbBridgeUpsertProtocolParamOverrideJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_protocol_param_override_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertProxyChainJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 40,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertProxyChainJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertProxyChainJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_proxy_chain_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertProxyGroupJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 41,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertProxyGroupJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertProxyGroupJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_proxy_group_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertRuleJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 42,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertRuleJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertRuleJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_rule_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  Future<void> crateApiDbAppDbBridgeUpsertScriptJson({
+    required AppDbBridge that,
+    required String rowJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(rowJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 43,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_unit,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbAppDbBridgeUpsertScriptJsonConstMeta,
+        argValues: [that, rowJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbAppDbBridgeUpsertScriptJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "AppDbBridge_upsert_script_json",
+        argNames: ["that", "rowJson"],
+      );
+
+  @override
+  ConcordResponderBridge crateApiSecurityConcordResponderBridgeCreate({
+    required String token,
+    Uint8List? responderNonce,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(token, serializer);
+          sse_encode_opt_list_prim_u_8_strict(responderNonce, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 44)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSecurityConcordResponderBridgeCreateConstMeta,
+        argValues: [token, responderNonce],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityConcordResponderBridgeCreateConstMeta =>
+      const TaskConstMeta(
+        debugName: "ConcordResponderBridge_create",
+        argNames: ["token", "responderNonce"],
+      );
+
+  @override
+  Uint8List? crateApiSecurityConcordResponderBridgeHandleFrame({
+    required ConcordResponderBridge that,
+    required List<int> frame,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+            that,
+            serializer,
+          );
+          sse_encode_list_prim_u_8_loose(frame, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 45)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSecurityConcordResponderBridgeHandleFrameConstMeta,
+        argValues: [that, frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiSecurityConcordResponderBridgeHandleFrameConstMeta =>
+      const TaskConstMeta(
+        debugName: "ConcordResponderBridge_handle_frame",
+        argNames: ["that", "frame"],
+      );
+
+  @override
+  bool crateApiSecurityConcordResponderBridgeIsComplete({
+    required ConcordResponderBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 46)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecurityConcordResponderBridgeIsCompleteConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiSecurityConcordResponderBridgeIsCompleteConstMeta =>
+      const TaskConstMeta(
+        debugName: "ConcordResponderBridge_is_complete",
+        argNames: ["that"],
+      );
 
   @override
   List<String> crateApiEditorRopeBridgeCachedLinesRange({
@@ -192,7 +2359,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_usize(startLine, serializer);
           sse_encode_usize(endLine, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 1)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 47)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_String,
@@ -225,7 +2392,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_usize(charIdx, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 2)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 48)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_usize,
@@ -251,7 +2418,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
         callFfi: () {
           final serializer = SseSerializer(generalizedFrbRustBinding);
           sse_encode_String(initialText, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 3)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 49)!;
         },
         codec: SseCodec(
           decodeSuccessData:
@@ -281,7 +2448,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 4)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 50)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -313,7 +2480,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_usize(charIdx, serializer);
           sse_encode_String(text, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 5)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 51)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -342,7 +2509,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 6)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 52)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_usize,
@@ -371,7 +2538,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             that,
             serializer,
           );
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 7)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 53)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_usize,
@@ -404,7 +2571,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_usize(lineIdx, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 8)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 54)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -437,7 +2604,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_usize(lineIdx, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 9)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 55)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_usize,
@@ -472,7 +2639,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_usize(start, serializer);
           sse_encode_usize(end, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 10)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 56)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_unit,
@@ -507,7 +2674,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           );
           sse_encode_usize(start, serializer);
           sse_encode_usize(end, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 11)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 57)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_String,
@@ -527,6 +2694,744 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  Uint32List crateApiSecuritySealedIpBridgeIpDigest({
+    required SealedIpBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 58)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_32_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecuritySealedIpBridgeIpDigestConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecuritySealedIpBridgeIpDigestConstMeta =>
+      const TaskConstMeta(
+        debugName: "SealedIpBridge_ip_digest",
+        argNames: ["that"],
+      );
+
+  @override
+  String? crateApiSecuritySealedIpBridgeOpenJson({
+    required SealedIpBridge that,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+            that,
+            serializer,
+          );
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 59)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecuritySealedIpBridgeOpenJsonConstMeta,
+        argValues: [that],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecuritySealedIpBridgeOpenJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "SealedIpBridge_open_json",
+        argNames: ["that"],
+      );
+
+  @override
+  bool crateApiSecuritySealedIpBridgeSameIpAs({
+    required SealedIpBridge that,
+    required String ip,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+            that,
+            serializer,
+          );
+          sse_encode_String(ip, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 60)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecuritySealedIpBridgeSameIpAsConstMeta,
+        argValues: [that, ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecuritySealedIpBridgeSameIpAsConstMeta =>
+      const TaskConstMeta(
+        debugName: "SealedIpBridge_same_ip_as",
+        argNames: ["that", "ip"],
+      );
+
+  @override
+  SealedIpBridge crateApiSecuritySealedIpBridgeSealJson({
+    required String snapshotJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(snapshotJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 61)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData:
+              sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSecuritySealedIpBridgeSealJsonConstMeta,
+        argValues: [snapshotJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecuritySealedIpBridgeSealJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "SealedIpBridge_seal_json",
+        argNames: ["snapshotJson"],
+      );
+
+  @override
+  String crateApiConfigApplyDirectIpVersionJsonSync({
+    required String rawConfigJson,
+    String? versionJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawConfigJson, serializer);
+          sse_encode_opt_String(versionJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 62)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigApplyDirectIpVersionJsonSyncConstMeta,
+        argValues: [rawConfigJson, versionJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigApplyDirectIpVersionJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "apply_direct_ip_version_json_sync",
+        argNames: ["rawConfigJson", "versionJson"],
+      );
+
+  @override
+  Future<String> crateApiConfigApplyNodeOverridesJson({
+    required String rawConfigJson,
+    required String protocolOverridesJson,
+    required String outboundOverrideJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawConfigJson, serializer);
+          sse_encode_String(protocolOverridesJson, serializer);
+          sse_encode_String(outboundOverrideJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 63,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigApplyNodeOverridesJsonConstMeta,
+        argValues: [rawConfigJson, protocolOverridesJson, outboundOverrideJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigApplyNodeOverridesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "apply_node_overrides_json",
+        argNames: [
+          "rawConfigJson",
+          "protocolOverridesJson",
+          "outboundOverrideJson",
+        ],
+      );
+
+  @override
+  Future<String> crateApiConfigApplyProxyChainsJson({
+    required String rawConfigJson,
+    required String chainsJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawConfigJson, serializer);
+          sse_encode_String(chainsJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 64,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigApplyProxyChainsJsonConstMeta,
+        argValues: [rawConfigJson, chainsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigApplyProxyChainsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "apply_proxy_chains_json",
+        argNames: ["rawConfigJson", "chainsJson"],
+      );
+
+  @override
+  List<String> crateApiConfigBuildAllNodeOverrideExprsJsonSync({
+    required String protocolOverridesJson,
+    required String outboundOverrideJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(protocolOverridesJson, serializer);
+          sse_encode_String(outboundOverrideJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 65)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigBuildAllNodeOverrideExprsJsonSyncConstMeta,
+        argValues: [protocolOverridesJson, outboundOverrideJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigBuildAllNodeOverrideExprsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "build_all_node_override_exprs_json_sync",
+        argNames: ["protocolOverridesJson", "outboundOverrideJson"],
+      );
+
+  @override
+  Future<String> crateApiConfigBuildAppAccessRulesJson({
+    required String configJson,
+    required String platformKey,
+    required List<String> effectiveRules,
+    required String existingSubRulesJson,
+    required String proxyGroupDefsJson,
+    required List<String> proxyNames,
+    String? manualGroup,
+    String? overrideMatchTarget,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(configJson, serializer);
+          sse_encode_String(platformKey, serializer);
+          sse_encode_list_String(effectiveRules, serializer);
+          sse_encode_String(existingSubRulesJson, serializer);
+          sse_encode_String(proxyGroupDefsJson, serializer);
+          sse_encode_list_String(proxyNames, serializer);
+          sse_encode_opt_String(manualGroup, serializer);
+          sse_encode_opt_String(overrideMatchTarget, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 66,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigBuildAppAccessRulesJsonConstMeta,
+        argValues: [
+          configJson,
+          platformKey,
+          effectiveRules,
+          existingSubRulesJson,
+          proxyGroupDefsJson,
+          proxyNames,
+          manualGroup,
+          overrideMatchTarget,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigBuildAppAccessRulesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "build_app_access_rules_json",
+        argNames: [
+          "configJson",
+          "platformKey",
+          "effectiveRules",
+          "existingSubRulesJson",
+          "proxyGroupDefsJson",
+          "proxyNames",
+          "manualGroup",
+          "overrideMatchTarget",
+        ],
+      );
+
+  @override
+  bool crateApiConfigCanSetChainHopCountsSync({
+    required Uint64List stageCounts,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_usize_strict(stageCounts, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 67)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigCanSetChainHopCountsSyncConstMeta,
+        argValues: [stageCounts],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigCanSetChainHopCountsSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "can_set_chain_hop_counts_sync",
+        argNames: ["stageCounts"],
+      );
+
+  @override
+  PlatformInt64 crateApiNetClampAutoUpdateWakeupSecs({
+    required PlatformInt64 delaySecs,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(delaySecs, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 68)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetClampAutoUpdateWakeupSecsConstMeta,
+        argValues: [delaySecs],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetClampAutoUpdateWakeupSecsConstMeta =>
+      const TaskConstMeta(
+        debugName: "clamp_auto_update_wakeup_secs",
+        argNames: ["delaySecs"],
+      );
+
+  @override
+  String crateApiNetClassifyIpSync({required String ip}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 69)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetClassifyIpSyncConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetClassifyIpSyncConstMeta =>
+      const TaskConstMeta(debugName: "classify_ip_sync", argNames: ["ip"]);
+
+  @override
+  PlatformInt64 crateApiNetComputeAutoUpdateRetryBackoffSecs({
+    required PlatformInt64 failCount,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(failCount, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 70)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetComputeAutoUpdateRetryBackoffSecsConstMeta,
+        argValues: [failCount],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetComputeAutoUpdateRetryBackoffSecsConstMeta =>
+      const TaskConstMeta(
+        debugName: "compute_auto_update_retry_backoff_secs",
+        argNames: ["failCount"],
+      );
+
+  @override
+  Uint8List crateApiSecurityComputeConcordProofSync({
+    required String token,
+    required int role,
+    required List<int> initiatorNonce,
+    required List<int> responderNonce,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(token, serializer);
+          sse_encode_u_8(role, serializer);
+          sse_encode_list_prim_u_8_loose(initiatorNonce, serializer);
+          sse_encode_list_prim_u_8_loose(responderNonce, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 71)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSecurityComputeConcordProofSyncConstMeta,
+        argValues: [token, role, initiatorNonce, responderNonce],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityComputeConcordProofSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "compute_concord_proof_sync",
+        argNames: ["token", "role", "initiatorNonce", "responderNonce"],
+      );
+
+  @override
+  PlatformInt64 crateApiNetComputeNextAutoUpdateDelaySecs({
+    required PlatformInt64 nowSec,
+    PlatformInt64? lastSuccessSec,
+    required PlatformInt64 intervalSecs,
+    String? entryJson,
+    required bool requireSuccessTimestamp,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowSec, serializer);
+          sse_encode_opt_box_autoadd_i_64(lastSuccessSec, serializer);
+          sse_encode_i_64(intervalSecs, serializer);
+          sse_encode_opt_String(entryJson, serializer);
+          sse_encode_bool(requireSuccessTimestamp, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 72)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_64,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetComputeNextAutoUpdateDelaySecsConstMeta,
+        argValues: [
+          nowSec,
+          lastSuccessSec,
+          intervalSecs,
+          entryJson,
+          requireSuccessTimestamp,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetComputeNextAutoUpdateDelaySecsConstMeta =>
+      const TaskConstMeta(
+        debugName: "compute_next_auto_update_delay_secs",
+        argNames: [
+          "nowSec",
+          "lastSuccessSec",
+          "intervalSecs",
+          "entryJson",
+          "requireSuccessTimestamp",
+        ],
+      );
+
+  @override
+  bool crateApiSecurityConstantTimeEqualsSync({
+    required List<int> a,
+    required List<int> b,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(a, serializer);
+          sse_encode_list_prim_u_8_loose(b, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 73)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecurityConstantTimeEqualsSyncConstMeta,
+        argValues: [a, b],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityConstantTimeEqualsSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "constant_time_equals_sync",
+        argNames: ["a", "b"],
+      );
+
+  @override
+  String crateApiConfigCountOutboundOverrideTargetsJsonSync({
+    required String rawConfigJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawConfigJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 74)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigCountOutboundOverrideTargetsJsonSyncConstMeta,
+        argValues: [rawConfigJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiConfigCountOutboundOverrideTargetsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "count_outbound_override_targets_json_sync",
+        argNames: ["rawConfigJson"],
+      );
+
+  @override
+  String crateApiConfigCountProxiesByProtocolJsonSync({
+    required String rawConfigJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawConfigJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 75)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigCountProxiesByProtocolJsonSyncConstMeta,
+        argValues: [rawConfigJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigCountProxiesByProtocolJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "count_proxies_by_protocol_json_sync",
+        argNames: ["rawConfigJson"],
+      );
+
+  @override
+  int crateApiDbDbSchemaVersionSync() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 76)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_i_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDbDbSchemaVersionSyncConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbDbSchemaVersionSyncConstMeta =>
+      const TaskConstMeta(debugName: "db_schema_version_sync", argNames: []);
+
+  @override
+  String crateApiCoreProtoDecodeBinaryTrafficPairJsonSync({
+    required List<int> frame,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(frame, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 77)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiCoreProtoDecodeBinaryTrafficPairJsonSyncConstMeta,
+        argValues: [frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiCoreProtoDecodeBinaryTrafficPairJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "decode_binary_traffic_pair_json_sync",
+        argNames: ["frame"],
+      );
+
+  @override
+  Uint8List crateApiCoreProtoEncodeBinaryControlFrameSync({
+    required int flags,
+    required int reqId,
+    required List<int> payload,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_u_8(flags, serializer);
+          sse_encode_u_32(reqId, serializer);
+          sse_encode_list_prim_u_8_loose(payload, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 78)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_8_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCoreProtoEncodeBinaryControlFrameSyncConstMeta,
+        argValues: [flags, reqId, payload],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreProtoEncodeBinaryControlFrameSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "encode_binary_control_frame_sync",
+        argNames: ["flags", "reqId", "payload"],
+      );
+
+  @override
+  String crateApiConfigEscapeRegexPatternSync({required String input}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 79)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigEscapeRegexPatternSyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigEscapeRegexPatternSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "escape_regex_pattern_sync",
+        argNames: ["input"],
+      );
+
+  @override
+  BigInt crateApiConfigEstimateChainDerivedCountSync({
+    required Uint64List stageCounts,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_usize_strict(stageCounts, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 80)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_usize,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigEstimateChainDerivedCountSyncConstMeta,
+        argValues: [stageCounts],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigEstimateChainDerivedCountSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "estimate_chain_derived_count_sync",
+        argNames: ["stageCounts"],
+      );
+
+  @override
   Future<String> crateApiScriptEvaluateScript({
     required String script,
     required String config,
@@ -540,7 +3445,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 12,
+            funcId: 81,
             port: port_,
           );
         },
@@ -562,6 +3467,85 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       );
 
   @override
+  String crateApiConfigExtractProcessBasenameSync({required String path}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(path, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 82)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigExtractProcessBasenameSyncConstMeta,
+        argValues: [path],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigExtractProcessBasenameSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "extract_process_basename_sync",
+        argNames: ["path"],
+      );
+
+  @override
+  String crateApiConfigFindProxyChainConflictsJsonSync({
+    required String chainsJson,
+    required String rawConfigJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(chainsJson, serializer);
+          sse_encode_String(rawConfigJson, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 83)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigFindProxyChainConflictsJsonSyncConstMeta,
+        argValues: [chainsJson, rawConfigJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigFindProxyChainConflictsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "find_proxy_chain_conflicts_json_sync",
+        argNames: ["chainsJson", "rawConfigJson"],
+      );
+
+  @override
+  String crateApiConfigFnv1AHexSync({required String input}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(input, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 84)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigFnv1AHexSyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigFnv1AHexSyncConstMeta =>
+      const TaskConstMeta(debugName: "fnv1a_hex_sync", argNames: ["input"]);
+
+  @override
   Future<List<RustFoldRange>> crateApiEditorFoldsComputeAll({
     required RopeBridge rope,
     required BigInt tabSize,
@@ -578,7 +3562,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 13,
+            funcId: 85,
             port: port_,
           );
         },
@@ -613,7 +3597,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             serializer,
           );
           sse_encode_usize(targetOffset, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 14)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 86)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_opt_box_autoadd_usize,
@@ -630,6 +3614,57 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(
         debugName: "folds_find_matching_bracket",
         argNames: ["rope", "targetOffset"],
+      );
+
+  @override
+  String crateApiConfigFormatChainDisplayNameSync({required String rawName}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawName, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 87)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigFormatChainDisplayNameSyncConstMeta,
+        argValues: [rawName],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigFormatChainDisplayNameSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "format_chain_display_name_sync",
+        argNames: ["rawName"],
+      );
+
+  @override
+  String crateApiSecurityGenerateConcordTokenSync() {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 88)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiSecurityGenerateConcordTokenSyncConstMeta,
+        argValues: [],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityGenerateConcordTokenSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "generate_concord_token_sync",
+        argNames: [],
       );
 
   @override
@@ -650,7 +3685,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           sse_encode_usize(firstVisible, serializer);
           sse_encode_usize(lastVisible, serializer);
           sse_encode_usize(tabSize, serializer);
-          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 15)!;
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 89)!;
         },
         codec: SseCodec(
           decodeSuccessData: sse_decode_list_guide_block,
@@ -681,7 +3716,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
             pdeCallFfi(
               generalizedFrbRustBinding,
               serializer,
-              funcId: 16,
+              funcId: 90,
               port: port_,
             );
           },
@@ -710,7 +3745,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 17,
+            funcId: 91,
             port: port_,
           );
         },
@@ -729,6 +3764,977 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "init_app", argNames: []);
 
   @override
+  Uint32List crateApiSecurityIpDigestOfSync({required String ip}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 92)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_prim_u_32_strict,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecurityIpDigestOfSyncConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityIpDigestOfSyncConstMeta =>
+      const TaskConstMeta(debugName: "ip_digest_of_sync", argNames: ["ip"]);
+
+  @override
+  bool crateApiConfigIsPrivateDirectRuleSync({required String rawRule}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawRule, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 93)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigIsPrivateDirectRuleSyncConstMeta,
+        argValues: [rawRule],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigIsPrivateDirectRuleSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_private_direct_rule_sync",
+        argNames: ["rawRule"],
+      );
+
+  @override
+  bool crateApiNetIsPrivateOrReservedIpSync({required String ip}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 94)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetIsPrivateOrReservedIpSyncConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetIsPrivateOrReservedIpSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_private_or_reserved_ip_sync",
+        argNames: ["ip"],
+      );
+
+  @override
+  bool crateApiConfigIsReservedOrDerivedChainNameSync({required String name}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(name, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 95)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigIsReservedOrDerivedChainNameSyncConstMeta,
+        argValues: [name],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigIsReservedOrDerivedChainNameSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_reserved_or_derived_chain_name_sync",
+        argNames: ["name"],
+      );
+
+  @override
+  bool crateApiNetIsTunIpSync({required String ip}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(ip, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 96)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetIsTunIpSyncConstMeta,
+        argValues: [ip],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetIsTunIpSyncConstMeta =>
+      const TaskConstMeta(debugName: "is_tun_ip_sync", argNames: ["ip"]);
+
+  @override
+  bool crateApiConfigIsValidChainExpectedStatusSync({required String raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 97)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigIsValidChainExpectedStatusSyncConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigIsValidChainExpectedStatusSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_valid_chain_expected_status_sync",
+        argNames: ["raw"],
+      );
+
+  @override
+  bool crateApiConfigIsValidChainTestUrlSync({required String raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 98)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigIsValidChainTestUrlSyncConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigIsValidChainTestUrlSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_valid_chain_test_url_sync",
+        argNames: ["raw"],
+      );
+
+  @override
+  bool crateApiSecurityIsValidConcordTokenSync({required String token}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(token, serializer);
+          return pdeCallFfi(generalizedFrbRustBinding, serializer, funcId: 99)!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiSecurityIsValidConcordTokenSyncConstMeta,
+        argValues: [token],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiSecurityIsValidConcordTokenSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "is_valid_concord_token_sync",
+        argNames: ["token"],
+      );
+
+  @override
+  bool crateApiCoreProtoLooksLikeRpcResponseSync({required List<int> frame}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(frame, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 100,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_bool,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCoreProtoLooksLikeRpcResponseSyncConstMeta,
+        argValues: [frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreProtoLooksLikeRpcResponseSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "looks_like_rpc_response_sync",
+        argNames: ["frame"],
+      );
+
+  @override
+  Future<String> crateApiConfigMakeRealProfileJson({
+    required String requestJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(requestJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 101,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigMakeRealProfileJsonConstMeta,
+        argValues: [requestJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigMakeRealProfileJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "make_real_profile_json",
+        argNames: ["requestJson"],
+      );
+
+  @override
+  String crateApiConfigMd5HexSync({required String input}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(input, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 102,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigMd5HexSyncConstMeta,
+        argValues: [input],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigMd5HexSyncConstMeta =>
+      const TaskConstMeta(debugName: "md5_hex_sync", argNames: ["input"]);
+
+  @override
+  String crateApiConfigMergeExcludeFilterSync({
+    String? existing,
+    required String addition,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(existing, serializer);
+          sse_encode_String(addition, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 103,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigMergeExcludeFilterSyncConstMeta,
+        argValues: [existing, addition],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigMergeExcludeFilterSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "merge_exclude_filter_sync",
+        argNames: ["existing", "addition"],
+      );
+
+  @override
+  List<String> crateApiNetMergeNodeIpsSync({
+    required List<String> existing,
+    required List<String> incoming,
+    required BigInt maxIps,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_String(existing, serializer);
+          sse_encode_list_String(incoming, serializer);
+          sse_encode_usize(maxIps, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 104,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetMergeNodeIpsSyncConstMeta,
+        argValues: [existing, incoming, maxIps],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetMergeNodeIpsSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "merge_node_ips_sync",
+        argNames: ["existing", "incoming", "maxIps"],
+      );
+
+  @override
+  String crateApiConfigNormalizeConfigNamesJsonSync({
+    required String configJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(configJson, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 105,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigNormalizeConfigNamesJsonSyncConstMeta,
+        argValues: [configJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigNormalizeConfigNamesJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_config_names_json_sync",
+        argNames: ["configJson"],
+      );
+
+  @override
+  String crateApiNetNormalizeCountryCodeSync({
+    required String countryCode,
+    String? country,
+    String? province,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(countryCode, serializer);
+          sse_encode_opt_String(country, serializer);
+          sse_encode_opt_String(province, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 106,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNormalizeCountryCodeSyncConstMeta,
+        argValues: [countryCode, country, province],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNormalizeCountryCodeSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_country_code_sync",
+        argNames: ["countryCode", "country", "province"],
+      );
+
+  @override
+  String crateApiNetNormalizeIpInputSync({required String rawIp}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(rawIp, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 107,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNormalizeIpInputSyncConstMeta,
+        argValues: [rawIp],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNormalizeIpInputSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_ip_input_sync",
+        argNames: ["rawIp"],
+      );
+
+  @override
+  String crateApiConfigNormalizeProcessKeySync({
+    required String process,
+    required String processPath,
+    required String matchType,
+    required bool isWindows,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(process, serializer);
+          sse_encode_String(processPath, serializer);
+          sse_encode_String(matchType, serializer);
+          sse_encode_bool(isWindows, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 108,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigNormalizeProcessKeySyncConstMeta,
+        argValues: [process, processPath, matchType, isWindows],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigNormalizeProcessKeySyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_process_key_sync",
+        argNames: ["process", "processPath", "matchType", "isWindows"],
+      );
+
+  @override
+  String? crateApiNetNormalizePublicIpSync({required String raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 109,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNormalizePublicIpSyncConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNormalizePublicIpSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_public_ip_sync",
+        argNames: ["raw"],
+      );
+
+  @override
+  String? crateApiNetNormalizeRegionCodeSync({String? raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_opt_String(raw, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 110,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiNetNormalizeRegionCodeSyncConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetNormalizeRegionCodeSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "normalize_region_code_sync",
+        argNames: ["raw"],
+      );
+
+  @override
+  String crateApiConfigParseProtocolParamFieldJsonSync({
+    required String protocol,
+    required String fieldKey,
+    required String raw,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(protocol, serializer);
+          sse_encode_String(fieldKey, serializer);
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 111,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigParseProtocolParamFieldJsonSyncConstMeta,
+        argValues: [protocol, fieldKey, raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigParseProtocolParamFieldJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_protocol_param_field_json_sync",
+        argNames: ["protocol", "fieldKey", "raw"],
+      );
+
+  @override
+  String? crateApiConfigParseRawRuleFieldsJsonSync({required String raw}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(raw, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 112,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigParseRawRuleFieldsJsonSyncConstMeta,
+        argValues: [raw],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigParseRawRuleFieldsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_raw_rule_fields_json_sync",
+        argNames: ["raw"],
+      );
+
+  @override
+  String? crateApiYamlParseYamlScalarJsonSync({required String text}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(text, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 113,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiYamlParseYamlScalarJsonSyncConstMeta,
+        argValues: [text],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYamlParseYamlScalarJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_yaml_scalar_json_sync",
+        argNames: ["text"],
+      );
+
+  @override
+  String crateApiYamlParseYamlToJsonSync({required String content}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(content, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 114,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYamlParseYamlToJsonSyncConstMeta,
+        argValues: [content],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYamlParseYamlToJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "parse_yaml_to_json_sync",
+        argNames: ["content"],
+      );
+
+  @override
+  String? crateApiCoreProtoPeekRpcResponseIdSync({required List<int> frame}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(frame, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 115,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiCoreProtoPeekRpcResponseIdSyncConstMeta,
+        argValues: [frame],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiCoreProtoPeekRpcResponseIdSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "peek_rpc_response_id_sync",
+        argNames: ["frame"],
+      );
+
+  @override
+  String crateApiConfigProcessKeyForRuleMatchingSync({
+    required String process,
+    required String processPath,
+    required String matchType,
+    required bool isWindows,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(process, serializer);
+          sse_encode_String(processPath, serializer);
+          sse_encode_String(matchType, serializer);
+          sse_encode_bool(isWindows, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 116,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiConfigProcessKeyForRuleMatchingSyncConstMeta,
+        argValues: [process, processPath, matchType, isWindows],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigProcessKeyForRuleMatchingSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "process_key_for_rule_matching_sync",
+        argNames: ["process", "processPath", "matchType", "isWindows"],
+      );
+
+  @override
+  Future<String> crateApiConfigReadCustomProfileImportJson({
+    required List<int> yamlBytes,
+    required String appStateJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(yamlBytes, serializer);
+          sse_encode_String(appStateJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 117,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigReadCustomProfileImportJsonConstMeta,
+        argValues: [yamlBytes, appStateJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigReadCustomProfileImportJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_custom_profile_import_json",
+        argNames: ["yamlBytes", "appStateJson"],
+      );
+
+  @override
+  int? crateApiDbReadSqliteUserVersionBytesSync({required List<int> header}) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_list_prim_u_8_loose(header, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 118,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_box_autoadd_i_32,
+          decodeErrorData: null,
+        ),
+        constMeta: kCrateApiDbReadSqliteUserVersionBytesSyncConstMeta,
+        argValues: [header],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbReadSqliteUserVersionBytesSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "read_sqlite_user_version_bytes_sync",
+        argNames: ["header"],
+      );
+
+  @override
+  Future<String> crateApiConfigReconcileProxyChainsJson({
+    required String chainsJson,
+    required List<String> availableProxyNames,
+    required List<String> availableGroupNames,
+    String? rawConfigJson,
+    required bool allowTinyReplace,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(chainsJson, serializer);
+          sse_encode_list_String(availableProxyNames, serializer);
+          sse_encode_list_String(availableGroupNames, serializer);
+          sse_encode_opt_String(rawConfigJson, serializer);
+          sse_encode_bool(allowTinyReplace, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 119,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigReconcileProxyChainsJsonConstMeta,
+        argValues: [
+          chainsJson,
+          availableProxyNames,
+          availableGroupNames,
+          rawConfigJson,
+          allowTinyReplace,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigReconcileProxyChainsJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "reconcile_proxy_chains_json",
+        argNames: [
+          "chainsJson",
+          "availableProxyNames",
+          "availableGroupNames",
+          "rawConfigJson",
+          "allowTinyReplace",
+        ],
+      );
+
+  @override
+  String crateApiNetRecordAutoUpdateFailureJson({
+    required PlatformInt64 nowSec,
+    String? previousJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowSec, serializer);
+          sse_encode_opt_String(previousJson, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 120,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiNetRecordAutoUpdateFailureJsonConstMeta,
+        argValues: [nowSec, previousJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetRecordAutoUpdateFailureJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "record_auto_update_failure_json",
+        argNames: ["nowSec", "previousJson"],
+      );
+
+  @override
+  String crateApiNetRecordAutoUpdateSuccessJson({
+    required PlatformInt64 nowSec,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_i_64(nowSec, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 121,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiNetRecordAutoUpdateSuccessJsonConstMeta,
+        argValues: [nowSec],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiNetRecordAutoUpdateSuccessJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "record_auto_update_success_json",
+        argNames: ["nowSec"],
+      );
+
+  @override
+  List<String> crateApiConfigSelectMatchingConnectionIdsJsonSync({
+    required String connectionsJson,
+    required String targetsJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(connectionsJson, serializer);
+          sse_encode_String(targetsJson, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 122,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigSelectMatchingConnectionIdsJsonSyncConstMeta,
+        argValues: [connectionsJson, targetsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiConfigSelectMatchingConnectionIdsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "select_matching_connection_ids_json_sync",
+        argNames: ["connectionsJson", "targetsJson"],
+      );
+
+  @override
   Future<List<HotKeyFailure>> crateApiHotkeySetHotKeys({
     required List<HotKeySpec> specs,
   }) {
@@ -740,7 +4746,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 18,
+            funcId: 123,
             port: port_,
           );
         },
@@ -759,6 +4765,122 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
       const TaskConstMeta(debugName: "set_hot_keys", argNames: ["specs"]);
 
   @override
+  Future<List<String>> crateApiDbShakeOrphanFilesJson({
+    required String requestJson,
+  }) {
+    return handler.executeNormal(
+      NormalTask(
+        callFfi: (port_) {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(requestJson, serializer);
+          pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 124,
+            port: port_,
+          );
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_list_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiDbShakeOrphanFilesJsonConstMeta,
+        argValues: [requestJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiDbShakeOrphanFilesJsonConstMeta =>
+      const TaskConstMeta(
+        debugName: "shake_orphan_files_json",
+        argNames: ["requestJson"],
+      );
+
+  @override
+  String crateApiConfigValidateProtocolParamInputsJsonSync({
+    required String protocol,
+    required String rawInputsJson,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(protocol, serializer);
+          sse_encode_String(rawInputsJson, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 125,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigValidateProtocolParamInputsJsonSyncConstMeta,
+        argValues: [protocol, rawInputsJson],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta
+  get kCrateApiConfigValidateProtocolParamInputsJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "validate_protocol_param_inputs_json_sync",
+        argNames: ["protocol", "rawInputsJson"],
+      );
+
+  @override
+  String? crateApiConfigValidateProxyChainJsonSync({
+    required String chainJson,
+    required List<String> existingChainNames,
+    required List<String> rawProxyAllNames,
+    required List<String> rawGroupNames,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(chainJson, serializer);
+          sse_encode_list_String(existingChainNames, serializer);
+          sse_encode_list_String(rawProxyAllNames, serializer);
+          sse_encode_list_String(rawGroupNames, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 126,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_opt_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiConfigValidateProxyChainJsonSyncConstMeta,
+        argValues: [
+          chainJson,
+          existingChainNames,
+          rawProxyAllNames,
+          rawGroupNames,
+        ],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiConfigValidateProxyChainJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "validate_proxy_chain_json_sync",
+        argNames: [
+          "chainJson",
+          "existingChainNames",
+          "rawProxyAllNames",
+          "rawGroupNames",
+        ],
+      );
+
+  @override
   Future<List<String>> crateApiEditorWordsExtract({required RopeBridge rope}) {
     return handler.executeNormal(
       NormalTask(
@@ -771,7 +4893,7 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
           pdeCallFfi(
             generalizedFrbRustBinding,
             serializer,
-            funcId: 19,
+            funcId: 127,
             port: port_,
           );
         },
@@ -789,6 +4911,90 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   TaskConstMeta get kCrateApiEditorWordsExtractConstMeta =>
       const TaskConstMeta(debugName: "words_extract", argNames: ["rope"]);
 
+  @override
+  String crateApiYamlWriteYamlFromJsonSync({
+    required String jsonPayload,
+    required bool sanitize,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(jsonPayload, serializer);
+          sse_encode_bool(sanitize, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 128,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYamlWriteYamlFromJsonSyncConstMeta,
+        argValues: [jsonPayload, sanitize],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYamlWriteYamlFromJsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "write_yaml_from_json_sync",
+        argNames: ["jsonPayload", "sanitize"],
+      );
+
+  @override
+  String crateApiYamlWriteYamlWithMd5JsonSync({
+    required String jsonPayload,
+    required bool sanitize,
+  }) {
+    return handler.executeSync(
+      SyncTask(
+        callFfi: () {
+          final serializer = SseSerializer(generalizedFrbRustBinding);
+          sse_encode_String(jsonPayload, serializer);
+          sse_encode_bool(sanitize, serializer);
+          return pdeCallFfi(
+            generalizedFrbRustBinding,
+            serializer,
+            funcId: 129,
+          )!;
+        },
+        codec: SseCodec(
+          decodeSuccessData: sse_decode_String,
+          decodeErrorData: sse_decode_String,
+        ),
+        constMeta: kCrateApiYamlWriteYamlWithMd5JsonSyncConstMeta,
+        argValues: [jsonPayload, sanitize],
+        apiImpl: this,
+      ),
+    );
+  }
+
+  TaskConstMeta get kCrateApiYamlWriteYamlWithMd5JsonSyncConstMeta =>
+      const TaskConstMeta(
+        debugName: "write_yaml_with_md5_json_sync",
+        argNames: ["jsonPayload", "sanitize"],
+      );
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_AppDbBridge => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_AppDbBridge => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge;
+
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_ConcordResponderBridge => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_ConcordResponderBridge => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge;
+
   RustArcIncrementStrongCountFnType
   get rust_arc_increment_strong_count_RopeBridge => wire
       .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge;
@@ -797,10 +5003,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   get rust_arc_decrement_strong_count_RopeBridge => wire
       .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge;
 
+  RustArcIncrementStrongCountFnType
+  get rust_arc_increment_strong_count_SealedIpBridge => wire
+      .rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge;
+
+  RustArcDecrementStrongCountFnType
+  get rust_arc_decrement_strong_count_SealedIpBridge => wire
+      .rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge;
+
   @protected
   AnyhowException dco_decode_AnyhowException(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return AnyhowException(raw as String);
+  }
+
+  @protected
+  AppDbBridge
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ConcordResponderBridge
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalDcoDecode(
+      raw as List<dynamic>,
+    );
   }
 
   @protected
@@ -813,12 +5047,70 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SealedIpBridge
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  AppDbBridge
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ConcordResponderBridge
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalDcoDecode(
+      raw as List<dynamic>,
+    );
+  }
+
+  @protected
   RopeBridge
   dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge(
     dynamic raw,
   ) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return RopeBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  SealedIpBridge
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  AppDbBridge
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
+  ConcordResponderBridge
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalDcoDecode(
+      raw as List<dynamic>,
+    );
   }
 
   @protected
@@ -831,6 +5123,15 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SealedIpBridge
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    dynamic raw,
+  ) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalDcoDecode(raw as List<dynamic>);
+  }
+
+  @protected
   RustStreamSink<int> dco_decode_StreamSink_u_32_Sse(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     throw UnimplementedError();
@@ -840,6 +5141,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   String dco_decode_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as String;
+  }
+
+  @protected
+  bool dco_decode_bool(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as bool;
+  }
+
+  @protected
+  int dco_decode_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as int;
+  }
+
+  @protected
+  PlatformInt64 dco_decode_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dco_decode_i_64(raw);
   }
 
   @protected
@@ -900,6 +5219,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  PlatformInt64 dco_decode_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return dcoDecodeI64(raw);
+  }
+
+  @protected
   List<String> dco_decode_list_String(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return (raw as List<dynamic>).map(dco_decode_String).toList();
@@ -930,9 +5255,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint32List;
+  }
+
+  @protected
+  List<int> dco_decode_list_prim_u_8_loose(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as List<int>;
+  }
+
+  @protected
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw as Uint8List;
+  }
+
+  @protected
+  Uint64List dco_decode_list_prim_usize_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw as Uint64List;
   }
 
   @protected
@@ -942,9 +5285,33 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  String? dco_decode_opt_String(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_String(raw);
+  }
+
+  @protected
+  int? dco_decode_opt_box_autoadd_i_32(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_32(raw);
+  }
+
+  @protected
+  PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_box_autoadd_i_64(raw);
+  }
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_usize(dynamic raw) {
     // Codec=Dco (DartCObject based), see doc to use other codecs
     return raw == null ? null : dco_decode_box_autoadd_usize(raw);
+  }
+
+  @protected
+  Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw) {
+    // Codec=Dco (DartCObject based), see doc to use other codecs
+    return raw == null ? null : dco_decode_list_prim_u_8_strict(raw);
   }
 
   @protected
@@ -991,12 +5358,72 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  AppDbBridge
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ConcordResponderBridge
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   RopeBridge
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return RopeBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  SealedIpBridge
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  AppDbBridge
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ConcordResponderBridge
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1015,12 +5442,60 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  SealedIpBridge
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  AppDbBridge
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return AppDbBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  ConcordResponderBridge
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return ConcordResponderBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
   RopeBridge
   sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge(
     SseDeserializer deserializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return RopeBridgeImpl.frbInternalSseDecode(
+      sse_decode_usize(deserializer),
+      sse_decode_i_32(deserializer),
+    );
+  }
+
+  @protected
+  SealedIpBridge
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SseDeserializer deserializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return SealedIpBridgeImpl.frbInternalSseDecode(
       sse_decode_usize(deserializer),
       sse_decode_i_32(deserializer),
     );
@@ -1039,6 +5514,24 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var inner = sse_decode_list_prim_u_8_strict(deserializer);
     return utf8.decoder.convert(inner);
+  }
+
+  @protected
+  bool sse_decode_bool(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getUint8() != 0;
+  }
+
+  @protected
+  int sse_decode_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_32(deserializer));
+  }
+
+  @protected
+  PlatformInt64 sse_decode_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return (sse_decode_i_64(deserializer));
   }
 
   @protected
@@ -1090,6 +5583,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   int sse_decode_i_32(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     return deserializer.buffer.getInt32();
+  }
+
+  @protected
+  PlatformInt64 sse_decode_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    return deserializer.buffer.getPlatformInt64();
   }
 
   @protected
@@ -1157,10 +5656,31 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint32List(len_);
+  }
+
+  @protected
+  List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     var len_ = sse_decode_i_32(deserializer);
     return deserializer.buffer.getUint8List(len_);
+  }
+
+  @protected
+  Uint64List sse_decode_list_prim_usize_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    var len_ = sse_decode_i_32(deserializer);
+    return deserializer.buffer.getUint64List(len_);
   }
 
   @protected
@@ -1178,11 +5698,55 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  String? sse_decode_opt_String(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_String(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  int? sse_decode_opt_box_autoadd_i_32(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_32(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_box_autoadd_i_64(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_usize(SseDeserializer deserializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
 
     if (sse_decode_bool(deserializer)) {
       return (sse_decode_box_autoadd_usize(deserializer));
+    } else {
+      return null;
+    }
+  }
+
+  @protected
+  Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    if (sse_decode_bool(deserializer)) {
+      return (sse_decode_list_prim_u_8_strict(deserializer));
     } else {
       return null;
     }
@@ -1220,18 +5784,38 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
-  bool sse_decode_bool(SseDeserializer deserializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    return deserializer.buffer.getUint8() != 0;
-  }
-
-  @protected
   void sse_encode_AnyhowException(
     AnyhowException self,
     SseSerializer serializer,
   ) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_String(self.message, serializer);
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    AppDbBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as AppDbBridgeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    ConcordResponderBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ConcordResponderBridgeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
   }
 
   @protected
@@ -1243,6 +5827,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as RopeBridgeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SealedIpBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SealedIpBridgeImpl).frbInternalSseEncode(move: true),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    AppDbBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as AppDbBridgeImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    ConcordResponderBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ConcordResponderBridgeImpl).frbInternalSseEncode(move: false),
       serializer,
     );
   }
@@ -1262,6 +5885,45 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
 
   @protected
   void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SealedIpBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SealedIpBridgeImpl).frbInternalSseEncode(move: false),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerAppDbBridge(
+    AppDbBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as AppDbBridgeImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordResponderBridge(
+    ConcordResponderBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as ConcordResponderBridgeImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
   sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerRopeBridge(
     RopeBridge self,
     SseSerializer serializer,
@@ -1269,6 +5931,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_usize(
       (self as RopeBridgeImpl).frbInternalSseEncode(move: null),
+      serializer,
+    );
+  }
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerSealedIpBridge(
+    SealedIpBridge self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_usize(
+      (self as SealedIpBridgeImpl).frbInternalSseEncode(move: null),
       serializer,
     );
   }
@@ -1294,6 +5969,27 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_String(String self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_list_prim_u_8_strict(utf8.encoder.convert(self), serializer);
+  }
+
+  @protected
+  void sse_encode_bool(bool self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putUint8(self ? 1 : 0);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_32(int self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self, serializer);
+  }
+
+  @protected
+  void sse_encode_box_autoadd_i_64(
+    PlatformInt64 self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_64(self, serializer);
   }
 
   @protected
@@ -1342,6 +6038,12 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   void sse_encode_i_32(int self, SseSerializer serializer) {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putInt32(self);
+  }
+
+  @protected
+  void sse_encode_i_64(PlatformInt64 self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    serializer.buffer.putPlatformInt64(self);
   }
 
   @protected
@@ -1402,6 +6104,28 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint32List(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_u_8_loose(
+    List<int> self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint8List(
+      self is Uint8List ? self : Uint8List.fromList(self),
+    );
+  }
+
+  @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
     SseSerializer serializer,
@@ -1409,6 +6133,16 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     sse_encode_i_32(self.length, serializer);
     serializer.buffer.putUint8List(self);
+  }
+
+  @protected
+  void sse_encode_list_prim_usize_strict(
+    Uint64List self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    sse_encode_i_32(self.length, serializer);
+    serializer.buffer.putUint64List(self);
   }
 
   @protected
@@ -1424,6 +6158,39 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
   }
 
   @protected
+  void sse_encode_opt_String(String? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_String(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_32(int? self, SseSerializer serializer) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_32(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_box_autoadd_i_64(
+    PlatformInt64? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_box_autoadd_i_64(self, serializer);
+    }
+  }
+
+  @protected
   void sse_encode_opt_box_autoadd_usize(
     BigInt? self,
     SseSerializer serializer,
@@ -1433,6 +6200,19 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     sse_encode_bool(self != null, serializer);
     if (self != null) {
       sse_encode_box_autoadd_usize(self, serializer);
+    }
+  }
+
+  @protected
+  void sse_encode_opt_list_prim_u_8_strict(
+    Uint8List? self,
+    SseSerializer serializer,
+  ) {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+
+    sse_encode_bool(self != null, serializer);
+    if (self != null) {
+      sse_encode_list_prim_u_8_strict(self, serializer);
     }
   }
 
@@ -1468,12 +6248,278 @@ class RustLibApiImpl extends RustLibApiImplPlatform implements RustLibApi {
     // Codec=Sse (Serialization based), see doc to use other codecs
     serializer.buffer.putBigUint64(self);
   }
+}
 
-  @protected
-  void sse_encode_bool(bool self, SseSerializer serializer) {
-    // Codec=Sse (Serialization based), see doc to use other codecs
-    serializer.buffer.putUint8(self ? 1 : 0);
-  }
+@sealed
+class AppDbBridgeImpl extends RustOpaque implements AppDbBridge {
+  // Not to be used by end users
+  AppDbBridgeImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  AppDbBridgeImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_AppDbBridge,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_AppDbBridge,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_AppDbBridgePtr,
+  );
+
+  String? autoUpdateGetJson({required String entryKey}) => RustLib.instance.api
+      .crateApiDbAppDbBridgeAutoUpdateGetJson(that: this, entryKey: entryKey);
+
+  void autoUpdatePutJson({required String recordJson}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeAutoUpdatePutJson(
+        that: this,
+        recordJson: recordJson,
+      );
+
+  void autoUpdateRemove({required String entryKey}) => RustLib.instance.api
+      .crateApiDbAppDbBridgeAutoUpdateRemove(that: this, entryKey: entryKey);
+
+  Future<void> deleteCustomProxy({required PlatformInt64 id}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeDeleteCustomProxy(that: this, id: id);
+
+  Future<void> deleteProfile({required PlatformInt64 id}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeDeleteProfile(that: this, id: id);
+
+  Future<void> deleteProtocolParamOverride({required PlatformInt64 id}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeDeleteProtocolParamOverride(
+        that: this,
+        id: id,
+      );
+
+  Future<void> deleteProxyChain({required PlatformInt64 id}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeDeleteProxyChain(that: this, id: id);
+
+  Future<void> deleteProxyGroup({required PlatformInt64 id}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeDeleteProxyGroup(that: this, id: id);
+
+  Future<void> deleteRule({required PlatformInt64 ruleId}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeDeleteRule(that: this, ruleId: ruleId);
+
+  Future<void> deleteScript({required PlatformInt64 id}) => RustLib.instance.api
+      .crateApiDbAppDbBridgeDeleteScript(that: this, id: id);
+
+  Future<String> exportSnapshotJson() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeExportSnapshotJson(that: this);
+
+  void iconRecordPut({
+    required String url,
+    required PlatformInt64 nowMs,
+    required PlatformInt64 maxCapacity,
+  }) => RustLib.instance.api.crateApiDbAppDbBridgeIconRecordPut(
+    that: this,
+    url: url,
+    nowMs: nowMs,
+    maxCapacity: maxCapacity,
+  );
+
+  String? kvGet({required String key}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeKvGet(that: this, key: key);
+
+  String kvGetAllJson() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeKvGetAllJson(that: this);
+
+  void kvRemove({required String key}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeKvRemove(that: this, key: key);
+
+  void kvSet({
+    required String key,
+    required String valueJson,
+    required PlatformInt64 nowMs,
+  }) => RustLib.instance.api.crateApiDbAppDbBridgeKvSet(
+    that: this,
+    key: key,
+    valueJson: valueJson,
+    nowMs: nowMs,
+  );
+
+  Future<String> listAddedRulesJson({required PlatformInt64 profileId}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListAddedRulesJson(
+        that: this,
+        profileId: profileId,
+      );
+
+  Future<String> listClashProvidersJson() => RustLib.instance.api
+      .crateApiDbAppDbBridgeListClashProvidersJson(that: this);
+
+  Future<String> listCustomProxiesJson() => RustLib.instance.api
+      .crateApiDbAppDbBridgeListCustomProxiesJson(that: this);
+
+  Future<String> listIconSetsJson() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListIconSetsJson(that: this);
+
+  Future<String> listProfilesJson() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListProfilesJson(that: this);
+
+  Future<String> listProtocolParamOverridesJson({
+    required PlatformInt64 profileId,
+  }) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListProtocolParamOverridesJson(
+        that: this,
+        profileId: profileId,
+      );
+
+  Future<String> listProxyChainsJson({required PlatformInt64 profileId}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListProxyChainsJson(
+        that: this,
+        profileId: profileId,
+      );
+
+  Future<String> listProxyDialersJson({required PlatformInt64 profileId}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListProxyDialersJson(
+        that: this,
+        profileId: profileId,
+      );
+
+  Future<String> listProxyGroupsJson({required PlatformInt64 profileId}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListProxyGroupsJson(
+        that: this,
+        profileId: profileId,
+      );
+
+  Future<String> listRulesJson({PlatformInt64? profileId}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeListRulesJson(that: this, profileId: profileId);
+
+  Future<String> listScriptsJson() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeListScriptsJson(that: this);
+
+  int schemaVersion() =>
+      RustLib.instance.api.crateApiDbAppDbBridgeSchemaVersion(that: this);
+
+  Future<String> seenProcessesListAllJson() => RustLib.instance.api
+      .crateApiDbAppDbBridgeSeenProcessesListAllJson(that: this);
+
+  Future<void> seenProcessesUpsertBatchJson({
+    required String itemsJson,
+    required PlatformInt64 maxEntries,
+  }) => RustLib.instance.api.crateApiDbAppDbBridgeSeenProcessesUpsertBatchJson(
+    that: this,
+    itemsJson: itemsJson,
+    maxEntries: maxEntries,
+  );
+
+  Future<void> setProxyDialer({
+    required PlatformInt64 profileId,
+    required PlatformInt64 proxyId,
+    String? target,
+  }) => RustLib.instance.api.crateApiDbAppDbBridgeSetProxyDialer(
+    that: this,
+    profileId: profileId,
+    proxyId: proxyId,
+    target: target,
+  );
+
+  Future<void> setRuleDisabled({
+    required PlatformInt64 profileId,
+    required PlatformInt64 ruleId,
+    required bool disabled,
+  }) => RustLib.instance.api.crateApiDbAppDbBridgeSetRuleDisabled(
+    that: this,
+    profileId: profileId,
+    ruleId: ruleId,
+    disabled: disabled,
+  );
+
+  Future<void> upsertClashProviderJson({required String rowJson}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeUpsertClashProviderJson(
+        that: this,
+        rowJson: rowJson,
+      );
+
+  Future<void> upsertCustomProxyJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertCustomProxyJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertIconSetJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertIconSetJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertProfileJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertProfileJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertProtocolParamOverrideJson({required String rowJson}) =>
+      RustLib.instance.api.crateApiDbAppDbBridgeUpsertProtocolParamOverrideJson(
+        that: this,
+        rowJson: rowJson,
+      );
+
+  Future<void> upsertProxyChainJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertProxyChainJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertProxyGroupJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertProxyGroupJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertRuleJson({required String rowJson}) => RustLib.instance.api
+      .crateApiDbAppDbBridgeUpsertRuleJson(that: this, rowJson: rowJson);
+
+  Future<void> upsertScriptJson({required String rowJson}) => RustLib
+      .instance
+      .api
+      .crateApiDbAppDbBridgeUpsertScriptJson(that: this, rowJson: rowJson);
+}
+
+@sealed
+class ConcordResponderBridgeImpl extends RustOpaque
+    implements ConcordResponderBridge {
+  // Not to be used by end users
+  ConcordResponderBridgeImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  ConcordResponderBridgeImpl.frbInternalSseDecode(
+    BigInt ptr,
+    int externalSizeOnNative,
+  ) : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount: RustLib
+        .instance
+        .api
+        .rust_arc_increment_strong_count_ConcordResponderBridge,
+    rustArcDecrementStrongCount: RustLib
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_ConcordResponderBridge,
+    rustArcDecrementStrongCountPtr: RustLib
+        .instance
+        .api
+        .rust_arc_decrement_strong_count_ConcordResponderBridgePtr,
+  );
+
+  Uint8List? handleFrame({required List<int> frame}) =>
+      RustLib.instance.api.crateApiSecurityConcordResponderBridgeHandleFrame(
+        that: this,
+        frame: frame,
+      );
+
+  bool isComplete() => RustLib.instance.api
+      .crateApiSecurityConcordResponderBridgeIsComplete(that: this);
 }
 
 @sealed
@@ -1536,4 +6582,33 @@ class RopeBridgeImpl extends RustOpaque implements RopeBridge {
       .instance
       .api
       .crateApiEditorRopeBridgeSlice(that: this, start: start, end: end);
+}
+
+@sealed
+class SealedIpBridgeImpl extends RustOpaque implements SealedIpBridge {
+  // Not to be used by end users
+  SealedIpBridgeImpl.frbInternalDcoDecode(List<dynamic> wire)
+    : super.frbInternalDcoDecode(wire, _kStaticData);
+
+  // Not to be used by end users
+  SealedIpBridgeImpl.frbInternalSseDecode(BigInt ptr, int externalSizeOnNative)
+    : super.frbInternalSseDecode(ptr, externalSizeOnNative, _kStaticData);
+
+  static final _kStaticData = RustArcStaticData(
+    rustArcIncrementStrongCount:
+        RustLib.instance.api.rust_arc_increment_strong_count_SealedIpBridge,
+    rustArcDecrementStrongCount:
+        RustLib.instance.api.rust_arc_decrement_strong_count_SealedIpBridge,
+    rustArcDecrementStrongCountPtr:
+        RustLib.instance.api.rust_arc_decrement_strong_count_SealedIpBridgePtr,
+  );
+
+  Uint32List ipDigest() =>
+      RustLib.instance.api.crateApiSecuritySealedIpBridgeIpDigest(that: this);
+
+  String? openJson() =>
+      RustLib.instance.api.crateApiSecuritySealedIpBridgeOpenJson(that: this);
+
+  bool sameIpAs({required String ip}) => RustLib.instance.api
+      .crateApiSecuritySealedIpBridgeSameIpAs(that: this, ip: ip);
 }

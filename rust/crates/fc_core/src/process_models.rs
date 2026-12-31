@@ -31,7 +31,9 @@ pub fn peek_rpc_response_id(frame: &[u8]) -> Option<String> {
     let end_limit = frame.len().min(start + MAX_PEEKED_ID_LENGTH);
     for (i, &byte) in frame.iter().enumerate().take(end_limit).skip(start) {
         if byte == b'"' {
-            return std::str::from_utf8(&frame[start..i]).ok().map(str::to_string);
+            return std::str::from_utf8(&frame[start..i])
+                .ok()
+                .map(str::to_string);
         }
         if byte == b'\\' || !(0x20..=0x7e).contains(&byte) {
             return None;
@@ -161,7 +163,12 @@ mod tests {
         );
         assert_eq!(peek_rpc_response_id(br#"{"id":"a\nb"}"#), None);
 
-        let mut bin = vec![BIN_FRAME_MAGIC, BIN_FRAME_VERSION, BIN_KIND_RESPONSE_JSON, 0];
+        let mut bin = vec![
+            BIN_FRAME_MAGIC,
+            BIN_FRAME_VERSION,
+            BIN_KIND_RESPONSE_JSON,
+            0,
+        ];
         bin.extend_from_slice(&99u32.to_le_bytes());
         assert!(looks_like_rpc_response(&bin));
         assert_eq!(peek_rpc_response_id(&bin).as_deref(), Some("99"));

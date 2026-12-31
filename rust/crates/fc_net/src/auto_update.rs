@@ -17,7 +17,9 @@ pub struct AutoUpdateEntry {
 
 impl AutoUpdateEntry {
     pub fn is_empty(&self) -> bool {
-        self.last_checked_at_sec.is_none() && self.next_retry_at_sec.is_none() && self.fail_count <= 0
+        self.last_checked_at_sec.is_none()
+            && self.next_retry_at_sec.is_none()
+            && self.fail_count <= 0
     }
 }
 
@@ -91,7 +93,9 @@ pub fn record_auto_update_failure(
     now_sec: i64,
     previous: Option<&AutoUpdateEntry>,
 ) -> AutoUpdateEntry {
-    let next_fail_count = previous.map_or(0, |p| p.fail_count.max(0)).saturating_add(1);
+    let next_fail_count = previous
+        .map_or(0, |p| p.fail_count.max(0))
+        .saturating_add(1);
     let retry_at = now_sec.saturating_add(compute_auto_update_retry_backoff_secs(next_fail_count));
     AutoUpdateEntry {
         last_checked_at_sec: previous.and_then(|p| p.last_checked_at_sec),

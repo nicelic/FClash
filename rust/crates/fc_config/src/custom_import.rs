@@ -363,7 +363,10 @@ fn import_providers(
         if key.trim().is_empty() {
             continue;
         }
-        let ty = provider.get("type").map(value_as_string).unwrap_or_default();
+        let ty = provider
+            .get("type")
+            .map(value_as_string)
+            .unwrap_or_default();
         let url = if ty == "http" {
             provider
                 .get("url")
@@ -400,7 +403,9 @@ fn import_providers(
                 taken.insert(next_label.clone());
                 if !url.is_empty() {
                     by_source.insert(src_key, next_label.clone());
-                    by_url.entry(url.clone()).or_insert_with(|| next_label.clone());
+                    by_url
+                        .entry(url.clone())
+                        .or_insert_with(|| next_label.clone());
                 }
                 let content = if ty == "inline" {
                     match provider.get("payload").and_then(Value::as_array) {
@@ -601,7 +606,8 @@ pub fn read_custom_profile_import(
     for def in &app.proxies {
         let name = map_name(def);
         if !name.is_empty() {
-            held.entry(comparable_key(def)).or_insert_with(|| name.clone());
+            held.entry(comparable_key(def))
+                .or_insert_with(|| name.clone());
             if let Some(id) = identity_key(def) {
                 identities.insert(id);
             }
@@ -712,7 +718,10 @@ pub fn read_custom_profile_import(
         if let Some(up) = group.get("use-position").and_then(Value::as_object) {
             let mut mapped_up = Map::new();
             for (k, v) in up {
-                let target_k = proxy_prov_names.get(k).cloned().unwrap_or_else(|| k.clone());
+                let target_k = proxy_prov_names
+                    .get(k)
+                    .cloned()
+                    .unwrap_or_else(|| k.clone());
                 if let Ok(pos) = value_as_string(v).parse::<i64>() {
                     mapped_up.insert(target_k, Value::from(pos));
                 }
@@ -734,7 +743,12 @@ pub fn read_custom_profile_import(
     if let Some(raw_rules) = root.get("rules").and_then(Value::as_array) {
         for item in raw_rules {
             let raw = value_as_string(item);
-            let ty = raw.split(',').next().unwrap_or("").trim().to_ascii_uppercase();
+            let ty = raw
+                .split(',')
+                .next()
+                .unwrap_or("")
+                .trim()
+                .to_ascii_uppercase();
             if !RULE_ACTIONS.contains(&ty.as_str()) {
                 return Err(CustomImportError {
                     issue: CustomImportIssue::RuleType,
@@ -780,10 +794,8 @@ pub fn read_custom_profile_import(
         .map(|m| filter_known_keys(m, TUN_OVERRIDE_KEYS, false))
         .unwrap_or_default();
 
-    let renamed_names: HashMap<String, String> = names
-        .into_iter()
-        .filter(|(k, v)| k != v)
-        .collect();
+    let renamed_names: HashMap<String, String> =
+        names.into_iter().filter(|(k, v)| k != v).collect();
     let renamed_rule_sets: HashMap<String, String> = rule_prov_names
         .into_iter()
         .filter(|(k, v)| k != v)

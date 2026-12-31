@@ -759,9 +759,7 @@ pub fn build_protocol_override_exprs(overrides: &[ProtocolParamOverride]) -> Vec
                     exprs.push(format!(
                         "(select({m} and has(\"{speed_snake}\")) | .[\"{speed_snake}\"]) = {mbps}"
                     ));
-                    exprs.push(format!(
-                        "(select({m}) | .[\"{speed_key}\"]) = {mbps}"
-                    ));
+                    exprs.push(format!("(select({m}) | .[\"{speed_key}\"]) = {mbps}"));
                 }
             }
         }
@@ -887,8 +885,8 @@ pub fn apply_node_overrides_to_providers_map(
             continue;
         };
         let mut next_provider = provider_obj.clone();
-        let override_key = find_protocol_map_key_normalized(&next_provider, "override")
-            .map(str::to_string);
+        let override_key =
+            find_protocol_map_key_normalized(&next_provider, "override").map(str::to_string);
         let mut next_override = override_key
             .as_deref()
             .and_then(|k| next_provider.get(k))
@@ -1065,8 +1063,11 @@ fn apply_node_overrides_to_proxy_list(
             continue;
         }
         matched += 1;
-        let (applied, did_change) =
-            apply_desired_to_map(obj, &scalar_desired, if apply_smux { smux_map } else { None });
+        let (applied, did_change) = apply_desired_to_map(
+            obj,
+            &scalar_desired,
+            if apply_smux { smux_map } else { None },
+        );
         if did_change {
             modified += 1;
         }
@@ -1341,7 +1342,9 @@ pub fn has_hysteria_single_stream_window(rule: &ProtocolParamOverride) -> bool {
     };
     let conn = parse_protocol_param_field(
         conn_spec,
-        rule.values.get("recv-window-conn").map_or("", String::as_str),
+        rule.values
+            .get("recv-window-conn")
+            .map_or("", String::as_str),
     );
     let total = parse_protocol_param_field(
         total_spec,
@@ -1366,7 +1369,10 @@ mod tests {
 
         let win = &HYSTERIA2_FIELDS[2];
         let w = parse_protocol_param_field(win, "0.01");
-        assert_eq!(w.error, Some(ProtocolParamInputError::TooSmallRoundedToZero));
+        assert_eq!(
+            w.error,
+            Some(ProtocolParamInputError::TooSmallRoundedToZero)
+        );
 
         let ov = validate_protocol_param_inputs(
             ProtocolParamType::Hysteria2,

@@ -2,8 +2,8 @@ use fc_config::{
     app_access_control::{
         build_app_access_control_rules, extract_process_basename, is_private_direct_rule,
         normalize_process_key, process_key_for_rule_matching, select_matching_connection_ids,
-        AppAccessBuildRequest, AppAccessControlConfig, AppAccessMatchType, ConnectionProcessRef,
-        AppAccessCloseTarget,
+        AppAccessBuildRequest, AppAccessCloseTarget, AppAccessControlConfig, AppAccessMatchType,
+        ConnectionProcessRef,
     },
     common::{escape_regex_pattern, fnv1a_hex, merge_exclude_filter},
     custom_import::{read_custom_profile_import, CustomImportAppState},
@@ -12,9 +12,9 @@ use fc_config::{
     profile_pipeline::{make_real_profile, MakeRealProfileRequest},
     protocol_param_override::{
         apply_node_overrides_to_config, build_all_node_override_exprs,
-        count_outbound_override_targets,
-        count_proxies_by_protocol, fields_for_protocol, parse_protocol_param_field,
-        validate_protocol_param_inputs, OutboundOverride, ProtocolParamOverride, ProtocolParamType,
+        count_outbound_override_targets, count_proxies_by_protocol, fields_for_protocol,
+        parse_protocol_param_field, validate_protocol_param_inputs, OutboundOverride,
+        ProtocolParamOverride, ProtocolParamType,
     },
     proxy_chain::{
         apply_proxy_chains_with_metadata, can_set_proxy_chain_hop_counts,
@@ -163,7 +163,9 @@ pub fn validate_proxy_chain_json_sync(
     let proxies: HashSet<String> = raw_proxy_all_names.into_iter().collect();
     let groups: HashSet<String> = raw_group_names.into_iter().collect();
     match validate_proxy_chain_fields(&chain, &existing, &proxies, &groups) {
-        Some(err) => serde_json::to_string(&err).map(Some).map_err(|e| e.to_string()),
+        Some(err) => serde_json::to_string(&err)
+            .map(Some)
+            .map_err(|e| e.to_string()),
         None => Ok(None),
     }
 }

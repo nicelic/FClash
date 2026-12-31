@@ -376,17 +376,26 @@ pub fn make_real_profile(req: &MakeRealProfileRequest) -> MakeRealProfileResult 
         root.remove("interface-name");
     }
     root.insert("external-ui-url".to_string(), Value::String(String::new()));
-    root.insert("tcp-concurrent".to_string(), Value::Bool(req.tcp_concurrent));
+    root.insert(
+        "tcp-concurrent".to_string(),
+        Value::Bool(req.tcp_concurrent),
+    );
     root.insert("unified-delay".to_string(), Value::Bool(req.unified_delay));
     if let Some(ipv6) = req.ipv6 {
         root.insert("ipv6".to_string(), Value::Bool(ipv6));
     }
-    root.insert("log-level".to_string(), Value::String(req.log_level.clone()));
+    root.insert(
+        "log-level".to_string(),
+        Value::String(req.log_level.clone()),
+    );
     root.insert(
         "keep-alive-interval".to_string(),
         Value::from(req.keep_alive_interval),
     );
-    root.insert("keep-alive-idle".to_string(), Value::from(req.keep_alive_idle));
+    root.insert(
+        "keep-alive-idle".to_string(),
+        Value::from(req.keep_alive_idle),
+    );
     root.insert(
         "disable-keep-alive".to_string(),
         Value::Bool(req.disable_keep_alive),
@@ -488,7 +497,10 @@ pub fn make_real_profile(req: &MakeRealProfileRequest) -> MakeRealProfileResult 
     inject_unconfined_providers(&mut root, "rule-providers", &req.injected_rule_providers);
 
     root.insert("geox-url".to_string(), req.geo_x_url.clone());
-    root.insert("global-ua".to_string(), Value::String(req.global_ua.clone()));
+    root.insert(
+        "global-ua".to_string(),
+        Value::String(req.global_ua.clone()),
+    );
 
     let hosts_entry = root
         .entry("hosts".to_string())
@@ -629,17 +641,17 @@ pub fn make_real_profile(req: &MakeRealProfileRequest) -> MakeRealProfileResult 
     let overridden = if req.protocol_overrides.is_empty() && !req.outbound_override.is_active() {
         normalized
     } else {
-        apply_node_overrides_to_config(
-            &normalized,
-            &req.protocol_overrides,
-            &req.outbound_override,
-        )
-        .config
+        apply_node_overrides_to_config(&normalized, &req.protocol_overrides, &req.outbound_override)
+            .config
     };
     let chain_res = apply_proxy_chains_with_metadata(&overridden, &req.proxy_chains);
     let mut next_config = chain_res.config;
     if let Some(obj) = next_config.as_object_mut() {
-        apply_test_url_override(obj, &req.test_url_override, &chain_res.generated_group_names);
+        apply_test_url_override(
+            obj,
+            &req.test_url_override,
+            &chain_res.generated_group_names,
+        );
     }
 
     let effective_rules: Vec<String> = next_config
@@ -686,11 +698,13 @@ pub fn make_real_profile(req: &MakeRealProfileRequest) -> MakeRealProfileResult 
     }
 
     let direct_res = apply_direct_ip_version(next_config, req.direct_ip_version);
-    let direct_outbound = direct_res.outbound_name.map(|name| ActiveDirectOutboundSnapshot {
-        profile_id: req.profile_id,
-        outbound_name: name,
-        rewritten_groups: direct_res.rewritten_groups,
-    });
+    let direct_outbound = direct_res
+        .outbound_name
+        .map(|name| ActiveDirectOutboundSnapshot {
+            profile_id: req.profile_id,
+            outbound_name: name,
+            rewritten_groups: direct_res.rewritten_groups,
+        });
     let mut final_config = direct_res.config;
     sanitize_profile_config(&mut final_config);
     let yaml = write_yaml(&final_config);
@@ -755,7 +769,9 @@ mod tests {
         assert!(res.yaml.contains("DIRECT-V4"));
         assert_eq!(res.md5.len(), 32);
         assert_eq!(
-            res.direct_outbound.as_ref().map(|d| d.outbound_name.as_str()),
+            res.direct_outbound
+                .as_ref()
+                .map(|d| d.outbound_name.as_str()),
             Some("DIRECT-V4")
         );
     }

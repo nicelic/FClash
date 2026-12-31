@@ -225,7 +225,9 @@ pub fn is_valid_proxy_chain_test_url(raw: &str) -> bool {
         return false;
     }
     if let Some(after_open) = host_port.strip_prefix('[') {
-        after_open.split_once(']').is_some_and(|(h, _)| !h.is_empty())
+        after_open
+            .split_once(']')
+            .is_some_and(|(h, _)| !h.is_empty())
     } else {
         host_port
             .split(':')
@@ -982,10 +984,8 @@ pub fn reconcile_proxy_chains(
         .filter(|n| !n.is_empty() && !is_reserved_or_derived_proxy_chain_name(n))
         .map(str::to_string)
         .collect();
-    let available_entry_names: HashSet<String> = trimmed_available
-        .union(&trimmed_groups)
-        .cloned()
-        .collect();
+    let available_entry_names: HashSet<String> =
+        trimmed_available.union(&trimmed_groups).cloned().collect();
     if chains.is_empty() || trimmed_available.is_empty() {
         return ProxyChainReconcileResult {
             kept_chains: chains.to_vec(),
@@ -1048,8 +1048,7 @@ pub fn reconcile_proxy_chains(
         for (i, stage) in chain.extra_relay_hops.iter().enumerate() {
             if let Some(valid_stage) = valid_extra_hops.get(i) {
                 for n in stage {
-                    if !valid_stage.iter().any(|v| v == n.trim())
-                        && seen_removed.insert(n.clone())
+                    if !valid_stage.iter().any(|v| v == n.trim()) && seen_removed.insert(n.clone())
                     {
                         removed_nodes.push(n.clone());
                     }
@@ -1172,16 +1171,15 @@ fn build_chain_derived_proxies(
     duplicate_proxies: &HashSet<String>,
     taken_global_names: &HashSet<String>,
 ) -> BuiltDerivedProxies {
-    let empty_with = |reason: Option<ProxyChainConflictReason>, detail: Option<String>| {
-        BuiltDerivedProxies {
+    let empty_with =
+        |reason: Option<ProxyChainConflictReason>, detail: Option<String>| BuiltDerivedProxies {
             proxies: Vec::new(),
             exposed_derived_names: Vec::new(),
             all_derived_names: HashSet::new(),
             entry_relay_groups: Vec::new(),
             error_reason: reason,
             error_detail: detail,
-        }
-    };
+        };
 
     let all_entry_names: HashSet<String> = available_proxy_names
         .union(available_entry_group_names)
@@ -1294,10 +1292,8 @@ fn build_chain_derived_proxies(
                         };
                         let mut inter_map = hop_map.clone();
                         inter_map.insert("name".to_string(), Value::String(name.clone()));
-                        inter_map.insert(
-                            "dialer-proxy".to_string(),
-                            Value::String(prev_name.clone()),
-                        );
+                        inter_map
+                            .insert("dialer-proxy".to_string(), Value::String(prev_name.clone()));
                         intermediate_key_to_name.insert(prefix_key, name.clone());
                         chain_proxies.push(Value::Object(inter_map));
                         all_derived_names.insert(name.clone());
@@ -1616,9 +1612,8 @@ pub fn clean_removed_proxy_chains_from_profile(
         .iter()
         .map(|id| format!("{PROXY_CHAIN_DERIVED_PREFIX}{id}_"))
         .collect();
-    let is_removed = |v: &str| {
-        removed_names.contains(v) || prefixes.iter().any(|p| v.starts_with(p.as_str()))
-    };
+    let is_removed =
+        |v: &str| removed_names.contains(v) || prefixes.iter().any(|p| v.starts_with(p.as_str()));
     ProfileChainSelectionState {
         selected_map: state
             .selected_map
@@ -1632,10 +1627,7 @@ pub fn clean_removed_proxy_chains_from_profile(
             .filter(|n| !is_removed(n))
             .cloned()
             .collect(),
-        current_group_name: state
-            .current_group_name
-            .clone()
-            .filter(|n| !is_removed(n)),
+        current_group_name: state.current_group_name.clone().filter(|n| !is_removed(n)),
         match_target: state.match_target.clone().filter(|n| !is_removed(n)),
         proxy_fallback_group: state
             .proxy_fallback_group
@@ -1794,7 +1786,9 @@ mod tests {
         assert!(is_valid_proxy_chain_expected_status("200,204/301-302"));
         assert!(!is_valid_proxy_chain_expected_status("99-200"));
         assert!(!is_valid_proxy_chain_expected_status("200-199"));
-        assert!(is_valid_proxy_chain_test_url("https://1.1.1.1/generate_204"));
+        assert!(is_valid_proxy_chain_test_url(
+            "https://1.1.1.1/generate_204"
+        ));
         assert!(!is_valid_proxy_chain_test_url("ftp://example.com"));
     }
 }
