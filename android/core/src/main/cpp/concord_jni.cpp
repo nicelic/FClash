@@ -10,6 +10,7 @@
 #include <atomic>
 #include <mutex>
 #include <string>
+#include <vector>
 
 #define LOG_TAG "ConcordJni"
 #define LOGE(...) __android_log_print(ANDROID_LOG_ERROR, LOG_TAG, __VA_ARGS__)
@@ -57,6 +58,8 @@ FnConcordClose fn_close = nullptr;
 std::atomic<uint64_t> g_internal_session{0};
 std::atomic<uint64_t> g_traffic_sub{0};
 std::atomic<uint64_t> g_engine_state_sub{0};
+std::atomic<uint64_t> g_traffic_req_id{0};
+std::atomic<uint64_t> g_engine_state_req_id{0};
 std::atomic<uint64_t> g_last_tun_start_id{0};
 std::atomic<uint64_t> g_next_rpc_id{1000};
 std::atomic<bool> g_started{false};
@@ -91,12 +94,80 @@ void on_rust_thread_start(void*) {
     ensure_jni_env();
 }
 
+// ART CheckJNI aborts NewStringUTF on 4-byte UTF-8 or malformed sequences.
+jstring new_java_string_utf8(JNIEnv* env, const std::string& utf8) {
+    std::vector<jchar> utf16;
+    utf16.reserve(utf8.size());
+    size_t i = 0;
+    const size_t n = utf8.size();
+    while (i < n) {
+        const uint8_t b0 = static_cast<uint8_t>(utf8[i]);
+        if (b0 < 0x80) {
+            utf16.push_back(static_cast<jchar>(b0));
+            i += 1;
+        } else if (b0 >= 0xC2 && b0 <= 0xDF && i + 1 < n) {
+            const uint8_t b1 = static_cast<uint8_t>(utf8[i + 1]);
+            if ((b1 & 0xC0) == 0x80) {
+                const uint32_t cp = ((b0 & 0x1FU) << 6) | (b1 & 0x3FU);
+                utf16.push_back(static_cast<jchar>(cp));
+                i += 2;
+            } else {
+                utf16.push_back(0xFFFD);
+                i += 1;
+            }
+        } else if (b0 >= 0xE0 && b0 <= 0xEF && i + 2 < n) {
+            const uint8_t b1 = static_cast<uint8_t>(utf8[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(utf8[i + 2]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80) {
+                const uint32_t cp =
+                    ((b0 & 0x0FU) << 12) | ((b1 & 0x3FU) << 6) | (b2 & 0x3FU);
+                if (cp >= 0x800 && !(cp >= 0xD800 && cp <= 0xDFFF)) {
+                    utf16.push_back(static_cast<jchar>(cp));
+                    i += 3;
+                } else {
+                    utf16.push_back(0xFFFD);
+                    i += 1;
+                }
+            } else {
+                utf16.push_back(0xFFFD);
+                i += 1;
+            }
+        } else if (b0 >= 0xF0 && b0 <= 0xF4 && i + 3 < n) {
+            const uint8_t b1 = static_cast<uint8_t>(utf8[i + 1]);
+            const uint8_t b2 = static_cast<uint8_t>(utf8[i + 2]);
+            const uint8_t b3 = static_cast<uint8_t>(utf8[i + 3]);
+            if ((b1 & 0xC0) == 0x80 && (b2 & 0xC0) == 0x80 && (b3 & 0xC0) == 0x80) {
+                uint32_t cp = ((b0 & 0x07U) << 18) | ((b1 & 0x3FU) << 12) |
+                              ((b2 & 0x3FU) << 6) | (b3 & 0x3FU);
+                if (cp >= 0x10000 && cp <= 0x10FFFF) {
+                    cp -= 0x10000;
+                    utf16.push_back(static_cast<jchar>(0xD800U + (cp >> 10)));
+                    utf16.push_back(static_cast<jchar>(0xDC00U + (cp & 0x3FFU)));
+                    i += 4;
+                } else {
+                    utf16.push_back(0xFFFD);
+                    i += 1;
+                }
+            } else {
+                utf16.push_back(0xFFFD);
+                i += 1;
+            }
+        } else {
+            utf16.push_back(0xFFFD);
+            i += 1;
+        }
+    }
+    static const jchar kEmpty = 0;
+    return env->NewString(
+        utf16.empty() ? &kEmpty : utf16.data(), static_cast<jsize>(utf16.size()));
+}
+
 void notify_tun_fault(const std::string& message) {
     JNIEnv* env = ensure_jni_env();
     if (env == nullptr || g_class == nullptr || g_on_tun_fault == nullptr) {
         return;
     }
-    jstring jmsg = env->NewStringUTF(message.c_str());
+    jstring jmsg = new_java_string_utf8(env, message);
     if (jmsg == nullptr) {
         if (env->ExceptionCheck()) env->ExceptionClear();
         return;
@@ -187,15 +258,6 @@ bool extract_int64_at(const std::string& json, size_t pos, int64_t* out) {
     return true;
 }
 
-bool extract_int64_field(const std::string& json, const char* key, int64_t* out) {
-    std::string needle = std::string("\"") + key + "\":";
-    size_t pos = json.find(needle);
-    if (pos == std::string::npos) {
-        return false;
-    }
-    return extract_int64_at(json, pos + needle.size(), out);
-}
-
 bool extract_last_int64_field(const std::string& json, const char* key, int64_t* out) {
     std::string needle = std::string("\"") + key + "\":";
     size_t pos = json.rfind(needle);
@@ -241,58 +303,356 @@ void emit_traffic_totals(const std::string& msg) {
     }
 }
 
-size_t find_json_delim_end(
-    const std::string& json, size_t start_pos, size_t limit, char open_ch, char close_ch) {
-    bool in_string = false;
-    bool escaped = false;
-    int depth = 0;
-    for (size_t i = start_pos; i < limit; ++i) {
-        char ch = json[i];
-        if (in_string) {
-            if (escaped) {
-                escaped = false;
-            } else if (ch == '\\') {
-                escaped = true;
-            } else if (ch == '"') {
-                in_string = false;
-            }
-        } else if (ch == '"') {
-            in_string = true;
-        } else if (ch == open_ch) {
-            depth++;
-        } else if (ch == close_ch) {
-            if (depth == 0) {
-                return i;
-            }
-            depth--;
+size_t skip_ws(const std::string& json, size_t pos, size_t end) {
+    while (pos < end) {
+        char ch = json[pos];
+        if (ch != ' ' && ch != '\t' && ch != '\r' && ch != '\n') {
+            break;
         }
+        pos++;
     }
-    return limit;
+    return pos;
 }
 
-std::string extract_message_from(const std::string& json, size_t start_pos, size_t end_pos) {
-    const std::string needle = "\"message\":\"";
-    size_t pos = json.find(needle, start_pos);
-    if (pos == std::string::npos || pos >= end_pos) {
-        return "";
+void append_utf8(std::string& out, uint32_t cp) {
+    if (cp < 0x80U) {
+        out.push_back(static_cast<char>(cp));
+    } else if (cp < 0x800U) {
+        out.push_back(static_cast<char>(0xC0U | (cp >> 6)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
+    } else if (cp < 0x10000U) {
+        out.push_back(static_cast<char>(0xE0U | (cp >> 12)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
+    } else if (cp <= 0x10FFFFU) {
+        out.push_back(static_cast<char>(0xF0U | (cp >> 18)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 12) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | ((cp >> 6) & 0x3FU)));
+        out.push_back(static_cast<char>(0x80U | (cp & 0x3FU)));
     }
-    pos += needle.size();
-    std::string out;
-    bool escaped = false;
-    for (size_t i = pos; i < end_pos; ++i) {
-        char ch = json[i];
-        if (escaped) {
-            out.push_back(ch);
-            escaped = false;
-        } else if (ch == '\\') {
-            escaped = true;
-        } else if (ch == '"') {
-            break;
+}
+
+bool parse_hex4(const std::string& json, size_t pos, size_t end, uint16_t* out) {
+    if (pos + 4 > end) {
+        return false;
+    }
+    uint16_t value = 0;
+    for (size_t i = 0; i < 4; ++i) {
+        char ch = json[pos + i];
+        uint16_t digit = 0;
+        if (ch >= '0' && ch <= '9') {
+            digit = static_cast<uint16_t>(ch - '0');
+        } else if (ch >= 'a' && ch <= 'f') {
+            digit = static_cast<uint16_t>(ch - 'a' + 10);
+        } else if (ch >= 'A' && ch <= 'F') {
+            digit = static_cast<uint16_t>(ch - 'A' + 10);
         } else {
-            out.push_back(ch);
+            return false;
+        }
+        value = static_cast<uint16_t>((value << 4) | digit);
+    }
+    *out = value;
+    return true;
+}
+
+bool decode_json_string(
+    const std::string& json, size_t pos, size_t end, std::string* out, size_t* next_pos) {
+    if (pos >= end || json[pos] != '"') {
+        return false;
+    }
+    pos++;
+    if (out != nullptr) {
+        out->clear();
+    }
+    while (pos < end) {
+        char ch = json[pos++];
+        if (ch == '"') {
+            *next_pos = pos;
+            return true;
+        }
+        if (ch == '\\') {
+            if (pos >= end) {
+                return false;
+            }
+            char esc = json[pos++];
+            switch (esc) {
+                case '"':
+                case '\\':
+                case '/':
+                    if (out != nullptr) out->push_back(esc);
+                    break;
+                case 'b':
+                    if (out != nullptr) out->push_back('\b');
+                    break;
+                case 'f':
+                    if (out != nullptr) out->push_back('\f');
+                    break;
+                case 'n':
+                    if (out != nullptr) out->push_back('\n');
+                    break;
+                case 'r':
+                    if (out != nullptr) out->push_back('\r');
+                    break;
+                case 't':
+                    if (out != nullptr) out->push_back('\t');
+                    break;
+                case 'u': {
+                    uint16_t hi = 0;
+                    if (!parse_hex4(json, pos, end, &hi)) {
+                        return false;
+                    }
+                    pos += 4;
+                    uint32_t cp = hi;
+                    if (hi >= 0xD800U && hi <= 0xDBFFU) {
+                        uint16_t lo = 0;
+                        if (pos + 6 <= end && json[pos] == '\\' && json[pos + 1] == 'u' &&
+                            parse_hex4(json, pos + 2, end, &lo) &&
+                            lo >= 0xDC00U && lo <= 0xDFFFU) {
+                            pos += 6;
+                            cp = 0x10000U +
+                                 ((static_cast<uint32_t>(hi - 0xD800U) << 10) |
+                                  static_cast<uint32_t>(lo - 0xDC00U));
+                        } else {
+                            cp = 0xFFFDU;
+                        }
+                    } else if (hi >= 0xDC00U && hi <= 0xDFFFU) {
+                        cp = 0xFFFDU;
+                    }
+                    if (out != nullptr) {
+                        append_utf8(*out, cp);
+                    }
+                    break;
+                }
+                default:
+                    return false;
+            }
+        } else if (out != nullptr) {
+            out->push_back(ch);
         }
     }
-    return out;
+    return false;
+}
+
+bool skip_json_value(const std::string& json, size_t pos, size_t end, size_t* next_pos) {
+    pos = skip_ws(json, pos, end);
+    if (pos >= end) {
+        return false;
+    }
+    char ch = json[pos];
+    if (ch == '"') {
+        return decode_json_string(json, pos, end, nullptr, next_pos);
+    }
+    if (ch == '{' || ch == '[') {
+        int depth = 1;
+        pos++;
+        while (pos < end && depth > 0) {
+            char cur = json[pos];
+            if (cur == '"') {
+                if (!decode_json_string(json, pos, end, nullptr, &pos)) {
+                    return false;
+                }
+            } else if (cur == '{' || cur == '[') {
+                depth++;
+                pos++;
+            } else if (cur == '}' || cur == ']') {
+                depth--;
+                pos++;
+            } else {
+                pos++;
+            }
+        }
+        if (depth != 0) {
+            return false;
+        }
+        *next_pos = pos;
+        return true;
+    }
+    size_t start = pos;
+    while (pos < end) {
+        char cur = json[pos];
+        if (cur == ' ' || cur == '\t' || cur == '\r' || cur == '\n' ||
+            cur == ',' || cur == '}' || cur == ']') {
+            break;
+        }
+        pos++;
+    }
+    if (pos == start) {
+        return false;
+    }
+    *next_pos = pos;
+    return true;
+}
+
+bool find_object_member_value(
+    const std::string& json,
+    size_t obj_open,
+    size_t end,
+    const char* target_key,
+    size_t* val_start) {
+    size_t pos = skip_ws(json, obj_open, end);
+    if (pos >= end || json[pos] != '{') {
+        return false;
+    }
+    pos++;
+    std::string key;
+    while (pos < end) {
+        pos = skip_ws(json, pos, end);
+        if (pos >= end || json[pos] == '}') {
+            return false;
+        }
+        if (!decode_json_string(json, pos, end, &key, &pos)) {
+            return false;
+        }
+        pos = skip_ws(json, pos, end);
+        if (pos >= end || json[pos] != ':') {
+            return false;
+        }
+        pos = skip_ws(json, pos + 1, end);
+        if (pos >= end) {
+            return false;
+        }
+        if (key == target_key) {
+            *val_start = pos;
+            return true;
+        }
+        if (!skip_json_value(json, pos, end, &pos)) {
+            return false;
+        }
+        pos = skip_ws(json, pos, end);
+        if (pos >= end || json[pos] != ',') {
+            return false;
+        }
+        pos++;
+    }
+    return false;
+}
+
+bool is_json_literal(const std::string& json, size_t pos, size_t end, const char* lit) {
+    size_t n = strlen(lit);
+    if (pos + n > end || json.compare(pos, n, lit) != 0) {
+        return false;
+    }
+    if (pos + n == end) {
+        return true;
+    }
+    char next = json[pos + n];
+    return next == ' ' || next == '\t' || next == '\r' || next == '\n' ||
+           next == ',' || next == '}' || next == ']';
+}
+
+std::string extract_error_message(const std::string& json, size_t err_val, size_t end) {
+    size_t msg_val = 0;
+    size_t next_pos = 0;
+    std::string detail;
+    if (err_val < end && json[err_val] == '{' &&
+        find_object_member_value(json, err_val, end, "message", &msg_val) &&
+        decode_json_string(json, msg_val, end, &detail, &next_pos)) {
+        return detail;
+    }
+    return "";
+}
+
+void inspect_faults_array(const std::string& json, size_t arr_open, size_t end) {
+    size_t pos = skip_ws(json, arr_open, end);
+    if (pos >= end || json[pos] != '[') {
+        return;
+    }
+    pos++;
+    std::string service;
+    std::string detail;
+    while (pos < end) {
+        pos = skip_ws(json, pos, end);
+        if (pos >= end || json[pos] == ']') {
+            return;
+        }
+        size_t item_end = pos;
+        if (!skip_json_value(json, pos, end, &item_end)) {
+            return;
+        }
+        if (json[pos] == '{') {
+            size_t svc_val = 0;
+            size_t tmp_end = 0;
+            if (find_object_member_value(json, pos, item_end, "service", &svc_val) &&
+                decode_json_string(json, svc_val, item_end, &service, &tmp_end) &&
+                service == "tun") {
+                size_t msg_val = 0;
+                detail.clear();
+                if (find_object_member_value(json, pos, item_end, "message", &msg_val)) {
+                    decode_json_string(json, msg_val, item_end, &detail, &tmp_end);
+                }
+                notify_tun_fault(detail.empty() ? "TUN fault" : detail);
+            }
+        }
+        pos = skip_ws(json, item_end, end);
+        if (pos >= end || json[pos] != ',') {
+            return;
+        }
+        pos++;
+    }
+}
+
+void inspect_engine_state_faults(const std::string& json, size_t data_pos, size_t end) {
+    size_t pos = skip_ws(json, data_pos, end);
+    if (pos >= end || json[pos] != '[') {
+        return;
+    }
+    pos++;
+    while (pos < end) {
+        pos = skip_ws(json, pos, end);
+        if (pos >= end || json[pos] == ']') {
+            return;
+        }
+        size_t item_end = pos;
+        if (!skip_json_value(json, pos, end, &item_end)) {
+            return;
+        }
+        if (json[pos] == '{') {
+            size_t faults_val = 0;
+            if (find_object_member_value(json, pos, item_end, "faults", &faults_val)) {
+                inspect_faults_array(json, faults_val, item_end);
+            }
+        }
+        pos = skip_ws(json, item_end, end);
+        if (pos >= end || json[pos] != ',') {
+            return;
+        }
+        pos++;
+    }
+}
+
+void send_subscribe(
+    uint64_t session,
+    const char* method,
+    const char* params_json,
+    std::atomic<uint64_t>& req_id_slot) {
+    if (session == 0 || fn_send == nullptr) {
+        return;
+    }
+    const uint64_t req_id = g_next_rpc_id.fetch_add(1);
+    req_id_slot.store(req_id);
+    std::string payload = std::string("{\"jsonrpc\":\"2.0\",\"id\":") +
+        std::to_string(req_id) + ",\"method\":\"" + method +
+        "\",\"params\":" + params_json + "}";
+    int32_t rc = fn_send(
+        session,
+        reinterpret_cast<const uint8_t*>(payload.data()),
+        payload.size());
+    if (rc == 0) {
+        uint64_t expected = req_id;
+        req_id_slot.compare_exchange_strong(expected, 0);
+    }
+}
+
+void send_subscribe_traffic(uint64_t session) {
+    send_subscribe(
+        session,
+        "traffic.watch",
+        "{\"intervalMs\":1000,\"credit\":4}",
+        g_traffic_req_id);
+}
+
+void send_subscribe_engine_state(uint64_t session) {
+    send_subscribe(session, "engine.state", "{\"credit\":4}", g_engine_state_req_id);
 }
 
 bool on_internal_message(void*, const uint8_t* data, size_t len) {
@@ -300,67 +660,111 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
         return true;
     }
     std::string msg(reinterpret_cast<const char*>(data), len);
-    static constexpr char kEventPrefix[] =
-        "{\"jsonrpc\":\"2.0\",\"method\":\"$/event\",\"params\":";
+    const size_t end = msg.size();
+    const size_t root = skip_ws(msg, 0, end);
+    if (root >= end || msg[root] != '{') {
+        return true;
+    }
+    size_t method_val = 0;
+    size_t method_end = 0;
+    std::string method;
     const bool is_event =
-        msg.compare(0, sizeof(kEventPrefix) - 1, kEventPrefix) == 0;
+        find_object_member_value(msg, root, end, "method", &method_val) &&
+        decode_json_string(msg, method_val, end, &method, &method_end) &&
+        method == "$/event";
     if (!is_event) {
-        static constexpr char kIdPrefix[] = "{\"jsonrpc\":\"2.0\",\"id\":";
+        size_t id_val = 0;
         int64_t msg_id = 0;
-        if (msg.compare(0, sizeof(kIdPrefix) - 1, kIdPrefix) == 0 &&
-            extract_int64_at(msg, sizeof(kIdPrefix) - 1, &msg_id)) {
-            const bool has_error = msg.find(",\"error\":") != std::string::npos;
-            if (msg_id == 100) {
-                if (!has_error) {
-                    int64_t sub = 0;
-                    if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
-                        g_traffic_sub.store(static_cast<uint64_t>(sub));
-                    }
-                    emit_traffic_totals(msg);
+        if (!find_object_member_value(msg, root, end, "id", &id_val) ||
+            !extract_int64_at(msg, id_val, &msg_id)) {
+            return true;
+        }
+        size_t err_val = 0;
+        const bool has_error =
+            find_object_member_value(msg, root, end, "error", &err_val) &&
+            !is_json_literal(msg, err_val, end, "null");
+        uint64_t traffic_req = g_traffic_req_id.load();
+        if (traffic_req > 0 && msg_id == static_cast<int64_t>(traffic_req) &&
+            g_traffic_req_id.compare_exchange_strong(traffic_req, 0)) {
+            size_t res_val = 0;
+            if (!has_error &&
+                find_object_member_value(msg, root, end, "result", &res_val) &&
+                msg[res_val] == '{') {
+                size_t sub_val = 0;
+                int64_t sub = 0;
+                if (find_object_member_value(msg, res_val, end, "sub", &sub_val) &&
+                    extract_int64_at(msg, sub_val, &sub) && sub > 0) {
+                    g_traffic_sub.store(static_cast<uint64_t>(sub));
                 }
-                return true;
+                emit_traffic_totals(msg);
             }
-            if (msg_id == 101) {
-                if (!has_error) {
-                    int64_t sub = 0;
-                    if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
-                        g_engine_state_sub.store(static_cast<uint64_t>(sub));
-                    }
+            return true;
+        }
+        uint64_t state_req = g_engine_state_req_id.load();
+        if (state_req > 0 && msg_id == static_cast<int64_t>(state_req) &&
+            g_engine_state_req_id.compare_exchange_strong(state_req, 0)) {
+            size_t res_val = 0;
+            if (!has_error &&
+                find_object_member_value(msg, root, end, "result", &res_val) &&
+                msg[res_val] == '{') {
+                size_t sub_val = 0;
+                int64_t sub = 0;
+                if (find_object_member_value(msg, res_val, end, "sub", &sub_val) &&
+                    extract_int64_at(msg, sub_val, &sub) && sub > 0) {
+                    g_engine_state_sub.store(static_cast<uint64_t>(sub));
                 }
-                return true;
             }
-            uint64_t tun_start_id = g_last_tun_start_id.load();
-            if (tun_start_id > 0 && msg_id == static_cast<int64_t>(tun_start_id) &&
-                g_last_tun_start_id.compare_exchange_strong(tun_start_id, 0)) {
-                if (has_error) {
-                    std::string detail = extract_message_from(msg, 0, msg.size());
-                    notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
-                }
-                return true;
+            return true;
+        }
+        uint64_t tun_start_id = g_last_tun_start_id.load();
+        if (tun_start_id > 0 && msg_id == static_cast<int64_t>(tun_start_id) &&
+            g_last_tun_start_id.compare_exchange_strong(tun_start_id, 0)) {
+            if (has_error) {
+                std::string detail = extract_error_message(msg, err_val, end);
+                notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
             }
+            return true;
         }
         return true;
     }
 
-    int64_t ev_sub_raw = 0;
-    if (!extract_int64_field(msg, "sub", &ev_sub_raw) || ev_sub_raw <= 0) {
+    size_t params_val = 0;
+    if (!find_object_member_value(msg, root, end, "params", &params_val) ||
+        msg[params_val] != '{') {
         return true;
     }
+    size_t sub_val = 0;
+    int64_t ev_sub_raw = 0;
+    if (!find_object_member_value(msg, params_val, end, "sub", &sub_val) ||
+        !extract_int64_at(msg, sub_val, &ev_sub_raw) || ev_sub_raw <= 0) {
+        return true;
+    }
+    size_t resync_val = 0;
+    const bool is_resync =
+        find_object_member_value(msg, params_val, end, "resync", &resync_val) &&
+        is_json_literal(msg, resync_val, end, "true");
     const uint64_t ev_sub = static_cast<uint64_t>(ev_sub_raw);
     if (ev_sub == g_traffic_sub.load()) {
+        if (is_resync) {
+            uint64_t expected = ev_sub;
+            if (g_traffic_sub.compare_exchange_strong(expected, 0)) {
+                send_subscribe_traffic(g_internal_session.load());
+            }
+            return true;
+        }
         emit_traffic_totals(msg);
         send_credit(ev_sub);
     } else if (ev_sub == g_engine_state_sub.load()) {
-        size_t faults_pos = msg.find("\"faults\":[");
-        if (faults_pos != std::string::npos) {
-            size_t array_start = faults_pos + sizeof("\"faults\":[") - 1;
-            size_t faults_end = find_json_delim_end(msg, array_start, msg.size(), '[', ']');
-            size_t tun_fault_pos = msg.find("\"service\":\"tun\"", array_start);
-            if (tun_fault_pos != std::string::npos && tun_fault_pos < faults_end) {
-                size_t obj_end = find_json_delim_end(msg, tun_fault_pos, faults_end, '{', '}');
-                std::string detail = extract_message_from(msg, tun_fault_pos, obj_end);
-                notify_tun_fault(detail.empty() ? "TUN fault" : detail);
+        if (is_resync) {
+            uint64_t expected = ev_sub;
+            if (g_engine_state_sub.compare_exchange_strong(expected, 0)) {
+                send_subscribe_engine_state(g_internal_session.load());
             }
+            return true;
+        }
+        size_t data_val = 0;
+        if (find_object_member_value(msg, params_val, end, "data", &data_val)) {
+            inspect_engine_state_faults(msg, data_val, end);
         }
         send_credit(ev_sub);
     }
@@ -412,12 +816,8 @@ void open_internal_session_locked() {
     const char* hello =
         "{\"jsonrpc\":\"2.0\",\"id\":99,\"method\":\"core.hello\",\"params\":{\"protocol\":{\"min\":1,\"max\":1},\"client\":{\"name\":\"flclash-android-service\",\"version\":\"1\"}}}";
     fn_send(session, reinterpret_cast<const uint8_t*>(hello), strlen(hello));
-    const char* watch =
-        "{\"jsonrpc\":\"2.0\",\"id\":100,\"method\":\"traffic.watch\",\"params\":{\"intervalMs\":1000,\"credit\":4}}";
-    fn_send(session, reinterpret_cast<const uint8_t*>(watch), strlen(watch));
-    const char* state_watch =
-        "{\"jsonrpc\":\"2.0\",\"id\":101,\"method\":\"engine.state\",\"params\":{\"credit\":4}}";
-    fn_send(session, reinterpret_cast<const uint8_t*>(state_watch), strlen(state_watch));
+    send_subscribe_traffic(session);
+    send_subscribe_engine_state(session);
 }
 
 }  // namespace
@@ -446,6 +846,11 @@ JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM* vm, void*) {
     if (g_on_protect == nullptr || g_on_resolve_uid == nullptr ||
         g_on_resolve_package == nullptr || g_on_traffic_totals == nullptr ||
         g_on_tun_fault == nullptr) {
+        if (env->ExceptionCheck()) {
+            env->ExceptionClear();
+        }
+        env->DeleteGlobalRef(g_class);
+        g_class = nullptr;
         return JNI_ERR;
     }
     return JNI_VERSION_1_6;

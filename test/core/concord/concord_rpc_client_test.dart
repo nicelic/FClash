@@ -244,6 +244,51 @@ void main() {
     expect(batches.single.resync, isTrue);
   });
 
+  test('ignores non-\$/event notifications carrying params.sub', () async {
+    final channel = _FakeFrameChannel();
+    final client = ConcordRpcClient(channel);
+    addTearDown(client.close);
+
+    final batches = <ConcordStreamBatch>[];
+    final subFuture = client.subscribe('events.watch', {
+      'state': true,
+    }, batches.add);
+    final req = channel.sent.single;
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'id': req['id'],
+      'result': {'sub': 23},
+    });
+    await subFuture;
+
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'method': r'$/other',
+      'params': {
+        'sub': 23,
+        'seq': 1,
+        'data': [
+          {'type': 'dialerLoop', 'name': 'X'},
+        ],
+      },
+    });
+    channel.deliver({
+      'jsonrpc': '2.0',
+      'method': r'$/event',
+      'params': {
+        'sub': 23,
+        'seq': 2,
+        'data': [
+          {'type': 'dialerLoop', 'name': 'Y'},
+        ],
+      },
+    });
+    await Future<void>.delayed(Duration.zero);
+
+    expect(batches, hasLength(1));
+    expect(batches.single.seq, 2);
+  });
+
   test('subscribe throws immediately when client is closed', () async {
     final channel = _FakeFrameChannel();
     final client = ConcordRpcClient(channel);

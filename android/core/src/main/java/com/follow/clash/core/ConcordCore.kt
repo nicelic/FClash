@@ -12,6 +12,7 @@ object ConcordCore {
     private val started = AtomicBoolean(false)
     private val totalUp = AtomicLong(0L)
     private val totalDown = AtomicLong(0L)
+    private val tunFaultGeneration = AtomicLong(0L)
 
     @Volatile
     private var protectCallback: ((Int) -> Boolean)? = null
@@ -69,6 +70,7 @@ object ConcordCore {
         protectCallback = null
         resolveUidCallback = null
         resolvePackageCallback = null
+        tunFaultGeneration.incrementAndGet()
         tunFaultCallback = null
         if (started.get()) {
             runCatching { nativeSetPlatformHost(false) }
@@ -96,7 +98,14 @@ object ConcordCore {
         if (!started.get() || handle <= 0L) {
             return false
         }
-        tunFaultCallback = onFault
+        val generation = tunFaultGeneration.incrementAndGet()
+        tunFaultCallback = onFault?.let { callback ->
+            { message ->
+                if (tunFaultGeneration.get() == generation) {
+                    callback(message)
+                }
+            }
+        }
         val normalizedCongestion = when (congestionController) {
             "cubic", "reno", "bbr" -> congestionController
             else -> "cubic"
@@ -126,12 +135,14 @@ object ConcordCore {
             nativeSendInternalRpc("tun.start", params.toString())
         }.getOrDefault(false)
         if (!sent) {
+            tunFaultGeneration.incrementAndGet()
             tunFaultCallback = null
         }
         return sent
     }
 
     fun stopTun() {
+        tunFaultGeneration.incrementAndGet()
         tunFaultCallback = null
         if (!started.get()) {
             return

@@ -54,6 +54,8 @@ mixin CoreInterface {
 
   Future<List<ServiceCheckItem>> serviceCheck(ServiceCheckParams params);
 
+  bool needsFullReapplyForUpdate(UpdateParams updateParams) => false;
+
   Future<String> updateConfig(UpdateParams updateParams);
 
   Future<String> setupConfig(SetupParams setupParams);

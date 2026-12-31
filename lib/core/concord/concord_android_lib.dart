@@ -279,8 +279,13 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
 
   @override
   Future<bool> stopListener() async {
-    final serviceStopped = await _service?.stop() ?? false;
-    final listenerStopped = await super.stopListener();
-    return serviceStopped && listenerStopped;
+    var serviceStopped = false;
+    try {
+      serviceStopped = await _service?.stop() ?? false;
+    } finally {
+      final listenerStopped = await super.stopListener();
+      serviceStopped = serviceStopped && listenerStopped;
+    }
+    return serviceStopped;
   }
 }

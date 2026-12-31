@@ -39,6 +39,7 @@ class VpnService : SystemVpnService(), ManagedService {
     private val binder = LocalBinder()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val tunLock = Any()
+    private val tunRunGeneration = AtomicLong(0L)
     private var tunRunning = false
 
     override fun onDestroy() {
@@ -276,6 +277,7 @@ class VpnService : SystemVpnService(), ManagedService {
                 ?: error("VPN establishment was rejected by the system")
         }
         synchronized(tunLock) {
+            val runGen = tunRunGeneration.incrementAndGet()
             tunRunning = true
             try {
                 // A Core that fails to take the descriptor leaves the system
@@ -303,7 +305,10 @@ class VpnService : SystemVpnService(), ManagedService {
                                 onFault = { message ->
                                     GlobalState.log("Concord TUN fault: $message")
                                     mainHandler.post {
-                                        if (synchronized(tunLock) { tunRunning }) {
+                                        if (synchronized(tunLock) {
+                                                tunRunning && tunRunGeneration.get() == runGen
+                                            }
+                                        ) {
                                             stop()
                                             notifyVpnRevoked()
                                         }

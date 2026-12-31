@@ -863,6 +863,7 @@ void main() {
   group('updateConfig', () {
     test('safe mode pushes tun disabled even once authorized', () async {
       final core = _MockCoreHandlerInterface();
+      when(() => core.needsFullReapplyForUpdate(any())).thenReturn(false);
       when(() => core.updateConfig(any())).thenAnswer((_) async => '');
       final scopedAction = TestSetupAction();
       final scoped = ProviderContainer(
@@ -894,6 +895,7 @@ void main() {
 
     test('safe mode closes the external controller', () async {
       final core = _MockCoreHandlerInterface();
+      when(() => core.needsFullReapplyForUpdate(any())).thenReturn(false);
       when(() => core.updateConfig(any())).thenAnswer((_) async => '');
       final scopedAction = TestSetupAction();
       final scoped = ProviderContainer(
@@ -928,6 +930,7 @@ void main() {
 
     Future<UpdateParams> updateWith(PatchClashConfig patchConfig) async {
       final core = _MockCoreHandlerInterface();
+      when(() => core.needsFullReapplyForUpdate(any())).thenReturn(false);
       when(() => core.updateConfig(any())).thenAnswer((_) async => '');
       final scopedAction = TestSetupAction();
       final scoped = ProviderContainer(

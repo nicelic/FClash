@@ -36,7 +36,11 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
   _ConcordIpcChannel(this._transport, this._tokenProvider) {
     _rawFrameSub = _transport.frames.listen(
       _onRawFrame,
-      onError: _frames.addError,
+      onError: (Object error, StackTrace stackTrace) {
+        if (!_frames.isClosed) {
+          _frames.addError(error, stackTrace);
+        }
+      },
     );
     _eventSub = _transport.events.listen(_onTransportEvent);
   }
@@ -53,11 +57,15 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
       case TransportDisconnected(:final error):
         _authenticated = false;
         _failHandshake(error ?? StateError('Concord IPC disconnected'));
-        _disconnects.add(error);
+        if (!_disconnects.isClosed) {
+          _disconnects.add(error);
+        }
       case TransportFailed(:final error):
         _authenticated = false;
         _failHandshake(error);
-        _disconnects.add(error);
+        if (!_disconnects.isClosed) {
+          _disconnects.add(error);
+        }
       case TransportReady():
         break;
     }
@@ -116,11 +124,13 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
       } catch (error) {
         _authenticated = false;
         _failHandshake(error);
-        _disconnects.add(error);
+        if (!_disconnects.isClosed) {
+          _disconnects.add(error);
+        }
       }
       return;
     }
-    if (!_authenticated) {
+    if (!_authenticated || _frames.isClosed) {
       return;
     }
     _frames.add(frame);

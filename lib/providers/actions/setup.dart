@@ -448,13 +448,16 @@ class SetupAction extends _$SetupAction {
         return;
       }
       final networkSetting = ref.read(networkSettingProvider);
-      final message = await _core.updateConfig(
-        _effectivePatchConfig(patchConfig).toUpdateParams(
-          bypassPrivateRoute: networkSetting.bypassPrivateRoute,
-          authentication: networkSetting.authentication.credentials,
-          skipCertVerify: !ref.read(appSettingProvider).checkCertificate,
-        ),
+      final updateParams = _effectivePatchConfig(patchConfig).toUpdateParams(
+        bypassPrivateRoute: networkSetting.bypassPrivateRoute,
+        authentication: networkSetting.authentication.credentials,
+        skipCertVerify: !ref.read(appSettingProvider).checkCertificate,
       );
+      if (_core.needsFullReapplyForUpdate(updateParams)) {
+        await applyProfileNow(force: true, silence: true);
+        return;
+      }
+      final message = await _core.updateConfig(updateParams);
       if (message.isNotEmpty) throw MessageException(message);
     });
   }

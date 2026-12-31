@@ -72,8 +72,15 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     _logWatchGen++;
     _routeWatchGen++;
     _lastStateSeq = 0;
+    _lastCoreEpoch = 0;
+    _lastPicksVersion = 0;
+    _currentPicks.clear();
     _lastAppliedInterfaceName = null;
     _lastAppliedTunExtras = null;
+    _lastExternalController = '';
+    _lastSecret = '';
+    _lastTestUrl = '';
+    _lastSkipCertVerify = false;
   }
 
   ConcordRpcClient _requireClient() {
@@ -110,6 +117,15 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   bool _canResubscribe(ConcordRpcClient rpc) =>
       identical(_client, rpc) && !rpc.isClosed && _initialized;
 
+  void _logDropped(String stream, ConcordStreamBatch batch, int gen, int cur) {
+    if (batch.dropped > 0 && gen == cur) {
+      commonPrint.log(
+        'Concord $stream dropped ${batch.dropped} event(s)',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
+
   Future<void> _ensureEventsWatch(ConcordRpcClient rpc) async {
     if (_eventsSub != null) {
       return;
@@ -119,6 +135,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       'events.watch',
       {'delays': true, 'state': true, 'credit': _defaultCredit},
       (batch) {
+        _logDropped('events.watch', batch, gen, _eventsWatchGen);
         if (batch.resync) {
           if (gen != _eventsWatchGen || !_canResubscribe(rpc)) {
             return;
@@ -164,6 +181,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       'traffic.watch',
       {'intervalMs': 1000, 'credit': _defaultCredit},
       (batch) {
+        _logDropped('traffic.watch', batch, gen, _trafficWatchGen);
         if (batch.resync) {
           if (gen != _trafficWatchGen || !_canResubscribe(rpc)) {
             return;
@@ -208,6 +226,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       'connection.watch',
       {'counters': withCounters, 'credit': _defaultCredit},
       (batch) {
+        _logDropped('connection.watch', batch, gen, _connWatchGen);
         if (batch.resync) {
           if (gen != _connWatchGen || !_canResubscribe(rpc)) {
             return;
@@ -276,6 +295,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       'log.watch',
       {'ignoreLogLevel': true, 'credit': _defaultCredit},
       (batch) {
+        _logDropped('log.watch', batch, gen, _logWatchGen);
         if (batch.resync) {
           if (gen != _logWatchGen || !_logWanted || !_canResubscribe(rpc)) {
             return;
@@ -330,6 +350,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       'route.watch',
       {'credit': _defaultCredit},
       (batch) {
+        _logDropped('route.watch', batch, gen, _routeWatchGen);
         if (batch.resync) {
           if (gen != _routeWatchGen || !_routeWanted || !_canResubscribe(rpc)) {
             return;
@@ -389,6 +410,9 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
         return;
       }
       final seq = (result['seq'] as num?)?.toInt() ?? 0;
+      if (seq < _lastStateSeq) {
+        return;
+      }
       if (seq > _lastStateSeq) {
         _lastStateSeq = seq;
       }
@@ -844,16 +868,21 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   }
 
   @override
+  bool needsFullReapplyForUpdate(UpdateParams updateParams) {
+    final tunExtras = _tunReapplySignature(updateParams.tun);
+    return (_lastAppliedInterfaceName != null &&
+            _lastAppliedInterfaceName != updateParams.interfaceName) ||
+        (_lastAppliedTunExtras != null &&
+            !_mapsEqual(_lastAppliedTunExtras, tunExtras));
+  }
+
+  @override
   Future<String> updateConfig(UpdateParams updateParams) async {
     final rpc = _requireClient();
     final externalController = updateParams.externalController.value;
 
     final tunExtras = _tunReapplySignature(updateParams.tun);
-    final needsReapply =
-        (_lastAppliedInterfaceName != null &&
-            _lastAppliedInterfaceName != updateParams.interfaceName) ||
-        (_lastAppliedTunExtras != null &&
-            !_mapsEqual(_lastAppliedTunExtras, tunExtras));
+    final needsReapply = needsFullReapplyForUpdate(updateParams);
 
     final geoxUrl = <String, String>{
       for (final entry in updateParams.geoXUrl.entries)
@@ -1190,14 +1219,24 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       if (url.isNotEmpty) 'url': url,
     });
     final map = res is Map ? res : const {};
-    return (
-      behavior: RuleProviderBehavior.values.byName(
-        (map['behavior']?.toString() ?? 'classical').toLowerCase(),
-      ),
-      format: RuleProviderFormat.values.byName(
-        (map['format']?.toString() ?? 'yaml').toLowerCase(),
-      ),
-    );
+    final behaviorName = (map['behavior']?.toString() ?? 'classical')
+        .toLowerCase();
+    final formatName = (map['format']?.toString() ?? 'yaml').toLowerCase();
+    final behavior = RuleProviderBehavior.values.asNameMap()[behaviorName];
+    if (behavior == null) {
+      throw CoreMethodException(
+        code: 'unsupported',
+        message: 'Unsupported rule-set behavior: $behaviorName',
+      );
+    }
+    final format = RuleProviderFormat.values.asNameMap()[formatName];
+    if (format == null) {
+      throw CoreMethodException(
+        code: 'unsupported',
+        message: 'Unsupported rule-set format: $formatName',
+      );
+    }
+    return (behavior: behavior, format: format);
   }
 
   @override

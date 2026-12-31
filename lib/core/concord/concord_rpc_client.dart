@@ -301,7 +301,7 @@ final class ConcordRpcClient {
     }
     final method = decoded['method'];
     final params = decoded['params'];
-    if (method is! String || params is! Map) {
+    if (method != r'$/event' || params is! Map) {
       return;
     }
     final rawSub = params['sub'];

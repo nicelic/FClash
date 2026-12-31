@@ -918,4 +918,153 @@ void main() {
     );
     expect(applyCount, 1);
   });
+
+  test('guards stale seq, resets session state, checks reapply need, and '
+      'rejects unsupported ruleSet format', () async {
+    final channel = _FakeChannel();
+    final rpc = ConcordRpcClient(channel);
+    final adapter = _TestConcordAdapter()..attachClient(rpc);
+    addTearDown(() async {
+      adapter.detachClient();
+      await rpc.close();
+    });
+
+    var nextSub = 1;
+    final subsByMethod = <String, int>{};
+    var generalSeq = 1;
+    var generalPicks = <String, String>{'G1': 'N1'};
+    Map<String, Object?>? lastApplyParams;
+    var compiledBehavior = 'classical';
+    var compiledFormat = 'domain-set';
+    channel.handler = (method, params) {
+      switch (method) {
+        case 'events.watch':
+        case 'traffic.watch':
+        case 'connection.watch':
+        case 'route.watch':
+          final sub = nextSub++;
+          subsByMethod[method] = sub;
+          return method == 'route.watch'
+              ? {
+                  'sub': sub,
+                  'snapshot': {'epoch': 3, 'version': 4, 'running': true},
+                }
+              : {'sub': sub};
+        case 'config.general':
+          return {'seq': generalSeq, 'selections': generalPicks};
+        case 'config.patch':
+          return {'seq': generalSeq};
+        case 'config.apply':
+          lastApplyParams = params;
+          return const <String, Object?>{};
+        case 'ruleSet.compile':
+          return {'behavior': compiledBehavior, 'format': compiledFormat};
+        default:
+          return const <String, Object?>{};
+      }
+    };
+
+    expect(
+      await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      isTrue,
+    );
+    await adapter.watchRoute(true);
+
+    const base = UpdateParams(
+      tun: Tun(mtu: 1400),
+      mixedPort: 7890,
+      allowLan: false,
+      findProcessMode: FindProcessMode.always,
+      mode: Mode.rule,
+      logLevel: LogLevel.info,
+      tcpConcurrent: true,
+      externalController: ExternalControllerStatus.open,
+      secret: 'top-secret',
+      unifiedDelay: true,
+    );
+    expect(adapter.needsFullReapplyForUpdate(base), isFalse);
+    expect(await adapter.updateConfig(base), isEmpty);
+    expect(
+      adapter.needsFullReapplyForUpdate(
+        base.copyWith(mixedPort: 7891, tun: const Tun(enable: true, mtu: 1400)),
+      ),
+      isFalse,
+    );
+    expect(
+      adapter.needsFullReapplyForUpdate(base.copyWith(interfaceName: 'eth0')),
+      isTrue,
+    );
+    expect(
+      adapter.needsFullReapplyForUpdate(
+        base.copyWith(tun: const Tun(mtu: 1500)),
+      ),
+      isTrue,
+    );
+
+    final eventsSub = subsByMethod['events.watch']!;
+    channel.emitBatch(eventsSub, const [
+      {
+        'type': 'stateChanged',
+        'seq': 10,
+        'origin': 'controller',
+        'change': {'type': 'selected', 'group': 'G1', 'proxy': 'FRESH'},
+      },
+    ]);
+    await Future<void>.delayed(Duration.zero);
+
+    generalSeq = 9;
+    generalPicks = {'G1': 'STALE'};
+    channel.emitBatch(eventsSub, const [
+      {
+        'type': 'stateChanged',
+        'seq': 11,
+        'origin': 'controller',
+        'change': {'type': 'applied'},
+      },
+    ]);
+    await Future<void>.delayed(Duration.zero);
+    final routeAfterStale = await adapter.watchRoute(true);
+    expect(routeAfterStale?.picks['G1'], 'FRESH');
+
+    await expectLater(
+      adapter.compileRuleSet('rs'),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'unsupported',
+        ),
+      ),
+    );
+    compiledBehavior = 'unknown-behavior';
+    compiledFormat = 'yaml';
+    await expectLater(
+      adapter.compileRuleSet('rs'),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'unsupported',
+        ),
+      ),
+    );
+
+    adapter.detachClient();
+    expect(
+      adapter.needsFullReapplyForUpdate(base.copyWith(interfaceName: 'eth0')),
+      isFalse,
+    );
+    adapter.attachClient(rpc);
+    expect(
+      await adapter.init(const InitParams(homeDir: '/tmp', version: 34)),
+      isTrue,
+    );
+    expect(
+      await adapter.setupConfig(const SetupParams(selectedMap: {})),
+      isEmpty,
+    );
+    final whole =
+        ((lastApplyParams?['source'] as Map?)?['whole'] as Map?) ?? const {};
+    expect(whole.containsKey('host'), isFalse);
+  });
 }

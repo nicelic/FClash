@@ -185,6 +185,10 @@ class CoreController {
     return res;
   }
 
+  bool needsFullReapplyForUpdate(UpdateParams updateParams) {
+    return _interface.needsFullReapplyForUpdate(updateParams);
+  }
+
   Future<String> updateConfig(UpdateParams updateParams) async {
     return _interface.updateConfig(updateParams);
   }

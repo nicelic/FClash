@@ -22,6 +22,7 @@ Future<void> switchKernel(
     return;
   }
   container.read(kernelSwitchingProvider.notifier).setSwitching(true);
+  var keepSwitchingLocked = false;
   try {
     if (system.isAndroid) {
       final homeDirPath = await appPath.homeDirPath;
@@ -37,6 +38,7 @@ Future<void> switchKernel(
         RustStatsFfi.maybeInstance?.open(join(homeDirPath, 'stats.redb'));
         throw StateError('Failed to persist kernel selection on Android');
       }
+      keepSwitchingLocked = true;
       return;
     }
 
@@ -144,6 +146,8 @@ Future<void> switchKernel(
     }
     onError(error.toString());
   } finally {
-    container.read(kernelSwitchingProvider.notifier).setSwitching(false);
+    if (!keepSwitchingLocked) {
+      container.read(kernelSwitchingProvider.notifier).setSwitching(false);
+    }
   }
 }
