@@ -740,16 +740,12 @@ void main() {
     expect(subsByMethod['connection.watch'], greaterThan(oldConnSub));
     expect(subsByMethod['log.watch'], greaterThan(oldLogSub));
     expect(subsByMethod['route.watch'], greaterThan(oldRouteSub));
+    final oldSubs = {oldEventsSub, oldConnSub, oldLogSub, oldRouteSub};
     expect(
       channel.calls.where(
         (c) =>
             c['method'] == r'$/credit' &&
-            const {
-              oldEventsSub,
-              oldConnSub,
-              oldLogSub,
-              oldRouteSub,
-            }.contains((c['params'] as Map?)?['sub']),
+            oldSubs.contains((c['params'] as Map?)?['sub']),
       ),
       isEmpty,
     );
