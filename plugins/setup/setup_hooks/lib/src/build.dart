@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:logging/logging.dart';
 import 'package:path/path.dart' as p;
 
@@ -67,20 +69,33 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
   }
 
   final coreSha256 = await calcSha256(core.primaryOutput);
+  final concordPath = p.join(
+    rootDir,
+    config.outputDir,
+    target.platformDir,
+    'concord${target.executableExtension}',
+  );
+  final concordSha256 = File(concordPath).existsSync()
+      ? await calcSha256(concordPath)
+      : null;
   final helper = await RustBuilder(
     rootDir: rootDir,
     config: config,
     cache: cache,
     notice: notice,
     harnessInputs: harnessInputs,
-  ).build(target, coreSha256);
+  ).build(target, coreSha256, concordCoreSha256: concordSha256);
   final manifestPath = p.join(
     rootDir,
     config.outputDir,
     target.platformDir,
     coreManifestName,
   );
-  writeCoreManifest(path: manifestPath, coreSha256: coreSha256);
+  writeCoreManifest(
+    path: manifestPath,
+    coreSha256: coreSha256,
+    concordSha256: concordSha256,
+  );
 
   _log.info(
     'Done in ${stopwatch.elapsed}: ${core.primaryOutput}, '

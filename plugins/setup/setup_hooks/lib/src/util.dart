@@ -124,13 +124,25 @@ Future<String> calcSha256(String filePath) async {
 
 const coreManifestName = 'manifest.json';
 
-void writeCoreManifest({required String path, required String coreSha256}) {
-  if (!RegExp(r'^[0-9a-f]{64}$').hasMatch(coreSha256)) {
+void writeCoreManifest({
+  required String path,
+  required String coreSha256,
+  String? concordSha256,
+}) {
+  final sha256Pattern = RegExp(r'^[0-9a-f]{64}$');
+  if (!sha256Pattern.hasMatch(coreSha256)) {
     throw BuildException('Invalid Core SHA256: $coreSha256');
+  }
+  if (concordSha256 != null && !sha256Pattern.hasMatch(concordSha256)) {
+    throw BuildException('Invalid Concord SHA256: $concordSha256');
   }
 
   final manifest = File(path);
-  final content = '${jsonEncode({'coreSha256': coreSha256})}\n';
+  final payload = <String, String>{
+    'coreSha256': coreSha256,
+    if (concordSha256 != null) 'concordSha256': concordSha256,
+  };
+  final content = '${jsonEncode(payload)}\n';
   if (manifest.existsSync() && manifest.readAsStringSync() == content) {
     return;
   }

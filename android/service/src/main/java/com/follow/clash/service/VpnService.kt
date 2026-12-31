@@ -11,7 +11,9 @@ import androidx.core.content.getSystemService
 import com.follow.clash.common.AccessControlMode
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.R as CommonR
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import com.follow.clash.core.currentPackageCacheGeneration
 import com.follow.clash.service.models.CIDR
 import com.follow.clash.service.models.VpnOptions
@@ -205,7 +207,11 @@ class VpnService : SystemVpnService(), ManagedService {
         }
 
     override fun onLowMemory() {
-        Core.forceGcIfLoaded()
+        if (KernelSelector.isConcord) {
+            ConcordCore.forceGcIfLoaded()
+        } else {
+            Core.forceGcIfLoaded()
+        }
         super.onLowMemory()
     }
 
@@ -273,7 +279,14 @@ class VpnService : SystemVpnService(), ManagedService {
                 // longer keeps its own sockets out of them: every connection
                 // then hangs until it times out. Tear the VPN down instead of
                 // reporting a start that only looks successful.
-                check(
+                val accepted = if (KernelSelector.isConcord) {
+                    val hostReady = ConcordCore.setPlatformHost(
+                        protect = this::protect,
+                        resolveUid = this::resolveUid,
+                        resolvePackage = this::resolvePackage,
+                    )
+                    hostReady && ConcordCore.adoptFd(fd) > 0L
+                } else {
                     Core.startTun(
                         fd = fd,
                         protect = this::protect,
@@ -283,8 +296,9 @@ class VpnService : SystemVpnService(), ManagedService {
                         address = options.tunAddress,
                         dns = options.tunDns,
                         options = options.tunOptions,
-                    ),
-                ) { "Core rejected the tun file descriptor" }
+                    )
+                }
+                check(accepted) { "Core rejected the tun file descriptor" }
             } catch (error: Exception) {
                 stopTunLocked()
                 throw error
@@ -372,7 +386,9 @@ class VpnService : SystemVpnService(), ManagedService {
     }
 
     override fun start() {
-        Core.ensureMemoryBudget(applicationContext)
+        if (!KernelSelector.isConcord) {
+            Core.ensureMemoryBudget(applicationContext)
+        }
         try {
             modules.start()
             handleStart(requireNotNull(ServiceConfig.vpnOptions) { "VPN options are missing" })
@@ -404,7 +420,11 @@ class VpnService : SystemVpnService(), ManagedService {
 
     private fun stopTunLocked() {
         if (tunRunning) {
-            Core.stopTun()
+            if (KernelSelector.isConcord) {
+                ConcordCore.clearPlatformHost()
+            } else {
+                Core.stopTun()
+            }
             tunRunning = false
         }
         uidPackageNameMap.clear()

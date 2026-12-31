@@ -1193,5 +1193,12 @@
   "accessControlSource": "リスト取得元",
   "accessControlSourceFindProcess": "プロセス検出",
   "accessControlSourceAppList": "許可済みアプリ一覧",
-  "accessControlEmptyAndroidFindProcess": "まだ検出されたアプリがありません。VPN とプロセス検出を有効にし、このアプリ経由で通信してください。"
+  "accessControlEmptyAndroidFindProcess": "まだ検出されたアプリがありません。VPN とプロセス検出を有効にし、このアプリ経由で通信してください。",
+  "switchKernelTitle": "カーネルの切り替え",
+  "switchKernelConfirmDesktop": "{current} から {target} に切り替えますか？現在のプロキシ接続を切断し、旧カーネルプロセスを停止・終了してから新カーネルを起動します。",
+  "switchKernelConfirmAndroid": "{current} から {target} に切り替えますか？現在の VPN/プロキシ接続を切断し、旧カーネルを完全に解放するためにアプリを再起動します。",
+  "switchKernelFailed": "カーネルの切り替えに失敗しました：{error}",
+  "switchKernelSuccess": "{target} に切り替えました",
+  "concordCongestionControllerDesc": "concord は内蔵の Rust TCP/IP スタックを使用します（cubic、reno、bbr に対応。bbr3 は cubic にフォールバックします）。",
+  "concordTunNotice": "concord は内蔵のネイティブ Rust スタックを使用するため、スタック選択は非表示になります。DNS ハイジャックやルーティング設定は有効です。"
 }

@@ -1,0 +1,176 @@
+package com.follow.clash.core
+
+import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+
+object ConcordCore {
+    private val jniLoaded = AtomicBoolean(false)
+    private val started = AtomicBoolean(false)
+    private val lastTunHandle = AtomicLong(0L)
+    private val totalUp = AtomicLong(0L)
+    private val totalDown = AtomicLong(0L)
+
+    @Volatile
+    private var protectCallback: ((Int) -> Boolean)? = null
+
+    @Volatile
+    private var resolveUidCallback: ((Int, InetSocketAddress, InetSocketAddress) -> Int)? = null
+
+    @Volatile
+    private var resolvePackageCallback: ((Int) -> String)? = null
+
+    private fun ensureLoaded(): Boolean {
+        if (jniLoaded.get()) {
+            return true
+        }
+        return runCatching {
+            System.loadLibrary("concord_jni")
+            jniLoaded.set(true)
+            true
+        }.getOrDefault(false)
+    }
+
+    fun start(): Boolean {
+        if (started.get()) {
+            return true
+        }
+        if (!ensureLoaded()) {
+            return false
+        }
+        val ok = nativeStart()
+        if (ok) {
+            started.set(true)
+        }
+        return ok
+    }
+
+    fun setPlatformHost(
+        protect: (Int) -> Boolean,
+        resolveUid: (protocol: Int, source: InetSocketAddress, target: InetSocketAddress) -> Int,
+        resolvePackage: (uid: Int) -> String,
+    ): Boolean {
+        if (!start()) {
+            return false
+        }
+        protectCallback = protect
+        resolveUidCallback = resolveUid
+        resolvePackageCallback = resolvePackage
+        return nativeSetPlatformHost(true)
+    }
+
+    fun clearPlatformHost() {
+        protectCallback = null
+        resolveUidCallback = null
+        resolvePackageCallback = null
+        lastTunHandle.set(0L)
+        if (started.get()) {
+            runCatching { nativeSetPlatformHost(false) }
+        }
+    }
+
+    fun adoptFd(fd: Int): Long {
+        if (!start() || fd < 0) {
+            return 0L
+        }
+        val handle = nativeAdoptFd(fd)
+        lastTunHandle.set(handle)
+        return handle
+    }
+
+    fun consumeLastTunHandle(): Long = lastTunHandle.get()
+
+    fun updateDns(dnsServers: List<String>) {
+        if (!started.get()) {
+            return
+        }
+        val jsonArray = dnsServers.joinToString(prefix = "[", postfix = "]") { server ->
+            "\"${server.replace("\\", "\\\\").replace("\"", "\\\"")}\""
+        }
+        runCatching {
+            nativeSendInternalRpc(
+                "network.update",
+                """{"dnsServers":$jsonArray,"interfaceChanged":false}""",
+            )
+        }
+    }
+
+    fun resetNetwork() {
+        if (!started.get()) {
+            return
+        }
+        runCatching {
+            nativeSendInternalRpc("network.reset", "{}")
+        }
+    }
+
+    fun forceGcIfLoaded() {
+        if (!started.get()) {
+            return
+        }
+        runCatching {
+            nativeSendInternalRpc("core.releaseMemory", "{}")
+        }
+    }
+
+    fun getTotalTrafficPair(out: LongArray): Boolean {
+        if (!started.get() || out.size < 2) {
+            return false
+        }
+        out[0] = totalUp.get()
+        out[1] = totalDown.get()
+        return true
+    }
+
+    @JvmStatic
+    fun onProtect(fd: Int): Boolean = protectCallback?.invoke(fd) ?: false
+
+    @JvmStatic
+    fun onResolveUid(protocol: Int, source: String, target: String): Int {
+        val resolver = resolveUidCallback ?: return -1
+        val src = parseSocketAddress(source) ?: return -1
+        val dst = parseSocketAddress(target) ?: return -1
+        return resolver(protocol, src, dst)
+    }
+
+    @JvmStatic
+    fun onResolvePackage(uid: Int): String = resolvePackageCallback?.invoke(uid).orEmpty()
+
+    @JvmStatic
+    fun onTrafficTotals(up: Long, down: Long) {
+        totalUp.set(up)
+        totalDown.set(down)
+    }
+
+    private fun parseSocketAddress(raw: String): InetSocketAddress? {
+        if (raw.isEmpty()) return null
+        val host: String
+        val portText: String
+        if (raw.startsWith("[")) {
+            val end = raw.indexOf(']')
+            if (end < 0 || end + 2 >= raw.length || raw[end + 1] != ':') return null
+            host = raw.substring(1, end)
+            portText = raw.substring(end + 2)
+        } else {
+            val sep = raw.lastIndexOf(':')
+            if (sep <= 0 || sep + 1 >= raw.length) return null
+            host = raw.substring(0, sep)
+            portText = raw.substring(sep + 1)
+        }
+        val port = portText.toIntOrNull() ?: return null
+        if (port !in 0..65535) return null
+        return runCatching { InetSocketAddress(host, port) }.getOrNull()
+    }
+
+    @JvmStatic
+    private external fun nativeStart(): Boolean
+
+    @JvmStatic
+    private external fun nativeSetPlatformHost(enabled: Boolean): Boolean
+
+    @JvmStatic
+    private external fun nativeAdoptFd(fd: Int): Long
+
+    @JvmStatic
+    private external fun nativeSendInternalRpc(method: String, paramsJson: String): Boolean
+}

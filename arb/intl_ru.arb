@@ -1193,5 +1193,12 @@
   "accessControlSource": "Источник списка",
   "accessControlSourceFindProcess": "Поиск процесса",
   "accessControlSourceAppList": "Список приложений",
-  "accessControlEmptyAndroidFindProcess": "Пока нет захваченных приложений. Включите VPN и поиск процесса и направьте трафик через это приложение."
+  "accessControlEmptyAndroidFindProcess": "Пока нет захваченных приложений. Включите VPN и поиск процесса и направьте трафик через это приложение.",
+  "switchKernelTitle": "Смена ядра",
+  "switchKernelConfirmDesktop": "Переключиться с {current} на {target}? Текущие прокси-соединения будут разорваны, старый процесс ядра будет полностью остановлен, после чего запустится новое ядро.",
+  "switchKernelConfirmAndroid": "Переключиться с {current} на {target}? Текущие VPN/прокси-соединения будут разорваны, и приложение перезапустится для полного освобождения ресурсов старого ядра.",
+  "switchKernelFailed": "Не удалось переключить ядро: {error}",
+  "switchKernelSuccess": "Переключено на {target}",
+  "concordCongestionControllerDesc": "concord использует встроенный стек Rust TCP/IP (поддерживаются cubic, reno и bbr; bbr3 откатывается к cubic).",
+  "concordTunNotice": "concord использует встроенный нативный стек Rust, поэтому выбор стека скрыт. Перехват DNS и параметры маршрутизации остаются активными."
 }

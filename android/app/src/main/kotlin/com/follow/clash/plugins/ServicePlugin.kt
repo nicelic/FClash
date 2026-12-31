@@ -1,12 +1,16 @@
 package com.follow.clash.plugins
 
+import android.content.Intent
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import com.follow.clash.ServiceController
 import com.follow.clash.ServiceState
 import com.follow.clash.common.Components
 import com.follow.clash.common.GlobalState
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import com.follow.clash.models.SharedState
 import com.follow.clash.service.TrafficHistory
 import io.flutter.embedding.engine.plugins.FlutterPlugin
@@ -52,6 +56,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         val result = MainThreadResult(rawResult)
         when (call.method) {
             "init" -> initialize(call, result)
+            "initConcord" -> initializeConcord(result)
+            "getConcordTunHandle" -> result.success(ConcordCore.consumeLastTunHandle())
+            "restartAppWithKernel" -> restartAppWithKernel(call, result)
             "shutdown" -> shutdown(result)
             "invokeMethod" -> invokeMethod(call, result)
             "getRunTime" -> getRunTime(result)
@@ -64,6 +71,10 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     }
 
     private fun initialize(call: MethodCall, result: MethodChannel.Result) {
+        if (KernelSelector.isConcord) {
+            result.success("Mihomo kernel is not active in this process")
+            return
+        }
         scope.launch {
             runCatching { Core.ensureMemoryBudget(GlobalState.application) }
         }
@@ -74,6 +85,43 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         ServiceController.setEventListener(::sendEvent)
             .onSuccess { result.success("") }
             .onFailure { error -> result.success(error.message.orEmpty()) }
+    }
+
+    private fun initializeConcord(result: MethodChannel.Result) {
+        scope.launch {
+            val ok = runCatching { ConcordCore.start() }.getOrDefault(false)
+            if (ok) {
+                result.success("")
+            } else {
+                result.success("Failed to start libconcord.so")
+            }
+        }
+    }
+
+    private fun restartAppWithKernel(call: MethodCall, result: MethodChannel.Result) {
+        val target = call.arguments as? String
+        if (target != KernelSelector.KERNEL_MIHOMO && target != KernelSelector.KERNEL_CONCORD) {
+            result.error("INVALID_ARGUMENT", "Invalid kernel identifier", null)
+            return
+        }
+        scope.launch {
+            runCatching { ServiceState.requestStop() }
+            val saved = KernelSelector.persistKernelSync(GlobalState.application, target)
+            if (!saved) {
+                result.success(false)
+                return@launch
+            }
+            result.success(true)
+            mainHandler.postDelayed({
+                val app = GlobalState.application
+                val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
+                if (launch != null) {
+                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+                    app.startActivity(launch)
+                }
+                Process.killProcess(Process.myPid())
+            }, 250L)
+        }
     }
 
     private fun shutdown(result: MethodChannel.Result) {

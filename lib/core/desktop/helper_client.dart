@@ -55,36 +55,48 @@ final class HelperClient {
   final Dio _dio;
   final String Function() _expectedHelperPath;
   final Future<String> Function() _readCoreSha256;
+  final Future<String> Function() _readConcordSha256;
   final String Function() _baseUrl;
   String? _coreSha256Cache;
+  String? _concordSha256Cache;
 
   HelperClient({
     Dio? dio,
     String Function()? expectedHelperPath,
     Future<String> Function()? readCoreSha256,
+    Future<String> Function()? readConcordSha256,
     String? baseUrl,
   }) : _dio = dio ?? _createDio(),
        _baseUrl = baseUrl == null ? _defaultBaseUrl : (() => baseUrl),
        _expectedHelperPath = expectedHelperPath ?? _defaultHelperPath,
-       _readCoreSha256 = readCoreSha256 ?? _readBundledCoreSha256;
+       _readCoreSha256 = readCoreSha256 ?? _readBundledCoreSha256,
+       _readConcordSha256 = readConcordSha256 ?? _readBundledConcordSha256;
 
   // The bundled manifest.json is a fixed build artifact; a usable value is read
   // once. An empty result means it is unusable now, so the Helper is skipped.
-  Future<String> _readCoreSha256Once() async {
-    final cached = _coreSha256Cache;
+  Future<String> _readSha256Once(KernelKind kernel) async {
+    final cached = kernel == KernelKind.concord
+        ? _concordSha256Cache
+        : _coreSha256Cache;
     if (cached != null) {
       return cached;
     }
-    String coreSha256;
+    String sha256;
     try {
-      coreSha256 = await _readCoreSha256();
+      sha256 = kernel == KernelKind.concord
+          ? await _readConcordSha256()
+          : await _readCoreSha256();
     } catch (_) {
-      coreSha256 = '';
+      sha256 = '';
     }
-    if (coreSha256.isNotEmpty) {
-      _coreSha256Cache = coreSha256;
+    if (sha256.isNotEmpty) {
+      if (kernel == KernelKind.concord) {
+        _concordSha256Cache = sha256;
+      } else {
+        _coreSha256Cache = sha256;
+      }
     }
-    return coreSha256;
+    return sha256;
   }
 
   // The Helper protocol never leaves the machine; never route it through a
@@ -141,6 +153,10 @@ final class HelperClient {
     return (await CoreManifest.readCoreSha256()) ?? '';
   }
 
+  static Future<String> _readBundledConcordSha256() async {
+    return (await CoreManifest.readConcordSha256()) ?? '';
+  }
+
   static p.Context get _pathContext {
     return p.Context(
       style: Platform.isWindows ? p.Style.windows : p.Style.posix,
@@ -158,6 +174,7 @@ final class HelperClient {
   Future<HelperReadiness> readiness({
     Duration? timeout,
     bool logFailure = true,
+    KernelKind kernel = KernelKind.mihomo,
   }) async {
     if (timeout != null && timeout <= Duration.zero) {
       return HelperReadiness.notReady;
@@ -170,14 +187,17 @@ final class HelperClient {
             () => cancelToken.cancel('helper ping deadline exceeded'),
           );
     try {
-      final coreSha256 = await _readCoreSha256Once();
-      if (coreSha256.isEmpty) {
+      final sha256 = await _readSha256Once(kernel);
+      if (sha256.isEmpty) {
         _logPingFailure('Core manifest is missing or invalid', logFailure);
         return HelperReadiness.manifestMissing;
       }
+      final queryKey = kernel == KernelKind.concord
+          ? 'concordSha256'
+          : 'coreSha256';
       final response = await _dio.get<Object?>(
         '$baseUrl/ping',
-        queryParameters: {'coreSha256': coreSha256},
+        queryParameters: {queryKey: sha256},
         cancelToken: cancelToken,
         options: _options(ResponseType.plain, acceptAnyStatus: true),
       );
@@ -266,12 +286,28 @@ final class HelperClient {
   Future<HelperStartResponse> start({
     required String address,
     required String sessionId,
+    KernelKind kernel = KernelKind.mihomo,
+    String? token,
   }) async {
     _validateSessionId(sessionId);
+    if (kernel == KernelKind.concord) {
+      if (token == null || !_sessionIdPattern.hasMatch(token)) {
+        throw const HelperException(
+          code: 'invalidToken',
+          message: 'Concord session token must be 128-bit lowercase hexadecimal',
+        );
+      }
+    }
     try {
+      final body = <String, Object?>{
+        'address': address,
+        'sessionId': sessionId,
+        if (kernel != KernelKind.mihomo) 'kernel': kernel.id,
+        if (token != null) 'token': token,
+      };
       final response = await _dio.post<Object?>(
         '$baseUrl/start',
-        data: {'address': address, 'sessionId': sessionId},
+        data: body,
         options: _options(ResponseType.json, receiveTimeout: startTimeout),
       );
       final data = _responseMap(response, operation: 'start');

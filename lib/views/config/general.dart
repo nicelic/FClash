@@ -621,7 +621,7 @@ class GeneralView extends ConsumerWidget {
     ];
   }
 
-  List<Widget> _coreItems() {
+  List<Widget> _coreItems({required bool supportsGeodataLoader}) {
     return [
       const CoreIpv6Item(),
       const DnsIpv6Item(),
@@ -636,15 +636,17 @@ class GeneralView extends ConsumerWidget {
             .read(networkSettingProvider.notifier)
             .update((state) => state.copyWith(appendSystemDns: value)),
       ),
-      _clashToggle(
-        title: (l) => l.geodataLoader,
-        select: (state) => state.geodataLoader == GeodataLoader.memconservative,
-        update: (state, value) => state.copyWith(
-          geodataLoader: value
-              ? GeodataLoader.memconservative
-              : GeodataLoader.standard,
+      if (supportsGeodataLoader)
+        _clashToggle(
+          title: (l) => l.geodataLoader,
+          select: (state) =>
+              state.geodataLoader == GeodataLoader.memconservative,
+          update: (state, value) => state.copyWith(
+            geodataLoader: value
+                ? GeodataLoader.memconservative
+                : GeodataLoader.standard,
+          ),
         ),
-      ),
     ];
   }
 
@@ -668,6 +670,11 @@ class GeneralView extends ConsumerWidget {
     final externalController = ref.watch(
       patchClashConfigProvider.select(
         (state) => state.externalController == ExternalControllerStatus.open,
+      ),
+    );
+    final supportsGeodataLoader = ref.watch(
+      kernelCapabilitiesProvider.select(
+        (capabilities) => capabilities.supportsGeodataLoader,
       ),
     );
     return BaseScaffold(
@@ -707,7 +714,10 @@ class GeneralView extends ConsumerWidget {
             items: _connectionItems(),
             footer: appLocalizations.autoCloseConnectionsDesc,
           ),
-          generateSectionV3(title: appLocalizations.core, items: _coreItems()),
+          generateSectionV3(
+            title: appLocalizations.core,
+            items: _coreItems(supportsGeodataLoader: supportsGeodataLoader),
+          ),
           generateSectionV3(
             title: appLocalizations.logsAndDiagnostics,
             items: _logItems(),

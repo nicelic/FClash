@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:typed_data';
 
 import 'ffi_common.dart';
 
@@ -41,6 +42,7 @@ final class RustStatsFfi {
   final _QueryTrDart _queryTraffic;
   final _SetConfigTrDart _setTrafficConfig;
   final _ResetTrDart _resetTraffic;
+  final void Function(ffi.Pointer<ffi.Uint8> ptr, int len) _onStatsFrame;
   final int onStatsFrameAddress;
 
   RustStatsFfi._(ffi.DynamicLibrary lib)
@@ -67,6 +69,10 @@ final class RustStatsFfi {
       _resetTraffic = lib.lookupFunction<_ResetTrNative, _ResetTrDart>(
         'flclash_stats_traffic_reset',
       ),
+      _onStatsFrame = lib.lookupFunction<
+        _OnStatsFrameNative,
+        void Function(ffi.Pointer<ffi.Uint8> ptr, int len)
+      >('flclash_core_on_stats_frame'),
       onStatsFrameAddress = lib
           .lookup<ffi.NativeFunction<_OnStatsFrameNative>>(
             'flclash_core_on_stats_frame',
@@ -151,5 +157,15 @@ final class RustStatsFfi {
     }
     final decoded = json.decode(text);
     return decoded is Map<String, Object?> ? decoded : null;
+  }
+
+  void ingestStatsJson(Map<String, Object?> payload) {
+    final body = utf8.encode(json.encode(payload));
+    final frame = Uint8List(8 + body.length);
+    frame[0] = 0xF1;
+    frame[1] = 1;
+    frame[2] = 6;
+    frame.setRange(8, 8 + body.length, body);
+    _buf.withBytes(frame, (ptr, len) => _onStatsFrame(ptr, len));
   }
 }

@@ -18,7 +18,7 @@ use std::future::pending;
     target_os = "linux"
 )))]
 use std::future::Future;
-use std::io::{BufRead, Error, Read};
+use std::io::{BufRead, Error, Read, Write};
 #[cfg(windows)]
 use std::os::windows::fs::OpenOptionsExt;
 #[cfg(windows)]
@@ -52,15 +52,24 @@ const CORE_SOCKET_PREFIX: &str = "/tmp/FlClashSocket_";
 const CORE_SOCKET_SUFFIX: &str = ".sock";
 const PROTOCOL_VERSION_HEADER: &str = "x-flclash-helper-protocol";
 #[cfg(windows)]
-const PROTOCOL_VERSION: &str = "8";
+const PROTOCOL_VERSION: &str = "9";
 #[cfg(not(windows))]
-const PROTOCOL_VERSION: &str = "6";
+const PROTOCOL_VERSION: &str = "7";
 const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
+const EXPECTED_CONCORD_CORE_SHA256: &str = env!("CONCORD_CORE_SHA256");
 const LOG_CAPACITY: usize = 100;
 pub(super) const MAX_REQUEST_BODY_BYTES: u64 = 4096;
 const CORE_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
 const CORE_GRACEFUL_EXIT_TIMEOUT: Duration = Duration::from_millis(3000);
 const CORE_EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
+
+#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CoreKernel {
+    #[default]
+    Mihomo,
+    Concord,
+}
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
 #[serde(deny_unknown_fields)]
@@ -68,6 +77,10 @@ pub struct StartParams {
     pub address: String,
     #[serde(rename = "sessionId")]
     pub session_id: String,
+    #[serde(default)]
+    pub kernel: CoreKernel,
+    #[serde(default)]
+    pub token: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone)]
@@ -80,6 +93,7 @@ pub struct StopParams {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PingParams {
+    kernel: CoreKernel,
     #[serde(rename = "coreSha256")]
     core_sha256: String,
 }
@@ -226,13 +240,16 @@ struct VerifiedCore {
 }
 
 impl VerifiedCore {
-    fn open() -> Result<Self, Error> {
-        let path = core_path()?;
+    fn open(kernel: CoreKernel) -> Result<Self, Error> {
+        let (path, expected_sha256) = match kernel {
+            CoreKernel::Mihomo => (core_path()?, EXPECTED_CORE_SHA256),
+            CoreKernel::Concord => (concord_core_path()?, EXPECTED_CONCORD_CORE_SHA256),
+        };
         let directory = path
             .parent()
             .ok_or_else(|| Error::other("Core executable has no parent directory"))?
             .to_path_buf();
-        let handle = open_verified_core(&path, EXPECTED_CORE_SHA256)?;
+        let handle = open_verified_core(&path, expected_sha256)?;
         Ok(Self {
             path,
             directory,
@@ -240,15 +257,41 @@ impl VerifiedCore {
         })
     }
 
-    fn spawn(&self, address: &str) -> Result<Child, Error> {
+    fn spawn(&self, kernel: CoreKernel, address: &str, token: Option<&str>) -> Result<Child, Error> {
         let mut command = Command::new(&self.path);
         command
             .current_dir(&self.directory)
             .stderr(Stdio::piped())
             .arg(address);
+        if kernel == CoreKernel::Concord {
+            command.stdin(Stdio::piped());
+            #[cfg(all(feature = "windows-service", target_os = "windows"))]
+            if let Some(sid) = super::windows::owner_sid() {
+                command.env("CONCORD_HOME_OWNER_SID", sid);
+            }
+        }
         #[cfg(target_os = "linux")]
         adopt_core_owner(&mut command)?;
-        command.spawn()
+        let mut child = command.spawn()?;
+        if kernel == CoreKernel::Concord {
+            let Some(token) = token else {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::other("Concord session token is missing"));
+            };
+            if let Some(mut stdin) = child.stdin.take() {
+                if let Err(error) = writeln!(stdin, "{token}").and_then(|()| stdin.flush()) {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return Err(error);
+                }
+            } else {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(Error::other("Concord stdin pipe was not created"));
+            }
+        }
+        Ok(child)
     }
 }
 
@@ -284,6 +327,14 @@ fn core_path() -> Result<PathBuf, Error> {
         .parent()
         .ok_or_else(|| Error::other("helper executable has no parent directory"))?;
     Ok(directory.join(env!("CORE_NAME")))
+}
+
+fn concord_core_path() -> Result<PathBuf, Error> {
+    let helper_path = std::env::current_exe()?;
+    let directory = helper_path
+        .parent()
+        .ok_or_else(|| Error::other("helper executable has no parent directory"))?;
+    Ok(directory.join(env!("CONCORD_CORE_NAME")))
 }
 
 fn open_core(path: &Path) -> Result<File, Error> {
@@ -451,6 +502,18 @@ fn start(start_params: StartParams) -> HttpResponse {
             STATUS_BAD_REQUEST,
         );
     }
+    if start_params.kernel == CoreKernel::Concord
+        && !start_params
+            .token
+            .as_deref()
+            .is_some_and(is_valid_session_id)
+    {
+        return error_response(
+            "invalidRequest",
+            "invalid Concord session token",
+            STATUS_BAD_REQUEST,
+        );
+    }
     #[cfg(target_os = "linux")]
     if let Err(error) = super::linux::ensure_owner_socket(&start_params.address) {
         return error_response("invalidRequest", error.to_string(), STATUS_BAD_REQUEST);
@@ -472,14 +535,18 @@ fn launch(start_params: StartParams) -> HttpResponse {
             STATUS_INTERNAL_SERVER_ERROR,
         );
     }
-    let core = match VerifiedCore::open() {
+    let core = match VerifiedCore::open(start_params.kernel) {
         Ok(core) => core,
         Err(error) => {
             return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
         }
     };
 
-    match core.spawn(&start_params.address) {
+    match core.spawn(
+        start_params.kernel,
+        &start_params.address,
+        start_params.token.as_deref(),
+    ) {
         Ok(mut child) => {
             let process_id = child.id();
             if let Some(stderr) = child.stderr.take() {
@@ -621,18 +688,26 @@ fn ping_core_sha256_mismatch() -> HttpResponse {
     .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION)
 }
 
-fn probe_helper_path() -> Result<PathBuf, Error> {
-    open_core(&core_path()?)?;
+fn probe_helper_path(kernel: CoreKernel) -> Result<PathBuf, Error> {
+    let path = match kernel {
+        CoreKernel::Mihomo => core_path()?,
+        CoreKernel::Concord => concord_core_path()?,
+    };
+    open_core(&path)?;
     std::env::current_exe()
 }
 
 fn ping(ping_params: PingParams) -> HttpResponse {
-    if ping_params.core_sha256 != EXPECTED_CORE_SHA256 {
+    let expected = match ping_params.kernel {
+        CoreKernel::Mihomo => EXPECTED_CORE_SHA256,
+        CoreKernel::Concord => EXPECTED_CONCORD_CORE_SHA256,
+    };
+    if expected.is_empty() || ping_params.core_sha256 != expected {
         log_message("Helper ping rejected a Core SHA256 mismatch".to_string());
         return ping_core_sha256_mismatch();
     }
 
-    let result = probe_helper_path();
+    let result = probe_helper_path(ping_params.kernel);
     if let Err(error) = &result {
         log_message(format!("Helper ping failed: {error}"));
     }
@@ -678,12 +753,28 @@ pub(super) async fn handle_request(req: HttpRequest) -> HttpResponse {
                     STATUS_METHOD_NOT_ALLOWED,
                 );
             }
-            let Some(core_sha256) = parse_single_query_param(req.query.as_deref(), "coreSha256")
-            else {
-                return error_response("invalidRequest", "invalid ping query", STATUS_BAD_REQUEST)
+            let ping_params =
+                if let Some(sha) = parse_single_query_param(req.query.as_deref(), "coreSha256") {
+                    PingParams {
+                        kernel: CoreKernel::Mihomo,
+                        core_sha256: sha,
+                    }
+                } else if let Some(sha) =
+                    parse_single_query_param(req.query.as_deref(), "concordSha256")
+                {
+                    PingParams {
+                        kernel: CoreKernel::Concord,
+                        core_sha256: sha,
+                    }
+                } else {
+                    return error_response(
+                        "invalidRequest",
+                        "invalid ping query",
+                        STATUS_BAD_REQUEST,
+                    )
                     .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
-            };
-            tokio::task::spawn_blocking(move || ping(PingParams { core_sha256 }))
+                };
+            tokio::task::spawn_blocking(move || ping(ping_params))
                 .await
                 .unwrap_or_else(|error| {
                     ping_response(Err(Error::other(format!(
@@ -885,7 +976,7 @@ mod tests {
 
     #[test]
     fn protocol_uses_lowercase_session_ownership() {
-        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "8" } else { "6" });
+        assert_eq!(PROTOCOL_VERSION, if cfg!(windows) { "9" } else { "7" });
         assert!(is_valid_session_id("0123456789abcdef0123456789abcdef"));
         assert!(!is_valid_session_id("ABCDEF0123456789abcdef0123456789"));
         assert!(!is_valid_session_id("0123456789abcdef"));
@@ -1058,6 +1149,8 @@ mod tests {
         let response = launch(StartParams {
             address: ALLOWED_CORE_ADDRESS.to_string(),
             session_id: "0123456789abcdef0123456789abcdef".to_string(),
+            kernel: CoreKernel::Mihomo,
+            token: None,
         });
 
         assert_eq!(response.status(), STATUS_CONFLICT);
@@ -1250,6 +1343,8 @@ mod tests {
                 serde_json::to_vec(&StartParams {
                     address: ALLOWED_CORE_ADDRESS.to_string(),
                     session_id: "ABCDEF0123456789abcdef0123456789".to_string(),
+                    kernel: CoreKernel::Mihomo,
+                    token: None,
                 })
                 .unwrap(),
             ),
@@ -1259,6 +1354,28 @@ mod tests {
         assert_eq!(response.status(), STATUS_BAD_REQUEST);
         let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
         assert_eq!(body["code"], "invalidRequest");
+    }
+
+    #[tokio::test]
+    async fn start_rejects_missing_or_invalid_concord_token() {
+        for token in [None, Some("ABCDEF0123456789abcdef0123456789".to_string())] {
+            let response = handle_request(
+                HttpRequest::test("POST", "/start").with_body(
+                    serde_json::to_vec(&StartParams {
+                        address: ALLOWED_CORE_ADDRESS.to_string(),
+                        session_id: "0123456789abcdef0123456789abcdef".to_string(),
+                        kernel: CoreKernel::Concord,
+                        token,
+                    })
+                    .unwrap(),
+                ),
+            )
+            .await;
+
+            assert_eq!(response.status(), STATUS_BAD_REQUEST);
+            let body: serde_json::Value = serde_json::from_slice(response.body()).unwrap();
+            assert_eq!(body["code"], "invalidRequest");
+        }
     }
 
     #[test]

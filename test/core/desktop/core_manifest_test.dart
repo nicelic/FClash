@@ -38,4 +38,21 @@ void main() {
       isNull,
     );
   });
+
+  test('reads and validates concordSha256 from the runtime manifest', () async {
+    const mihomoHash =
+        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+    const concordHash =
+        'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+    final file = File('${directory.path}/manifest.json')
+      ..writeAsStringSync(
+        '{"coreSha256":"$mihomoHash","concordSha256":"$concordHash"}',
+      );
+
+    expect(await CoreManifest.readCoreSha256(path: file.path), mihomoHash);
+    expect(await CoreManifest.readConcordSha256(path: file.path), concordHash);
+
+    file.writeAsStringSync('{"coreSha256":"$mihomoHash","concordSha256":"bad"}');
+    expect(await CoreManifest.readConcordSha256(path: file.path), isNull);
+  });
 }

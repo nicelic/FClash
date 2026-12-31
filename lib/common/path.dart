@@ -62,6 +62,10 @@ class AppPath {
     return join(executableDirPath, 'FlClashCore$executableExtension');
   }
 
+  String get concordCorePath {
+    return join(executableDirPath, '$concordCoreName$executableExtension');
+  }
+
   String get helperPath {
     return join(executableDirPath, '$appHelperService$executableExtension');
   }

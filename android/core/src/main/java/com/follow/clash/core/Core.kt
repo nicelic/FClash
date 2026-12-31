@@ -17,7 +17,7 @@ private val packageCacheGeneration = AtomicLong(0L)
 fun currentPackageCacheGeneration(): Long = packageCacheGeneration.get()
 
 fun invalidatePackageCacheIfLoaded() {
-    if (coreNativeLoaded) {
+    if (!KernelSelector.isConcord && coreNativeLoaded) {
         Core.invalidatePackageCache()
     } else {
         packageCacheGeneration.incrementAndGet()
@@ -25,7 +25,7 @@ fun invalidatePackageCacheIfLoaded() {
 }
 
 fun clearEventListenerIfLoaded() {
-    if (coreNativeLoaded) {
+    if (!KernelSelector.isConcord && coreNativeLoaded) {
         Core.updateEventListener(null)
     }
 }

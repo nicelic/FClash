@@ -1193,5 +1193,12 @@
   "accessControlSource": "List source",
   "accessControlSourceFindProcess": "Find process",
   "accessControlSourceAppList": "Authorized app list",
-  "accessControlEmptyAndroidFindProcess": "No captured apps yet. Enable VPN and Find process, and route traffic through this app."
+  "accessControlEmptyAndroidFindProcess": "No captured apps yet. Enable VPN and Find process, and route traffic through this app.",
+  "switchKernelTitle": "Switch kernel",
+  "switchKernelConfirmDesktop": "Switch from {current} to {target}? Active proxy connections will be disconnected, the old kernel process will stop completely, and the new kernel will start.",
+  "switchKernelConfirmAndroid": "Switch from {current} to {target}? Active VPN/proxy connections will be disconnected and the app will restart to release the old kernel.",
+  "switchKernelFailed": "Failed to switch kernel: {error}",
+  "switchKernelSuccess": "Switched to {target}",
+  "concordCongestionControllerDesc": "concord uses its built-in Rust TCP/IP stack (supports cubic, reno, and bbr; bbr3 falls back to cubic).",
+  "concordTunNotice": "concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active."
 }

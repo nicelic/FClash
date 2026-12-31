@@ -17,7 +17,9 @@ import com.follow.clash.common.quickIntent
 import com.follow.clash.common.receiveBroadcastFlow
 import com.follow.clash.common.startForeground
 import com.follow.clash.common.toPendingIntent
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import com.follow.clash.service.R
 import com.follow.clash.service.ServiceConfig
 import com.follow.clash.service.TrafficHistory
@@ -178,7 +180,11 @@ internal class NotificationModule(
 
     private fun NotificationParams.toExtended(): ExtendedNotificationParams {
         val loaded = runCatching {
-            Core.getTotalTrafficPair(trafficPair)
+            if (KernelSelector.isConcord) {
+                ConcordCore.getTotalTrafficPair(trafficPair)
+            } else {
+                Core.getTotalTrafficPair(trafficPair)
+            }
         }.onFailure { error ->
             GlobalState.log("Unable to read traffic: $error")
         }.getOrDefault(false)

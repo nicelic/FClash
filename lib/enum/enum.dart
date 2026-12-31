@@ -907,6 +907,25 @@ enum LoadingTag {
 
 enum CoreStatus { connecting, connected, disconnected }
 
+enum KernelKind {
+  mihomo,
+  concord;
+
+  String get id => name;
+
+  String get displayLabel => switch (this) {
+    KernelKind.mihomo => 'mihomo(go)',
+    KernelKind.concord => 'concord(rust)',
+  };
+
+  static KernelKind parse(String? value) {
+    return switch (value) {
+      'concord' => KernelKind.concord,
+      _ => KernelKind.mihomo,
+    };
+  }
+}
+
 enum UpdatingScope { core, local }
 
 enum ItemPosition {

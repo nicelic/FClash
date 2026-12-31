@@ -1,0 +1,320 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/desktop/helper_client.dart';
+import 'package:fl_clash/core/desktop/launcher.dart';
+import 'package:fl_clash/core/desktop/lifecycle.dart';
+import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/core/desktop/transport.dart';
+import 'package:fl_clash/core/event.dart';
+import 'package:fl_clash/enum/enum.dart';
+
+import 'concord_adapter.dart';
+import 'concord_handshake.dart';
+import 'concord_rpc_client.dart';
+
+final class _ConcordIpcChannel implements ConcordFrameChannel {
+  final DesktopCoreTransport _transport;
+  final String Function() _tokenProvider;
+  final StreamController<Uint8List> _frames =
+      StreamController<Uint8List>.broadcast();
+  final StreamController<Object?> _disconnects =
+      StreamController<Object?>.broadcast();
+  late final StreamSubscription<Uint8List> _rawFrameSub;
+  late final StreamSubscription<DesktopTransportEvent> _eventSub;
+
+  ConcordHandshakeResponder? _handshake;
+  Completer<void>? _handshakeCompleter;
+  Timer? _handshakeTimer;
+
+  _ConcordIpcChannel(this._transport, this._tokenProvider) {
+    _rawFrameSub = _transport.frames.listen(
+      _onRawFrame,
+      onError: _frames.addError,
+    );
+    _eventSub = _transport.events.listen(_onTransportEvent);
+  }
+
+  Future<void> get handshakeComplete =>
+      _handshakeCompleter?.future ?? Future.value();
+
+  void _onTransportEvent(DesktopTransportEvent event) {
+    switch (event) {
+      case TransportConnected():
+        _beginHandshake();
+      case TransportDisconnected(:final error):
+        _failHandshake(error ?? StateError('Concord IPC disconnected'));
+        _disconnects.add(error);
+      case TransportFailed(:final error):
+        _failHandshake(error);
+        _disconnects.add(error);
+      case TransportReady():
+        break;
+    }
+  }
+
+  void _beginHandshake() {
+    _handshakeTimer?.cancel();
+    final completer = Completer<void>();
+    _handshakeCompleter = completer;
+    try {
+      final token = _tokenProvider();
+      _handshake = ConcordHandshakeResponder(token: token);
+    } catch (error) {
+      _failHandshake(error);
+      return;
+    }
+    _handshakeTimer = Timer(const Duration(seconds: 5), () {
+      _failHandshake(TimeoutException('Concord IPC handshake timed out'));
+    });
+  }
+
+  void _failHandshake(Object error) {
+    _handshakeTimer?.cancel();
+    _handshakeTimer = null;
+    final completer = _handshakeCompleter;
+    if (completer != null && !completer.isCompleted) {
+      completer.completeError(error);
+    }
+  }
+
+  void _onRawFrame(Uint8List frame) {
+    final handshake = _handshake;
+    if (handshake != null && !handshake.isComplete) {
+      try {
+        final reply = handshake.handleFrame(frame);
+        if (reply != null) {
+          _transport.send(reply);
+        }
+        if (handshake.isComplete) {
+          _handshakeTimer?.cancel();
+          _handshakeTimer = null;
+          _handshake = null;
+          final completer = _handshakeCompleter;
+          if (completer != null && !completer.isCompleted) {
+            completer.complete();
+          }
+        }
+      } catch (error) {
+        _failHandshake(error);
+        _disconnects.add(error);
+      }
+      return;
+    }
+    _frames.add(frame);
+  }
+
+  @override
+  Stream<Uint8List> get frames => _frames.stream;
+
+  @override
+  Stream<Object?> get disconnects => _disconnects.stream;
+
+  @override
+  void send(Uint8List frame) {
+    _transport.send(frame);
+  }
+
+  @override
+  Future<void> close() async {
+    _failHandshake(StateError('Concord IPC channel closed'));
+    await _rawFrameSub.cancel();
+    await _eventSub.cancel();
+    await _frames.close();
+    await _disconnects.close();
+  }
+}
+
+final class ConcordDirectLauncher implements CoreProcessLauncher {
+  final String corePath;
+  final void Function(String token) onTokenIssued;
+
+  ConcordDirectLauncher({String? corePath, required this.onTokenIssued})
+    : corePath = corePath ?? appPath.concordCorePath;
+
+  @override
+  Future<CoreProcessLease> start({
+    required String sessionId,
+    required String address,
+  }) async {
+    final token = generateConcordToken();
+    onTokenIssued(token);
+    final process = await Process.start(corePath, [address]);
+    try {
+      process.stdin.writeln(token);
+      await process.stdin.flush();
+      await process.stdin.close();
+    } catch (_) {
+      process.kill();
+      rethrow;
+    }
+    process.stdout.listen((_) {});
+    process.stderr.listen((data) {
+      final error = utf8.decode(data, allowMalformed: true);
+      if (error.isNotEmpty) {
+        commonPrint.log(error, logLevel: LogLevel.warning);
+      }
+    });
+    return DirectCoreLease(sessionId: sessionId, process: process);
+  }
+}
+
+final class ConcordHelperLauncher implements CoreProcessLauncher {
+  final HelperClient client;
+  final void Function(String token) onTokenIssued;
+
+  const ConcordHelperLauncher({
+    required this.client,
+    required this.onTokenIssued,
+  });
+
+  @override
+  Future<CoreProcessLease> start({
+    required String sessionId,
+    required String address,
+  }) async {
+    final token = generateConcordToken();
+    onTokenIssued(token);
+    try {
+      final response = await client.start(
+        address: address,
+        sessionId: sessionId,
+        kernel: KernelKind.concord,
+        token: token,
+      );
+      return HelperCoreLease(
+        sessionId: response.sessionId,
+        pid: response.pid,
+        client: client,
+      );
+    } catch (error, stackTrace) {
+      try {
+        await client.stop(sessionId);
+      } catch (releaseError) {
+        commonPrint.log(
+          'Failed to release Concord Helper session $sessionId: '
+          '${compactError(releaseError)}',
+          logLevel: LogLevel.warning,
+        );
+      }
+      Error.throwWithStackTrace(error, stackTrace);
+    }
+  }
+}
+
+final class ConcordDesktopService extends ConcordCoreAdapter {
+  static ConcordDesktopService? _instance;
+
+  final DesktopCoreLifecycleController _lifecycle;
+  final _ConcordIpcChannel _channel;
+  final ConcordRpcClient _rpcClient;
+  late final StreamSubscription<DesktopCoreFailure> _crashSubscription;
+  Future<CoreLifecycleResult>? _closeOperation;
+  String _currentToken = '';
+
+  factory ConcordDesktopService() =>
+      _instance ??= ConcordDesktopService._create();
+
+  static void resetInstance() {
+    _instance = null;
+  }
+
+  factory ConcordDesktopService._create() {
+    final address = system.isWindows ? windowsPipeName : unixSocketPath;
+    late final ConcordDesktopService service;
+    final directLauncher = ConcordDirectLauncher(
+      onTokenIssued: (token) => service._currentToken = token,
+    );
+    final helperLauncher = ConcordHelperLauncher(
+      client: helperClient,
+      onTokenIssued: (token) => service._currentToken = token,
+    );
+    final lifecycle = DesktopCoreLifecycle(
+      transportFactory: () =>
+          IpcCoreTransport(address: address, enableBinaryOnConnect: false),
+      launcherResolver: HelperLauncherResolver(
+        hasHelper: system.hasHelperService && !safeModeBuild,
+        directLauncher: directLauncher,
+        helperLauncher: helperLauncher,
+        helperReady: () => helperClient.readiness(kernel: KernelKind.concord),
+      ),
+      verifyPeerPid: system.isWindows,
+    );
+    final channel = _ConcordIpcChannel(
+      lifecycle.transport,
+      () => service._currentToken,
+    );
+    final rpcClient = ConcordRpcClient(channel);
+    service = ConcordDesktopService._(
+      lifecycle: lifecycle,
+      channel: channel,
+      rpcClient: rpcClient,
+    );
+    return service;
+  }
+
+  ConcordDesktopService._({
+    required DesktopCoreLifecycleController lifecycle,
+    required _ConcordIpcChannel channel,
+    required ConcordRpcClient rpcClient,
+  }) : _lifecycle = lifecycle,
+       _channel = channel,
+       _rpcClient = rpcClient {
+    attachClient(rpcClient);
+    _crashSubscription = _lifecycle.crashEvents.listen((failure) {
+      coreEventManager.sendEvent(
+        CoreEvent(
+          type: CoreEventType.crash,
+          data: failure.cause?.toString() ?? 'concord core stopped',
+        ),
+      );
+    });
+  }
+
+  @override
+  Future<CoreLifecycleResult> start() async {
+    final result = await _lifecycle.start();
+    if (result.outcome != CoreLifecycleOutcome.superseded) {
+      await _channel.handshakeComplete;
+      attachClient(_rpcClient);
+    }
+    return result;
+  }
+
+  @override
+  Future<CoreLifecycleResult> restart() async {
+    final result = await _lifecycle.restart();
+    if (result.outcome != CoreLifecycleOutcome.superseded) {
+      await _channel.handshakeComplete;
+      attachClient(_rpcClient);
+    }
+    return result;
+  }
+
+  @override
+  Future<CoreLifecycleResult> stop() async {
+    detachClient();
+    return _lifecycle.stop();
+  }
+
+  @override
+  Future<CoreLifecycleResult> close() {
+    return _closeOperation ??= _close();
+  }
+
+  Future<CoreLifecycleResult> _close() async {
+    detachClient();
+    try {
+      return await _lifecycle.close();
+    } finally {
+      await _rpcClient.close();
+      await _crashSubscription.cancel();
+    }
+  }
+}
+
+ConcordDesktopService? get concordDesktopService =>
+    system.isDesktop ? ConcordDesktopService() : null;

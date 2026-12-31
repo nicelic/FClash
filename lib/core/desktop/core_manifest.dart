@@ -9,16 +9,22 @@ final _sha256HexPattern = RegExp(r'^[0-9a-f]{64}$');
 final class CoreManifest {
   const CoreManifest._();
 
-  static Future<String?> readCoreSha256({String? path}) async {
+  static Future<String?> readCoreSha256({String? path}) =>
+      _readSha256Field('coreSha256', path: path);
+
+  static Future<String?> readConcordSha256({String? path}) =>
+      _readSha256Field('concordSha256', path: path);
+
+  static Future<String?> _readSha256Field(String field, {String? path}) async {
     try {
       final file = File(path ?? _defaultPath());
       final value = jsonDecode(await file.readAsString());
       if (value is! Map) return null;
-      final coreSha256 = value['coreSha256'];
-      if (coreSha256 is! String || !_sha256HexPattern.hasMatch(coreSha256)) {
+      final sha256 = value[field];
+      if (sha256 is! String || !_sha256HexPattern.hasMatch(sha256)) {
         return null;
       }
-      return coreSha256;
+      return sha256;
     } on Object {
       return null;
     }

@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/concord/concord_android_lib.dart';
+import 'package:fl_clash/core/concord/concord_desktop_service.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -16,11 +18,21 @@ class CoreController {
   late CoreHandlerInterface _interface;
 
   CoreController._internal() {
-    if (system.isAndroid) {
-      _interface = coreLib!;
-    } else {
-      _interface = coreService!;
+    _interface = _createBackend(KernelSelection.active);
+  }
+
+  static CoreHandlerInterface _createBackend(KernelKind kernel) {
+    if (kernel == KernelKind.concord) {
+      return system.isAndroid ? concordAndroidLib! : concordDesktopService!;
     }
+    return system.isAndroid ? coreLib! : coreService!;
+  }
+
+  KernelKind get activeKernel => KernelSelection.active;
+
+  void selectBackend(KernelKind kernel) {
+    KernelSelection.setActive(kernel);
+    _interface = _createBackend(kernel);
   }
 
   @visibleForTesting

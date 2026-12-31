@@ -4,7 +4,9 @@ import android.app.Service
 import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import com.follow.clash.service.modules.ServiceModules
 
 class ProxyService : Service(), ManagedService {
@@ -20,7 +22,11 @@ class ProxyService : Service(), ManagedService {
     }
 
     override fun onLowMemory() {
-        Core.forceGcIfLoaded()
+        if (KernelSelector.isConcord) {
+            ConcordCore.forceGcIfLoaded()
+        } else {
+            Core.forceGcIfLoaded()
+        }
         super.onLowMemory()
     }
 
@@ -37,7 +43,9 @@ class ProxyService : Service(), ManagedService {
     override fun onBind(intent: Intent): IBinder = binder
 
     override fun start() {
-        Core.ensureMemoryBudget(applicationContext)
+        if (!KernelSelector.isConcord) {
+            Core.ensureMemoryBudget(applicationContext)
+        }
         try {
             modules.start()
         } catch (error: Exception) {

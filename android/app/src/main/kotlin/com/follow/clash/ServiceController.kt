@@ -9,7 +9,9 @@ import android.os.IBinder
 import android.os.Looper
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.intent
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import com.follow.clash.core.clearEventListenerIfLoaded
 import com.follow.clash.service.ManagedService
 import com.follow.clash.service.ProxyService
@@ -45,7 +47,9 @@ object ServiceController {
     private fun release() {
         clearBinding()
         runtime = null
-        Core.stopListener()
+        if (!KernelSelector.isConcord) {
+            Core.stopListener()
+        }
     }
 
     fun invokeMethod(data: String, callback: (ByteArray) -> Unit): Result<Unit> = runCatching {
@@ -115,8 +119,10 @@ object ServiceController {
             return@withLock false
         }
 
-        Core.ensureMemoryBudget(GlobalState.application)
-        Core.startListener()
+        if (!KernelSelector.isConcord) {
+            Core.ensureMemoryBudget(GlobalState.application)
+            Core.startListener()
+        }
         runtime = ServiceRuntime(
             vpn = options.enable,
             startedAtMillis = runtime?.startedAtMillis ?: System.currentTimeMillis(),

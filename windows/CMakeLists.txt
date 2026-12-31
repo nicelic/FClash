@@ -130,6 +130,17 @@ install(FILES
   "${CORE_ARTIFACTS_DIR}/manifest.json"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
+foreach(concord_file
+  "concord.exe"
+  "concord_tsnet.dll"
+  "CONCORD_LICENSE"
+  "CONCORD_THIRD_PARTY_NOTICES.md")
+  if(EXISTS "${CORE_ARTIFACTS_DIR}/${concord_file}")
+    install(FILES "${CORE_ARTIFACTS_DIR}/${concord_file}"
+      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
+      COMPONENT Runtime)
+  endif()
+endforeach()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")

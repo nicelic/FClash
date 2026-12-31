@@ -29,7 +29,11 @@ class RustBuilder {
   String get _helperPath => p.join(rootDir, config.helperDir);
   String get _outputPath => p.join(rootDir, config.outputDir);
 
-  Future<BuildExecution> build(Target target, String coreSha256) async {
+  Future<BuildExecution> build(
+    Target target,
+    String coreSha256, {
+    String? concordCoreSha256,
+  }) async {
     final triple = target.rustTriple;
     final args = [
       'build',
@@ -41,6 +45,8 @@ class RustBuilder {
     final env = {
       'CORE_SHA256': coreSha256,
       'CORE_NAME': '${config.coreName}${target.executableExtension}',
+      'CONCORD_CORE_SHA256': concordCoreSha256 ?? '',
+      'CONCORD_CORE_NAME': 'concord${target.executableExtension}',
     };
 
     final srcPath = p.join(
@@ -60,6 +66,7 @@ class RustBuilder {
       fingerprint: () => _calculateFingerprint(
         target: target,
         coreSha256: coreSha256,
+        concordCoreSha256: concordCoreSha256 ?? '',
         args: args,
       ),
       primaryOutput: destPath,
@@ -86,6 +93,7 @@ class RustBuilder {
   Future<Fingerprint> _calculateFingerprint({
     required Target target,
     required String coreSha256,
+    required String concordCoreSha256,
     required List<String> args,
   }) async {
     final builder = FingerprintBuilder(rootDir: rootDir)
@@ -94,6 +102,7 @@ class RustBuilder {
       ..addValue('target', {'goos': target.goos, 'goarch': target.goarch})
       ..addValue('arguments', args)
       ..addValue('core_sha256', coreSha256)
+      ..addValue('concord_core_sha256', concordCoreSha256)
       ..addValue('environment', _rustEnvironment())
       ..addValue('config', config.toFingerprintMap());
 

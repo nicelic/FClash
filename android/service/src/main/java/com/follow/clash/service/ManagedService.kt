@@ -7,7 +7,9 @@ import android.os.SystemClock
 import com.follow.clash.common.BroadcastAction
 import com.follow.clash.common.GlobalState
 import com.follow.clash.common.sendBroadcast
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicLong
 
@@ -56,6 +58,12 @@ internal fun trimCoreMemory(level: Int) {
         return
     }
     trimGcExecutor.execute {
-        runCatching { Core.forceGcIfLoaded() }
+        runCatching {
+            if (KernelSelector.isConcord) {
+                ConcordCore.forceGcIfLoaded()
+            } else {
+                Core.forceGcIfLoaded()
+            }
+        }
     }
 }

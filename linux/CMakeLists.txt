@@ -119,6 +119,20 @@ install(PROGRAMS
 install(FILES "${CORE_ARTIFACTS_DIR}/manifest.json"
   DESTINATION "${CMAKE_INSTALL_PREFIX}"
   COMPONENT Runtime)
+foreach(concord_prog "concord" "libconcord_tsnet.so")
+  if(EXISTS "${CORE_ARTIFACTS_DIR}/${concord_prog}")
+    install(PROGRAMS "${CORE_ARTIFACTS_DIR}/${concord_prog}"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}"
+      COMPONENT Runtime)
+  endif()
+endforeach()
+foreach(concord_doc "CONCORD_LICENSE" "CONCORD_THIRD_PARTY_NOTICES.md")
+  if(EXISTS "${CORE_ARTIFACTS_DIR}/${concord_doc}")
+    install(FILES "${CORE_ARTIFACTS_DIR}/${concord_doc}"
+      DESTINATION "${CMAKE_INSTALL_PREFIX}"
+      COMPONENT Runtime)
+  endif()
+endforeach()
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/linux/")

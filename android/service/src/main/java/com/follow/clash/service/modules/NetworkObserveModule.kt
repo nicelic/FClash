@@ -12,7 +12,9 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import androidx.core.content.getSystemService
+import com.follow.clash.core.ConcordCore
 import com.follow.clash.core.Core
+import com.follow.clash.core.KernelSelector
 import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
@@ -119,13 +121,21 @@ internal class NetworkObserveModule(private val service: Service) : ServiceModul
             .distinct()
         if (dnsList != currentDnsList) {
             currentDnsList = dnsList
-            Core.updateDNS(dnsList.joinToString(","))
+            if (KernelSelector.isConcord) {
+                ConcordCore.updateDns(dnsList)
+            } else {
+                Core.updateDNS(dnsList.joinToString(","))
+            }
         }
         val network = preferred?.key ?: return
         // Sockets protected onto the network we left stay bound to it; closing
         // them makes apps reconnect now instead of after a TCP timeout.
         if (currentNetwork != null && currentNetwork != network) {
-            Core.resetNetwork()
+            if (KernelSelector.isConcord) {
+                ConcordCore.resetNetwork()
+            } else {
+                Core.resetNetwork()
+            }
         }
         currentNetwork = network
     }

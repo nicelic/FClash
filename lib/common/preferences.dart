@@ -218,6 +218,19 @@ class Preferences {
     );
   }
 
+  Future<KernelKind> getActiveKernel() async {
+    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+    return KernelKind.parse(sharedPreferencesIns?.getString(activeKernelPrefsKey));
+  }
+
+  Future<bool> setActiveKernel(KernelKind kind) async {
+    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
+    if (sharedPreferencesIns == null) {
+      return false;
+    }
+    return sharedPreferencesIns.setString(activeKernelPrefsKey, kind.id);
+  }
+
   Future<void> clearPreferences() async {
     final sharedPreferencesIns = await sharedPreferencesCompleter.future;
     await sharedPreferencesIns?.clear();

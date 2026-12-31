@@ -107,14 +107,16 @@ class Bootstrap {
     Config initialConfig,
   ) async {
     var config = initialConfig;
-    final (bootDecision, profiles, _) = await (
+    final (bootDecision, profiles, activeKernel, _) = await (
       bootGuard.evaluate(profileId: config.currentProfileId),
       database.profilesDao.query().get(),
+      preferences.getActiveKernel(),
       AppLocalizations.load(
         getLocaleForString(config.appSettingProps.locale) ??
             WidgetsBinding.instance.platformDispatcher.locale,
       ),
     ).wait;
+    KernelSelection.setActive(activeKernel);
     _bootDecision = bootDecision;
     var configDirty = false;
     if (_bootDecision.recovery == BootRecovery.clearProfile) {
@@ -142,7 +144,13 @@ class Bootstrap {
     final appStateOverrides = buildAppStateOverrides(appState);
     final configOverrides = buildConfigOverrides(config);
     final container = ProviderContainer(
-      overrides: [...appStateOverrides, ...configOverrides],
+      overrides: [
+        ...appStateOverrides,
+        ...configOverrides,
+        activeKernelProvider.overrideWith(
+          () => ActiveKernelNotifier(activeKernel),
+        ),
+      ],
     );
     globalState.container = container;
     container

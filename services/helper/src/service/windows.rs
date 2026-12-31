@@ -37,6 +37,10 @@ const ERROR_SERVICE_MARKED_FOR_DELETE: i32 = 1072;
 
 static OWNER_SID: OnceCell<String> = OnceCell::new();
 
+pub(super) fn owner_sid() -> Option<&'static str> {
+    OWNER_SID.get().map(String::as_str)
+}
+
 pub fn main() -> Result<()> {
     match service_command(std::env::args_os().skip(1))? {
         ServiceCommand::Run { owner_sid } => start_service(owner_sid).map_err(Into::into),

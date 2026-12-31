@@ -28,24 +28,35 @@ void main() {
       expect(setup.createBuildEnvironment('dev'), {'APP_ENV': 'dev'});
     });
 
-    test('includes MIHOMO_VERSION when provided', () {
+    test('includes MIHOMO_VERSION and CONCORD_VERSION when provided', () {
       final env = setup.createBuildEnvironment(
         'dev',
         mihomoVersion: 'v1.19.36',
+        concordVersion: 'v0.1.1+3',
       );
 
-      expect(env, {'APP_ENV': 'dev', 'MIHOMO_VERSION': 'v1.19.36'});
+      expect(env, {
+        'APP_ENV': 'dev',
+        'MIHOMO_VERSION': 'v1.19.36',
+        'CONCORD_VERSION': 'v0.1.1+3',
+      });
     });
 
-    test('reads and validates mihomo-version.txt', () {
+    test('reads and validates version files', () {
       final dir = Directory.systemTemp.createTempSync('flclash-setup-');
       addTearDown(() => dir.deleteSync(recursive: true));
       expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
-      final file = File(p.join(dir.path, 'mihomo-version.txt'));
-      file.writeAsStringSync('  \n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
+      final mihomo = File(p.join(dir.path, 'mihomo-version.txt'))
+        ..writeAsStringSync('  \n');
       expect(() => setup.readMihomoVersion(dir.path), throwsStateError);
-      file.writeAsStringSync('v1.19.36\n');
+      mihomo.writeAsStringSync('v1.19.36\n');
       expect(setup.readMihomoVersion(dir.path), 'v1.19.36');
+      final concord = File(p.join(dir.path, 'concord-version.txt'))
+        ..writeAsStringSync('v0.1.1+3\n');
+      expect(setup.readConcordVersion(dir.path), 'v0.1.1+3');
+      concord.writeAsStringSync('  \n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
     });
 
     test('omits verbose from flutter build args by default', () {

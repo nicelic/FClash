@@ -502,7 +502,15 @@ class _NumberItem extends ConsumerWidget {
   }
 }
 
-List<Widget> tunItems({required bool isAndroid, required bool isMipsStack}) {
+List<Widget> tunItems({
+  required bool isAndroid,
+  required bool isMipsStack,
+  bool isConcordNativeStack = false,
+}) {
+  final showCongestion = isMipsStack || isConcordNativeStack;
+  final congestionOptions = isConcordNativeStack
+      ? concordTunCongestionControllers
+      : tunCongestionControllers;
   return [
     const DNSHijackingItem(),
     if (!isAndroid) const AutoRouteItem(),
@@ -515,13 +523,18 @@ List<Widget> tunItems({required bool isAndroid, required bool isMipsStack}) {
       select: (state) => state.tun.mtu,
       update: (state, value) => state.copyWith.tun(mtu: value),
     ),
-    if (isMipsStack)
+    if (showCongestion)
       ConfigOptionsItem<String>(
         title: (l) => l.congestionController,
-        options: tunCongestionControllers,
+        options: congestionOptions,
         textBuilder: (value) => value,
         selector: patchClashConfigProvider.select(
-          (state) => state.tun.congestionController,
+          (state) => isConcordNativeStack
+              ? normalizeTunCongestionForKernel(
+                  state.tun.congestionController,
+                  KernelKind.concord,
+                )
+              : state.tun.congestionController,
         ),
         onChanged: _tunWriter(
           (state, value) => state.copyWith.tun(congestionController: value),
@@ -549,6 +562,7 @@ class TunSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(kernelCapabilitiesProvider);
     final isMipsStack = ref.watch(
       patchClashConfigProvider.select(
         (state) => state.tun.stack == TunStack.mips,
@@ -557,10 +571,16 @@ class TunSection extends ConsumerWidget {
     final appLocalizations = context.appLocalizations;
     return generateSectionV3(
       title: appLocalizations.tun,
-      items: tunItems(isAndroid: system.isAndroid, isMipsStack: isMipsStack),
+      items: tunItems(
+        isAndroid: system.isAndroid,
+        isMipsStack: isMipsStack,
+        isConcordNativeStack: capabilities.tunCongestionUsesNativeStack,
+      ),
       footer: [
         appLocalizations.dnsHijackingDesc,
-        appLocalizations.congestionControllerDesc,
+        capabilities.tunCongestionUsesNativeStack
+            ? appLocalizations.concordCongestionControllerDesc
+            : appLocalizations.congestionControllerDesc,
         if (!system.isAndroid) appLocalizations.strictRouteDesc,
         appLocalizations.bypassPrivateRouteDesc,
       ].join('\n'),
@@ -1204,11 +1224,12 @@ class _OutboundSmuxOverrideItemState
 List<Widget> networkOptionsItems({
   required bool isDesktop,
   required bool isMacOS,
+  bool supportsTunStack = true,
 }) {
   return [
     if (isDesktop) const TUNItem(),
     if (isMacOS) const AutoSetSystemDnsItem(),
-    const TunStackItem(),
+    if (supportsTunStack) const TunStackItem(),
     if (isDesktop) const NetworkInterfaceItem(),
   ];
 }
@@ -1271,6 +1292,7 @@ class NetworkOptionsSection extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final capabilities = ref.watch(kernelCapabilitiesProvider);
     final isCustomInterfaceName = ref.watch(
       patchClashConfigProvider.select(
         (state) => state.interfaceNameMode == InterfaceNameMode.custom,
@@ -1280,6 +1302,8 @@ class NetworkOptionsSection extends ConsumerWidget {
     final footer = [
       if (system.isDesktop) ...[
         appLocalizations.tunDesc,
+        if (!capabilities.supportsTunStackSelection)
+          appLocalizations.concordTunNotice,
         if (isCustomInterfaceName) appLocalizations.interfaceNameDesc,
       ],
     ];
@@ -1288,6 +1312,7 @@ class NetworkOptionsSection extends ConsumerWidget {
       items: networkOptionsItems(
         isDesktop: system.isDesktop,
         isMacOS: system.isMacOS,
+        supportsTunStack: capabilities.supportsTunStackSelection,
       ),
       footer: footer.isEmpty ? null : footer.join('\n'),
     );

@@ -7,6 +7,7 @@ import 'package:dio/dio.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/desktop/model.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'fakes.dart';
@@ -710,18 +711,84 @@ void main() {
       expect(direct.startCount, 0);
     });
   });
+
+  group('Concord kernel helper requests', () {
+    test('readiness queries concordSha256 when kernel is concord', () async {
+      const concordSha =
+          'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+      final adapter = _ResponseAdapter((options) {
+        expect(options.path, endsWith('/ping'));
+        expect(options.queryParameters, {'concordSha256': concordSha});
+        return ResponseBody.fromString(
+          r'C:\Helper.exe',
+          200,
+          headers: {
+            Headers.contentTypeHeader: ['text/plain'],
+            helperProtocolVersionHeader: [helperProtocolVersion],
+          },
+        );
+      });
+      final client = _client(
+        adapter,
+        readConcordSha256: () async => concordSha,
+      );
+
+      final result = await client.readiness(kernel: KernelKind.concord);
+
+      expect(result, HelperReadiness.ready);
+    });
+
+    test('start sends kernel and token for concord and rejects bad token', () async {
+      const token = 'abcdef0123456789abcdef0123456789';
+      final adapter = _ResponseAdapter((options) {
+        expect(options.data, {
+          'address': r'\\.\pipe\FlClashCore_abc',
+          'sessionId': _sessionId,
+          'kernel': 'concord',
+          'token': token,
+        });
+        return _jsonResponse({'sessionId': _sessionId, 'pid': 777});
+      });
+      final client = _client(adapter);
+
+      final response = await client.start(
+        address: r'\\.\pipe\FlClashCore_abc',
+        sessionId: _sessionId,
+        kernel: KernelKind.concord,
+        token: token,
+      );
+      expect(response.pid, 777);
+
+      await expectLater(
+        client.start(
+          address: r'\\.\pipe\FlClashCore_abc',
+          sessionId: _sessionId,
+          kernel: KernelKind.concord,
+        ),
+        throwsA(
+          isA<HelperException>().having(
+            (error) => error.code,
+            'code',
+            'invalidToken',
+          ),
+        ),
+      );
+    });
+  });
 }
 
 HelperClient _client(
   _ResponseAdapter adapter, {
   String Function()? expectedHelperPath,
   Future<String> Function()? readCoreSha256,
+  Future<String> Function()? readConcordSha256,
 }) {
   final dio = Dio()..httpClientAdapter = adapter;
   return HelperClient(
     dio: dio,
     expectedHelperPath: expectedHelperPath ?? () => r'C:\Helper.exe',
     readCoreSha256: readCoreSha256 ?? () async => _coreSha256,
+    readConcordSha256: readConcordSha256 ?? () async => _coreSha256,
   );
 }
 

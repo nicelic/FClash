@@ -1,4 +1,5 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/kernel_manager.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -234,23 +235,137 @@ class _CustomResourcesItem extends StatelessWidget {
   }
 }
 
-class _CoreVersionItem extends StatelessWidget {
+class _CoreVersionItem extends ConsumerWidget {
   const _CoreVersionItem();
 
-  Future<void> _copy(BuildContext context) async {
-    await Clipboard.setData(const ClipboardData(text: mihomoVersion));
+  static const _activeDotColor = Color(0xFF22C55E);
+  static const _dotSize = 8.0;
+
+  Future<void> _copy(BuildContext context, String rawVersion) async {
+    await Clipboard.setData(ClipboardData(text: rawVersion));
     if (!context.mounted) return;
     context.showNotifier(context.appLocalizations.copySuccess);
   }
 
+  Future<void> _requestSwitch(
+    BuildContext context,
+    WidgetRef ref,
+    KernelKind current,
+    KernelKind target,
+  ) async {
+    if (current == target || ref.read(kernelSwitchingProvider)) {
+      return;
+    }
+    final l10n = context.appLocalizations;
+    final message = system.isAndroid
+        ? l10n.switchKernelConfirmAndroid(
+            current.displayLabel,
+            target.displayLabel,
+          )
+        : l10n.switchKernelConfirmDesktop(
+            current.displayLabel,
+            target.displayLabel,
+          );
+    final confirmed = await dialogs.showMessage(
+      context: context,
+      title: l10n.switchKernelTitle,
+      message: TextSpan(text: message),
+    );
+    if (confirmed != true || !context.mounted) {
+      return;
+    }
+    await switchKernel(
+      ref,
+      target,
+      onSuccess: (label) {
+        if (!context.mounted) return;
+        context.showNotifier(l10n.switchKernelSuccess(label));
+      },
+      onError: (error) {
+        if (!context.mounted) return;
+        context.showNotifier(
+          l10n.switchKernelFailed(error),
+          level: MessageLevel.error,
+        );
+      },
+    );
+  }
+
+  Widget _buildKernelOption(
+    BuildContext context,
+    WidgetRef ref, {
+    required KernelKind option,
+    required KernelKind active,
+    required bool switching,
+  }) {
+    final isActive = option == active;
+    final colorScheme = context.colorScheme;
+    final textStyle = context.textTheme.labelMedium?.copyWith(
+      color: isActive ? colorScheme.onSurface : colorScheme.onSurfaceVariant,
+      fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
+    );
+    return InkWell(
+      customBorder: AppShape.sm,
+      onTap: switching || isActive
+          ? null
+          : () => _requestSwitch(context, ref, active, option),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SizedBox(
+              width: _dotSize,
+              height: _dotSize,
+              child: isActive
+                  ? const DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: _activeDotColor,
+                        shape: BoxShape.circle,
+                      ),
+                    )
+                  : null,
+            ),
+            const SizedBox(width: 5),
+            Text(option.displayLabel, style: textStyle),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final label = mihomoVersion.isEmpty ? '—' : 'mihomo $mihomoVersion';
+  Widget build(BuildContext context, WidgetRef ref) {
+    final activeKernel = ref.watch(activeKernelProvider);
+    final switching = ref.watch(kernelSwitchingProvider);
+    final rawVersion = kernelVersionRaw(activeKernel);
+    final label = kernelVersionLabel(activeKernel);
+    final switcher = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildKernelOption(
+          context,
+          ref,
+          option: KernelKind.mihomo,
+          active: activeKernel,
+          switching: switching,
+        ),
+        const SizedBox(width: 2),
+        _buildKernelOption(
+          context,
+          ref,
+          option: KernelKind.concord,
+          active: activeKernel,
+          switching: switching,
+        ),
+      ],
+    );
     return ListItem(
       leading: const GlyphIcon(AppGlyphs.layers),
       title: Text(context.appLocalizations.core),
-      subtitle: Text(label),
-      onTap: mihomoVersion.isEmpty ? null : () => _copy(context),
+      subtitle: Text(rawVersion.isEmpty ? '—' : label),
+      trailing: switcher,
+      onTap: rawVersion.isEmpty ? null : () => _copy(context, rawVersion),
     );
   }
 }

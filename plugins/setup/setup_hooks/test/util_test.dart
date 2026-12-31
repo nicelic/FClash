@@ -67,9 +67,44 @@ void main() {
       }
     });
 
-    test('rejects an invalid Core SHA256', () {
+    test('writes concordSha256 when provided', () {
+      final directory = Directory.systemTemp.createTempSync(
+        'setup_hooks_manifest_test_',
+      );
+      final path = '${directory.path}/manifest.json';
+      const coreHash =
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      const concordHash =
+          'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+      try {
+        writeCoreManifest(
+          path: path,
+          coreSha256: coreHash,
+          concordSha256: concordHash,
+        );
+
+        expect(
+          File(path).readAsStringSync(),
+          '{"coreSha256":"$coreHash","concordSha256":"$concordHash"}\n',
+        );
+      } finally {
+        directory.deleteSync(recursive: true);
+      }
+    });
+
+    test('rejects an invalid Core or Concord SHA256', () {
+      const validHash =
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       expect(
         () => writeCoreManifest(path: '/tmp/manifest.json', coreSha256: 'bad'),
+        throwsA(isA<BuildException>()),
+      );
+      expect(
+        () => writeCoreManifest(
+          path: '/tmp/manifest.json',
+          coreSha256: validHash,
+          concordSha256: 'bad',
+        ),
         throwsA(isA<BuildException>()),
       );
     });

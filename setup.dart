@@ -127,21 +127,31 @@ List<String> createFlutterBuildArgs({
 Map<String, String> createBuildEnvironment(
   String env, {
   String mihomoVersion = '',
+  String concordVersion = '',
 }) {
   return {
     'APP_ENV': env,
     if (mihomoVersion.isNotEmpty) 'MIHOMO_VERSION': mihomoVersion,
+    if (concordVersion.isNotEmpty) 'CONCORD_VERSION': concordVersion,
   };
 }
 
 String readMihomoVersion(String rootDir) {
-  final file = File(p.join(rootDir, 'mihomo-version.txt'));
+  return _readVersionFile(rootDir, 'mihomo-version.txt');
+}
+
+String readConcordVersion(String rootDir) {
+  return _readVersionFile(rootDir, 'concord-version.txt');
+}
+
+String _readVersionFile(String rootDir, String fileName) {
+  final file = File(p.join(rootDir, fileName));
   if (!file.existsSync()) {
-    throw StateError('mihomo-version.txt is required to package the app');
+    throw StateError('$fileName is required to package the app');
   }
   final version = file.readAsStringSync().trim();
   if (version.isEmpty) {
-    throw StateError('mihomo-version.txt must not be empty');
+    throw StateError('$fileName must not be empty');
   }
   return version;
 }
@@ -185,6 +195,7 @@ Future<int> _package(
   final buildEnv = createBuildEnvironment(
     env,
     mihomoVersion: readMihomoVersion(rootDir),
+    concordVersion: readConcordVersion(rootDir),
   );
   await file.writeAsString(jsonEncode(buildEnv));
 

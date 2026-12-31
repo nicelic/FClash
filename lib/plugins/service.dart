@@ -416,6 +416,22 @@ class Service {
     return error;
   }
 
+  Future<String> initForConcord() async {
+    return await methodChannel.invokeMethod<String>('initConcord') ?? '';
+  }
+
+  Future<int> getConcordTunHandle() async {
+    return await methodChannel.invokeMethod<int>('getConcordTunHandle') ?? 0;
+  }
+
+  Future<bool> restartAppWithKernel(KernelKind kernel) async {
+    return await methodChannel.invokeMethod<bool>(
+          'restartAppWithKernel',
+          kernel.id,
+        ) ??
+        false;
+  }
+
   Future<String> syncState(SharedState state) async {
     return await methodChannel.invokeMethod<String>(
           'syncState',
@@ -425,7 +441,9 @@ class Service {
   }
 
   Future<bool> shutdown() async {
-    AndroidCoreFfi.instance?.clearEventListener();
+    if (KernelSelection.active != KernelKind.concord) {
+      AndroidCoreFfi.instance?.clearEventListener();
+    }
     return await methodChannel.invokeMethod<bool>('shutdown') ?? true;
   }
 
