@@ -738,42 +738,45 @@ void main() {
       expect(result, HelperReadiness.ready);
     });
 
-    test('start sends kernel and token for concord and rejects bad token', () async {
-      const token = 'abcdef0123456789abcdef0123456789';
-      final adapter = _ResponseAdapter((options) {
-        expect(options.data, {
-          'address': r'\\.\pipe\FlClashCore_abc',
-          'sessionId': _sessionId,
-          'kernel': 'concord',
-          'token': token,
+    test(
+      'start sends kernel and token for concord and rejects bad token',
+      () async {
+        const token = 'abcdef0123456789abcdef0123456789';
+        final adapter = _ResponseAdapter((options) {
+          expect(options.data, {
+            'address': r'\\.\pipe\FlClashCore_abc',
+            'sessionId': _sessionId,
+            'kernel': 'concord',
+            'token': token,
+          });
+          return _jsonResponse({'sessionId': _sessionId, 'pid': 777});
         });
-        return _jsonResponse({'sessionId': _sessionId, 'pid': 777});
-      });
-      final client = _client(adapter);
+        final client = _client(adapter);
 
-      final response = await client.start(
-        address: r'\\.\pipe\FlClashCore_abc',
-        sessionId: _sessionId,
-        kernel: KernelKind.concord,
-        token: token,
-      );
-      expect(response.pid, 777);
-
-      await expectLater(
-        client.start(
+        final response = await client.start(
           address: r'\\.\pipe\FlClashCore_abc',
           sessionId: _sessionId,
           kernel: KernelKind.concord,
-        ),
-        throwsA(
-          isA<HelperException>().having(
-            (error) => error.code,
-            'code',
-            'invalidToken',
+          token: token,
+        );
+        expect(response.pid, 777);
+
+        await expectLater(
+          client.start(
+            address: r'\\.\pipe\FlClashCore_abc',
+            sessionId: _sessionId,
+            kernel: KernelKind.concord,
           ),
-        ),
-      );
-    });
+          throwsA(
+            isA<HelperException>().having(
+              (error) => error.code,
+              'code',
+              'invalidToken',
+            ),
+          ),
+        );
+      },
+    );
   });
 }
 

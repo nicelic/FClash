@@ -10388,6 +10388,76 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `Switch kernel`
+  String get switchKernelTitle {
+    return Intl.message(
+      'Switch kernel',
+      name: 'switchKernelTitle',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Switch from {current} to {target}? Active proxy connections will be disconnected, the old kernel process will stop completely, and the new kernel will start.`
+  String switchKernelConfirmDesktop(Object current, Object target) {
+    return Intl.message(
+      'Switch from $current to $target? Active proxy connections will be disconnected, the old kernel process will stop completely, and the new kernel will start.',
+      name: 'switchKernelConfirmDesktop',
+      desc: '',
+      args: [current, target],
+    );
+  }
+
+  /// `Switch from {current} to {target}? Active VPN/proxy connections will be disconnected and the app will restart to release the old kernel.`
+  String switchKernelConfirmAndroid(Object current, Object target) {
+    return Intl.message(
+      'Switch from $current to $target? Active VPN/proxy connections will be disconnected and the app will restart to release the old kernel.',
+      name: 'switchKernelConfirmAndroid',
+      desc: '',
+      args: [current, target],
+    );
+  }
+
+  /// `Failed to switch kernel: {error}`
+  String switchKernelFailed(Object error) {
+    return Intl.message(
+      'Failed to switch kernel: $error',
+      name: 'switchKernelFailed',
+      desc: '',
+      args: [error],
+    );
+  }
+
+  /// `Switched to {target}`
+  String switchKernelSuccess(Object target) {
+    return Intl.message(
+      'Switched to $target',
+      name: 'switchKernelSuccess',
+      desc: '',
+      args: [target],
+    );
+  }
+
+  /// `concord uses its built-in Rust TCP/IP stack (supports cubic, reno, and bbr; bbr3 falls back to cubic).`
+  String get concordCongestionControllerDesc {
+    return Intl.message(
+      'concord uses its built-in Rust TCP/IP stack (supports cubic, reno, and bbr; bbr3 falls back to cubic).',
+      name: 'concordCongestionControllerDesc',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active.`
+  String get concordTunNotice {
+    return Intl.message(
+      'concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active.',
+      name: 'concordTunNotice',
+      desc: '',
+      args: [],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

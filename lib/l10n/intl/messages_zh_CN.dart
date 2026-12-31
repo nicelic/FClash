@@ -288,11 +288,21 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m125(label) => "${label}只能是一项";
 
-  static String m126(label) => "${label}必须为URL";
+  static String m126(current, target) =>
+      "确定要从 ${current} 切换到 ${target} 吗？切换时将先断开当前 VPN/代理连接，并重启应用以彻底释放旧内核资源。";
 
-  static String m127(count) => "${count} 年前";
+  static String m127(current, target) =>
+      "确定要从 ${current} 切换到 ${target} 吗？切换时将先断开当前代理连接、停止并退出旧内核进程，再启动新内核。";
 
-  static String m128(count) => "${count} 年前";
+  static String m128(error) => "切换内核失败：${error}";
+
+  static String m129(target) => "已切换至 ${target}";
+
+  static String m130(label) => "${label}必须为URL";
+
+  static String m131(count) => "${count} 年前";
+
+  static String m132(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -632,6 +642,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "colorSchemes": MessageLookupByLibrary.simpleMessage("配色方案"),
     "columns": MessageLookupByLibrary.simpleMessage("列数"),
     "compatible": MessageLookupByLibrary.simpleMessage("兼容模式"),
+    "concordCongestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "concord 使用内置 Rust TCP/IP 协议栈（支持 cubic、reno、bbr；bbr3 会自动回退为 cubic）。",
+    ),
+    "concordTunNotice": MessageLookupByLibrary.simpleMessage(
+      "concord 使用内置原生 Rust 协议栈，无需选择栈模式；其余 DNS 劫持与路由选项均保持生效。",
+    ),
     "confirm": MessageLookupByLibrary.simpleMessage("确定"),
     "confirmClearAllData": MessageLookupByLibrary.simpleMessage("确定要清除所有数据？"),
     "confirmDeleteProxyGroup": MessageLookupByLibrary.simpleMessage(
@@ -1915,6 +1931,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "subscriptionInfo": MessageLookupByLibrary.simpleMessage("订阅信息"),
     "sudoPasswordTitle": MessageLookupByLibrary.simpleMessage("输入 sudo 密码"),
     "suspended": MessageLookupByLibrary.simpleMessage("挂起中…"),
+    "switchKernelConfirmAndroid": m126,
+    "switchKernelConfirmDesktop": m127,
+    "switchKernelFailed": m128,
+    "switchKernelSuccess": m129,
+    "switchKernelTitle": MessageLookupByLibrary.simpleMessage("切换内核"),
     "switchProfile": MessageLookupByLibrary.simpleMessage("切换配置"),
     "sync": MessageLookupByLibrary.simpleMessage("同步"),
     "system": MessageLookupByLibrary.simpleMessage("系统"),
@@ -1967,7 +1988,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("上传"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("上行带宽"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m126,
+    "urlTip": m130,
     "useHosts": MessageLookupByLibrary.simpleMessage("使用Hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("使用系统Hosts"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("已用流量"),
@@ -1990,8 +2011,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "写入系统会同时设置系统时钟，Android 上不生效。",
     ),
-    "yearsAgo": m127,
-    "yearsAgoShort": m128,
+    "yearsAgo": m131,
+    "yearsAgoShort": m132,
     "yes": MessageLookupByLibrary.simpleMessage("是"),
     "zhCN": MessageLookupByLibrary.simpleMessage("中文简体"),
   };

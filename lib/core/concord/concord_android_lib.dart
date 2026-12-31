@@ -78,11 +78,7 @@ final class _ConcordDartPortChannel implements ConcordFrameChannel {
   StreamSubscription<Object?>? _portSub;
   bool _closed = false;
 
-  _ConcordDartPortChannel._(
-    this._bindings,
-    this._session,
-    this._receivePort,
-  ) {
+  _ConcordDartPortChannel._(this._bindings, this._session, this._receivePort) {
     _portSub = _receivePort.listen((message) {
       if (message is Uint8List) {
         _frames.add(message);

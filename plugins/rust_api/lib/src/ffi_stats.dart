@@ -69,10 +69,11 @@ final class RustStatsFfi {
       _resetTraffic = lib.lookupFunction<_ResetTrNative, _ResetTrDart>(
         'flclash_stats_traffic_reset',
       ),
-      _onStatsFrame = lib.lookupFunction<
-        _OnStatsFrameNative,
-        void Function(ffi.Pointer<ffi.Uint8> ptr, int len)
-      >('flclash_core_on_stats_frame'),
+      _onStatsFrame = lib
+          .lookupFunction<
+            _OnStatsFrameNative,
+            void Function(ffi.Pointer<ffi.Uint8> ptr, int len)
+          >('flclash_core_on_stats_frame'),
       onStatsFrameAddress = lib
           .lookup<ffi.NativeFunction<_OnStatsFrameNative>>(
             'flclash_core_on_stats_frame',

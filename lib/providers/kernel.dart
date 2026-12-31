@@ -16,8 +16,9 @@ class ActiveKernelNotifier extends Notifier<KernelKind> {
   }
 }
 
-final activeKernelProvider =
-    NotifierProvider<ActiveKernelNotifier, KernelKind>(ActiveKernelNotifier.new);
+final activeKernelProvider = NotifierProvider<ActiveKernelNotifier, KernelKind>(
+  ActiveKernelNotifier.new,
+);
 
 final kernelCapabilitiesProvider = Provider<KernelCapabilities>((ref) {
   return KernelCapabilities.of(ref.watch(activeKernelProvider));
@@ -32,7 +33,6 @@ class KernelSwitchingNotifier extends Notifier<bool> {
   }
 }
 
-final kernelSwitchingProvider =
-    NotifierProvider<KernelSwitchingNotifier, bool>(
-      KernelSwitchingNotifier.new,
-    );
+final kernelSwitchingProvider = NotifierProvider<KernelSwitchingNotifier, bool>(
+  KernelSwitchingNotifier.new,
+);

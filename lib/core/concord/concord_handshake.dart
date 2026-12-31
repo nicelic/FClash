@@ -30,7 +30,11 @@ Uint8List computeConcordProof({
   required List<int> responderNonce,
 }) {
   if (!isValidConcordToken(token)) {
-    throw ArgumentError.value(token, 'token', 'must be 32 lowercase hex digits');
+    throw ArgumentError.value(
+      token,
+      'token',
+      'must be 32 lowercase hex digits',
+    );
   }
   final keyBytes = ascii.encode(token);
   final labelBytes = ascii.encode(_handshakeLabel);
@@ -54,7 +58,11 @@ bool constantTimeEquals(List<int> a, List<int> b) {
   return diff == 0;
 }
 
-enum ConcordHandshakeState { awaitingInitiatorNonce, awaitingInitiatorProof, done }
+enum ConcordHandshakeState {
+  awaitingInitiatorNonce,
+  awaitingInitiatorProof,
+  done,
+}
 
 /// Host-side responder state machine matching `concord_ipc::respond`.
 final class ConcordHandshakeResponder {
@@ -63,12 +71,14 @@ final class ConcordHandshakeResponder {
   Uint8List? _initiatorNonce;
   ConcordHandshakeState _state = ConcordHandshakeState.awaitingInitiatorNonce;
 
-  ConcordHandshakeResponder({
-    required this.token,
-    Uint8List? responderNonce,
-  }) : _responderNonce = responderNonce ?? _randomNonce() {
+  ConcordHandshakeResponder({required this.token, Uint8List? responderNonce})
+    : _responderNonce = responderNonce ?? _randomNonce() {
     if (!isValidConcordToken(token)) {
-      throw ArgumentError.value(token, 'token', 'must be 32 lowercase hex digits');
+      throw ArgumentError.value(
+        token,
+        'token',
+        'must be 32 lowercase hex digits',
+      );
     }
     if (_responderNonce.length != concordNonceLen) {
       throw ArgumentError.value(
@@ -96,7 +106,9 @@ final class ConcordHandshakeResponder {
     switch (_state) {
       case ConcordHandshakeState.awaitingInitiatorNonce:
         if (frame.length != concordNonceLen) {
-          throw const FormatException('Concord handshake malformed initiator nonce');
+          throw const FormatException(
+            'Concord handshake malformed initiator nonce',
+          );
         }
         final initiatorNonce = Uint8List.fromList(frame);
         _initiatorNonce = initiatorNonce;
@@ -108,12 +120,18 @@ final class ConcordHandshakeResponder {
         );
         final reply = Uint8List(concordNonceLen + concordProofLen)
           ..setRange(0, concordNonceLen, _responderNonce)
-          ..setRange(concordNonceLen, concordNonceLen + concordProofLen, responderProof);
+          ..setRange(
+            concordNonceLen,
+            concordNonceLen + concordProofLen,
+            responderProof,
+          );
         _state = ConcordHandshakeState.awaitingInitiatorProof;
         return reply;
       case ConcordHandshakeState.awaitingInitiatorProof:
         if (frame.length != concordProofLen) {
-          throw const FormatException('Concord handshake malformed initiator proof');
+          throw const FormatException(
+            'Concord handshake malformed initiator proof',
+          );
         }
         final initiatorNonce = _initiatorNonce;
         if (initiatorNonce == null) {

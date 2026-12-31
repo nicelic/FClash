@@ -18,7 +18,8 @@ final class _TrackedConnection {
     required this.download,
   });
 
-  TrackerInfo toTrackerInfo() => info.copyWith(upload: upload, download: download);
+  TrackerInfo toTrackerInfo() =>
+      info.copyWith(upload: upload, download: download);
 }
 
 final class ConcordStreamState {
@@ -317,7 +318,10 @@ final class ConcordStreamState {
     if (value is! List) {
       return const [];
     }
-    return [for (final item in value) if (item != null) item.toString()];
+    return [
+      for (final item in value)
+        if (item != null) item.toString(),
+    ];
   }
 
   static TrackerInfo _trackerFromConcord(Map<String, Object?> map) {

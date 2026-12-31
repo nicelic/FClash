@@ -220,7 +220,9 @@ class Preferences {
 
   Future<KernelKind> getActiveKernel() async {
     final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    return KernelKind.parse(sharedPreferencesIns?.getString(activeKernelPrefsKey));
+    return KernelKind.parse(
+      sharedPreferencesIns?.getString(activeKernelPrefsKey),
+    );
   }
 
   Future<bool> setActiveKernel(KernelKind kind) async {

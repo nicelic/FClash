@@ -333,12 +333,22 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m125(label) => "${label} must be a single item";
 
-  static String m126(label) => "${label} must be a URL";
+  static String m126(current, target) =>
+      "Switch from ${current} to ${target}? Active VPN/proxy connections will be disconnected and the app will restart to release the old kernel.";
 
-  static String m127(count) =>
+  static String m127(current, target) =>
+      "Switch from ${current} to ${target}? Active proxy connections will be disconnected, the old kernel process will stop completely, and the new kernel will start.";
+
+  static String m128(error) => "Failed to switch kernel: ${error}";
+
+  static String m129(target) => "Switched to ${target}";
+
+  static String m130(label) => "${label} must be a URL";
+
+  static String m131(count) =>
       "${Intl.plural(count, one: '1 year ago', other: '${count} years ago')}";
 
-  static String m128(count) => "${Intl.plural(count, other: '${count}y ago')}";
+  static String m132(count) => "${Intl.plural(count, other: '${count}y ago')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -759,6 +769,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "colorSchemes": MessageLookupByLibrary.simpleMessage("Color schemes"),
     "columns": MessageLookupByLibrary.simpleMessage("Columns"),
     "compatible": MessageLookupByLibrary.simpleMessage("Compatibility mode"),
+    "concordCongestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "concord uses its built-in Rust TCP/IP stack (supports cubic, reno, and bbr; bbr3 falls back to cubic).",
+    ),
+    "concordTunNotice": MessageLookupByLibrary.simpleMessage(
+      "concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active.",
+    ),
     "confirm": MessageLookupByLibrary.simpleMessage("Confirm"),
     "confirmClearAllData": MessageLookupByLibrary.simpleMessage(
       "Are you sure you want to clear all data?",
@@ -2435,6 +2451,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "Enter your password for sudo",
     ),
     "suspended": MessageLookupByLibrary.simpleMessage("Suspended…"),
+    "switchKernelConfirmAndroid": m126,
+    "switchKernelConfirmDesktop": m127,
+    "switchKernelFailed": m128,
+    "switchKernelSuccess": m129,
+    "switchKernelTitle": MessageLookupByLibrary.simpleMessage("Switch kernel"),
     "switchProfile": MessageLookupByLibrary.simpleMessage("Switch profile"),
     "sync": MessageLookupByLibrary.simpleMessage("Sync"),
     "system": MessageLookupByLibrary.simpleMessage("System"),
@@ -2497,7 +2518,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Upload"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Upload bandwidth"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m126,
+    "urlTip": m130,
     "useHosts": MessageLookupByLibrary.simpleMessage("Use hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("Use system hosts"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("Used traffic"),
@@ -2524,8 +2545,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "Write to system also sets the system clock; Android ignores it.",
     ),
-    "yearsAgo": m127,
-    "yearsAgoShort": m128,
+    "yearsAgo": m131,
+    "yearsAgoShort": m132,
     "yes": MessageLookupByLibrary.simpleMessage("Yes"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Simplified Chinese"),
   };

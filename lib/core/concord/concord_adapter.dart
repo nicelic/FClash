@@ -180,27 +180,25 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     if (_routeSub != null) {
       return;
     }
-    _routeSub = await rpc.subscribe(
-      'route.watch',
-      {'credit': _defaultCredit},
-      (batch) {
-        for (final item in batch.data) {
-          if (item is! Map) {
-            continue;
-          }
-          _lastCoreEpoch = (item['epoch'] as num?)?.toInt() ?? _lastCoreEpoch;
-          _lastPicksVersion =
-              (item['version'] as num?)?.toInt() ?? _lastPicksVersion;
-          coreEventManager.sendEvent(
-            CoreEvent(
-              type: CoreEventType.routeChanged,
-              data: _currentRouteSnapshot().toJson(),
-            ),
-          );
+    _routeSub = await rpc.subscribe('route.watch', {'credit': _defaultCredit}, (
+      batch,
+    ) {
+      for (final item in batch.data) {
+        if (item is! Map) {
+          continue;
         }
-        _routeSub?.grantCredit(1);
-      },
-    );
+        _lastCoreEpoch = (item['epoch'] as num?)?.toInt() ?? _lastCoreEpoch;
+        _lastPicksVersion =
+            (item['version'] as num?)?.toInt() ?? _lastPicksVersion;
+        coreEventManager.sendEvent(
+          CoreEvent(
+            type: CoreEventType.routeChanged,
+            data: _currentRouteSnapshot().toJson(),
+          ),
+        );
+      }
+      _routeSub?.grantCredit(1);
+    });
   }
 
   Future<void> _syncGeneralState(ConcordRpcClient rpc) async {
@@ -387,7 +385,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   }
 
   @override
-  Future<bool> get isInit async => _client != null && !_client!.isClosed && _initialized;
+  Future<bool> get isInit async =>
+      _client != null && !_client!.isClosed && _initialized;
 
   @override
   Future<bool> forceGc() async {
@@ -408,7 +407,10 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     }
     return [
       for (final issue in issues)
-        if (issue is Map) issue['message']?.toString() ?? '' else issue.toString(),
+        if (issue is Map)
+          issue['message']?.toString() ?? ''
+        else
+          issue.toString(),
     ].where((text) => text.isNotEmpty).join('\n');
   }
 
@@ -567,10 +569,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
           'whole': {
             'path': configPath,
             'selection': selection,
-            'options': {
-              'testUrl': testUrl,
-              'skipCertVerify': skipCertVerify,
-            },
+            'options': {'testUrl': testUrl, 'skipCertVerify': skipCertVerify},
             if (host.isNotEmpty) 'host': host,
           },
         },
@@ -725,7 +724,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
           'name': name,
           'type': item['type']?.toString() ?? 'Selector',
           if (item['now'] != null) 'now': item['now'],
-          'all': (item['all'] as List?)?.map((e) => e.toString()).toList() ??
+          'all':
+              (item['all'] as List?)?.map((e) => e.toString()).toList() ??
               const <String>[],
           'testUrl': item['testUrl']?.toString() ?? '',
           if (item['expectedStatus'] != null)
@@ -860,7 +860,9 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     return res is Map ? _externalProviderFromConcord(res) : null;
   }
 
-  static ExternalProvider _externalProviderFromConcord(Map<Object?, Object?> m) {
+  static ExternalProvider _externalProviderFromConcord(
+    Map<Object?, Object?> m,
+  ) {
     final updatedAtMs = (m['updatedAt'] as num?)?.toInt() ?? 0;
     final rawSub = m['subscriptionInfo'];
     SubscriptionInfo? subscriptionInfo;
@@ -960,15 +962,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   @override
   Future<Delay?> asyncTestDelay(String url, String proxyName) async {
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>(
-      'delay.test',
-      {
-        'proxy': proxyName,
-        if (url.isNotEmpty) 'url': url,
-        'timeout': delayTestTimeoutDuration.inMilliseconds,
-      },
-      delayTestGuardDuration,
-    );
+    final res = await rpc.call<Object?>('delay.test', {
+      'proxy': proxyName,
+      if (url.isNotEmpty) 'url': url,
+      'timeout': delayTestTimeoutDuration.inMilliseconds,
+    }, delayTestGuardDuration);
     if (res is! Map) {
       return null;
     }
@@ -990,15 +988,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   @override
   Future<OutboundIpResult?> outboundIp(OutboundIpParams params) async {
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>(
-      'probe.outboundIp',
-      {
-        'proxy': params.proxyName,
-        'urls': params.urls,
-        'timeout': params.timeout,
-      },
-      coreGuardFor(params.timeout),
-    );
+    final res = await rpc.call<Object?>('probe.outboundIp', {
+      'proxy': params.proxyName,
+      'urls': params.urls,
+      'timeout': params.timeout,
+    }, coreGuardFor(params.timeout));
     if (res is! Map) {
       return null;
     }
@@ -1019,15 +1013,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   @override
   Future<List<ServiceCheckItem>> serviceCheck(ServiceCheckParams params) async {
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>(
-      'probe.services',
-      {
-        'proxy': params.proxyName,
-        'names': params.names,
-        'timeout': params.timeout,
-      },
-      coreGuardFor(params.timeout, budgetFactor: serviceSweepBudgetFactor),
-    );
+    final res = await rpc.call<Object?>('probe.services', {
+      'proxy': params.proxyName,
+      'names': params.names,
+      'timeout': params.timeout,
+    }, coreGuardFor(params.timeout, budgetFactor: serviceSweepBudgetFactor));
     final items = res is Map ? res['items'] : null;
     if (items is! List) {
       return const [];

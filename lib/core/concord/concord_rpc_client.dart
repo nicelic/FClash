@@ -6,8 +6,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 
-typedef ConcordStreamListener =
-    void Function(ConcordStreamBatch batch);
+typedef ConcordStreamListener = void Function(ConcordStreamBatch batch);
 
 final class ConcordStreamBatch {
   final int sub;
@@ -79,10 +78,7 @@ final class ConcordRpcClient {
     _frameSubscription = _channel.frames.listen(
       _handleFrame,
       onError: (Object error) => failAll(
-        CoreMethodException(
-          code: 'transport_error',
-          message: error.toString(),
-        ),
+        CoreMethodException(code: 'transport_error', message: error.toString()),
       ),
     );
     _disconnectSubscription = _channel.disconnects.listen((error) {
@@ -184,11 +180,7 @@ final class ConcordRpcClient {
     }
     final sub = rawSub.toInt();
     _streams[sub] = onBatch;
-    return ConcordStreamSubscription(
-      sub: sub,
-      requestId: idKey,
-      client: this,
-    );
+    return ConcordStreamSubscription(sub: sub, requestId: idKey, client: this);
   }
 
   void sendCredit(int sub, int count) {
@@ -209,11 +201,7 @@ final class ConcordRpcClient {
   void _sendNotification(String method, Map<String, Object?> params) {
     try {
       final encoded = utf8.encode(
-        jsonEncode({
-          'jsonrpc': '2.0',
-          'method': method,
-          'params': params,
-        }),
+        jsonEncode({'jsonrpc': '2.0', 'method': method, 'params': params}),
       );
       _channel.send(Uint8List.fromList(encoded));
     } catch (error) {

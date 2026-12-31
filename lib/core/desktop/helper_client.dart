@@ -294,7 +294,8 @@ final class HelperClient {
       if (token == null || !_sessionIdPattern.hasMatch(token)) {
         throw const HelperException(
           code: 'invalidToken',
-          message: 'Concord session token must be 128-bit lowercase hexadecimal',
+          message:
+              'Concord session token must be 128-bit lowercase hexadecimal',
         );
       }
     }

@@ -52,7 +52,9 @@ void main() {
     expect(await CoreManifest.readCoreSha256(path: file.path), mihomoHash);
     expect(await CoreManifest.readConcordSha256(path: file.path), concordHash);
 
-    file.writeAsStringSync('{"coreSha256":"$mihomoHash","concordSha256":"bad"}');
+    file.writeAsStringSync(
+      '{"coreSha256":"$mihomoHash","concordSha256":"bad"}',
+    );
     expect(await CoreManifest.readConcordSha256(path: file.path), isNull);
   });
 }

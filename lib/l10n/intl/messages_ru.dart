@@ -338,12 +338,22 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m125(label) => "«${label}» — только одно значение";
 
-  static String m126(label) => "Значение «${label}» должно быть URL";
+  static String m126(current, target) =>
+      "Переключиться с ${current} на ${target}? Текущие VPN/прокси-соединения будут разорваны, и приложение перезапустится для полного освобождения ресурсов старого ядра.";
 
-  static String m127(count) =>
+  static String m127(current, target) =>
+      "Переключиться с ${current} на ${target}? Текущие прокси-соединения будут разорваны, старый процесс ядра будет полностью остановлен, после чего запустится новое ядро.";
+
+  static String m128(error) => "Не удалось переключить ядро: ${error}";
+
+  static String m129(target) => "Переключено на ${target}";
+
+  static String m130(label) => "Значение «${label}» должно быть URL";
+
+  static String m131(count) =>
       "${Intl.plural(count, one: '${count} год назад', few: '${count} года назад', many: '${count} лет назад', other: '${count} года назад')}";
 
-  static String m128(count) =>
+  static String m132(count) =>
       "${Intl.plural(count, one: '${count} г. назад', few: '${count} г. назад', many: '${count} л. назад', other: '${count} г. назад')}";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
@@ -791,6 +801,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "colorSchemes": MessageLookupByLibrary.simpleMessage("Цветовые схемы"),
     "columns": MessageLookupByLibrary.simpleMessage("Столбцы"),
     "compatible": MessageLookupByLibrary.simpleMessage("Режим совместимости"),
+    "concordCongestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "concord использует встроенный стек Rust TCP/IP (поддерживаются cubic, reno и bbr; bbr3 откатывается к cubic).",
+    ),
+    "concordTunNotice": MessageLookupByLibrary.simpleMessage(
+      "concord использует встроенный нативный стек Rust, поэтому выбор стека скрыт. Перехват DNS и параметры маршрутизации остаются активными.",
+    ),
     "confirm": MessageLookupByLibrary.simpleMessage("Подтвердить"),
     "confirmClearAllData": MessageLookupByLibrary.simpleMessage(
       "Вы уверены, что хотите удалить все данные?",
@@ -2551,6 +2567,11 @@ class MessageLookup extends MessageLookupByLibrary {
       "Введите пароль для sudo",
     ),
     "suspended": MessageLookupByLibrary.simpleMessage("Приостановлено…"),
+    "switchKernelConfirmAndroid": m126,
+    "switchKernelConfirmDesktop": m127,
+    "switchKernelFailed": m128,
+    "switchKernelSuccess": m129,
+    "switchKernelTitle": MessageLookupByLibrary.simpleMessage("Смена ядра"),
     "switchProfile": MessageLookupByLibrary.simpleMessage("Сменить профиль"),
     "sync": MessageLookupByLibrary.simpleMessage("Синхронизация"),
     "system": MessageLookupByLibrary.simpleMessage("Система"),
@@ -2621,7 +2642,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("Отдача"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("Скорость отдачи"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m126,
+    "urlTip": m130,
     "useHosts": MessageLookupByLibrary.simpleMessage("Использовать hosts"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage(
       "Использовать системный hosts",
@@ -2656,8 +2677,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "«Записывать в систему» также устанавливает системные часы; Android это игнорирует.",
     ),
-    "yearsAgo": m127,
-    "yearsAgoShort": m128,
+    "yearsAgo": m131,
+    "yearsAgoShort": m132,
     "yes": MessageLookupByLibrary.simpleMessage("Да"),
     "zhCN": MessageLookupByLibrary.simpleMessage("Упрощённый китайский"),
   };

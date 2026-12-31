@@ -257,7 +257,12 @@ impl VerifiedCore {
         })
     }
 
-    fn spawn(&self, kernel: CoreKernel, address: &str, token: Option<&str>) -> Result<Child, Error> {
+    fn spawn(
+        &self,
+        kernel: CoreKernel,
+        address: &str,
+        token: Option<&str>,
+    ) -> Result<Child, Error> {
         let mut command = Command::new(&self.path);
         command
             .current_dir(&self.directory)
@@ -753,27 +758,24 @@ pub(super) async fn handle_request(req: HttpRequest) -> HttpResponse {
                     STATUS_METHOD_NOT_ALLOWED,
                 );
             }
-            let ping_params =
-                if let Some(sha) = parse_single_query_param(req.query.as_deref(), "coreSha256") {
-                    PingParams {
-                        kernel: CoreKernel::Mihomo,
-                        core_sha256: sha,
-                    }
-                } else if let Some(sha) =
-                    parse_single_query_param(req.query.as_deref(), "concordSha256")
-                {
-                    PingParams {
-                        kernel: CoreKernel::Concord,
-                        core_sha256: sha,
-                    }
-                } else {
-                    return error_response(
-                        "invalidRequest",
-                        "invalid ping query",
-                        STATUS_BAD_REQUEST,
-                    )
+            let ping_params = if let Some(sha) =
+                parse_single_query_param(req.query.as_deref(), "coreSha256")
+            {
+                PingParams {
+                    kernel: CoreKernel::Mihomo,
+                    core_sha256: sha,
+                }
+            } else if let Some(sha) =
+                parse_single_query_param(req.query.as_deref(), "concordSha256")
+            {
+                PingParams {
+                    kernel: CoreKernel::Concord,
+                    core_sha256: sha,
+                }
+            } else {
+                return error_response("invalidRequest", "invalid ping query", STATUS_BAD_REQUEST)
                     .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
-                };
+            };
             tokio::task::spawn_blocking(move || ping(ping_params))
                 .await
                 .unwrap_or_else(|error| {

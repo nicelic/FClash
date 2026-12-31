@@ -82,11 +82,9 @@ void main() {
     addTearDown(client.close);
 
     final batches = <ConcordStreamBatch>[];
-    final subFuture = client.subscribe(
-      'log.watch',
-      {'level': 'info'},
-      batches.add,
-    );
+    final subFuture = client.subscribe('log.watch', {
+      'level': 'info',
+    }, batches.add);
     final req = channel.sent.single;
     channel.deliver({
       'jsonrpc': '2.0',

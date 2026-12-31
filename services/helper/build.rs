@@ -2,8 +2,14 @@ fn main() {
     let core_sha256 = std::env::var("CORE_SHA256").unwrap_or_default();
     let core_name = std::env::var("CORE_NAME").unwrap_or_else(|_| "FlClashCore.exe".to_string());
     let concord_sha256 = std::env::var("CONCORD_CORE_SHA256").unwrap_or_default();
-    let concord_name = std::env::var("CONCORD_CORE_NAME")
-        .unwrap_or_else(|_| if cfg!(windows) { "concord.exe" } else { "concord" }.to_string());
+    let concord_name = std::env::var("CONCORD_CORE_NAME").unwrap_or_else(|_| {
+        if cfg!(windows) {
+            "concord.exe"
+        } else {
+            "concord"
+        }
+        .to_string()
+    });
     println!("cargo:rustc-env=CORE_SHA256={}", core_sha256);
     println!("cargo:rustc-env=CORE_NAME={}", core_name);
     println!("cargo:rustc-env=CONCORD_CORE_SHA256={}", concord_sha256);

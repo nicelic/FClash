@@ -298,11 +298,21 @@ class MessageLookup extends MessageLookupByLibrary {
 
   static String m125(label) => "${label}は1項目のみ指定できます";
 
-  static String m126(label) => "${label}はURLである必要があります";
+  static String m126(current, target) =>
+      "${current} から ${target} に切り替えますか？現在の VPN/プロキシ接続を切断し、旧カーネルを完全に解放するためにアプリを再起動します。";
 
-  static String m127(count) => "${count} 年前";
+  static String m127(current, target) =>
+      "${current} から ${target} に切り替えますか？現在のプロキシ接続を切断し、旧カーネルプロセスを停止・終了してから新カーネルを起動します。";
 
-  static String m128(count) => "${count} 年前";
+  static String m128(error) => "カーネルの切り替えに失敗しました：${error}";
+
+  static String m129(target) => "${target} に切り替えました";
+
+  static String m130(label) => "${label}はURLである必要があります";
+
+  static String m131(count) => "${count} 年前";
+
+  static String m132(count) => "${count} 年前";
 
   final messages = _notInlinedMessages(_notInlinedMessages);
   static Map<String, Function> _notInlinedMessages(_) => <String, Function>{
@@ -664,6 +674,12 @@ class MessageLookup extends MessageLookupByLibrary {
     "colorSchemes": MessageLookupByLibrary.simpleMessage("カラースキーム"),
     "columns": MessageLookupByLibrary.simpleMessage("列数"),
     "compatible": MessageLookupByLibrary.simpleMessage("互換モード"),
+    "concordCongestionControllerDesc": MessageLookupByLibrary.simpleMessage(
+      "concord は内蔵の Rust TCP/IP スタックを使用します（cubic、reno、bbr に対応。bbr3 は cubic にフォールバックします）。",
+    ),
+    "concordTunNotice": MessageLookupByLibrary.simpleMessage(
+      "concord は内蔵のネイティブ Rust スタックを使用するため、スタック選択は非表示になります。DNS ハイジャックやルーティング設定は有効です。",
+    ),
     "confirm": MessageLookupByLibrary.simpleMessage("OK"),
     "confirmClearAllData": MessageLookupByLibrary.simpleMessage(
       "すべてのデータを消去してもよろしいですか？",
@@ -2107,6 +2123,11 @@ class MessageLookup extends MessageLookupByLibrary {
     "subscriptionInfo": MessageLookupByLibrary.simpleMessage("サブスクリプション情報"),
     "sudoPasswordTitle": MessageLookupByLibrary.simpleMessage("sudo のパスワードを入力"),
     "suspended": MessageLookupByLibrary.simpleMessage("一時停止中…"),
+    "switchKernelConfirmAndroid": m126,
+    "switchKernelConfirmDesktop": m127,
+    "switchKernelFailed": m128,
+    "switchKernelSuccess": m129,
+    "switchKernelTitle": MessageLookupByLibrary.simpleMessage("カーネルの切り替え"),
     "switchProfile": MessageLookupByLibrary.simpleMessage("プロファイルを切り替え"),
     "sync": MessageLookupByLibrary.simpleMessage("同期"),
     "system": MessageLookupByLibrary.simpleMessage("システム"),
@@ -2161,7 +2182,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "upload": MessageLookupByLibrary.simpleMessage("アップロード"),
     "uploadBandwidth": MessageLookupByLibrary.simpleMessage("アップロード帯域幅"),
     "url": MessageLookupByLibrary.simpleMessage("URL"),
-    "urlTip": m126,
+    "urlTip": m130,
     "useHosts": MessageLookupByLibrary.simpleMessage("Hostsを使用"),
     "useSystemHosts": MessageLookupByLibrary.simpleMessage("システムのHostsを使用"),
     "usedTraffic": MessageLookupByLibrary.simpleMessage("使用済みトラフィック"),
@@ -2184,8 +2205,8 @@ class MessageLookup extends MessageLookupByLibrary {
     "writeToSystemDesc": MessageLookupByLibrary.simpleMessage(
       "システムに書き込むを有効にするとシステムクロックも設定します。Android では無視されます。",
     ),
-    "yearsAgo": m127,
-    "yearsAgoShort": m128,
+    "yearsAgo": m131,
+    "yearsAgoShort": m132,
     "yes": MessageLookupByLibrary.simpleMessage("はい"),
     "zhCN": MessageLookupByLibrary.simpleMessage("簡体字中国語"),
   };
