@@ -1052,7 +1052,9 @@ void main() {
       isTrue,
     );
     expect(
-      await adapter.setupConfig(const SetupParams(selectedMap: {})),
+      await adapter.setupConfig(
+        const SetupParams(selectedMap: {}, testUrl: ''),
+      ),
       isEmpty,
     );
     final whole =
