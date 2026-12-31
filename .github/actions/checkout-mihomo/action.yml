@@ -16,14 +16,16 @@ runs:
         VERIFY_REMOTE: ${{ inputs.verify-remote }}
       run: |
         set -euo pipefail
-        version="$(tr -d '[:space:]' < mihomo-version.txt)"
-        case "$version" in
-          v[0-9]*.[0-9]*.[0-9]*) ;;
-          *)
-            echo "::error::mihomo-version.txt must contain vMAJOR.MINOR.PATCH, got: $version"
-            exit 1
-            ;;
-        esac
+        bom="$(od -An -tx1 -N3 mihomo-version.txt | tr -d ' \r\n')"
+        if [[ "$bom" == 'efbbbf' ]]; then
+          echo '::error::mihomo-version.txt must not contain a UTF-8 BOM'
+          exit 1
+        fi
+        version="$(tr -d '\r\n' < mihomo-version.txt)"
+        if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+          echo "::error::mihomo-version.txt must contain exactly vMAJOR.MINOR.PATCH, got: $version"
+          exit 1
+        fi
 
         url="$(git config -f .gitmodules --get submodule.core/Clash.Meta.url)"
         if [[ "$url" != 'https://github.com/MetaCubeX/mihomo.git' ]]; then
@@ -35,14 +37,31 @@ runs:
           exit 1
         fi
 
+        gitlink_commit="$(git ls-tree HEAD core/Clash.Meta | awk '$2 == "commit" { print $3 }')"
+        if [[ ! "$gitlink_commit" =~ ^[0-9a-f]{40}$ ]]; then
+          echo "::error::Missing or invalid gitlink commit for core/Clash.Meta: $gitlink_commit"
+          exit 1
+        fi
+
         if [[ ! -f core/Clash.Meta/go.mod ]]; then
-          echo "core/Clash.Meta/go.mod missing after checkout; cloning official tag $version."
+          echo "core/Clash.Meta/go.mod missing after checkout; fetching pinned commit $gitlink_commit."
           rm -rf core/Clash.Meta
-          git clone --depth 1 --branch "$version" "$url" core/Clash.Meta
+          git init -q core/Clash.Meta
+          git -C core/Clash.Meta remote add origin "$url"
+          if ! git -C core/Clash.Meta fetch --depth 1 origin "$gitlink_commit"; then
+            echo "Direct commit fetch failed; retrying via tag $version."
+            git -C core/Clash.Meta fetch --depth 1 origin "refs/tags/$version"
+          fi
+          git -C core/Clash.Meta checkout --detach FETCH_HEAD
+        fi
+
+        pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
+        if [[ "$pinned_commit" != "$gitlink_commit" ]]; then
+          echo "::error::Submodule HEAD ($pinned_commit) does not match gitlink ($gitlink_commit)"
+          exit 1
         fi
 
         if [[ "$VERIFY_REMOTE" == 'true' ]]; then
-          pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
           tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"
           if [[ -z "$tag_commit" ]]; then
             tag_commit="$(git ls-remote "$url" "refs/tags/$version" | awk 'NR == 1 { print $1 }')"

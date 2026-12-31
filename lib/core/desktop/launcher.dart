@@ -4,11 +4,16 @@ import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:path/path.dart' as p;
 
 import 'model.dart';
 
 typedef CoreProcessStarter =
-    Future<Process> Function(String executable, List<String> arguments);
+    Future<Process> Function(
+      String executable,
+      List<String> arguments, {
+      String? workingDirectory,
+    });
 
 abstract interface class CoreProcessLauncher {
   Future<CoreProcessLease> start({
@@ -34,10 +39,14 @@ final class DirectCoreLauncher implements CoreProcessLauncher {
     required String sessionId,
     required String address,
   }) async {
-    final process = await _startProcess(corePath, [address]);
+    final process = await _startProcess(
+      corePath,
+      [address],
+      workingDirectory: p.dirname(corePath),
+    );
     process.stdout.listen((_) {});
     process.stderr.listen((data) {
-      final error = utf8.decode(data);
+      final error = utf8.decode(data, allowMalformed: true);
       if (error.isNotEmpty) {
         commonPrint.log(error, logLevel: LogLevel.warning);
       }

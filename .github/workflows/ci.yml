@@ -261,6 +261,8 @@ jobs:
 
       - name: Ensure mihomo submodule
         uses: ./.github/actions/checkout-mihomo
+        with:
+          verify-remote: 'true'
 
       - name: Setup Go
         uses: actions/setup-go@v6
@@ -281,16 +283,20 @@ jobs:
             echo 'No Go tests found in core/' >&2
             exit 1
           fi
-          unformatted="$(gofmt -l ./*.go ./cmd ./platform ./tun)"
+          unformatted="$(gofmt -l ./*.go ./cmd ./platform ./tun ./androidffi)"
           if [[ -n "$unformatted" ]]; then
             echo "$unformatted" >&2
             exit 1
           fi
-          go test -count=1 .
-          go vet . ./cmd/...
-          GOOS=windows go vet .
-          GOOS=darwin go vet .
-          GOOS=linux go vet ./platform
+          tags="$(sed -n 's/^tags: *//p' ../build_config.yaml)"
+          test -n "$tags" || { echo 'Could not read tags from build_config.yaml' >&2; exit 1; }
+          go test -count=1 "-tags=$tags" .
+          go vet "-tags=$tags" . ./cmd/...
+          GOOS=windows go vet "-tags=$tags" .
+          GOOS=darwin go vet "-tags=$tags" .
+          GOOS=linux go vet "-tags=$tags" ./platform
+          go build "-tags=$tags" -o "${RUNNER_TEMP}/flclash-core-check" ./cmd/core
+          rm -f "${RUNNER_TEMP}/flclash-core-check"
 
       - name: Validate Android core Go package
         working-directory: core

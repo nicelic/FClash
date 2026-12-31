@@ -21,9 +21,8 @@ The desktop Go core and the Rust helper build automatically: Flutter runs
 `plugins/setup/hook/build.dart` on every `flutter build` and `flutter test`,
 and the hook drives `CoreBuilder` from the `setup_hooks` package in
 `plugins/setup/setup_hooks/`. Artifacts land in `libclash/`. Android's Core is
-the AAR the `:core` Gradle module builds with `gomobile bind` before anything
-compiles against it; that needs `go` on `PATH` and nothing else, since the
-gomobile tools come from `core/go.mod` and the NDK from AGP. The hook reruns only when Go, Rust, or
+the `libclash.so` shared library the `:core` Gradle module builds from `core/androidffi`
+with `go build -buildmode=c-shared`; that needs `go` on `PATH` and the NDK from AGP. The hook reruns only when Go, Rust, or
 `setup_hooks` inputs change; the fingerprint cache lives in
 `.dart_tool/setup_build_cache/`. To force a rebuild, delete that directory:
 
@@ -192,9 +191,9 @@ The CI Go-wrapper checks can be reproduced without CGO, the Android files includ
 
 ```bash
 cd core
-CGO_ENABLED=0 go test .
-CGO_ENABLED=0 go vet . ./cmd/...
-GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet -tags=with_gvisor . ./mobile ./tun ./platform
+CGO_ENABLED=0 go test -tags=with_gvisor .
+CGO_ENABLED=0 go vet -tags=with_gvisor . ./cmd/...
+GOOS=android GOARCH=arm64 CGO_ENABLED=0 go vet "-tags=with_gvisor cmfa" . ./tun ./platform
 ```
 
 The Windows Helper's loopback/session protocol tests are host-independent by default. Windows CI additionally enables its
@@ -213,7 +212,7 @@ registered with `java_home`, so export it by prefix:
 ```bash
 cd android
 export JAVA_HOME="$(brew --prefix openjdk@17)/libexec/openjdk.jdk/Contents/Home"   # elsewhere: any JDK 17
-./gradlew :core:compileDebugKotlin -Ptarget-platform=android-arm64   # builds the gomobile AAR for one ABI
+./gradlew :core:compileDebugKotlin -Ptarget-platform=android-arm64   # builds libclash.so for one ABI
 ./gradlew :service:compileDebugKotlin
 ./gradlew :app:compileDebugKotlin
 ```
@@ -335,7 +334,7 @@ plugin packages, so parallel jobs validate the rest from their own package
 directories: `plugins` (local Flutter packages and the setup build tool), `go`
 (the Core wrapper, plus a vet of the Android files), `android` (JVM unit tests
 for `:common`, `:service` and `:app`, with the Flutter compile tasks excluded
-and the gomobile AAR built for one ABI), `rust` (both crates), and a
+and `libclash.so` built for one ABI), `rust` (both crates), and a
 Windows runner for the helper's `windows-service` feature. A `desktop` job also
 compiles a debug build per desktop platform. Release builds run only in the
 public repository and start once every job except `desktop` passes.

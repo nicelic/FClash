@@ -80,6 +80,16 @@ jobs:
               'SyntaxError',
               'panicked at',
               'error[E',
+              'Official mihomo tag not found',
+              'mihomo-version.txt must',
+              'build_config.yaml must not',
+              'missing go.sum entry',
+              'no required module provides package',
+              'go: updates to go.mod needed',
+              'build constraints exclude all Go files',
+              'undefined: ',
+              'cannot use ',
+              'GradleException',
           )
 
           def is_deterministic_failure(job):

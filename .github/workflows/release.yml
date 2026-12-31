@@ -259,6 +259,11 @@ jobs:
       fail-fast: false
       matrix: ${{ fromJson(needs.preflight.outputs.matrix) }}
     steps:
+      - name: Enable git long paths (Windows)
+        if: matrix.platform == 'windows'
+        shell: pwsh
+        run: git config --global core.longpaths true
+
       - name: Checkout
         uses: actions/checkout@v6
         with:
@@ -281,11 +286,6 @@ jobs:
           rm -rf lib/database/generated lib/models/generated lib/providers/generated lib/l10n
           tar -xzf generated-dart.tar.gz
           rm -f generated-dart.tar.gz
-
-      - name: Enable git long paths (Windows)
-        if: matrix.platform == 'windows'
-        shell: pwsh
-        run: git config --global core.longpaths true
 
       - name: Setup Android signing
         if: matrix.platform == 'android'
@@ -674,6 +674,17 @@ jobs:
           }
           trap cleanup EXIT
 
+          bom="$(od -An -tx1 -N3 mihomo-version.txt | tr -d ' \r\n')"
+          if [[ "${bom}" == 'efbbbf' ]]; then
+            echo '::error::mihomo-version.txt must not contain a UTF-8 BOM' >&2
+            exit 1
+          fi
+          mihomo_version="$(tr -d '\r\n' < mihomo-version.txt)"
+          if [[ ! "${mihomo_version}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Invalid mihomo-version.txt: ${mihomo_version}" >&2
+            exit 1
+          fi
+
           find_single() {
             local pattern="$1"
             local count=0
@@ -719,6 +730,23 @@ jobs:
                 esac
                 ;;
             esac
+            local expected_flag="github.com/metacubex/mihomo/constant.Version=${mihomo_version}"
+            if ! printf '%s\n' "${info}" | tr -d '\r' | awk -v f="${expected_flag}" '
+              $1 == "build" && $2 ~ /^-ldflags=/ {
+                pos = index($0, f)
+                if (pos > 0) {
+                  before = substr($0, pos - 1, 1)
+                  after = substr($0, pos + length(f), 1)
+                  if ((before == " " || before == "=") && (after == "" || after ~ /[^0-9A-Za-z._-]/)) {
+                    found = 1
+                  }
+                }
+              }
+              END { exit (found ? 0 : 1) }
+            '; then
+              echo "::error::Expected -ldflags with ${expected_flag} in ${binary}" >&2
+              exit 1
+            fi
           }
 
           check_android_apk() {
@@ -749,6 +777,14 @@ jobs:
               echo "::error::FlClashCore not found inside ${dmg}" >&2
               exit 1
             fi
+            if [[ ! -x "${core}" ]]; then
+              echo "::error::FlClashCore is not executable inside ${dmg}" >&2
+              exit 1
+            fi
+            codesign --verify --strict "${core}" || {
+              echo "::error::FlClashCore code signature verification failed inside ${dmg}" >&2
+              exit 1
+            }
             app_macos="$(dirname "${core}")"
             app_resources="$(dirname "${app_macos}")/Resources"
             for required in concord libconcord_tsnet.dylib; do
@@ -870,7 +906,7 @@ jobs:
             clash_entries="$(printf '%s\n' "$entries" | sed -nE 's|^lib/([^/]+)/libclash\.so$|\1|p')"
             test -n "$clash_entries" || { echo "::error::No libclash.so found in $(basename "$apk")" >&2; exit 1; }
             for abi in $clash_entries; do
-              for lib in libconcord.so libconcord_tsnet.so libconcord_jni.so; do
+              for lib in libclash.so libconcord.so libconcord_tsnet.so libconcord_jni.so; do
                 if ! printf '%s\n' "$entries" | grep -Fxq "lib/${abi}/${lib}"; then
                   echo "::error::Missing lib/${abi}/${lib} in $(basename "$apk")" >&2
                   exit 1
@@ -947,15 +983,23 @@ jobs:
               }
             }
             $stageDir = Join-Path $env:RUNNER_TEMP 'concord-stage'
+            $stagedCoreHash = (Get-FileHash -LiteralPath 'libclash/windows/FlClashCore.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
             $stagedConcordHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
             $stagedTsnetHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord_tsnet.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
-            $assertConcordDir = {
+            $assertBundleDir = {
               param([string]$dir, [string]$label)
               $manifest = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
-              if ([string]$manifest.concordSha256 -ne $stagedConcordHash) {
+              if ([string]$manifest.coreSha256 -cne $stagedCoreHash) {
+                throw "$label manifest.json coreSha256 mismatch."
+              }
+              $gotCore = (Get-FileHash -LiteralPath (Join-Path $dir 'FlClashCore.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($gotCore -cne $stagedCoreHash) {
+                throw "$label FlClashCore.exe hash does not match staged Core."
+              }
+              if ([string]$manifest.concordSha256 -cne $stagedConcordHash) {
                 throw "$label manifest.json concordSha256 mismatch."
               }
-              if ([string]$manifest.concordTsnetSha256 -ne $stagedTsnetHash) {
+              if ([string]$manifest.concordTsnetSha256 -cne $stagedTsnetHash) {
                 throw "$label manifest.json concordTsnetSha256 mismatch."
               }
               $gotConcord = (Get-FileHash -LiteralPath (Join-Path $dir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -964,7 +1008,7 @@ jobs:
                 throw "$label Concord binary hashes do not match staged Concord."
               }
             }
-            & $assertConcordDir $installDir 'Windows installer'
+            & $assertBundleDir $installDir 'Windows installer'
           } finally {
             Remove-Item -LiteralPath $installDir -Recurse -Force -ErrorAction SilentlyContinue
           }
@@ -987,7 +1031,7 @@ jobs:
                 throw "Windows portable zip is missing $file beside concord.exe."
               }
             }
-            & $assertConcordDir $zipAppDir 'Windows portable zip'
+            & $assertBundleDir $zipAppDir 'Windows portable zip'
           } finally {
             Remove-Item -LiteralPath $zipDir -Recurse -Force -ErrorAction SilentlyContinue
           }
@@ -999,13 +1043,13 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           set -euo pipefail
-          for required in libclash/linux/concord libclash/linux/libconcord_tsnet.so libclash/linux/manifest.json; do
+          for required in libclash/linux/FlClashCore libclash/linux/FlClashHelperService libclash/linux/concord libclash/linux/libconcord_tsnet.so libclash/linux/manifest.json; do
             if [[ ! -f "${required}" ]]; then
               echo "::error::Missing staged file ${required}"
               exit 1
             fi
           done
-          python3 -c 'import json, re, sys; d = json.load(open("libclash/linux/manifest.json", encoding="utf-8")); ok = all(re.fullmatch(r"[0-9a-f]{64}", d.get(k, "")) for k in ("concordSha256", "concordTsnetSha256")); sys.exit(0 if ok else 1)'
+          python3 -c 'import json, re, sys; d = json.load(open("libclash/linux/manifest.json", encoding="utf-8")); ok = all(re.fullmatch(r"[0-9a-f]{64}", d.get(k, "")) for k in ("coreSha256", "concordSha256", "concordTsnetSha256")); sys.exit(0 if ok else 1)'
           for ext in AppImage deb rpm; do
             if ! compgen -G "dist/*linux-amd64.${ext}" > /dev/null; then
               echo "::error::Missing Linux .${ext} artifact in dist/"
@@ -1013,6 +1057,7 @@ jobs:
             fi
           done
           stage_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage"
+          stage_core_sha="$(sha256sum libclash/linux/FlClashCore | awk '{print $1}')"
           stage_concord_sha="$(sha256sum "${stage_dir}/concord" | awk '{print $1}')"
           stage_tsnet_sha="$(sha256sum "${stage_dir}/libconcord_tsnet.so" | awk '{print $1}')"
           verify_tree() {
@@ -1032,9 +1077,9 @@ jobs:
             for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
               test -s "${app_dir}/${doc}" || { echo "::error::Missing ${doc} beside concord in ${label}" >&2; exit 1; }
             done
-            python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" <<'PY'
+            python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" "${app_dir}/FlClashCore" "$stage_core_sha" <<'PY'
           import hashlib, json, sys
-          manifest_path, concord_path, tsnet_path, want_concord, want_tsnet, label = sys.argv[1:7]
+          manifest_path, concord_path, tsnet_path, want_concord, want_tsnet, label, core_path, want_core = sys.argv[1:9]
           def sha(path):
               h = hashlib.sha256()
               with open(path, 'rb') as fp:
@@ -1043,15 +1088,19 @@ jobs:
               return h.hexdigest()
           with open(manifest_path, 'r', encoding='utf-8') as mf:
               data = json.load(mf)
+          got_core = sha(core_path)
           got_concord = sha(concord_path)
           got_tsnet = sha(tsnet_path)
+          if data.get('coreSha256') != want_core or got_core != want_core:
+              print(f'::error::{label}: FlClashCore SHA256 mismatch (manifest={data.get("coreSha256")}, file={got_core}, staged={want_core})', file=sys.stderr)
+              sys.exit(1)
           if data.get('concordSha256') != want_concord or got_concord != want_concord:
               print(f'::error::{label}: concord SHA256 mismatch (manifest={data.get("concordSha256")}, file={got_concord}, staged={want_concord})', file=sys.stderr)
               sys.exit(1)
           if data.get('concordTsnetSha256') != want_tsnet or got_tsnet != want_tsnet:
               print(f'::error::{label}: libconcord_tsnet.so SHA256 mismatch (manifest={data.get("concordTsnetSha256")}, file={got_tsnet}, staged={want_tsnet})', file=sys.stderr)
               sys.exit(1)
-          print(f'Verified Concord integrity in {label}')
+          print(f'Verified FlClashCore and Concord integrity in {label}')
           PY
           }
 

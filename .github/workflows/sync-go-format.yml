@@ -33,7 +33,7 @@ jobs:
       - name: Format FlClash Go files
         run: |
           set -euo pipefail
-          gofmt -w core/*.go core/cmd core/platform core/tun
+          gofmt -w core/*.go core/cmd core/platform core/tun core/androidffi
 
       - name: Commit formatted changes
         shell: bash
@@ -45,6 +45,6 @@ jobs:
           fi
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- core/*.go core/cmd core/platform core/tun
+          git add -- core/*.go core/cmd core/platform core/tun core/androidffi
           git commit -m 'chore(core): sync gofmt [skip ci]'
           git push origin "HEAD:${GITHUB_REF_NAME}"

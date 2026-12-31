@@ -3,9 +3,14 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 
-version="$(tr -d '[:space:]' < mihomo-version.txt)"
+bom="$(od -An -tx1 -N3 mihomo-version.txt | tr -d ' \r\n')"
+if [[ "$bom" == 'efbbbf' ]]; then
+  echo "mihomo-version.txt must not contain a UTF-8 BOM" >&2
+  exit 1
+fi
+version="$(tr -d '\r\n' < mihomo-version.txt)"
 if [[ ! "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "mihomo-version.txt must contain vMAJOR.MINOR.PATCH" >&2
+  echo "mihomo-version.txt must contain exactly vMAJOR.MINOR.PATCH" >&2
   exit 1
 fi
 
@@ -55,6 +60,66 @@ check_runners() {
 
 check_runners runs-on
 check_runners os
+
+check_go_versions() {
+  local versions count
+  versions="$(
+    git grep -h -E "^[[:space:]]+GO_VERSION:" -- .github/workflows |
+      sed -E "s/\r$//; s/^[[:space:]]+GO_VERSION:[[:space:]]*['\"]?([^'\"[:space:]]+)['\"]?[[:space:]]*$/\1/" |
+      sort -u
+  )"
+  count="$(printf '%s\n' "$versions" | grep -c '[^[:space:]]' || true)"
+  if [[ "$count" -ne 1 ]]; then
+    echo "GO_VERSION must be identical across all workflows, found:" >&2
+    printf '%s\n' "$versions" >&2
+    exit 1
+  fi
+}
+
+check_go_versions
+
+extract_replaces() {
+  awk '
+    BEGIN { in_block = 0 }
+    {
+      sub(/\r$/, "")
+      sub(/\/\/.*$/, "")
+      gsub(/^[ \t]+|[ \t]+$/, "")
+      if ($0 == "") next
+      if (in_block) {
+        if ($0 == ")") { in_block = 0; next }
+        gsub(/[ \t]+/, " ")
+        print $0
+        next
+      }
+      if ($0 ~ /^replace[ \t]*\($/) { in_block = 1; next }
+      if ($0 ~ /^replace[ \t]+/) {
+        sub(/^replace[ \t]+/, "")
+        gsub(/[ \t]+/, " ")
+        print $0
+      }
+    }
+  ' "$1" | sort
+}
+
+if [[ -f core/Clash.Meta/go.mod ]]; then
+  core_replaces="$(extract_replaces core/go.mod | grep -v -F 'github.com/metacubex/mihomo => ./Clash.Meta' || true)"
+  upstream_replaces="$(extract_replaces core/Clash.Meta/go.mod || true)"
+  if [[ "$core_replaces" != "$upstream_replaces" ]]; then
+    echo "core/go.mod replace directives do not match core/Clash.Meta/go.mod:" >&2
+    diff -u <(printf '%s\n' "$upstream_replaces") <(printf '%s\n' "$core_replaces") >&2 || true
+    exit 1
+  fi
+fi
+
+if [[ -e core/Clash.Meta/.git ]]; then
+  gitlink_commit="$(git ls-tree HEAD core/Clash.Meta | awk '$2 == "commit" { print $3 }')"
+  pinned_commit="$(git -C core/Clash.Meta rev-parse HEAD)"
+  [[ -n "$gitlink_commit" && "$pinned_commit" == "$gitlink_commit" ]] || {
+    echo "submodule HEAD ($pinned_commit) does not match gitlink ($gitlink_commit)" >&2
+    exit 1
+  }
+fi
 
 if [[ "${1:-}" == "--remote" ]]; then
   tag_commit="$(git ls-remote "$url" "refs/tags/$version^{}" | awk 'NR == 1 { print $1 }')"

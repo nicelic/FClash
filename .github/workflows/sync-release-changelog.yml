@@ -29,10 +29,6 @@ jobs:
         uses: actions/checkout@v6
         with:
           fetch-depth: 0
-          submodules: recursive
-
-      - name: Ensure mihomo submodule
-        uses: ./.github/actions/checkout-mihomo
 
       - name: Fetch version tags
         run: git fetch --force --tags

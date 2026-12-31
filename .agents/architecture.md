@@ -6,10 +6,9 @@ The Go proxy core in `core/` operates in two modes.
 
 Android lib mode:
 
-- `gomobile bind` builds `core/mobile` into an AAR: a native library per ABI, shipped as `libclash.so`, and the Java
-  classes gobind generates in `com.follow.clash.core.mobile`. The `:core` Gradle module builds it and takes in its
-  classes and libraries (see Android Core Build).
-- The Android `:core` module owns the binding: `Core.kt` is the only caller of the generated `Mobile` class. Flutter
+- `:core` builds `core/androidffi` via `go build -buildmode=c-shared` into `libclash.so` per ABI (see Android Core Build),
+  paired with the Kotlin `Core.kt` JNI bridge.
+- The Android `:core` module owns the binding: `Core.kt` is the only caller of the native `clash` library. Flutter
   crosses the `${packageName}/service` MethodChannel through `lib/plugins/service.dart` and Android's `ServicePlugin`
   rather than calling the Core directly.
 - `lib/core/lib.dart` (`CoreLib`) implements the shared Core interface, gates method calls on its connection completer,
@@ -44,11 +43,10 @@ Key Go core files:
 - `core/lifecycle.go`, `config.go`, `proxy.go`, `delay.go`, `provider.go`, `geo.go`, `connection.go`, `log.go`: the
   handler functions, one file per area. `core/official_adapter.go` and the wrapper fallbacks connect official mihomo APIs to them.
 - `core/message.go`: non-blocking state/priority/bulk event queues and bounded message batching.
-- `core/lib.go`: the Android library API: TUN callbacks, the event listener, and the entry points `core/mobile` binds.
-- `core/mobile/`: the package gomobile binds. gobind generates Java for its exported API, so it speaks only `int32`,
-  `bool`, `string`, `[]byte` and its own interfaces; a Go `int` would become a Java `long`.
-- `core/cmd/core/`: the desktop entry point. `core/` itself is the library package `core`, because gomobile cannot bind
-  a `main` package.
+- `core/lib.go`: the Android library API: TUN callbacks, the event listener, and the entry points `core/androidffi` exports.
+- `core/androidffi/`: the cgo/JNI bridge compiled into `libclash.so` via `go build -buildmode=c-shared` with
+  `-Wl,-z,max-page-size=16384`.
+- `core/cmd/core/`: the desktop entry point. `core/` itself is the library package `core`.
 - `core/server.go`: desktop socket/named-pipe client and framed message forwarding.
 
 ## DNS, NTP and Sniffer Overrides
@@ -1003,8 +1001,7 @@ What the hook protocol forces:
 
 Platform projects copy the artifacts out of `libclash/`; application code must not import `plugins/setup`:
 
-- Android: nothing. The hook returns without building, because it runs once per architecture while gomobile packs
-  every ABI and one set of Java classes into a single AAR.
+- Android: nothing. The hook returns without building, because `:core`'s Gradle task builds every ABI's `libclash.so`.
 - macOS: a standalone `FlClashCore`. `Release.xcconfig` pins release and profile `ARCHS` to the host because
   flutter_tools otherwise builds a universal binary and every artifact ships one slice; the hook skips a non-host slice
   for the same reason. The `Stage Core` phase copies the Core after the hook may have rewritten it and fails when it is
@@ -1081,30 +1078,25 @@ Architecture detection is automatic. The `--description` flag passed to `flutter
 
 #### Android Core Build
 
-`android/core/build.gradle.kts` registers `bindCore`, which runs `gomobile bind` on `core/mobile`. `:core` cannot
-depend on the AAR itself: `bundleAar` refuses a local AAR in a library, which would break `./gradlew assemble` and
-Android Studio's Make Project. It takes the AAR apart instead, `classes.jar` as a file dependency and `jni/` through
-an `unpack<Variant>CoreJniLibs` task per variant handed to `variant.sources.jniLibs.addGeneratedSourceDirectory`; the
-legacy `sourceSets` DSL rejects a task-built directory. Gradle therefore runs the Go build before any task that needs
-its classes or libraries, in every variant and whether or not Flutter started the build, and its up-to-date check over
-`core/` (tests, `testdata` and `cmd/` left out), `build_config.yaml`, `mihomo-version.txt`, the Go version, the ABIs,
-the API level and the NDK version stands in for the hook's cache.
+`android/core/build.gradle.kts` registers `buildCore` (`BuildCoreCShared`), which runs `go build -buildmode=c-shared` on
+`./androidffi` and outputs `libclash.so` per ABI into `variant.sources.jniLibs` via `addGeneratedSourceDirectory`.
+Gradle therefore runs the Go build before any task that needs its libraries, in every variant and whether or not Flutter
+started the build, and its up-to-date check covers `core/` (tests, `testdata`, `cmd/`, and `Clash.Meta/.github/` left
+out), `build_config.yaml`, `mihomo-version.txt`, the Go version, the ABIs, `goarm64`, the API level, and the NDK
+version.
 
-- `gomobile` and `gobind` come from the `tool` directives in `core/go.mod` and are built into the task's temporary
-  directory, so their version moves only with `go.mod`. `bindCore` finds `go` on `PATH` or in the Homebrew and Go
-  installer locations that Android Studio's GUI `PATH` leaves out, and puts the JDK running Gradle first for
-  gomobile's `javac`.
+- `buildCore` finds `go` on `PATH` or in the Homebrew and Go installer locations that Android Studio's GUI `PATH` leaves
+  out, and links with `CGO_LDFLAGS=-Wl,-z,max-page-size=16384`.
 - The ABIs come from the `target-platform` property Flutter passes, and default to all three for a Gradle build Flutter
-  did not start. `ANDROID_HOME` and `ANDROID_NDK_HOME` are AGP's SDK and its `ndkVersion` NDK, so the Core and the app
-  share one NDK, and `-androidapi` is the app's `minSdk`.
-- `tags` and `go_ldflags` come from `build_config.yaml`; the mihomo release comes from `mihomo-version.txt`.
+  did not start. `ndkDirectory` comes from AGP's `ndkVersion` NDK, so the Core and the app share one NDK, and the clang
+  API level is the app's `minSdk`.
+- `tags` and `go_ldflags` come from `build_config.yaml` (`tags` defaults to `with_gvisor` when omitted); the mihomo
+  release comes from `mihomo-version.txt` (rejecting UTF-8 BOMs).
 - Both Cores take their GODEBUG defaults from the `go` line of `core/go.mod`, whatever toolchain builds them. The
-  desktop Core gets them from the Go command because `core` is its main module. gomobile links the library as the main
-  package of a module it generates, whose `go` line is the toolchain's, so `bindCore` hands the desktop Core's
-  `DefaultGODEBUG` (from `go list` on `./cmd/core`) to the Android Core through `-X=runtime.godebugDefault`. Without
-  it, a toolchain newer than that line would move only Android's TLS, x509 and runtime defaults. Raising the `go`
-  line therefore changes both Cores' behaviour at once; pin a setting with a `godebug` line in `core/go.mod` to hold
-  it back on both.
+  desktop Core gets them from the Go command because `core` is its main module. `buildCore` queries `./cmd/core`'s
+  `DefaultGODEBUG` and passes it through `-X=runtime.godebugDefault` so Android matches the desktop defaults. Raising
+  the `go` line therefore changes both Cores' behaviour at once; pin a setting with a `godebug` line in `core/go.mod`
+  to hold it back on both.
 - The TLS settings among them do nothing for proxy traffic. Every TLS connection the Core makes goes through
   `metacubex/tls` or `metacubex/utls`, ports of `crypto/tls` that hard-code their version's defaults and never read
   GODEBUG, so `tlssha1` and `tlsmlkem` cannot be held back. They still parse and verify through the standard
@@ -1112,14 +1104,9 @@ the API level and the NDK version stands in for the hook's cache.
   option is consulted. There is no global certificate-skip Hook in official mihomo, so `x509negativeserial=1` and
   `rsa1024min=0` remain the only global TLS compatibility settings: weak certificates still fail unless the official
   per-resource option handles them.
-- gomobile names the library `gojni`, both as the file it builds and in the `System.loadLibrary` of the `go.Seq`
-  runtime, with no option to change it. `bindCore` rewrites that string constant in `go/Seq.class` to `clash` as it
-  extracts `classes.jar`, and the unpack task renames `libgojni.so` to `libclash.so`; each fails the build unless it
-  finds what it rewrites, the constant exactly once. Go writes no `DT_SONAME` into a c-shared library, so the ELF
-  needs no change.
-- The AAR's own `proguard.txt` goes with the rest of it. `android/core/consumer-rules.pro` keeps `go.**` and
-  `com.follow.clash.core.mobile.**`, the classes gobind's C glue looks up by name.
-- The CI `android` job compiles `:core` without Flutter, so it passes `-Ptarget-platform=android-arm64` to build one ABI.
+- `android/core/consumer-rules.pro` keeps `com.follow.clash.core.Core` and `com.follow.clash.core.ConcordCore` so R8
+  preserves the JNI entry points.
+- The CI `android` job compiles `:core` via `gradlew` with `-Ptarget-platform=android-arm64` to build one ABI.
 
 ## Local Plugins
 

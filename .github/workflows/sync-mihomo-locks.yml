@@ -16,7 +16,7 @@ env:
 jobs:
   sync:
     name: Sync official mihomo Go locks
-    if: github.actor != 'github-actions[bot]'
+    if: github.actor != 'github-actions[bot]' && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -28,6 +28,8 @@ jobs:
 
       - name: Ensure mihomo submodule
         uses: ./.github/actions/checkout-mihomo
+        with:
+          verify-remote: 'true'
 
       - name: Setup Go
         uses: actions/setup-go@v6

@@ -14,10 +14,12 @@ void main() {
     final process = _FakeProcess(pid: 42, exitCode: Future.value(0));
     String? executable;
     List<String>? arguments;
+    String? recordedWorkingDirectory;
     final launcher = DirectCoreLauncher(
-      startProcess: (value, valueArguments) async {
+      startProcess: (value, valueArguments, {workingDirectory}) async {
         executable = value;
         arguments = valueArguments;
+        recordedWorkingDirectory = workingDirectory;
         return process;
       },
       corePath: 'FlClashCore',
@@ -33,6 +35,7 @@ void main() {
     expect(lease.pid, 42);
     expect(executable, 'FlClashCore');
     expect(arguments, ['test-address']);
+    expect(recordedWorkingDirectory, '.');
     expect(process.killed, isTrue);
     expect(
       result,
@@ -43,7 +46,7 @@ void main() {
   test('direct lease reports an unconfirmed exit after timeout', () async {
     final process = _FakeProcess(pid: 42, exitCode: Completer<int>().future);
     final launcher = DirectCoreLauncher(
-      startProcess: (_, _) async => process,
+      startProcess: (_, _, {workingDirectory}) async => process,
       corePath: 'FlClashCore',
     );
     final lease = await launcher.start(
@@ -61,7 +64,7 @@ void main() {
     final exitCode = Completer<int>();
     final process = _FakeProcess(pid: 42, exitCode: exitCode.future);
     final launcher = DirectCoreLauncher(
-      startProcess: (_, _) async => process,
+      startProcess: (_, _, {workingDirectory}) async => process,
       corePath: 'FlClashCore',
     );
     final lease = await launcher.start(

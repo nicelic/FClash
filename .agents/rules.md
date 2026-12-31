@@ -244,8 +244,8 @@ leaving a repo-wide policy as a comment reaches only the reader of that one file
 - Package `init` in the Android library runs while the `.so` is being loaded, so a panic there takes the application
   down before it can report anything. `platform/limit.go` arms an fd-pressure probe and degrades to never blocking when
   it cannot; keep that shape for anything else `init` sets up that correctness does not depend on.
-- No file in `core/` uses cgo: the only C in the Android library is the glue gobind generates during `gomobile bind`.
-  Android-only files take `//go:build android` and desktop-only ones `!android`, so `GOOS=android CGO_ENABLED=0 go vet`
+- No file in the `core` package itself uses cgo: Android's cgo/JNI bridge lives under `core/androidffi/` (`//go:build android && cgo`).
+  Android-only files in `core/` take `//go:build android` and desktop-only ones `!android`, so `GOOS=android CGO_ENABLED=0 go vet`
   checks the Android side without an NDK. Keep it that way; cgo in `core/` puts the NDK back in front of that vet and of
   `go build ./...` on every developer machine.
 

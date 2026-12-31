@@ -88,6 +88,7 @@ val buildConfig =
 
 val mihomoVersion =
     providers.fileContents(rootProject.layout.projectDirectory.file("../mihomo-version.txt")).asText.map { text ->
+        if (text.startsWith("\uFEFF")) throw GradleException("mihomo-version.txt must not contain a UTF-8 BOM")
         text.trim().also { version ->
             if (version.isEmpty()) throw GradleException("mihomo-version.txt must not be empty")
         }
@@ -231,7 +232,7 @@ val buildCore =
         goarm64.set(providers.gradleProperty("goarm64").orElse(""))
         androidApi.set(libs.versions.minSdk.get().toInt())
         tags.set(buildConfig.map { config ->
-            val configured = config["tags"].orEmpty()
+            val configured = (config["tags"] ?: "with_gvisor")
                 .split(Regex("\\s+"))
                 .filter(String::isNotEmpty)
                 .filterNot { liteBuild && it == "with_gvisor" }
