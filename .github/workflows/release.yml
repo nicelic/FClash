@@ -42,6 +42,11 @@ env:
   CONCORD_GO_VERSION: '1.27.3'
   CONCORD_CA_BUNDLE: 'cacert-2026-09-25.pem'
   CONCORD_CA_SHA256: 'a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505'
+  CONCORD_SHA256SUMS_SHA256: '43baab0b22f2f36782c5f786cb5e85d8f4df8ca091b36dfba0e1438ce78739d0'
+  CONCORD_WINDOWS_AMD64_SHA256: '3618d6bbd71a27e94e6a42f20c8380a73c7e1ebf645b842fb8c2bbeb53881394'
+  CONCORD_LINUX_AMD64_SHA256: '2715bc68651ac544b02f5d8c10c9fc4aeac22cd1a024a0367e26f8e483614811'
+  CONCORD_MACOS_ARM64_SHA256: 'a4c83393613c041dc7f157412319b4b63158e3cb8af8f3c922b78b63aed6dda7'
+  CONCORD_MACOS_AMD64_SHA256: '20820e713e6bf90a99aee0a209d8f54f655b10b817466548f9b867061337356a'
   INNO_SETUP_VERSION: '6.6.1'
   INNO_SETUP_SHA256: 'd243ce440c02705530699554fb9612b9b2bd7a2a90629cdb7f41e66f5faeb91f'
 
@@ -67,6 +72,10 @@ jobs:
         uses: ./.github/actions/checkout-mihomo
         with:
           verify-remote: 'true'
+
+      - name: Verify Concord integration metadata
+        shell: bash
+        run: bash tool/check_concord_integration.sh --remote
 
       - name: Validate release metadata and select matrix
         id: meta
@@ -101,11 +110,18 @@ jobs:
               sys.exit(1)
           pubspec_base = ver_match.group(1)
 
-          with open('concord-version.txt', 'r', encoding='utf-8') as f:
-              concord_file_version = f.read().strip()
+          with open('concord-version.txt', 'rb') as f:
+              concord_raw = f.read()
+          if concord_raw.startswith(b'\xef\xbb\xbf'):
+              print('::error::concord-version.txt must not contain a UTF-8 BOM', file=sys.stderr)
+              sys.exit(1)
+          concord_file_version = concord_raw.decode('utf-8').strip()
           expected_concord = os.environ.get('CONCORD_TAG', '').strip()
           expected_asset = os.environ.get('CONCORD_ASSET_VERSION', '').strip()
           expected_commit = os.environ.get('CONCORD_COMMIT', '').strip()
+          if not re.fullmatch(r'v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+\d+)?', expected_concord):
+              print(f'::error::CONCORD_TAG has invalid version format: {expected_concord}', file=sys.stderr)
+              sys.exit(1)
           if concord_file_version != expected_concord:
               print(
                   f'::error::concord-version.txt ({concord_file_version}) does not match '
@@ -128,12 +144,23 @@ jobs:
               )
               sys.exit(1)
           concord_url = 'https://github.com/concord-net/concord.git'
-          refs = subprocess.check_output(
-              ['git', 'ls-remote', concord_url, f'refs/tags/{expected_concord}^{{}}', f'refs/tags/{expected_concord}'],
-              text=True,
-              encoding='utf-8',
-              timeout=30,
-          ).splitlines()
+          refs_out = None
+          for attempt in range(1, 4):
+              try:
+                  refs_out = subprocess.check_output(
+                      ['git', 'ls-remote', concord_url, f'refs/tags/{expected_concord}^{{}}', f'refs/tags/{expected_concord}'],
+                      text=True,
+                      encoding='utf-8',
+                      timeout=30,
+                  )
+                  break
+              except (subprocess.SubprocessError, OSError) as exc:
+                  if attempt == 3:
+                      print(f'::error::Failed to query official Concord tag {expected_concord}: {exc}', file=sys.stderr)
+                      sys.exit(1)
+                  import time
+                  time.sleep(attempt * 3)
+          refs = refs_out.splitlines()
           ref_map = {}
           for line in refs:
               parts = line.split('\t', 1)
@@ -385,7 +412,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: android/core/src/main/jniLibs
-          key: concord-android-v2-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_SHA256 }}-${{ hashFiles('.github/scripts/build_concord_android.sh') }}
+          key: concord-android-v3-${{ env.CONCORD_TAG }}-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_BUNDLE }}-${{ env.CONCORD_CA_SHA256 }}-${{ hashFiles('.github/scripts/build_concord_android.sh', 'android/gradle/libs.versions.toml') }}
 
       - name: Build Concord Android libraries
         if: matrix.platform == 'android' && steps.concord-android-cache.outputs.cache-hit != 'true'
@@ -397,16 +424,50 @@ jobs:
       - name: Verify staged Concord Android libraries
         if: matrix.platform == 'android'
         shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
-          for abi in arm64-v8a armeabi-v7a x86_64; do
-            for lib in libconcord.so libconcord_tsnet.so; do
-              test -s "android/core/src/main/jniLibs/${abi}/${lib}" || {
-                echo "::error::Missing staged android/core/src/main/jniLibs/${abi}/${lib}" >&2
-                exit 1
-              }
-            done
-          done
+          mapfile -t prebuilts < <(find "${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt" -mindepth 1 -maxdepth 1 -type d | LC_ALL=C sort)
+          if [[ "${#prebuilts[@]}" -ne 1 ]]; then
+            echo "::error::Expected 1 NDK LLVM prebuilt directory, found ${#prebuilts[@]}" >&2
+            exit 1
+          fi
+          readelf_bin="${prebuilts[0]}/bin/llvm-readelf"
+          test -x "${readelf_bin}" || { echo "::error::llvm-readelf not found in NDK" >&2; exit 1; }
+          python3 - "${readelf_bin}" <<'PY'
+          import os, re, subprocess, sys
+          readelf = sys.argv[1]
+          expected = {
+              'arm64-v8a': 'AArch64',
+              'armeabi-v7a': 'ARM',
+              'x86_64': 'Advanced Micro Devices X86-64',
+          }
+          for abi, machine in expected.items():
+              for lib in ('libconcord.so', 'libconcord_tsnet.so'):
+                  path = os.path.join('android/core/src/main/jniLibs', abi, lib)
+                  if not os.path.isfile(path) or os.path.islink(path) or os.path.getsize(path) == 0:
+                      print(f'::error::Missing staged {path}', file=sys.stderr)
+                      sys.exit(1)
+                  hdr = subprocess.check_output([readelf, '-hW', path], text=True, encoding='utf-8')
+                  m = re.search(r'^\s*Machine:\s*(.+?)\s*$', hdr, re.M)
+                  if not m or m.group(1) != machine:
+                      print(f'::error::{path} ELF machine mismatch: expected {machine}, got {m.group(1) if m else "unknown"}', file=sys.stderr)
+                      sys.exit(1)
+                  if abi in ('arm64-v8a', 'x86_64'):
+                      ph = subprocess.check_output([readelf, '-lW', path], text=True, encoding='utf-8')
+                      aligns = [int(line.split()[-1], 16) for line in ph.splitlines() if line.strip().startswith('LOAD ')]
+                      if not aligns or any(a < 0x4000 for a in aligns):
+                          print(f'::error::PT_LOAD alignment < 16KB for {path}: {[hex(a) for a in aligns]}', file=sys.stderr)
+                          sys.exit(1)
+                  if lib == 'libconcord.so':
+                      dyn = subprocess.check_output([readelf, '-dW', path], text=True, encoding='utf-8')
+                      sm = re.search(r'\(SONAME\).*\[([^\]]+)\]', dyn)
+                      if not sm or sm.group(1) != 'libconcord.so':
+                          print(f'::error::{path} SONAME mismatch: expected libconcord.so, got {sm.group(1) if sm else "missing"}', file=sys.stderr)
+                          sys.exit(1)
+          print('Verified staged Concord Android libraries.')
+          PY
 
       - name: Pin Inno Setup (Windows)
         if: matrix.platform == 'windows'
@@ -516,7 +577,18 @@ jobs:
       - name: Download and stage Concord
         if: matrix.platform != 'android'
         shell: bash
-        run: bash .github/scripts/stage_concord_desktop.sh "${{ matrix.platform }}" "${{ matrix.arch }}"
+        env:
+          CONCORD_REQUIRE_PIN: '1'
+        run: |
+          set -euo pipefail
+          case '${{ matrix.platform }}/${{ matrix.arch }}' in
+            windows/amd64) export CONCORD_ARCHIVE_SHA256="${CONCORD_WINDOWS_AMD64_SHA256}" ;;
+            linux/amd64) export CONCORD_ARCHIVE_SHA256="${CONCORD_LINUX_AMD64_SHA256}" ;;
+            macos/arm64) export CONCORD_ARCHIVE_SHA256="${CONCORD_MACOS_ARM64_SHA256}" ;;
+            macos/amd64) export CONCORD_ARCHIVE_SHA256="${CONCORD_MACOS_AMD64_SHA256}" ;;
+            *) echo "::error::No pinned Concord archive hash for ${{ matrix.platform }}/${{ matrix.arch }}" >&2; exit 1 ;;
+          esac
+          bash .github/scripts/stage_concord_desktop.sh "${{ matrix.platform }}" "${{ matrix.arch }}"
 
       - name: Package ${{ matrix.id }}
         timeout-minutes: 60
@@ -548,10 +620,18 @@ jobs:
               if [[ "${attempt}" -lt 2 ]]; then
                 if [[ -f "${log_name}" ]] && grep -Fq \
                   -e 'mihomo-version.txt must' \
+                  -e 'concord-version.txt' \
                   -e 'must not contain a UTF-8 BOM' \
                   -e 'has invalid version format:' \
                   -e 'is required to package the app' \
                   -e 'is required to build the Core' \
+                  -e 'Concord binaries are required' \
+                  -e 'Concord core and companion library must both' \
+                  -e 'Concord notices are required' \
+                  -e 'Missing required Concord' \
+                  -e 'Invalid Concord' \
+                  -e 'No Concord tsnet library' \
+                  -e 'Concord and Concord tsnet SHA256 must be provided together' \
                   -e 'build_config.yaml tags must not' \
                   -e 'missing go.sum entry' \
                   -e 'no required module provides package' \
@@ -839,17 +919,35 @@ jobs:
             }
             app_macos="$(dirname "${core}")"
             app_resources="$(dirname "${app_macos}")/Resources"
+            stage_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage"
+            want_arch='arm64'
+            if [[ '${{ matrix.arch }}' == 'amd64' ]]; then
+              want_arch='x86_64'
+            fi
             for required in concord libconcord_tsnet.dylib; do
-              if [[ ! -f "${app_macos}/${required}" ]]; then
-                echo "::error::${required} not found inside ${dmg}" >&2
+              target_bin="${app_macos}/${required}"
+              if [[ ! -f "${target_bin}" || -L "${target_bin}" || ! -s "${target_bin}" ]]; then
+                echo "::error::${required} missing or invalid inside ${dmg}" >&2
                 exit 1
               fi
+              codesign --verify --strict "${target_bin}" || {
+                echo "::error::${required} code signature verification failed inside ${dmg}" >&2
+                exit 1
+              }
+              slices="$(lipo -archs "${target_bin}")"
+              case " ${slices} " in
+                *" ${want_arch} "*) ;;
+                *)
+                  echo "::error::${required} inside ${dmg} has no ${want_arch} slice (has: ${slices})" >&2
+                  exit 1
+                  ;;
+              esac
             done
             if [[ ! -x "${app_macos}/concord" ]]; then
               echo "::error::concord is not executable inside ${dmg}" >&2
               exit 1
             fi
-            stage_tsnet="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage/libconcord_tsnet.dylib"
+            stage_tsnet="${stage_dir}/libconcord_tsnet.dylib"
             expected_tsnet_sha="$(shasum -a 256 "${stage_tsnet}" | awk '{print $1}')"
             actual_tsnet_sha="$(shasum -a 256 "${app_macos}/libconcord_tsnet.dylib" | awk '{print $1}')"
             if [[ "${actual_tsnet_sha}" != "${expected_tsnet_sha}" ]]; then
@@ -857,10 +955,15 @@ jobs:
               exit 1
             fi
             for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
-              if [[ ! -f "${app_resources}/${doc}" ]]; then
-                echo "::error::${doc} not found inside ${dmg}" >&2
+              doc_path="${app_resources}/${doc}"
+              if [[ ! -f "${doc_path}" || -L "${doc_path}" || ! -s "${doc_path}" ]]; then
+                echo "::error::${doc} missing or invalid inside ${dmg}" >&2
                 exit 1
               fi
+              cmp -s "${stage_dir}/${doc}" "${doc_path}" || {
+                echo "::error::${doc} inside ${dmg} does not match staged file" >&2
+                exit 1
+              }
             done
             echo "Checking $(basename "${dmg}")"
             check_go_setting "${core}" "${key}" "${expected}"
@@ -909,7 +1012,7 @@ jobs:
             local sdk_root candidate
             for sdk_root in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}"; do
               if [[ -n "$sdk_root" && -d "$sdk_root" ]]; then
-                candidate="$(find "$sdk_root" -type f -name "$tool_name" -perm -u+x -print -quit 2>/dev/null || true)"
+                candidate="$(find "$sdk_root" -type f -name "$tool_name" -perm -u+x 2>/dev/null | LC_ALL=C sort -V | tail -n 1 || true)"
                 if [[ -n "$candidate" ]]; then
                   printf '%s\n' "$candidate"
                   return 0
@@ -922,7 +1025,8 @@ jobs:
           apkanalyzer="$(find_tool apkanalyzer || true)"
           aapt2="$(find_tool aapt2 || true)"
           apksigner="$(find_tool apksigner || true)"
-          if [[ ( -z "$apkanalyzer" && -z "$aapt2" ) || -z "$apksigner" ]]; then
+          zipalign="$(find_tool zipalign || true)"
+          if [[ ( -z "$apkanalyzer" && -z "$aapt2" ) || -z "$apksigner" || -z "$zipalign" ]]; then
             echo '::error::Android release identity tools are unavailable.'
             exit 1
           fi
@@ -963,21 +1067,41 @@ jobs:
                   echo "::error::Missing lib/${abi}/${lib} in $(basename "$apk")" >&2
                   exit 1
                 fi
-                if [[ "$abi" == 'arm64-v8a' || "$abi" == 'x86_64' ]]; then
-                  out_so="${align_tmp}/${abi}-${lib}"
-                  unzip -p "$apk" "lib/${abi}/${lib}" > "$out_so"
-                  python3 - "$readelf_bin" "$out_so" "$(basename "$apk"):lib/${abi}/${lib}" <<'PY'
-          import subprocess, sys
-          readelf, path, label = sys.argv[1], sys.argv[2], sys.argv[3]
-          out = subprocess.check_output([readelf, '-lW', path], text=True)
-          aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
-          if not aligns or any(a < 0x4000 for a in aligns):
-              print(f'::error::16KB alignment check failed for {label}: {[hex(a) for a in aligns]}', file=sys.stderr)
-              sys.exit(1)
+                out_so="${align_tmp}/${abi}-${lib}"
+                unzip -p "$apk" "lib/${abi}/${lib}" > "$out_so"
+                python3 - "$readelf_bin" "$out_so" "$apk" "lib/${abi}/${lib}" "$abi" <<'PY'
+          import re, subprocess, sys, zipfile
+          readelf, path, apk_path, entry, abi = sys.argv[1:6]
+          label = f'{apk_path}:{entry}'
+          expected_machine = {
+              'arm64-v8a': 'AArch64',
+              'armeabi-v7a': 'ARM',
+              'x86_64': 'Advanced Micro Devices X86-64',
+          }.get(abi)
+          if expected_machine:
+              hdr = subprocess.check_output([readelf, '-hW', path], text=True, encoding='utf-8')
+              m = re.search(r'^\s*Machine:\s*(.+?)\s*$', hdr, re.M)
+              if not m or m.group(1) != expected_machine:
+                  print(f'::error::ELF machine mismatch for {label}: expected {expected_machine}, got {m.group(1) if m else "unknown"}', file=sys.stderr)
+                  sys.exit(1)
+          with zipfile.ZipFile(apk_path, 'r') as zf:
+              info = zf.getinfo(entry)
+              if info.compress_type != zipfile.ZIP_STORED:
+                  print(f'::error::Expected uncompressed ZIP_STORED entry for {label}, got compress_type={info.compress_type}', file=sys.stderr)
+                  sys.exit(1)
+          if abi in ('arm64-v8a', 'x86_64'):
+              out = subprocess.check_output([readelf, '-lW', path], text=True, encoding='utf-8')
+              aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
+              if not aligns or any(a < 0x4000 for a in aligns):
+                  print(f'::error::16KB alignment check failed for {label}: {[hex(a) for a in aligns]}', file=sys.stderr)
+                  sys.exit(1)
           PY
-                fi
               done
             done
+            "$zipalign" -c -P 16 4 "$apk" || {
+              echo "::error::16KB zipalign check failed for $(basename "$apk")" >&2
+              exit 1
+            }
             cert_output="$("$apksigner" verify --verbose --print-certs "$apk" 2>&1)"
             certificate="$(
               printf '%s\n' "$cert_output" |
@@ -1038,6 +1162,8 @@ jobs:
             $stagedCoreHash = (Get-FileHash -LiteralPath 'libclash/windows/FlClashCore.exe' -Algorithm SHA256).Hash.ToLowerInvariant()
             $stagedConcordHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
             $stagedTsnetHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'concord_tsnet.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
+            $stagedLicenseHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'CONCORD_LICENSE') -Algorithm SHA256).Hash.ToLowerInvariant()
+            $stagedNoticesHash = (Get-FileHash -LiteralPath (Join-Path $stageDir 'CONCORD_THIRD_PARTY_NOTICES.md') -Algorithm SHA256).Hash.ToLowerInvariant()
             $assertBundleDir = {
               param([string]$dir, [string]$label)
               $manifest = Get-Content -LiteralPath (Join-Path $dir 'manifest.json') -Raw -Encoding utf8 | ConvertFrom-Json
@@ -1053,6 +1179,12 @@ jobs:
               if (-not $helperText.Contains($stagedCoreHash)) {
                 throw "$label FlClashHelperService.exe does not embed expected coreSha256."
               }
+              if (-not $helperText.Contains($stagedConcordHash)) {
+                throw "$label FlClashHelperService.exe does not embed expected concordSha256."
+              }
+              if (-not $helperText.Contains($stagedTsnetHash)) {
+                throw "$label FlClashHelperService.exe does not embed expected concordTsnetSha256."
+              }
               if ([string]$manifest.concordSha256 -cne $stagedConcordHash) {
                 throw "$label manifest.json concordSha256 mismatch."
               }
@@ -1061,8 +1193,13 @@ jobs:
               }
               $gotConcord = (Get-FileHash -LiteralPath (Join-Path $dir 'concord.exe') -Algorithm SHA256).Hash.ToLowerInvariant()
               $gotTsnet = (Get-FileHash -LiteralPath (Join-Path $dir 'concord_tsnet.dll') -Algorithm SHA256).Hash.ToLowerInvariant()
-              if ($gotConcord -ne $stagedConcordHash -or $gotTsnet -ne $stagedTsnetHash) {
+              if ($gotConcord -cne $stagedConcordHash -or $gotTsnet -cne $stagedTsnetHash) {
                 throw "$label Concord binary hashes do not match staged Concord."
+              }
+              $gotLicense = (Get-FileHash -LiteralPath (Join-Path $dir 'CONCORD_LICENSE') -Algorithm SHA256).Hash.ToLowerInvariant()
+              $gotNotices = (Get-FileHash -LiteralPath (Join-Path $dir 'CONCORD_THIRD_PARTY_NOTICES.md') -Algorithm SHA256).Hash.ToLowerInvariant()
+              if ($gotLicense -cne $stagedLicenseHash -or $gotNotices -cne $stagedNoticesHash) {
+                throw "$label Concord notice hashes do not match staged notices."
               }
             }
             & $assertBundleDir $installDir 'Windows installer'
@@ -1100,8 +1237,8 @@ jobs:
           APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           set -euo pipefail
-          for required in libclash/linux/FlClashCore libclash/linux/FlClashHelperService libclash/linux/concord libclash/linux/libconcord_tsnet.so libclash/linux/manifest.json; do
-            if [[ ! -f "${required}" ]]; then
+          for required in libclash/linux/FlClashCore libclash/linux/FlClashHelperService libclash/linux/concord libclash/linux/libconcord_tsnet.so libclash/linux/CONCORD_LICENSE libclash/linux/CONCORD_THIRD_PARTY_NOTICES.md libclash/linux/manifest.json; do
+            if [[ ! -f "${required}" || -L "${required}" || ! -s "${required}" ]]; then
               echo "::error::Missing staged file ${required}"
               exit 1
             fi
@@ -1121,8 +1258,14 @@ jobs:
             local root="$1"
             local label="$2"
             local concord_bin app_dir tsnet_lib manifest_file exe
-            concord_bin="$(find "$root" -name concord -type f -print -quit)"
-            test -n "$concord_bin" && test -x "$concord_bin" || { echo "::error::Missing executable concord in ${label}" >&2; exit 1; }
+            local -a concord_hits=()
+            mapfile -t concord_hits < <(find "$root" -name concord -type f | LC_ALL=C sort)
+            if [[ "${#concord_hits[@]}" -ne 1 ]]; then
+              echo "::error::Expected exactly 1 concord binary in ${label}, found ${#concord_hits[@]}" >&2
+              exit 1
+            fi
+            concord_bin="${concord_hits[0]}"
+            test -x "$concord_bin" || { echo "::error::concord is not executable in ${label}" >&2; exit 1; }
             app_dir="$(dirname "$concord_bin")"
             for exe in FlClash FlClashCore FlClashHelperService; do
               test -x "${app_dir}/${exe}" || { echo "::error::Missing executable ${exe} beside concord in ${label}" >&2; exit 1; }
@@ -1133,6 +1276,7 @@ jobs:
             test -s "$manifest_file" || { echo "::error::Missing manifest.json beside concord in ${label}" >&2; exit 1; }
             for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
               test -s "${app_dir}/${doc}" || { echo "::error::Missing ${doc} beside concord in ${label}" >&2; exit 1; }
+              cmp -s "${stage_dir}/${doc}" "${app_dir}/${doc}" || { echo "::error::${doc} mismatch in ${label}" >&2; exit 1; }
             done
             python3 - "$manifest_file" "$concord_bin" "$tsnet_lib" "$stage_concord_sha" "$stage_tsnet_sha" "$label" "${app_dir}/FlClashCore" "$stage_core_sha" "${app_dir}/FlClashHelperService" <<'PY'
           import hashlib, json, sys
@@ -1155,6 +1299,12 @@ jobs:
               helper_bytes = hf.read()
           if want_core.encode('ascii') not in helper_bytes:
               print(f'::error::{label}: FlClashHelperService does not embed expected coreSha256 ({want_core})', file=sys.stderr)
+              sys.exit(1)
+          if want_concord.encode('ascii') not in helper_bytes:
+              print(f'::error::{label}: FlClashHelperService does not embed expected concordSha256 ({want_concord})', file=sys.stderr)
+              sys.exit(1)
+          if want_tsnet.encode('ascii') not in helper_bytes:
+              print(f'::error::{label}: FlClashHelperService does not embed expected concordTsnetSha256 ({want_tsnet})', file=sys.stderr)
               sys.exit(1)
           if data.get('concordSha256') != want_concord or got_concord != want_concord:
               print(f'::error::{label}: concord SHA256 mismatch (manifest={data.get("concordSha256")}, file={got_concord}, staged={want_concord})', file=sys.stderr)

@@ -80,6 +80,8 @@ if ! git diff --quiet || ! git diff --cached --quiet; then
   die "working tree has uncommitted changes; commit or stash them first"
 fi
 
+bash tool/check_concord_integration.sh
+
 branch="$(git rev-parse --abbrev-ref HEAD)"
 [[ "$branch" != "HEAD" ]] || die "detached HEAD; check out a branch first"
 if [[ "$branch" != "main" ]]; then

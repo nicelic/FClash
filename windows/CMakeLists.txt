@@ -130,19 +130,47 @@ install(FILES
   "${CORE_ARTIFACTS_DIR}/manifest.json"
   DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
   COMPONENT Runtime)
-foreach(concord_file
-  "concord.exe"
-  "concord_tsnet.dll"
-  "CONCORD_LICENSE"
-  "CONCORD_THIRD_PARTY_NOTICES.md")
-  if(EXISTS "${CORE_ARTIFACTS_DIR}/${concord_file}")
-    install(FILES "${CORE_ARTIFACTS_DIR}/${concord_file}"
-      DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-      COMPONENT Runtime)
-  elseif("$ENV{FLCLASH_REQUIRE_CONCORD}" STREQUAL "1")
-    message(FATAL_ERROR "Missing required Concord artifact: ${CORE_ARTIFACTS_DIR}/${concord_file}")
+install(CODE "
+  set(concord_src_dir \"${CORE_ARTIFACTS_DIR}\")
+  set(concord_dst_dir \"${INSTALL_BUNDLE_LIB_DIR}\")
+  set(concord_files
+    \"concord.exe\"
+    \"concord_tsnet.dll\"
+    \"CONCORD_LICENSE\"
+    \"CONCORD_THIRD_PARTY_NOTICES.md\")
+  set(present_count 0)
+  set(missing_list \"\")
+  foreach(f IN LISTS concord_files)
+    set(src \"\${concord_src_dir}/\${f}\")
+    set(valid FALSE)
+    if(EXISTS \"\${src}\" AND NOT IS_DIRECTORY \"\${src}\" AND NOT IS_SYMLINK \"\${src}\")
+      file(SIZE \"\${src}\" fsize)
+      if(fsize GREATER 0)
+        set(valid TRUE)
+      endif()
+    endif()
+    if(valid)
+      math(EXPR present_count \"\${present_count} + 1\")
+    else()
+      list(APPEND missing_list \"\${f}\")
+    endif()
+  endforeach()
+  if(\"\$ENV{FLCLASH_REQUIRE_CONCORD}\" STREQUAL \"1\" AND missing_list)
+    message(FATAL_ERROR \"Missing required Concord artifact(s) under \${concord_src_dir}: \${missing_list}\")
   endif()
-endforeach()
+  if(present_count GREATER 0 AND missing_list)
+    message(FATAL_ERROR \"Incomplete Concord staging under \${concord_src_dir}; missing: \${missing_list}\")
+  endif()
+  if(present_count GREATER 0)
+    foreach(f IN LISTS concord_files)
+      file(INSTALL DESTINATION \"\${concord_dst_dir}\" TYPE FILE FILES \"\${concord_src_dir}/\${f}\")
+    endforeach()
+  else()
+    foreach(f IN LISTS concord_files)
+      file(REMOVE \"\${concord_dst_dir}/\${f}\")
+    endforeach()
+  endif()
+" COMPONENT Runtime)
 
 # Copy the native assets provided by the build.dart from all packages.
 set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")

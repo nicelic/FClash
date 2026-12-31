@@ -415,7 +415,9 @@ typedef ElevatedHelperInstaller = Future<bool> Function();
 Future<AuthorizeCode> registerHelperService(
   ElevatedHelperInstaller install,
 ) async {
-  final readiness = await helperClient.readiness();
+  final readiness = await helperClient.readiness(
+    kernel: KernelSelection.active,
+  );
   switch (readiness) {
     case HelperReadiness.ready:
       commonPrint.log('helper service is ready');
@@ -466,7 +468,11 @@ Future<bool> _waitForHelperService() async {
     final remaining = timeout - stopwatch.elapsed;
     if (remaining <= Duration.zero) return false;
     final isRunning =
-        await helperClient.readiness(timeout: remaining, logFailure: false) ==
+        await helperClient.readiness(
+          timeout: remaining,
+          logFailure: false,
+          kernel: KernelSelection.active,
+        ) ==
         HelperReadiness.ready;
     if (isRunning) return true;
     final delay = timeout - stopwatch.elapsed;

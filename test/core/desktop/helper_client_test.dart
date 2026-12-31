@@ -731,12 +731,30 @@ void main() {
       final client = _client(
         adapter,
         readConcordSha256: () async => concordSha,
+        readConcordTsnetSha256: () async => _coreSha256,
       );
 
       final result = await client.readiness(kernel: KernelKind.concord);
 
       expect(result, HelperReadiness.ready);
     });
+
+    test(
+      'readiness reports manifestMissing when concordTsnetSha256 is empty',
+      () async {
+        final adapter = _ResponseAdapter((_) => _jsonResponse({}));
+        final client = _client(
+          adapter,
+          readConcordSha256: () async => _coreSha256,
+          readConcordTsnetSha256: () async => '',
+        );
+
+        final result = await client.readiness(kernel: KernelKind.concord);
+
+        expect(result, HelperReadiness.manifestMissing);
+        expect(adapter.requestCount, 0);
+      },
+    );
 
     test(
       'start sends kernel and token for concord and rejects bad token',
@@ -785,6 +803,7 @@ HelperClient _client(
   String Function()? expectedHelperPath,
   Future<String> Function()? readCoreSha256,
   Future<String> Function()? readConcordSha256,
+  Future<String> Function()? readConcordTsnetSha256,
 }) {
   final dio = Dio()..httpClientAdapter = adapter;
   return HelperClient(
@@ -792,6 +811,7 @@ HelperClient _client(
     expectedHelperPath: expectedHelperPath ?? () => r'C:\Helper.exe',
     readCoreSha256: readCoreSha256 ?? () async => _coreSha256,
     readConcordSha256: readConcordSha256 ?? () async => _coreSha256,
+    readConcordTsnetSha256: readConcordTsnetSha256 ?? () async => _coreSha256,
   );
 }
 

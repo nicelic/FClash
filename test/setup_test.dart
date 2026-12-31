@@ -61,6 +61,10 @@ void main() {
       expect(() => setup.readConcordVersion(dir.path), throwsStateError);
       concord.writeAsStringSync('bad-version\n');
       expect(() => setup.readConcordVersion(dir.path), throwsStateError);
+      concord.writeAsStringSync('v01.1.3\n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
+      concord.writeAsStringSync('v0.1.1+abc\n');
+      expect(() => setup.readConcordVersion(dir.path), throwsStateError);
       concord.writeAsStringSync('v0.1.1+3\n');
       expect(setup.readConcordVersion(dir.path), 'v0.1.1+3');
       concord.writeAsStringSync('  \n');

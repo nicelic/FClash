@@ -267,6 +267,36 @@ val buildCore =
         outputDirectory.set(layout.buildDirectory.dir("generated/coreJniLibs"))
     }
 
+val verifyConcordJniLibs =
+    tasks.register("verifyConcordJniLibs") {
+        val jniLibsDir = layout.projectDirectory.dir("src/main/jniLibs").asFile
+        val requiredAbis = selectedTargets.map { it.split(":")[2] }
+        doLast {
+            val requireConcord = System.getenv("FLCLASH_REQUIRE_CONCORD") == "1"
+            for (abi in requiredAbis) {
+                val abiDir = File(jniLibsDir, abi)
+                val core = File(abiDir, "libconcord.so")
+                val tsnet = File(abiDir, "libconcord_tsnet.so")
+                val hasCore = core.isFile && !java.nio.file.Files.isSymbolicLink(core.toPath()) && core.length() > 0L
+                val hasTsnet = tsnet.isFile && !java.nio.file.Files.isSymbolicLink(tsnet.toPath()) && tsnet.length() > 0L
+                if (requireConcord && (!hasCore || !hasTsnet)) {
+                    throw GradleException(
+                        "Missing required Concord Android libraries for $abi under ${abiDir.path}",
+                    )
+                }
+                if (hasCore != hasTsnet) {
+                    throw GradleException(
+                        "Concord core and companion library must both be staged for $abi under ${abiDir.path}",
+                    )
+                }
+            }
+        }
+    }
+
+tasks.matching { it.name.startsWith("merge") && it.name.endsWith("JniLibFolders") }.configureEach {
+    dependsOn(verifyConcordJniLibs)
+}
+
 androidComponents {
     onVariants { variant ->
         variant.sources.jniLibs?.addGeneratedSourceDirectory(buildCore, BuildCoreCShared::outputDirectory)

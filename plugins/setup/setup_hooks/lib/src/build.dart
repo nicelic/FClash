@@ -78,7 +78,12 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
     required: requireConcord,
   );
   final concordInputs = hasConcord
-      ? [concordPath, concordTsnetPath]
+      ? [
+          concordPath,
+          concordTsnetPath,
+          p.join(concordDir, concordLicenseName),
+          p.join(concordDir, concordThirdPartyNoticesName),
+        ]
       : const <String>[];
   if (!target.hasHelper) {
     _log.info('Done in ${stopwatch.elapsed}: ${core.primaryOutput}');
@@ -127,14 +132,17 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
   );
 }
 
+const concordLicenseName = 'CONCORD_LICENSE';
+const concordThirdPartyNoticesName = 'CONCORD_THIRD_PARTY_NOTICES.md';
+
 bool validateConcordStaging({
   required String concordDir,
   required String concordPath,
   required String concordTsnetPath,
   required bool required,
 }) {
-  final hasConcord = _isNonEmptyFile(concordPath);
-  final hasConcordTsnet = _isNonEmptyFile(concordTsnetPath);
+  final hasConcord = _isNonEmptyRegularFile(concordPath);
+  final hasConcordTsnet = _isNonEmptyRegularFile(concordTsnetPath);
   if (required && (!hasConcord || !hasConcordTsnet)) {
     throw BuildException(
       'Concord binaries are required but missing under $concordDir',
@@ -145,12 +153,26 @@ bool validateConcordStaging({
       'Concord core and companion library must both be staged in $concordDir',
     );
   }
+  if (hasConcord) {
+    final hasLicense = _isNonEmptyRegularFile(
+      p.join(concordDir, concordLicenseName),
+    );
+    final hasNotices = _isNonEmptyRegularFile(
+      p.join(concordDir, concordThirdPartyNoticesName),
+    );
+    if (!hasLicense || !hasNotices) {
+      throw BuildException(
+        'Concord notices are required when Concord is staged in $concordDir',
+      );
+    }
+  }
   return hasConcord;
 }
 
-bool _isNonEmptyFile(String path) {
-  final file = File(path);
-  return file.existsSync() && file.lengthSync() > 0;
+bool _isNonEmptyRegularFile(String path) {
+  final type = FileSystemEntity.typeSync(path, followLinks: false);
+  if (type != FileSystemEntityType.file) return false;
+  return File(path).lengthSync() > 0;
 }
 
 BuildReport _report(

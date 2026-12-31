@@ -81,9 +81,55 @@ void main() {
       );
     });
 
-    test('accepts a complete staged pair', () {
+    test('rejects staged binaries missing license notices', () {
       File(concordPath).writeAsStringSync('core');
       File(tsnetPath).writeAsStringSync('tsnet');
+
+      for (final required in [false, true]) {
+        expect(
+          () => validateConcordStaging(
+            concordDir: dir.path,
+            concordPath: concordPath,
+            concordTsnetPath: tsnetPath,
+            required: required,
+          ),
+          throwsA(isA<BuildException>()),
+        );
+      }
+    });
+
+    test('rejects symlinked Concord binaries', () {
+      final target = File(p.join(dir.path, 'target.bin'))
+        ..writeAsStringSync('core');
+      File(tsnetPath).writeAsStringSync('tsnet');
+      File(p.join(dir.path, concordLicenseName)).writeAsStringSync('license');
+      File(
+        p.join(dir.path, concordThirdPartyNoticesName),
+      ).writeAsStringSync('notices');
+      try {
+        Link(concordPath).createSync(target.path);
+      } on FileSystemException {
+        return;
+      }
+
+      expect(
+        () => validateConcordStaging(
+          concordDir: dir.path,
+          concordPath: concordPath,
+          concordTsnetPath: tsnetPath,
+          required: true,
+        ),
+        throwsA(isA<BuildException>()),
+      );
+    });
+
+    test('accepts a complete staged pair with notices', () {
+      File(concordPath).writeAsStringSync('core');
+      File(tsnetPath).writeAsStringSync('tsnet');
+      File(p.join(dir.path, concordLicenseName)).writeAsStringSync('license');
+      File(
+        p.join(dir.path, concordThirdPartyNoticesName),
+      ).writeAsStringSync('notices');
 
       expect(
         validateConcordStaging(

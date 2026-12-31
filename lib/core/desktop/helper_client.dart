@@ -56,21 +56,26 @@ final class HelperClient {
   final String Function() _expectedHelperPath;
   final Future<String> Function() _readCoreSha256;
   final Future<String> Function() _readConcordSha256;
+  final Future<String> Function() _readConcordTsnetSha256;
   final String Function() _baseUrl;
   String? _coreSha256Cache;
   String? _concordSha256Cache;
+  String? _concordTsnetSha256Cache;
 
   HelperClient({
     Dio? dio,
     String Function()? expectedHelperPath,
     Future<String> Function()? readCoreSha256,
     Future<String> Function()? readConcordSha256,
+    Future<String> Function()? readConcordTsnetSha256,
     String? baseUrl,
   }) : _dio = dio ?? _createDio(),
        _baseUrl = baseUrl == null ? _defaultBaseUrl : (() => baseUrl),
        _expectedHelperPath = expectedHelperPath ?? _defaultHelperPath,
        _readCoreSha256 = readCoreSha256 ?? _readBundledCoreSha256,
-       _readConcordSha256 = readConcordSha256 ?? _readBundledConcordSha256;
+       _readConcordSha256 = readConcordSha256 ?? _readBundledConcordSha256,
+       _readConcordTsnetSha256 =
+           readConcordTsnetSha256 ?? _readBundledConcordTsnetSha256;
 
   // The bundled manifest.json is a fixed build artifact; a usable value is read
   // once. An empty result means it is unusable now, so the Helper is skipped.
@@ -157,6 +162,27 @@ final class HelperClient {
     return (await CoreManifest.readConcordSha256()) ?? '';
   }
 
+  static Future<String> _readBundledConcordTsnetSha256() async {
+    return (await CoreManifest.readConcordTsnetSha256()) ?? '';
+  }
+
+  Future<String> _readConcordTsnetSha256Once() async {
+    final cached = _concordTsnetSha256Cache;
+    if (cached != null) {
+      return cached;
+    }
+    String sha256;
+    try {
+      sha256 = await _readConcordTsnetSha256();
+    } catch (_) {
+      sha256 = '';
+    }
+    if (sha256.isNotEmpty) {
+      _concordTsnetSha256Cache = sha256;
+    }
+    return sha256;
+  }
+
   static p.Context get _pathContext {
     return p.Context(
       style: Platform.isWindows ? p.Style.windows : p.Style.posix,
@@ -188,7 +214,11 @@ final class HelperClient {
           );
     try {
       final sha256 = await _readSha256Once(kernel);
-      if (sha256.isEmpty) {
+      final tsnetSha256 = kernel == KernelKind.concord
+          ? await _readConcordTsnetSha256Once()
+          : '';
+      if (sha256.isEmpty ||
+          (kernel == KernelKind.concord && tsnetSha256.isEmpty)) {
         _logPingFailure('Core manifest is missing or invalid', logFailure);
         return HelperReadiness.manifestMissing;
       }

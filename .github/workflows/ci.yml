@@ -57,7 +57,8 @@ jobs:
         run: |
           set -euo pipefail
           bash tool/hooks/test.sh
-          for script in .github/scripts/*.sh; do
+          bash tool/check_concord_integration.sh
+          for script in .github/scripts/*.sh tool/check_concord_integration.sh; do
             test -x "$script"
             bash -n "$script"
             ! grep -q $'\r' "$script"
@@ -434,7 +435,14 @@ jobs:
           set -euo pipefail
           concord_tag="$(tr -d '\r\n' < concord-version.txt)"
           concord_asset="${concord_tag/+/.}"
-          CONCORD_TAG="${concord_tag}" CONCORD_ASSET_VERSION="${concord_asset}" \
+          sums_sha="$(sed -nE "s/^  CONCORD_SHA256SUMS_SHA256:[[:space:]]*'([0-9a-f]{64})'[[:space:]]*$/\1/p" .github/workflows/release.yml | head -n 1 | tr -d '\r')"
+          win_sha="$(sed -nE "s/^  CONCORD_WINDOWS_AMD64_SHA256:[[:space:]]*'([0-9a-f]{64})'[[:space:]]*$/\1/p" .github/workflows/release.yml | head -n 1 | tr -d '\r')"
+          test -n "${sums_sha}" && test -n "${win_sha}"
+          CONCORD_TAG="${concord_tag}" \
+          CONCORD_ASSET_VERSION="${concord_asset}" \
+          CONCORD_REQUIRE_PIN=1 \
+          CONCORD_SHA256SUMS_SHA256="${sums_sha}" \
+          CONCORD_ARCHIVE_SHA256="${win_sha}" \
             bash .github/scripts/stage_concord_desktop.sh windows amd64
           test -s libclash/windows/concord.exe
           test -s libclash/windows/concord_tsnet.dll

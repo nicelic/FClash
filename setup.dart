@@ -137,7 +137,9 @@ Map<String, String> createBuildEnvironment(
 }
 
 final _mihomoVersionPattern = RegExp(r'^v\d+\.\d+\.\d+$');
-final _concordVersionPattern = RegExp(r'^v\d+\.\d+\.\d+(?:\+[0-9A-Za-z.-]+)?$');
+final _concordVersionPattern = RegExp(
+  r'^v(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:\+\d+)?$',
+);
 
 String readMihomoVersion(String rootDir) {
   return _readVersionFile(
