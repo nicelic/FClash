@@ -151,8 +151,9 @@ object ConcordCore {
         if (!started.get()) {
             return
         }
+        val params = JSONObject().put("interfaceChanged", true)
         runCatching {
-            nativeSendInternalRpc("network.reset", "{}")
+            nativeSendInternalRpc("network.update", params.toString())
         }
     }
 

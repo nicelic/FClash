@@ -1,1 +1,2 @@
 -keep class com.follow.clash.core.Core { *; }
+-keep class com.follow.clash.core.ConcordCore { *; }

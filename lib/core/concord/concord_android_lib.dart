@@ -169,7 +169,19 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
     if (initError.isNotEmpty) {
       throw StateError(initError);
     }
+    if (revision != _lifecycleRevision || _closed) {
+      return CoreLifecycleResult(
+        revision: revision,
+        outcome: CoreLifecycleOutcome.superseded,
+      );
+    }
     await globalState.container.read(vpnOptionsProvider.future);
+    if (revision != _lifecycleRevision || _closed) {
+      return CoreLifecycleResult(
+        revision: revision,
+        outcome: CoreLifecycleOutcome.superseded,
+      );
+    }
     final bindings = _ConcordAndroidBindings.openLibrary();
     final channel = _ConcordDartPortChannel.open(bindings);
     final rpc = ConcordRpcClient(channel);
@@ -180,6 +192,17 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
           globalState.container.read(sharedStateProvider),
         ) ??
         '';
+    if (revision != _lifecycleRevision || _closed) {
+      if (identical(_rpcClient, rpc)) {
+        await _teardownSession();
+      } else {
+        await rpc.close();
+      }
+      return CoreLifecycleResult(
+        revision: revision,
+        outcome: CoreLifecycleOutcome.superseded,
+      );
+    }
     if (syncError.isNotEmpty) {
       await _teardownSession();
       throw StateError(syncError);
@@ -241,8 +264,17 @@ final class ConcordAndroidLib extends ConcordCoreAdapter {
   @override
   Future<bool> startListener() async {
     final listenerStarted = await super.startListener();
+    if (!listenerStarted) {
+      return false;
+    }
     final serviceStarted = await _service?.start() ?? false;
-    return listenerStarted && serviceStarted;
+    if (!serviceStarted) {
+      try {
+        await super.stopListener();
+      } catch (_) {}
+      return false;
+    }
+    return true;
   }
 
   @override

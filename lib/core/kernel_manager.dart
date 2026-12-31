@@ -41,6 +41,11 @@ Future<void> switchKernel(
     globalState.lastConfigMd5 = null;
     container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
 
+    // stop() rejects unconfirmed exit; close() alone does not.
+    final stopResult = await coreController.stop();
+    if (stopResult.outcome == CoreLifecycleOutcome.superseded) {
+      throw StateError('Previous kernel stop was superseded');
+    }
     final closeResult = await coreController.close();
     if (closeResult.outcome == CoreLifecycleOutcome.superseded) {
       throw StateError('Previous kernel close was superseded');
@@ -51,9 +56,29 @@ Future<void> switchKernel(
       CoreService.releaseInstance();
     }
 
+    final version = container.read(versionProvider);
     final saved = await preferences.setActiveKernel(target);
     if (!saved) {
       coreController.selectBackend(current);
+      try {
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.connecting;
+        final rollbackStart = await coreController.start();
+        if (rollbackStart.outcome != CoreLifecycleOutcome.superseded &&
+            await coreController.init(version)) {
+          container.read(coreStatusProvider.notifier).value =
+              CoreStatus.connected;
+          await container
+              .read(setupActionProvider.notifier)
+              .applyProfile(force: true);
+        } else {
+          container.read(coreStatusProvider.notifier).value =
+              CoreStatus.disconnected;
+        }
+      } catch (_) {
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.disconnected;
+      }
       throw StateError('Failed to persist kernel selection');
     }
     coreController.selectBackend(target);
@@ -64,7 +89,6 @@ Future<void> switchKernel(
     if (startResult.outcome == CoreLifecycleOutcome.superseded) {
       throw StateError('New kernel start was superseded');
     }
-    final version = container.read(versionProvider);
     final initOk = await coreController.init(version);
     if (!initOk) {
       throw StateError('New kernel initialization failed');

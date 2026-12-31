@@ -78,6 +78,13 @@ final class ConcordStreamState {
   }
 
   void applyConnectionBatch(List<Object?> items, {bool resync = false}) {
+    // Preserve byte totals across resync to avoid double-counting stats.redb.
+    final prevTotals = resync
+        ? <String, (int, int)>{
+            for (final entry in _connections.entries)
+              entry.key: (entry.value.upload, entry.value.download),
+          }
+        : null;
     if (resync) {
       _connections.clear();
       _pendingAddedIds.clear();
@@ -102,6 +109,8 @@ final class ConcordStreamState {
             continue;
           }
           final previous = _connections[info.id];
+          final priorTotal = prevTotals?[info.id];
+          final knownBefore = previous != null || priorTotal != null;
           _connections[info.id] = _TrackedConnection(
             id: info.id,
             info: info,
@@ -111,11 +120,13 @@ final class ConcordStreamState {
           if (previous == null) {
             _pendingAddedIds.add(info.id);
             _pendingClosedIds.remove(info.id);
+          }
+          if (!knownBefore && map['failure'] == null) {
             _recordEndpoint(info, nowMillis);
           }
           if (info.upload > 0 || info.download > 0) {
-            final prevUp = previous?.upload ?? 0;
-            final prevDown = previous?.download ?? 0;
+            final prevUp = previous?.upload ?? priorTotal?.$1 ?? 0;
+            final prevDown = previous?.download ?? priorTotal?.$2 ?? 0;
             _recordTrafficDelta(
               info,
               info.upload - prevUp,

@@ -53,12 +53,14 @@ object ServiceController {
     }
 
     fun invokeMethod(data: String, callback: (ByteArray) -> Unit): Result<Unit> = runCatching {
+        check(!KernelSelector.isConcord) { "Mihomo kernel is not active in this process" }
         Core.invokeMethod(data) { result ->
             callback(result ?: ByteArray(0))
         }
     }
 
     fun invokeMethodBytes(data: ByteArray, callback: (ByteArray) -> Unit): Result<Unit> = runCatching {
+        check(!KernelSelector.isConcord) { "Mihomo kernel is not active in this process" }
         Core.invokeMethodBytes(data) { result ->
             callback(result ?: ByteArray(0))
         }
@@ -68,6 +70,9 @@ object ServiceController {
         initParams: String,
         setupParams: String,
     ): Result<String> = runCatching {
+        check(!KernelSelector.isConcord) {
+            "Concord requires the app UI to initialize before starting from background"
+        }
         suspendCancellableCoroutine { continuation ->
             Core.quickSetup(initParams, setupParams) { result ->
                 continuation.resume(result.orEmpty())
@@ -78,7 +83,7 @@ object ServiceController {
     fun setEventListener(callback: ((ByteArray?) -> Unit)?): Result<Unit> = runCatching {
         if (callback == null) {
             clearEventListenerIfLoaded()
-        } else {
+        } else if (!KernelSelector.isConcord) {
             Core.updateEventListener(callback)
         }
     }

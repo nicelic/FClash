@@ -155,4 +155,53 @@ void main() {
     expect(state.connectionCount, 0);
     expect(state.connections, isEmpty);
   });
+
+  test('resync keeps existing connections and updates totals cleanly', () {
+    final state = ConcordStreamState();
+
+    state.applyConnectionBatch(const [
+      {
+        'opened': [
+          {
+            'id': 42,
+            'start': 1700000000000,
+            'network': 'tcp',
+            'host': 'example.com',
+            'process': 'curl',
+            'upload': 100,
+            'download': 200,
+          },
+          {
+            'id': 43,
+            'start': 1700000000001,
+            'network': 'tcp',
+            'host': 'fail.example',
+            'process': 'curl',
+            'failure': {'kind': 'refused', 'message': 'refused'},
+          },
+        ],
+        'closed': [43],
+      },
+    ]);
+    expect(state.connectionCount, 1);
+
+    state.applyConnectionBatch(const [
+      {
+        'opened': [
+          {
+            'id': 42,
+            'start': 1700000000000,
+            'network': 'tcp',
+            'host': 'example.com',
+            'process': 'curl',
+            'upload': 150,
+            'download': 260,
+          },
+        ],
+      },
+    ], resync: true);
+    expect(state.connectionCount, 1);
+    expect(state.connections.single.upload, 150);
+    expect(state.connections.single.download, 260);
+  });
 }

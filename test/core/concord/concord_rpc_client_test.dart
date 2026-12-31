@@ -149,4 +149,74 @@ void main() {
       ),
     );
   });
+
+  test(
+    'subscribe delivers snapshot and immediate events before awaiting',
+    () async {
+      final channel = _FakeFrameChannel();
+      final client = ConcordRpcClient(channel);
+      addTearDown(client.close);
+
+      Object? receivedSnapshot;
+      final batches = <ConcordStreamBatch>[];
+      final subFuture = client.subscribe(
+        'connection.watch',
+        {'counters': true},
+        batches.add,
+        onSnapshot: (snapshot) => receivedSnapshot = snapshot,
+      );
+      final req = channel.sent.single;
+      channel.deliver({
+        'jsonrpc': '2.0',
+        'id': req['id'],
+        'result': {
+          'sub': 11,
+          'snapshot': {
+            'connections': [
+              {'id': 1},
+            ],
+          },
+        },
+      });
+      channel.deliver({
+        'jsonrpc': '2.0',
+        'method': r'$/event',
+        'params': {
+          'sub': 11,
+          'seq': 1,
+          'data': [
+            {'closed': [1]},
+          ],
+        },
+      });
+
+      final sub = await subFuture;
+      await Future<void>.delayed(Duration.zero);
+      expect(sub.sub, 11);
+      expect(receivedSnapshot, {
+        'connections': [
+          {'id': 1},
+        ],
+      });
+      expect(batches, hasLength(1));
+      expect(batches.single.seq, 1);
+    },
+  );
+
+  test('subscribe throws immediately when client is closed', () async {
+    final channel = _FakeFrameChannel();
+    final client = ConcordRpcClient(channel);
+    await client.close();
+
+    await expectLater(
+      client.subscribe('log.watch', const {}, (_) {}),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'transport_disconnected',
+        ),
+      ),
+    );
+  });
 }

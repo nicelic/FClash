@@ -24,6 +24,12 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   ConcordStreamSubscription? _logSub;
   ConcordStreamSubscription? _routeSub;
 
+  int _eventsWatchGen = 0;
+  int _trafficWatchGen = 0;
+  int _connWatchGen = 0;
+  int _logWatchGen = 0;
+  int _routeWatchGen = 0;
+
   bool _initialized = false;
   bool _hostActive = true;
   bool _logWanted = false;
@@ -60,6 +66,11 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     _connSub = null;
     _logSub = null;
     _routeSub = null;
+    _eventsWatchGen++;
+    _trafficWatchGen++;
+    _connWatchGen++;
+    _logWatchGen++;
+    _routeWatchGen++;
     _lastStateSeq = 0;
     _lastAppliedInterfaceName = null;
     _lastAppliedTunExtras = null;
@@ -96,64 +107,169 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     }
   }
 
+  bool _canResubscribe(ConcordRpcClient rpc) =>
+      identical(_client, rpc) && !rpc.isClosed && _initialized;
+
   Future<void> _ensureEventsWatch(ConcordRpcClient rpc) async {
     if (_eventsSub != null) {
       return;
     }
-    _eventsSub = await rpc.subscribe(
+    final gen = ++_eventsWatchGen;
+    final sub = await rpc.subscribe(
       'events.watch',
       {'delays': true, 'state': true, 'credit': _defaultCredit},
       (batch) {
         if (batch.resync) {
-          unawaited(
-            _syncGeneralState(rpc, emitRouteChanged: _routeSub != null),
-          );
-        } else {
-          _handleEventsBatch(batch.data);
+          if (gen != _eventsWatchGen || !_canResubscribe(rpc)) {
+            return;
+          }
+          _eventsSub = null;
+          unawaited(() async {
+            try {
+              await _ensureEventsWatch(rpc);
+              if (_canResubscribe(rpc)) {
+                await _syncGeneralState(
+                  rpc,
+                  emitRouteChanged: _routeSub != null,
+                );
+              }
+            } catch (error) {
+              commonPrint.log(
+                'Concord events.watch resubscribe failed: $error',
+                logLevel: coreFailureLogLevel(error),
+              );
+            }
+          }());
+          return;
         }
-        _eventsSub?.grantCredit(1);
+        _handleEventsBatch(batch.data);
+        if (gen == _eventsWatchGen) {
+          rpc.sendCredit(batch.sub, 1);
+        }
       },
     );
+    if (gen != _eventsWatchGen || !identical(_client, rpc)) {
+      sub.cancel();
+      return;
+    }
+    _eventsSub = sub;
   }
 
   Future<void> _ensureTrafficWatch(ConcordRpcClient rpc) async {
     if (_trafficSub != null) {
       return;
     }
-    _trafficSub = await rpc.subscribe(
+    final gen = ++_trafficWatchGen;
+    final sub = await rpc.subscribe(
       'traffic.watch',
       {'intervalMs': 1000, 'credit': _defaultCredit},
       (batch) {
+        if (batch.resync) {
+          if (gen != _trafficWatchGen || !_canResubscribe(rpc)) {
+            return;
+          }
+          _trafficSub = null;
+          unawaited(_ensureTrafficWatch(rpc).catchError((Object error) {
+            commonPrint.log(
+              'Concord traffic.watch resubscribe failed: $error',
+              logLevel: coreFailureLogLevel(error),
+            );
+          }));
+          return;
+        }
         _streamState.applyTrafficBatch(batch.data);
-        _trafficSub?.grantCredit(1);
+        if (gen == _trafficWatchGen) {
+          rpc.sendCredit(batch.sub, 1);
+        }
+      },
+      onSnapshot: (snapshot) {
+        if (gen == _trafficWatchGen && snapshot is Map) {
+          _streamState.applyTrafficBatch([snapshot]);
+        }
       },
     );
+    if (gen != _trafficWatchGen || !identical(_client, rpc)) {
+      sub.cancel();
+      return;
+    }
+    _trafficSub = sub;
   }
 
   Future<void> _ensureConnectionWatch(
     ConcordRpcClient rpc, {
     required bool withCounters,
   }) async {
+    final gen = ++_connWatchGen;
     _connSub?.cancel();
     _connSub = null;
-    _connSub = await rpc.subscribe(
+    final sub = await rpc.subscribe(
       'connection.watch',
       {'counters': withCounters, 'credit': _defaultCredit},
       (batch) {
-        _streamState.applyConnectionBatch(batch.data, resync: batch.resync);
-        _connSub?.grantCredit(1);
+        if (batch.resync) {
+          if (gen != _connWatchGen || !_canResubscribe(rpc)) {
+            return;
+          }
+          _connSub = null;
+          unawaited(
+            _ensureConnectionWatch(rpc, withCounters: _hostActive).catchError((
+              Object error,
+            ) {
+              commonPrint.log(
+                'Concord connection.watch resubscribe failed: $error',
+                logLevel: coreFailureLogLevel(error),
+              );
+            }),
+          );
+          return;
+        }
+        _streamState.applyConnectionBatch(batch.data, resync: false);
+        if (gen == _connWatchGen) {
+          rpc.sendCredit(batch.sub, 1);
+        }
+      },
+      onSnapshot: (snapshot) {
+        if (gen != _connWatchGen) {
+          return;
+        }
+        final connections = snapshot is Map ? snapshot['connections'] : null;
+        _streamState.applyConnectionBatch(
+          connections is List ? [{'opened': connections}] : const [],
+          resync: true,
+        );
       },
     );
+    if (gen != _connWatchGen || !identical(_client, rpc)) {
+      sub.cancel();
+      return;
+    }
+    _connSub = sub;
   }
 
   Future<void> _ensureLogWatch(ConcordRpcClient rpc) async {
     if (_logSub != null) {
       return;
     }
-    _logSub = await rpc.subscribe(
+    final gen = ++_logWatchGen;
+    final sub = await rpc.subscribe(
       'log.watch',
       {'ignoreLogLevel': true, 'credit': _defaultCredit},
       (batch) {
+        if (batch.resync) {
+          if (gen != _logWatchGen || !_logWanted || !_canResubscribe(rpc)) {
+            return;
+          }
+          _logSub = null;
+          unawaited(
+            _ensureLogWatch(rpc).catchError((Object error) {
+              commonPrint.log(
+                'Concord log.watch resubscribe failed: $error',
+                logLevel: coreFailureLogLevel(error),
+              );
+            }),
+          );
+          return;
+        }
         final events = <CoreEvent>[];
         for (final item in batch.data) {
           if (item is! Map) {
@@ -172,34 +288,74 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
         if (events.isNotEmpty) {
           coreEventManager.sendEvents(events);
         }
-        _logSub?.grantCredit(1);
+        if (gen == _logWatchGen) {
+          rpc.sendCredit(batch.sub, 1);
+        }
       },
     );
+    if (gen != _logWatchGen || !_logWanted || !identical(_client, rpc)) {
+      sub.cancel();
+      return;
+    }
+    _logSub = sub;
   }
 
   Future<void> _ensureRouteWatch(ConcordRpcClient rpc) async {
     if (_routeSub != null) {
       return;
     }
-    _routeSub = await rpc.subscribe('route.watch', {'credit': _defaultCredit}, (
-      batch,
-    ) {
-      for (final item in batch.data) {
-        if (item is! Map) {
-          continue;
+    final gen = ++_routeWatchGen;
+    final sub = await rpc.subscribe(
+      'route.watch',
+      {'credit': _defaultCredit},
+      (batch) {
+        if (batch.resync) {
+          if (gen != _routeWatchGen || !_routeWanted || !_canResubscribe(rpc)) {
+            return;
+          }
+          _routeSub = null;
+          unawaited(
+            _ensureRouteWatch(rpc).catchError((Object error) {
+              commonPrint.log(
+                'Concord route.watch resubscribe failed: $error',
+                logLevel: coreFailureLogLevel(error),
+              );
+            }),
+          );
+          return;
         }
-        _lastCoreEpoch = (item['epoch'] as num?)?.toInt() ?? _lastCoreEpoch;
-        _lastPicksVersion =
-            (item['version'] as num?)?.toInt() ?? _lastPicksVersion;
-        coreEventManager.sendEvent(
-          CoreEvent(
-            type: CoreEventType.routeChanged,
-            data: _currentRouteSnapshot().toJson(),
-          ),
-        );
-      }
-      _routeSub?.grantCredit(1);
-    });
+        for (final item in batch.data) {
+          if (item is! Map) {
+            continue;
+          }
+          _lastCoreEpoch = (item['epoch'] as num?)?.toInt() ?? _lastCoreEpoch;
+          _lastPicksVersion =
+              (item['version'] as num?)?.toInt() ?? _lastPicksVersion;
+          coreEventManager.sendEvent(
+            CoreEvent(
+              type: CoreEventType.routeChanged,
+              data: _currentRouteSnapshot().toJson(),
+            ),
+          );
+        }
+        if (gen == _routeWatchGen) {
+          rpc.sendCredit(batch.sub, 1);
+        }
+      },
+      onSnapshot: (snapshot) {
+        if (gen == _routeWatchGen && snapshot is Map) {
+          _lastCoreEpoch =
+              (snapshot['epoch'] as num?)?.toInt() ?? _lastCoreEpoch;
+          _lastPicksVersion =
+              (snapshot['version'] as num?)?.toInt() ?? _lastPicksVersion;
+        }
+      },
+    );
+    if (gen != _routeWatchGen || !_routeWanted || !identical(_client, rpc)) {
+      sub.cancel();
+      return;
+    }
+    _routeSub = sub;
   }
 
   Future<void> _syncGeneralState(
@@ -345,6 +501,13 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
                   ),
                 );
               }
+            }
+          } else if (changeType == 'applied') {
+            final rpc = _client;
+            if (rpc != null && !rpc.isClosed) {
+              unawaited(
+                _syncGeneralState(rpc, emitRouteChanged: _routeSub != null),
+              );
             }
           }
       }
@@ -673,7 +836,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
     final geoxUrl = <String, String>{
       for (final entry in updateParams.geoXUrl.entries)
-        if (entry.key.toLowerCase() != 'geoip') entry.key: entry.value,
+        if (const {'mmdb', 'asn', 'geosite'}.contains(entry.key.toLowerCase()))
+          entry.key: entry.value,
     };
 
     try {
@@ -846,6 +1010,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     final rpc = _requireClient();
     _routeWanted = watch;
     if (!watch) {
+      _routeWatchGen++;
       _routeSub?.cancel();
       _routeSub = null;
       return _currentRouteSnapshot();
@@ -1156,6 +1321,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   @override
   FutureOr<void> stopLog() {
     _logWanted = false;
+    _logWatchGen++;
     _logSub?.cancel();
     _logSub = null;
   }

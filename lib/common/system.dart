@@ -132,13 +132,18 @@ class System {
       isWindows || (isLinux && !isAppImage && _hasSystemd);
 
   Future<bool> checkIsAdmin() async {
+    final kernel = KernelSelection.active;
     if (hasHelperService) {
-      return await helperClient.readiness() == HelperReadiness.ready;
+      return await helperClient.readiness(kernel: kernel) ==
+          HelperReadiness.ready;
     }
+    final targetPath = kernel == KernelKind.concord
+        ? appPath.concordCorePath
+        : appPath.corePath;
     if (system.isMacOS) {
       final result = await runProcess(
         'stat',
-        statArguments(appPath.corePath, isMacOS: true),
+        statArguments(targetPath, isMacOS: true),
       );
       return isPrivilegedStatOutput(
         result.stdout.toString(),
@@ -148,7 +153,7 @@ class System {
     if (system.isLinux) {
       final result = await runProcess(
         'stat',
-        statArguments(appPath.corePath, isMacOS: false),
+        statArguments(targetPath, isMacOS: false),
       );
       return isPrivilegedStatOutput(
         result.stdout.toString(),
@@ -235,7 +240,11 @@ class System {
         );
         return AuthorizeCode.error;
       }
-      final shell = macOSElevationShell(appPath.corePath);
+      final concordPath = appPath.concordCorePath;
+      final shell = File(concordPath).existsSync()
+          ? '${macOSElevationShell(appPath.corePath)} && '
+                '${macOSElevationShell(concordPath)}'
+          : macOSElevationShell(appPath.corePath);
       final arguments = [
         '-e',
         'do shell script "$shell" with administrator privileges',
@@ -246,11 +255,12 @@ class System {
       }
       return AuthorizeCode.success;
     } else if (system.isLinux) {
-      final elevated = await linuxElevation.elevate([
-        '/bin/sh',
-        '-c',
-        linuxElevationShell(appPath.corePath),
-      ]);
+      final concordPath = appPath.concordCorePath;
+      final shell = File(concordPath).existsSync()
+          ? '${linuxElevationShell(appPath.corePath)} && '
+                '${linuxElevationShell(concordPath)}'
+          : linuxElevationShell(appPath.corePath);
+      final elevated = await linuxElevation.elevate(['/bin/sh', '-c', shell]);
       return elevated ? AuthorizeCode.success : AuthorizeCode.error;
     }
     return AuthorizeCode.error;

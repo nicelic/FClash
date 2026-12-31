@@ -5,6 +5,7 @@
 #include <stdint.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <mutex>
@@ -258,30 +259,40 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
         return true;
     }
     std::string msg(reinterpret_cast<const char*>(data), len);
-    const bool is_event = msg.find("\"method\":\"") != std::string::npos;
+    static constexpr char kEventPrefix[] =
+        "{\"jsonrpc\":\"2.0\",\"method\":\"$/event\",\"params\":";
+    const bool is_event =
+        msg.compare(0, sizeof(kEventPrefix) - 1, kEventPrefix) == 0;
     if (!is_event) {
         int64_t msg_id = 0;
         if (extract_int64_field(msg, "id", &msg_id)) {
+            const bool has_error = msg.find(",\"error\":") != std::string::npos;
             if (msg_id == 100) {
-                int64_t sub = 0;
-                if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
-                    g_traffic_sub.store(static_cast<uint64_t>(sub));
+                if (!has_error) {
+                    int64_t sub = 0;
+                    if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
+                        g_traffic_sub.store(static_cast<uint64_t>(sub));
+                    }
+                    emit_traffic_totals(msg);
                 }
-                emit_traffic_totals(msg);
                 return true;
             }
             if (msg_id == 101) {
-                int64_t sub = 0;
-                if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
-                    g_engine_state_sub.store(static_cast<uint64_t>(sub));
+                if (!has_error) {
+                    int64_t sub = 0;
+                    if (extract_int64_field(msg, "sub", &sub) && sub > 0) {
+                        g_engine_state_sub.store(static_cast<uint64_t>(sub));
+                    }
                 }
                 return true;
             }
             uint64_t tun_start_id = g_last_tun_start_id.load();
             if (tun_start_id > 0 && msg_id == static_cast<int64_t>(tun_start_id) &&
-                msg.find("\"error\":") != std::string::npos) {
-                std::string detail = extract_message_from(msg, 0);
-                notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
+                g_last_tun_start_id.compare_exchange_strong(tun_start_id, 0)) {
+                if (has_error) {
+                    std::string detail = extract_message_from(msg, 0);
+                    notify_tun_fault(detail.empty() ? "tun.start failed" : detail);
+                }
                 return true;
             }
         }
@@ -297,10 +308,13 @@ bool on_internal_message(void*, const uint8_t* data, size_t len) {
         emit_traffic_totals(msg);
         send_credit(ev_sub);
     } else if (ev_sub == g_engine_state_sub.load()) {
-        size_t tun_fault_pos = msg.find("\"service\":\"tun\"");
-        if (tun_fault_pos != std::string::npos) {
-            std::string detail = extract_message_from(msg, tun_fault_pos);
-            notify_tun_fault(detail.empty() ? "TUN fault" : detail);
+        size_t faults_pos = msg.find("\"faults\":[");
+        if (faults_pos != std::string::npos) {
+            size_t tun_fault_pos = msg.find("\"service\":\"tun\"", faults_pos);
+            if (tun_fault_pos != std::string::npos) {
+                std::string detail = extract_message_from(msg, tun_fault_pos);
+                notify_tun_fault(detail.empty() ? "TUN fault" : detail);
+            }
         }
         send_credit(ev_sub);
     }
@@ -432,6 +446,9 @@ JNIEXPORT jlong JNICALL
 Java_com_follow_clash_core_ConcordCore_nativeAdoptFd(JNIEnv*, jclass, jint fd) {
     std::lock_guard<std::mutex> lock(g_mu);
     if (!g_started.load() || fn_adopt_fd == nullptr) {
+        if (fd >= 0) {
+            close(static_cast<int>(fd));
+        }
         return 0;
     }
     return static_cast<jlong>(fn_adopt_fd(static_cast<int32_t>(fd)));

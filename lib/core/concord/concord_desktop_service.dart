@@ -30,6 +30,7 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
   ConcordHandshakeResponder? _handshake;
   Completer<void>? _handshakeCompleter;
   Timer? _handshakeTimer;
+  bool _authenticated = false;
 
   _ConcordIpcChannel(this._transport, this._tokenProvider) {
     _rawFrameSub = _transport.frames.listen(
@@ -39,6 +40,8 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
     _eventSub = _transport.events.listen(_onTransportEvent);
   }
 
+  bool get isAuthenticated => _authenticated;
+
   Future<void> get handshakeComplete =>
       _handshakeCompleter?.future ?? Future.value();
 
@@ -47,9 +50,11 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
       case TransportConnected():
         _beginHandshake();
       case TransportDisconnected(:final error):
+        _authenticated = false;
         _failHandshake(error ?? StateError('Concord IPC disconnected'));
         _disconnects.add(error);
       case TransportFailed(:final error):
+        _authenticated = false;
         _failHandshake(error);
         _disconnects.add(error);
       case TransportReady():
@@ -59,6 +64,7 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
 
   void _beginHandshake() {
     _handshakeTimer?.cancel();
+    _authenticated = false;
     final completer = Completer<void>();
     _handshakeCompleter = completer;
     try {
@@ -95,15 +101,20 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
           _handshakeTimer?.cancel();
           _handshakeTimer = null;
           _handshake = null;
+          _authenticated = true;
           final completer = _handshakeCompleter;
           if (completer != null && !completer.isCompleted) {
             completer.complete();
           }
         }
       } catch (error) {
+        _authenticated = false;
         _failHandshake(error);
         _disconnects.add(error);
       }
+      return;
+    }
+    if (!_authenticated) {
       return;
     }
     _frames.add(frame);
@@ -122,6 +133,7 @@ final class _ConcordIpcChannel implements ConcordFrameChannel {
 
   @override
   Future<void> close() async {
+    _authenticated = false;
     _failHandshake(StateError('Concord IPC channel closed'));
     await _rawFrameSub.cancel();
     await _eventSub.cancel();
@@ -279,14 +291,7 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   Future<CoreLifecycleResult> start() async {
     final result = await _lifecycle.start();
     if (result.outcome == CoreLifecycleOutcome.applied) {
-      try {
-        await _channel.handshakeComplete;
-      } catch (_) {
-        detachClient();
-        await _lifecycle.stop();
-        rethrow;
-      }
-      attachClient(_rpcClient);
+      await _awaitHandshakeAndAttach();
     }
     return result;
   }
@@ -295,16 +300,25 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
   Future<CoreLifecycleResult> restart() async {
     final result = await _lifecycle.restart();
     if (result.outcome == CoreLifecycleOutcome.applied) {
-      try {
-        await _channel.handshakeComplete;
-      } catch (_) {
-        detachClient();
-        await _lifecycle.stop();
-        rethrow;
-      }
-      attachClient(_rpcClient);
+      await _awaitHandshakeAndAttach();
     }
     return result;
+  }
+
+  Future<void> _awaitHandshakeAndAttach() async {
+    try {
+      await _channel.handshakeComplete;
+      if (!_channel.isAuthenticated) {
+        throw StateError('Concord IPC disconnected before handshake completed');
+      }
+    } catch (_) {
+      detachClient();
+      try {
+        await _lifecycle.stop();
+      } catch (_) {}
+      rethrow;
+    }
+    attachClient(_rpcClient);
   }
 
   @override
