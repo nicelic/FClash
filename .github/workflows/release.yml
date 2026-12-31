@@ -35,7 +35,8 @@ env:
   FLUTTER_VERSION: '3.50.4'
   GO_VERSION: '1.27.5'
   NDK_VERSION: r30
-  CONCORD_VERSION: 'v0.1.1+3'
+  CONCORD_TAG: 'v0.1.1+3'
+  CONCORD_COMMIT: 'fcd534e14290150415c52bff02509ad330499105'
   CONCORD_ASSET_VERSION: 'v0.1.1.3'
   CONCORD_RUST_VERSION: '1.100.0'
   CONCORD_GO_VERSION: '1.27.3'
@@ -101,11 +102,11 @@ jobs:
 
           with open('concord-version.txt', 'r', encoding='utf-8') as f:
               concord_file_version = f.read().strip()
-          expected_concord = os.environ.get('CONCORD_VERSION', '').strip()
+          expected_concord = os.environ.get('CONCORD_TAG', '').strip()
           if concord_file_version != expected_concord:
               print(
                   f'::error::concord-version.txt ({concord_file_version}) does not match '
-                  f'CONCORD_VERSION ({expected_concord}).',
+                  f'CONCORD_TAG ({expected_concord}).',
                   file=sys.stderr,
               )
               sys.exit(1)
@@ -335,8 +336,16 @@ jobs:
           add-to-path: true
           link-to-sdk: true
 
-      - name: Build Concord Android libraries
+      - name: Restore Concord Android library cache
         if: matrix.platform == 'android'
+        id: concord-android-cache
+        uses: actions/cache@v6
+        with:
+          path: android/core/src/main/jniLibs
+          key: concord-android-${{ env.CONCORD_COMMIT }}-${{ env.CONCORD_RUST_VERSION }}-${{ env.CONCORD_GO_VERSION }}-${{ env.NDK_VERSION }}-${{ env.CONCORD_CA_SHA256 }}
+
+      - name: Build Concord Android libraries
+        if: matrix.platform == 'android' && steps.concord-android-cache.outputs.cache-hit != 'true'
         shell: bash
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
@@ -344,7 +353,16 @@ jobs:
           set -euo pipefail
           concord_dir="${RUNNER_TEMP}/concord-src"
           rm -rf "${concord_dir}"
-          git clone --depth 1 --branch "${CONCORD_VERSION}" https://github.com/concord-net/concord.git "${concord_dir}"
+          mkdir -p "${concord_dir}"
+          git -C "${concord_dir}" init -q
+          git -C "${concord_dir}" remote add origin https://github.com/concord-net/concord.git
+          git -C "${concord_dir}" fetch --depth 1 origin "${CONCORD_COMMIT}"
+          git -C "${concord_dir}" checkout -q --detach FETCH_HEAD
+          actual_commit="$(git -C "${concord_dir}" rev-parse HEAD)"
+          if [[ "${actual_commit}" != "${CONCORD_COMMIT}" ]]; then
+            echo "::error::Concord commit mismatch: expected ${CONCORD_COMMIT}, got ${actual_commit}" >&2
+            exit 1
+          fi
 
           bundle="${RUNNER_TEMP}/${CONCORD_CA_BUNDLE}"
           curl -fsSL --retry 3 -o "${bundle}" "https://curl.se/ca/${CONCORD_CA_BUNDLE}"
@@ -353,6 +371,29 @@ jobs:
           cp "${bundle}" "${concord_dir}/assets/ca-certificates.crt"
 
           host="$(ls -d "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/)"
+          readelf_bin="${host}bin/llvm-readelf"
+          check_page_align() {
+            local so_path="$1"
+            local abi="$2"
+            if [[ "${abi}" != 'arm64-v8a' && "${abi}" != 'x86_64' ]]; then
+              return 0
+            fi
+            python3 - "${readelf_bin}" "${so_path}" <<'PY'
+          import subprocess, sys
+          readelf, path = sys.argv[1], sys.argv[2]
+          out = subprocess.check_output([readelf, '-lW', path], text=True)
+          aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
+          if not aligns:
+              print(f'::error::No PT_LOAD segments found in {path}', file=sys.stderr)
+              sys.exit(1)
+          bad = [hex(a) for a in aligns if a < 0x4000]
+          if bad:
+              print(f'::error::{path} has PT_LOAD alignment < 16KB: {bad}', file=sys.stderr)
+              sys.exit(1)
+          print(f'16KB align OK: {path} ({[hex(a) for a in aligns]})')
+          PY
+          }
+
           api=24
           for spec in \
             'aarch64-linux-android:arm64-v8a:aarch64-linux-android' \
@@ -367,6 +408,7 @@ jobs:
               "${abi}" "${api}" "${ANDROID_NDK_HOME}/build/cmake/android.toolchain.cmake" > "${toolchain}"
             (
               cd "${concord_dir}"
+              unset CONCORD_VERSION
               export "CC_${under}=${clang}"
               export "CXX_${under}=${clang}++"
               export "AR_${under}=${host}bin/llvm-ar"
@@ -376,9 +418,10 @@ jobs:
               export "CFLAGS_${under}=-DNDEBUG"
               export "CXXFLAGS_${under}=-DNDEBUG"
               export "CARGO_TARGET_${upper}_RUSTFLAGS=-C link-arg=-Wl,-z,max-page-size=16384"
+              export "CGO_LDFLAGS=-Wl,-z,max-page-size=16384"
               export BORING_BSSL_RUST_CPPLIB=c++_static
               export CONCORD_TSNET_REQUIRED=1
-              export CONCORD_BUILD_ID="${CONCORD_VERSION}"
+              export CONCORD_BUILD_ID="${CONCORD_TAG}"
               export GO="${CONCORD_GO}"
               cargo +"${CONCORD_RUST_VERSION}" build --release --locked --target "${triple}" -p concord-android
             )
@@ -388,6 +431,8 @@ jobs:
             tsnet_so="$(ls -t "${concord_dir}/target/${triple}/release/build"/concord-tsnet-*/out/libconcord_tsnet.so | head -n 1)"
             test -s "${tsnet_so}"
             cp "${tsnet_so}" "${dest}/libconcord_tsnet.so"
+            check_page_align "${dest}/libconcord.so" "${abi}"
+            check_page_align "${dest}/libconcord_tsnet.so" "${abi}"
             echo "Staged Concord ${abi}: libconcord.so + libconcord_tsnet.so"
           done
           rm -rf "${concord_dir}"
@@ -500,69 +545,7 @@ jobs:
       - name: Download and stage Concord
         if: matrix.platform != 'android'
         shell: bash
-        run: |
-          set -euo pipefail
-          case '${{ matrix.platform }}/${{ matrix.arch }}' in
-            windows/amd64)
-              triple='x86_64-pc-windows-msvc'
-              ext='zip'
-              core_name='concord.exe'
-              tsnet_name='concord_tsnet.dll'
-              ;;
-            linux/amd64)
-              triple='x86_64-unknown-linux-gnu'
-              ext='tar.gz'
-              core_name='concord'
-              tsnet_name='libconcord_tsnet.so'
-              ;;
-            macos/arm64)
-              triple='aarch64-apple-darwin'
-              ext='tar.gz'
-              core_name='concord'
-              tsnet_name='libconcord_tsnet.dylib'
-              ;;
-            macos/amd64)
-              triple='x86_64-apple-darwin'
-              ext='tar.gz'
-              core_name='concord'
-              tsnet_name='libconcord_tsnet.dylib'
-              ;;
-            *)
-              echo '::error::Unsupported Concord desktop target: ${{ matrix.platform }}/${{ matrix.arch }}' >&2
-              exit 1
-              ;;
-          esac
-          archive="concord-${CONCORD_ASSET_VERSION}-${triple}.${ext}"
-          tag_encoded="${CONCORD_VERSION//+/%2B}"
-          base_url="https://github.com/concord-net/concord/releases/download/${tag_encoded}"
-          work_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-dl"
-          stage_dir="$(cd "${RUNNER_TEMP}" && pwd)/concord-stage"
-          rm -rf "${work_dir}" "${stage_dir}"
-          mkdir -p "${work_dir}" "${stage_dir}" "libclash/${{ matrix.platform }}"
-          curl -fsSL --retry 3 -o "${work_dir}/SHA256SUMS" "${base_url}/SHA256SUMS"
-          curl -fsSL --retry 3 -o "${work_dir}/${archive}" "${base_url}/${archive}"
-          sum_line="$(tr -d '\r' < "${work_dir}/SHA256SUMS" | awk -v f="${archive}" '$2 == f { print $1 "  " $2 }')"
-          test -n "${sum_line}" || { echo "::error::Missing checksum for ${archive}" >&2; exit 1; }
-          if command -v sha256sum >/dev/null 2>&1; then
-            (cd "${work_dir}" && printf '%s\n' "${sum_line}" | sha256sum -c -)
-          else
-            (cd "${work_dir}" && printf '%s\n' "${sum_line}" | shasum -a 256 -c -)
-          fi
-          if [[ "${ext}" == 'zip' ]]; then
-            unzip -q -o "${work_dir}/${archive}" -d "${work_dir}/extract"
-          else
-            mkdir -p "${work_dir}/extract"
-            tar -xzf "${work_dir}/${archive}" -C "${work_dir}/extract"
-          fi
-          cp "${work_dir}/extract/${core_name}" "${stage_dir}/${core_name}"
-          cp "${work_dir}/extract/${tsnet_name}" "${stage_dir}/${tsnet_name}"
-          cp "${work_dir}/extract/LICENSE" "${stage_dir}/CONCORD_LICENSE"
-          cp "${work_dir}/extract/THIRD_PARTY_NOTICES.md" "${stage_dir}/CONCORD_THIRD_PARTY_NOTICES.md"
-          if [[ '${{ matrix.platform }}' != 'windows' ]]; then
-            chmod +x "${stage_dir}/${core_name}"
-          fi
-          cp "${stage_dir}/"* "libclash/${{ matrix.platform }}/"
-          rm -rf "${work_dir}"
+        run: bash .github/scripts/stage_concord_desktop.sh "${{ matrix.platform }}" "${{ matrix.arch }}"
 
       - name: Package ${{ matrix.id }}
         timeout-minutes: 60
@@ -570,6 +553,7 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
           APPIMAGE_EXTRACT_AND_RUN: '1'
+          FLCLASH_REQUIRE_CONCORD: '1'
           IS_STABLE: ${{ needs.preflight.outputs.is_stable }}
         run: |
           set -euo pipefail
@@ -795,9 +779,16 @@ jobs:
               exit 1
             fi
             app_macos="$(dirname "${core}")"
+            app_resources="$(dirname "${app_macos}")/Resources"
             for required in concord libconcord_tsnet.dylib; do
               if [[ ! -f "${app_macos}/${required}" ]]; then
                 echo "::error::${required} not found inside ${dmg}" >&2
+                exit 1
+              fi
+            done
+            for doc in CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
+              if [[ ! -f "${app_resources}/${doc}" ]]; then
+                echo "::error::${doc} not found inside ${dmg}" >&2
                 exit 1
               fi
             done
@@ -813,6 +804,7 @@ jobs:
               check_android_apk 'dist/*-android-arm64-v8.1a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.1'
               check_android_apk 'dist/*-android-arm64-v8.2a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.2'
               check_android_apk 'dist/*-android-arm64-v8.5a.apk' 'lib/arm64-v8a/libclash.so' 'GOARM64' 'arm64:v8.5'
+              check_android_apk 'dist/*-android-armeabi-v7a.apk' 'lib/armeabi-v7a/libclash.so' 'GOARM' 'exact:7'
               check_android_apk 'dist/*-android-x86_64.apk' 'lib/x86_64/libclash.so' 'GOAMD64' 'exact:v1'
               ;;
             macos)
@@ -834,6 +826,8 @@ jobs:
       - name: Validate Android release identity
         if: matrix.platform == 'android'
         shell: bash
+        env:
+          ANDROID_NDK_HOME: ${{ steps.build-ndk.outputs.ndk-path }}
         run: |
           set -euo pipefail
           find_tool() {
@@ -878,6 +872,11 @@ jobs:
             exit 1
           fi
 
+          readelf_bin="$(ls -d "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -n 1)"
+          test -x "$readelf_bin" || { echo '::error::llvm-readelf not found in NDK' >&2; exit 1; }
+          align_tmp="$(mktemp -d)"
+          trap 'rm -rf "$align_tmp"' EXIT
+
           expected_certificate=''
           for apk in "${apks[@]}"; do
             package_name="$(read_application_id "$apk" 2>/dev/null | tr -d '\r\n')"
@@ -893,6 +892,19 @@ jobs:
                 if ! printf '%s\n' "$entries" | grep -Fxq "lib/${abi}/${lib}"; then
                   echo "::error::Missing lib/${abi}/${lib} in $(basename "$apk")" >&2
                   exit 1
+                fi
+                if [[ "$abi" == 'arm64-v8a' || "$abi" == 'x86_64' ]]; then
+                  out_so="${align_tmp}/${abi}-${lib}"
+                  unzip -p "$apk" "lib/${abi}/${lib}" > "$out_so"
+                  python3 - "$readelf_bin" "$out_so" "$(basename "$apk"):lib/${abi}/${lib}" <<'PY'
+          import subprocess, sys
+          readelf, path, label = sys.argv[1], sys.argv[2], sys.argv[3]
+          out = subprocess.check_output([readelf, '-lW', path], text=True)
+          aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
+          if not aligns or any(a < 0x4000 for a in aligns):
+              print(f'::error::16KB alignment check failed for {label}: {[hex(a) for a in aligns]}', file=sys.stderr)
+              sys.exit(1)
+          PY
                 fi
               done
             done
@@ -936,7 +948,16 @@ jobs:
           if ($result.ExitCode -ne 0) {
             throw "Windows installer silent install check failed with exit code $($result.ExitCode)."
           }
-          foreach ($file in @('FlClash.exe', 'manifest.json', 'concord.exe', 'concord_tsnet.dll')) {
+          foreach ($file in @(
+            'FlClash.exe',
+            'FlClashCore.exe',
+            'FlClashHelperService.exe',
+            'manifest.json',
+            'concord.exe',
+            'concord_tsnet.dll',
+            'CONCORD_LICENSE',
+            'CONCORD_THIRD_PARTY_NOTICES.md'
+          )) {
             if (-not (Test-Path (Join-Path $installDir $file))) {
               throw "Windows installer did not install $file."
             }
@@ -945,10 +966,15 @@ jobs:
           if ([string]$manifest.concordSha256 -notmatch '^[0-9a-f]{64}$') {
             throw "Windows manifest.json is missing a valid concordSha256."
           }
+          if ([string]$manifest.concordTsnetSha256 -notmatch '^[0-9a-f]{64}$') {
+            throw "Windows manifest.json is missing a valid concordTsnetSha256."
+          }
 
       - name: Validate Linux packages
         if: matrix.platform == 'linux'
         shell: bash
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: '1'
         run: |
           set -euo pipefail
           for required in libclash/linux/concord libclash/linux/libconcord_tsnet.so libclash/linux/manifest.json; do
@@ -957,13 +983,30 @@ jobs:
               exit 1
             fi
           done
-          python3 -c 'import json, re, sys; d = json.load(open("libclash/linux/manifest.json", encoding="utf-8")); sys.exit(0 if re.fullmatch(r"[0-9a-f]{64}", d.get("concordSha256", "")) else 1)'
+          python3 -c 'import json, re, sys; d = json.load(open("libclash/linux/manifest.json", encoding="utf-8")); ok = all(re.fullmatch(r"[0-9a-f]{64}", d.get(k, "")) for k in ("concordSha256", "concordTsnetSha256")); sys.exit(0 if ok else 1)'
           for ext in AppImage deb rpm; do
             if ! compgen -G "dist/*linux-amd64.${ext}" > /dev/null; then
               echo "::error::Missing Linux .${ext} artifact in dist/"
               exit 1
             fi
           done
+          deb_file="$(find dist -maxdepth 1 -type f -name '*linux-amd64.deb' | head -n 1)"
+          deb_list="$(dpkg-deb -c "$deb_file")"
+          for f in concord libconcord_tsnet.so CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
+            grep -q "/${f}$" <<< "$deb_list" || { echo "::error::Missing ${f} in ${deb_file}" >&2; exit 1; }
+          done
+          rpm_file="$(find dist -maxdepth 1 -type f -name '*linux-amd64.rpm' | head -n 1)"
+          rpm_list="$(rpm -qlp "$rpm_file")"
+          for f in concord libconcord_tsnet.so CONCORD_LICENSE CONCORD_THIRD_PARTY_NOTICES.md; do
+            grep -q "/${f}$" <<< "$rpm_list" || { echo "::error::Missing ${f} in ${rpm_file}" >&2; exit 1; }
+          done
+          appimage_file="$(cd dist && pwd)/$(basename "$(find dist -maxdepth 1 -type f -name '*linux-amd64.AppImage' | head -n 1)")"
+          chmod +x "$appimage_file"
+          ai_tmp="$(mktemp -d)"
+          trap 'rm -rf "$ai_tmp"' EXIT
+          (cd "$ai_tmp" && "$appimage_file" --appimage-extract >/dev/null)
+          test -x "$(find "$ai_tmp/squashfs-root" -name concord -type f | head -n 1)" || { echo "::error::Missing executable concord in AppImage" >&2; exit 1; }
+          test -s "$(find "$ai_tmp/squashfs-root" -name libconcord_tsnet.so -type f | head -n 1)" || { echo "::error::Missing libconcord_tsnet.so in AppImage" >&2; exit 1; }
 
       - name: Validate macOS DMG
         if: matrix.platform == 'macos'

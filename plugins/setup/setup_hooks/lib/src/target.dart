@@ -38,6 +38,13 @@ class Target {
 
   String get executableExtension => goos == 'windows' ? '.exe' : '';
 
+  String get concordTsnetLibraryName => switch (goos) {
+    'windows' => 'concord_tsnet.dll',
+    'linux' => 'libconcord_tsnet.so',
+    'darwin' => 'libconcord_tsnet.dylib',
+    _ => throw BuildException('No Concord tsnet library for $this'),
+  };
+
   String get platformDir => goos == 'darwin' ? 'macos' : goos;
 
   String get rustTriple {

@@ -39,22 +39,40 @@ void main() {
     );
   });
 
-  test('reads and validates concordSha256 from the runtime manifest', () async {
-    const mihomoHash =
-        '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
-    const concordHash =
-        'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
-    final file = File('${directory.path}/manifest.json')
-      ..writeAsStringSync(
-        '{"coreSha256":"$mihomoHash","concordSha256":"$concordHash"}',
+  test(
+    'reads and validates Concord hashes from the runtime manifest',
+    () async {
+      const mihomoHash =
+          '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+      const concordHash =
+          'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+      const tsnetHash =
+          '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
+      final file = File('${directory.path}/manifest.json')
+        ..writeAsStringSync(
+          '{"coreSha256":"$mihomoHash","concordSha256":"$concordHash",'
+          '"concordTsnetSha256":"$tsnetHash"}',
+        );
+
+      expect(await CoreManifest.readCoreSha256(path: file.path), mihomoHash);
+      expect(
+        await CoreManifest.readConcordSha256(path: file.path),
+        concordHash,
+      );
+      expect(
+        await CoreManifest.readConcordTsnetSha256(path: file.path),
+        tsnetHash,
       );
 
-    expect(await CoreManifest.readCoreSha256(path: file.path), mihomoHash);
-    expect(await CoreManifest.readConcordSha256(path: file.path), concordHash);
-
-    file.writeAsStringSync(
-      '{"coreSha256":"$mihomoHash","concordSha256":"bad"}',
-    );
-    expect(await CoreManifest.readConcordSha256(path: file.path), isNull);
-  });
+      file.writeAsStringSync(
+        '{"coreSha256":"$mihomoHash","concordSha256":"bad",'
+        '"concordTsnetSha256":"bad"}',
+      );
+      expect(await CoreManifest.readConcordSha256(path: file.path), isNull);
+      expect(
+        await CoreManifest.readConcordTsnetSha256(path: file.path),
+        isNull,
+      );
+    },
+  );
 }

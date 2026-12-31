@@ -13,6 +13,7 @@ import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:path/path.dart' as p;
 
 import 'concord_adapter.dart';
 import 'concord_handshake.dart';
@@ -175,13 +176,20 @@ final class ConcordDirectLauncher implements CoreProcessLauncher {
   }) async {
     final token = generateConcordToken();
     onTokenIssued(token);
-    final process = await Process.start(corePath, [address]);
+    final process = await Process.start(
+      corePath,
+      [address],
+      workingDirectory: p.dirname(corePath),
+    );
     try {
       process.stdin.writeln(token);
       await process.stdin.flush();
       await process.stdin.close();
     } catch (_) {
       process.kill();
+      try {
+        await process.exitCode.timeout(const Duration(seconds: 2));
+      } catch (_) {}
       rethrow;
     }
     process.stdout.listen((_) {});

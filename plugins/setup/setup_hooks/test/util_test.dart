@@ -67,7 +67,7 @@ void main() {
       }
     });
 
-    test('writes concordSha256 when provided', () {
+    test('writes Concord hashes when both are provided', () {
       final directory = Directory.systemTemp.createTempSync(
         'setup_hooks_manifest_test_',
       );
@@ -76,23 +76,27 @@ void main() {
           '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       const concordHash =
           'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
+      const tsnetHash =
+          '00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff';
       try {
         writeCoreManifest(
           path: path,
           coreSha256: coreHash,
           concordSha256: concordHash,
+          concordTsnetSha256: tsnetHash,
         );
 
         expect(
           File(path).readAsStringSync(),
-          '{"coreSha256":"$coreHash","concordSha256":"$concordHash"}\n',
+          '{"coreSha256":"$coreHash","concordSha256":"$concordHash",'
+          '"concordTsnetSha256":"$tsnetHash"}\n',
         );
       } finally {
         directory.deleteSync(recursive: true);
       }
     });
 
-    test('rejects an invalid Core or Concord SHA256', () {
+    test('rejects invalid or partial Concord SHA256 values', () {
       const validHash =
           '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
       expect(
@@ -104,6 +108,32 @@ void main() {
           path: '/tmp/manifest.json',
           coreSha256: validHash,
           concordSha256: 'bad',
+          concordTsnetSha256: validHash,
+        ),
+        throwsA(isA<BuildException>()),
+      );
+      expect(
+        () => writeCoreManifest(
+          path: '/tmp/manifest.json',
+          coreSha256: validHash,
+          concordSha256: validHash,
+          concordTsnetSha256: 'bad',
+        ),
+        throwsA(isA<BuildException>()),
+      );
+      expect(
+        () => writeCoreManifest(
+          path: '/tmp/manifest.json',
+          coreSha256: validHash,
+          concordSha256: validHash,
+        ),
+        throwsA(isA<BuildException>()),
+      );
+      expect(
+        () => writeCoreManifest(
+          path: '/tmp/manifest.json',
+          coreSha256: validHash,
+          concordTsnetSha256: validHash,
         ),
         throwsA(isA<BuildException>()),
       );

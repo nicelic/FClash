@@ -66,6 +66,15 @@ class AppPath {
     return join(executableDirPath, '$concordCoreName$executableExtension');
   }
 
+  String get concordTsnetPath {
+    final fileName = system.isWindows
+        ? 'concord_tsnet.dll'
+        : system.isMacOS
+        ? 'libconcord_tsnet.dylib'
+        : 'libconcord_tsnet.so';
+    return join(executableDirPath, fileName);
+  }
+
   String get helperPath {
     return join(executableDirPath, '$appHelperService$executableExtension');
   }

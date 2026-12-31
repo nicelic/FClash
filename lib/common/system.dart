@@ -95,9 +95,36 @@ class System {
   }
 
   @visibleForTesting
+  static bool isPrivilegedCompanionStatOutput(
+    String output, {
+    required String ownerPrefix,
+  }) {
+    final trimmed = output.trim();
+    if (!trimmed.startsWith(ownerPrefix)) {
+      return false;
+    }
+    final mode = trimmed.split(_statWhitespacePattern).last;
+    return mode.length >= 10 &&
+        mode[3] != 's' &&
+        mode[3] != 'S' &&
+        mode[5] != 'w' &&
+        mode[6] != 's' &&
+        mode[6] != 'S' &&
+        mode[7] == '-' &&
+        mode[8] == '-' &&
+        mode[9] == '-';
+  }
+
+  @visibleForTesting
   static String macOSElevationShell(String corePath) {
     final path = _shellEscape(corePath);
     return 'chown root:admin $path && chmod 4750 $path';
+  }
+
+  @visibleForTesting
+  static String macOSCompanionElevationShell(String libPath) {
+    final path = _shellEscape(libPath);
+    return 'chown root:admin $path && chmod 0640 $path';
   }
 
   @visibleForTesting
@@ -106,6 +133,14 @@ class System {
     return 'group=\$(id -g "\${PKEXEC_UID:-\$SUDO_UID}") && '
         'chown "root:\$group" $path && '
         'chmod 4750 $path';
+  }
+
+  @visibleForTesting
+  static String linuxCompanionElevationShell(String libPath) {
+    final path = _shellEscape(libPath);
+    return 'group=\$(id -g "\${PKEXEC_UID:-\$SUDO_UID}") && '
+        'chown "root:\$group" $path && '
+        'chmod 0640 $path';
   }
 
   Future<bool> _isInAdminGroup() async {
@@ -131,34 +166,34 @@ class System {
   bool get hasHelperService =>
       isWindows || (isLinux && !isAppImage && _hasSystemd);
 
+  Future<bool> _isPathPrivileged(String path, {bool companion = false}) async {
+    if (!system.isMacOS && !system.isLinux) {
+      return true;
+    }
+    final isMacOS = system.isMacOS;
+    final result = await runProcess(
+      'stat',
+      statArguments(path, isMacOS: isMacOS),
+    );
+    final ownerPrefix = isMacOS ? 'root:admin' : 'root:';
+    final output = result.stdout.toString();
+    return companion
+        ? isPrivilegedCompanionStatOutput(output, ownerPrefix: ownerPrefix)
+        : isPrivilegedStatOutput(output, ownerPrefix: ownerPrefix);
+  }
+
   Future<bool> checkIsAdmin() async {
     final kernel = KernelSelection.active;
     if (hasHelperService) {
       return await helperClient.readiness(kernel: kernel) ==
           HelperReadiness.ready;
     }
-    final targetPath = kernel == KernelKind.concord
-        ? appPath.concordCorePath
-        : appPath.corePath;
-    if (system.isMacOS) {
-      final result = await runProcess(
-        'stat',
-        statArguments(targetPath, isMacOS: true),
-      );
-      return isPrivilegedStatOutput(
-        result.stdout.toString(),
-        ownerPrefix: 'root:admin',
-      );
-    }
-    if (system.isLinux) {
-      final result = await runProcess(
-        'stat',
-        statArguments(targetPath, isMacOS: false),
-      );
-      return isPrivilegedStatOutput(
-        result.stdout.toString(),
-        ownerPrefix: 'root:',
-      );
+    if (system.isMacOS || system.isLinux) {
+      if (kernel == KernelKind.concord) {
+        return await _isPathPrivileged(appPath.concordCorePath) &&
+            await _isPathPrivileged(appPath.concordTsnetPath, companion: true);
+      }
+      return _isPathPrivileged(appPath.corePath);
     }
     return true;
   }
@@ -226,8 +261,23 @@ class System {
       );
       return AuthorizeCode.error;
     }
-    final isAdmin = await checkIsAdmin();
-    if (isAdmin) {
+    final concordPath = appPath.concordCorePath;
+    final concordTsnetPath = appPath.concordTsnetPath;
+    final hasConcord = File(concordPath).existsSync();
+    final hasConcordTsnet = File(concordTsnetPath).existsSync();
+    if (hasConcord != hasConcordTsnet) {
+      commonPrint.log(
+        'Concord core and companion library must both be present to authorize',
+        logLevel: LogLevel.error,
+      );
+      return AuthorizeCode.error;
+    }
+    final allPrivileged =
+        await _isPathPrivileged(appPath.corePath) &&
+        (!hasConcord ||
+            (await _isPathPrivileged(concordPath) &&
+                await _isPathPrivileged(concordTsnetPath, companion: true)));
+    if (allPrivileged) {
       return AuthorizeCode.none;
     }
 
@@ -240,10 +290,10 @@ class System {
         );
         return AuthorizeCode.error;
       }
-      final concordPath = appPath.concordCorePath;
-      final shell = File(concordPath).existsSync()
+      final shell = hasConcord
           ? '${macOSElevationShell(appPath.corePath)} && '
-                '${macOSElevationShell(concordPath)}'
+                '${macOSElevationShell(concordPath)} && '
+                '${macOSCompanionElevationShell(concordTsnetPath)}'
           : macOSElevationShell(appPath.corePath);
       final arguments = [
         '-e',
@@ -255,10 +305,10 @@ class System {
       }
       return AuthorizeCode.success;
     } else if (system.isLinux) {
-      final concordPath = appPath.concordCorePath;
-      final shell = File(concordPath).existsSync()
+      final shell = hasConcord
           ? '${linuxElevationShell(appPath.corePath)} && '
-                '${linuxElevationShell(concordPath)}'
+                '${linuxElevationShell(concordPath)} && '
+                '${linuxCompanionElevationShell(concordTsnetPath)}'
           : linuxElevationShell(appPath.corePath);
       final elevated = await linuxElevation.elevate(['/bin/sh', '-c', shell]);
       return elevated ? AuthorizeCode.success : AuthorizeCode.error;

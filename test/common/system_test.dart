@@ -365,6 +365,49 @@ void main() {
         expect(shell, contains('chmod 4750'));
       }
     });
+
+    test(
+      'locks Concord companion libraries without setuid or world access',
+      () {
+        expect(
+          System.macOSCompanionElevationShell('/Apps/Fl Clash/libtsnet.dylib'),
+          "chown root:admin '/Apps/Fl Clash/libtsnet.dylib' && "
+          "chmod 0640 '/Apps/Fl Clash/libtsnet.dylib'",
+        );
+        expect(
+          System.linuxCompanionElevationShell(
+            '/opt/FlClash/libconcord_tsnet.so',
+          ),
+          allOf(
+            startsWith(r'group=$(id -g "${PKEXEC_UID:-$SUDO_UID}") && '),
+            contains(r'chown "root:$group" '),
+            endsWith("chmod 0640 '/opt/FlClash/libconcord_tsnet.so'"),
+          ),
+        );
+        expect(
+          System.isPrivilegedCompanionStatOutput(
+            'root:admin -rw-r-----',
+            ownerPrefix: 'root:admin',
+          ),
+          isTrue,
+        );
+        for (final bad in [
+          'alice:staff -rw-r-----',
+          'root:admin -rw-rw----',
+          'root:admin -rw-r--r--',
+          'root:admin -rwsr-----',
+          'root:admin -rw-r-s---',
+        ]) {
+          expect(
+            System.isPrivilegedCompanionStatOutput(
+              bad,
+              ownerPrefix: 'root:admin',
+            ),
+            isFalse,
+          );
+        }
+      },
+    );
   });
 
   group('authorizeCore on macOS', () {

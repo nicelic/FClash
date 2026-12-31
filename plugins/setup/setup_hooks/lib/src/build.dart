@@ -69,22 +69,36 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
   }
 
   final coreSha256 = await calcSha256(core.primaryOutput);
+  final concordDir = p.join(rootDir, config.outputDir, target.platformDir);
   final concordPath = p.join(
-    rootDir,
-    config.outputDir,
-    target.platformDir,
+    concordDir,
     'concord${target.executableExtension}',
   );
-  final concordSha256 = File(concordPath).existsSync()
-      ? await calcSha256(concordPath)
+  final concordTsnetPath = p.join(concordDir, target.concordTsnetLibraryName);
+  final hasConcord = File(concordPath).existsSync();
+  final hasConcordTsnet = File(concordTsnetPath).existsSync();
+  if (hasConcord != hasConcordTsnet) {
+    throw BuildException(
+      'Concord core and companion library must both be staged in $concordDir',
+    );
+  }
+  final concordSha256 = hasConcord ? await calcSha256(concordPath) : null;
+  final concordTsnetSha256 = hasConcordTsnet
+      ? await calcSha256(concordTsnetPath)
       : null;
-  final helper = await RustBuilder(
-    rootDir: rootDir,
-    config: config,
-    cache: cache,
-    notice: notice,
-    harnessInputs: harnessInputs,
-  ).build(target, coreSha256, concordCoreSha256: concordSha256);
+  final helper =
+      await RustBuilder(
+        rootDir: rootDir,
+        config: config,
+        cache: cache,
+        notice: notice,
+        harnessInputs: harnessInputs,
+      ).build(
+        target,
+        coreSha256,
+        concordCoreSha256: concordSha256,
+        concordTsnetSha256: concordTsnetSha256,
+      );
   final manifestPath = p.join(
     rootDir,
     config.outputDir,
@@ -95,6 +109,7 @@ Future<BuildReport> buildPlatform(BuildRequest request) async {
     path: manifestPath,
     coreSha256: coreSha256,
     concordSha256: concordSha256,
+    concordTsnetSha256: concordTsnetSha256,
   );
 
   _log.info(

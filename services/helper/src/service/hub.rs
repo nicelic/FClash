@@ -57,6 +57,7 @@ const PROTOCOL_VERSION: &str = "9";
 const PROTOCOL_VERSION: &str = "7";
 const EXPECTED_CORE_SHA256: &str = env!("CORE_SHA256");
 const EXPECTED_CONCORD_CORE_SHA256: &str = env!("CONCORD_CORE_SHA256");
+const EXPECTED_CONCORD_TSNET_SHA256: &str = env!("CONCORD_TSNET_SHA256");
 const LOG_CAPACITY: usize = 100;
 pub(super) const MAX_REQUEST_BODY_BYTES: u64 = 4096;
 const CORE_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
@@ -237,24 +238,47 @@ struct VerifiedCore {
     path: PathBuf,
     directory: PathBuf,
     _handle: File,
+    _tsnet_handle: Option<File>,
 }
 
 impl VerifiedCore {
     fn open(kernel: CoreKernel) -> Result<Self, Error> {
-        let (path, expected_sha256) = match kernel {
-            CoreKernel::Mihomo => (core_path()?, EXPECTED_CORE_SHA256),
-            CoreKernel::Concord => (concord_core_path()?, EXPECTED_CONCORD_CORE_SHA256),
-        };
-        let directory = path
-            .parent()
-            .ok_or_else(|| Error::other("Core executable has no parent directory"))?
-            .to_path_buf();
-        let handle = open_verified_core(&path, expected_sha256)?;
-        Ok(Self {
-            path,
-            directory,
-            _handle: handle,
-        })
+        match kernel {
+            CoreKernel::Mihomo => {
+                let path = core_path()?;
+                let directory = path
+                    .parent()
+                    .ok_or_else(|| Error::other("Core executable has no parent directory"))?
+                    .to_path_buf();
+                let handle = open_verified_core(&path, EXPECTED_CORE_SHA256)?;
+                Ok(Self {
+                    path,
+                    directory,
+                    _handle: handle,
+                    _tsnet_handle: None,
+                })
+            }
+            CoreKernel::Concord => {
+                let path = concord_core_path()?;
+                let tsnet_path = concord_tsnet_path()?;
+                let directory = path
+                    .parent()
+                    .ok_or_else(|| Error::other("Core executable has no parent directory"))?
+                    .to_path_buf();
+                let (handle, tsnet_handle) = open_verified_concord(
+                    &path,
+                    &tsnet_path,
+                    EXPECTED_CONCORD_CORE_SHA256,
+                    EXPECTED_CONCORD_TSNET_SHA256,
+                )?;
+                Ok(Self {
+                    path,
+                    directory,
+                    _handle: handle,
+                    _tsnet_handle: Some(tsnet_handle),
+                })
+            }
+        }
     }
 
     fn spawn(
@@ -342,6 +366,14 @@ fn concord_core_path() -> Result<PathBuf, Error> {
     Ok(directory.join(env!("CONCORD_CORE_NAME")))
 }
 
+fn concord_tsnet_path() -> Result<PathBuf, Error> {
+    let helper_path = std::env::current_exe()?;
+    let directory = helper_path
+        .parent()
+        .ok_or_else(|| Error::other("helper executable has no parent directory"))?;
+    Ok(directory.join(env!("CONCORD_TSNET_NAME")))
+}
+
 fn open_core(path: &Path) -> Result<File, Error> {
     let mut options = OpenOptions::new();
     options.read(true);
@@ -374,6 +406,17 @@ fn open_verified_core(path: &Path, expected_sha256: &str) -> Result<File, Error>
         return Err(Error::other("Core executable SHA256 mismatch"));
     }
     Ok(core_file)
+}
+
+fn open_verified_concord(
+    core_path: &Path,
+    tsnet_path: &Path,
+    expected_core_sha256: &str,
+    expected_tsnet_sha256: &str,
+) -> Result<(File, File), Error> {
+    let core_file = open_verified_core(core_path, expected_core_sha256)?;
+    let tsnet_file = open_verified_core(tsnet_path, expected_tsnet_sha256)?;
+    Ok((core_file, tsnet_file))
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -526,10 +569,16 @@ fn start(start_params: StartParams) -> HttpResponse {
     launch(start_params)
 }
 
-/// Releases the managed Core before anything else, so a request reaching this
-/// point must already be accepted: a rejected one has to leave it running.
+/// Verify the target Core before releasing the running one so a failed
+/// switch leaves the existing managed Core alive.
 fn launch(start_params: StartParams) -> HttpResponse {
     let mut managed = lock_surviving_poison(&MANAGED_CORE);
+    let core = match VerifiedCore::open(start_params.kernel) {
+        Ok(core) => core,
+        Err(error) => {
+            return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
+        }
+    };
     if let Err(error) = release_managed_core(&mut managed) {
         log_message(format!(
             "Helper could not release the managed Core: {error}"
@@ -540,12 +589,6 @@ fn launch(start_params: StartParams) -> HttpResponse {
             STATUS_INTERNAL_SERVER_ERROR,
         );
     }
-    let core = match VerifiedCore::open(start_params.kernel) {
-        Ok(core) => core,
-        Err(error) => {
-            return error_response("coreVerificationFailed", error.to_string(), STATUS_CONFLICT)
-        }
-    };
 
     match core.spawn(
         start_params.kernel,
@@ -694,20 +737,27 @@ fn ping_core_sha256_mismatch() -> HttpResponse {
 }
 
 fn probe_helper_path(kernel: CoreKernel) -> Result<PathBuf, Error> {
-    let path = match kernel {
-        CoreKernel::Mihomo => core_path()?,
-        CoreKernel::Concord => concord_core_path()?,
-    };
-    open_core(&path)?;
+    match kernel {
+        CoreKernel::Mihomo => {
+            open_core(&core_path()?)?;
+        }
+        CoreKernel::Concord => {
+            open_core(&concord_core_path()?)?;
+            open_core(&concord_tsnet_path()?)?;
+        }
+    }
     std::env::current_exe()
 }
 
 fn ping(ping_params: PingParams) -> HttpResponse {
-    let expected = match ping_params.kernel {
-        CoreKernel::Mihomo => EXPECTED_CORE_SHA256,
-        CoreKernel::Concord => EXPECTED_CONCORD_CORE_SHA256,
+    let (expected, missing_companion) = match ping_params.kernel {
+        CoreKernel::Mihomo => (EXPECTED_CORE_SHA256, false),
+        CoreKernel::Concord => (
+            EXPECTED_CONCORD_CORE_SHA256,
+            EXPECTED_CONCORD_TSNET_SHA256.is_empty(),
+        ),
     };
-    if expected.is_empty() || ping_params.core_sha256 != expected {
+    if expected.is_empty() || missing_companion || ping_params.core_sha256 != expected {
         log_message("Helper ping rejected a Core SHA256 mismatch".to_string());
         return ping_core_sha256_mismatch();
     }
@@ -1400,6 +1450,38 @@ mod tests {
             "Core executable SHA256 mismatch"
         );
         std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn verifies_concord_binary_and_companion_library_together() {
+        let dir =
+            std::env::temp_dir().join(format!("flclash-helper-concord-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let core = dir.join("concord");
+        let tsnet = dir.join("libconcord_tsnet.so");
+        std::fs::write(&core, b"test").unwrap();
+        std::fs::write(&tsnet, b"test").unwrap();
+        let hash = "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08";
+
+        assert!(open_verified_concord(&core, &tsnet, hash, hash).is_ok());
+        assert!(open_verified_concord(&core, &tsnet, hash, "").is_err());
+        assert_eq!(
+            open_verified_concord(&core, &tsnet, hash, "invalid")
+                .unwrap_err()
+                .to_string(),
+            "Core executable SHA256 mismatch"
+        );
+        std::fs::remove_file(&tsnet).unwrap();
+        assert!(open_verified_concord(&core, &tsnet, hash, hash).is_err());
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn concord_tsnet_path_is_fixed_beside_the_helper() {
+        assert_eq!(
+            concord_tsnet_path().unwrap().file_name().unwrap(),
+            std::ffi::OsStr::new(env!("CONCORD_TSNET_NAME"))
+        );
     }
 
     #[tokio::test]

@@ -15,6 +15,9 @@ final class CoreManifest {
   static Future<String?> readConcordSha256({String? path}) =>
       _readSha256Field('concordSha256', path: path);
 
+  static Future<String?> readConcordTsnetSha256({String? path}) =>
+      _readSha256Field('concordTsnetSha256', path: path);
+
   static Future<String?> _readSha256Field(String field, {String? path}) async {
     try {
       final file = File(path ?? _defaultPath());

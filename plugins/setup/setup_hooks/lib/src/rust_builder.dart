@@ -33,6 +33,7 @@ class RustBuilder {
     Target target,
     String coreSha256, {
     String? concordCoreSha256,
+    String? concordTsnetSha256,
   }) async {
     final triple = target.rustTriple;
     final args = [
@@ -47,6 +48,8 @@ class RustBuilder {
       'CORE_NAME': '${config.coreName}${target.executableExtension}',
       'CONCORD_CORE_SHA256': concordCoreSha256 ?? '',
       'CONCORD_CORE_NAME': 'concord${target.executableExtension}',
+      'CONCORD_TSNET_SHA256': concordTsnetSha256 ?? '',
+      'CONCORD_TSNET_NAME': target.concordTsnetLibraryName,
     };
 
     final srcPath = p.join(
@@ -67,6 +70,7 @@ class RustBuilder {
         target: target,
         coreSha256: coreSha256,
         concordCoreSha256: concordCoreSha256 ?? '',
+        concordTsnetSha256: concordTsnetSha256 ?? '',
         args: args,
       ),
       primaryOutput: destPath,
@@ -94,6 +98,7 @@ class RustBuilder {
     required Target target,
     required String coreSha256,
     required String concordCoreSha256,
+    required String concordTsnetSha256,
     required List<String> args,
   }) async {
     final builder = FingerprintBuilder(rootDir: rootDir)
@@ -103,6 +108,7 @@ class RustBuilder {
       ..addValue('arguments', args)
       ..addValue('core_sha256', coreSha256)
       ..addValue('concord_core_sha256', concordCoreSha256)
+      ..addValue('concord_tsnet_sha256', concordTsnetSha256)
       ..addValue('environment', _rustEnvironment())
       ..addValue('config', config.toFingerprintMap());
 
