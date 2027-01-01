@@ -393,13 +393,17 @@ void main() {
 
     test('order persists the new positions and lists by them', () async {
       notifier.put(script(1, 'First'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(script(2, 'Second'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(script(3, 'Third'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.order(2, 0);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read().map((item) => item.label), ['Third', 'First', 'Second']);
@@ -1193,6 +1197,8 @@ void main() {
         'Say "hi" \\o/',
         'y',
       ], reason: 'optimistic');
+      await notifier.waitForIdle();
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.proxyGroupsDao.query(profileId).get();

@@ -3,7 +3,6 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/database.dart';
 import 'package:fl_clash/providers/state.dart';
-import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -21,9 +20,7 @@ void main() {
     await testDatabase.close();
   });
 
-  testWidgets('a custom setup disposed before its queries return resolves', (
-    tester,
-  ) async {
+  test('a custom setup disposed before its queries return resolves', () async {
     const profile = Profile(
       id: 1,
       label: 'Home',
@@ -45,12 +42,6 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const SizedBox.shrink(),
-      ),
-    );
 
     final state = await container.read(setupStateProvider(profile.id).future);
 
@@ -58,9 +49,7 @@ void main() {
     expect(state.profileProviders, {'Sub': subscription.id});
   });
 
-  testWidgets('a custom setup leaves the extension of its profile out', (
-    tester,
-  ) async {
+  test('a custom setup leaves the extension of its profile out', () async {
     const profile = Profile(
       id: 1,
       type: ProfileType.custom,
@@ -86,12 +75,6 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const SizedBox.shrink(),
-      ),
-    );
 
     final state = await container.read(setupStateProvider(profile.id).future);
 
@@ -101,9 +84,7 @@ void main() {
     expect(state.rules.map((rule) => rule.id), [11]);
   });
 
-  testWidgets('a custom setup carries the dialers of its own profile', (
-    tester,
-  ) async {
+  test('a custom setup carries the dialers of its own profile', () async {
     const profile = Profile(
       id: 1,
       label: 'Home',
@@ -127,21 +108,13 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const SizedBox.shrink(),
-      ),
-    );
 
     final state = await container.read(setupStateProvider(profile.id).future);
 
     expect(state.proxyDialers, {30: 'Relay'});
   });
 
-  testWidgets('a subscription setup reads proxy chains without a watcher', (
-    tester,
-  ) async {
+  test('a subscription setup reads proxy chains without a watcher', () async {
     const profile = Profile(
       id: 1,
       label: 'Sub',
@@ -164,12 +137,6 @@ void main() {
       ],
     );
     addTearDown(container.dispose);
-    await tester.pumpWidget(
-      UncontrolledProviderScope(
-        container: container,
-        child: const SizedBox.shrink(),
-      ),
-    );
 
     final state = await container.read(setupStateProvider(profile.id).future);
 

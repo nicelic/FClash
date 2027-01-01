@@ -167,7 +167,7 @@ class Request {
   /// The release page redirect still answers once the hourly API quota is spent.
   @visibleForTesting
   Future<Map<String, dynamic>> latestRelease() async {
-    final injected = _injectedTransport;
+    final injected = injectedTransport;
     if (injected == null) {
       try {
         final raw = await _ensureRustTransport().hub

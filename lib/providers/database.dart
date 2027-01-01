@@ -69,10 +69,13 @@ class _Writes {
   final void Function() _reread;
   var _pending = 0;
   var _missed = false;
+  Completer<void>? _idle;
 
   _Writes(this._reread);
 
   bool get idle => _pending == 0;
+
+  Future<void> waitForIdle() => _idle?.future ?? Future.value();
 
   bool admit() {
     _missed |= !idle;
@@ -80,14 +83,22 @@ class _Writes {
   }
 
   Future<void> track(Future<void> Function() write) async {
+    if (_pending == 0) {
+      _idle = Completer<void>();
+    }
     _pending++;
     try {
       await write();
     } finally {
       _pending--;
-      if (idle && _missed) {
-        _missed = false;
-        _reread();
+      if (idle) {
+        final done = _idle;
+        _idle = null;
+        done?.complete();
+        if (_missed) {
+          _missed = false;
+          _reread();
+        }
       }
     }
   }
@@ -96,6 +107,9 @@ class _Writes {
 mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   late final _writes = _Writes(_reread);
   Future<T> Function()? _query;
+
+  @visibleForTesting
+  Future<void> waitForIdle() => _writes.waitForIdle();
 
   Stream<T> settled(Stream<T> rows, Future<T> Function() query) {
     _query = query;
