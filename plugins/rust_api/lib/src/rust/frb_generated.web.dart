@@ -233,6 +233,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   ClipboardDecodeResult dco_decode_clipboard_decode_result(dynamic raw);
 
   @protected
+  ConcordStreamView dco_decode_concord_stream_view(dynamic raw);
+
+  @protected
   GuideBlock dco_decode_guide_block(dynamic raw);
 
   @protected
@@ -500,6 +503,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ClipboardDecodeResult sse_decode_clipboard_decode_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  ConcordStreamView sse_decode_concord_stream_view(
     SseDeserializer deserializer,
   );
 
@@ -809,6 +817,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_clipboard_decode_result(
     ClipboardDecodeResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_concord_stream_view(
+    ConcordStreamView self,
     SseSerializer serializer,
   );
 

@@ -39,14 +39,12 @@ List<GuideBlock> guidesComputeViewport({
 Future<List<String>> wordsExtract({required RopeBridge rope}) =>
     RustLib.instance.api.crateApiEditorWordsExtract(rope: rope);
 
-Uint8List clipboardEncodeSetDataSync({required String text}) =>
-    RustLib.instance.api.crateApiEditorClipboardEncodeSetDataSync(text: text);
+Future<Uint8List> clipboardEncodeSetData({required String text}) =>
+    RustLib.instance.api.crateApiEditorClipboardEncodeSetData(text: text);
 
-ClipboardDecodeResult clipboardDecodeTextReplySync({
+Future<ClipboardDecodeResult> clipboardDecodeTextReply({
   required List<int> bytes,
-}) => RustLib.instance.api.crateApiEditorClipboardDecodeTextReplySync(
-  bytes: bytes,
-);
+}) => RustLib.instance.api.crateApiEditorClipboardDecodeTextReply(bytes: bytes);
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RopeBridge>>
 abstract class RopeBridge implements RustOpaqueInterface {
@@ -82,13 +80,25 @@ abstract class RopeBridge implements RustOpaqueInterface {
 class ClipboardDecodeResult {
   final String? text;
   final String? errorKind;
-  final String? errorPayload;
+  final String? errorCode;
+  final String? errorMessage;
+  final String? errorDetailsJson;
 
-  const ClipboardDecodeResult({this.text, this.errorKind, this.errorPayload});
+  const ClipboardDecodeResult({
+    this.text,
+    this.errorKind,
+    this.errorCode,
+    this.errorMessage,
+    this.errorDetailsJson,
+  });
 
   @override
   int get hashCode =>
-      text.hashCode ^ errorKind.hashCode ^ errorPayload.hashCode;
+      text.hashCode ^
+      errorKind.hashCode ^
+      errorCode.hashCode ^
+      errorMessage.hashCode ^
+      errorDetailsJson.hashCode;
 
   @override
   bool operator ==(Object other) =>
@@ -97,7 +107,9 @@ class ClipboardDecodeResult {
           runtimeType == other.runtimeType &&
           text == other.text &&
           errorKind == other.errorKind &&
-          errorPayload == other.errorPayload;
+          errorCode == other.errorCode &&
+          errorMessage == other.errorMessage &&
+          errorDetailsJson == other.errorDetailsJson;
 }
 
 class GuideBlock {

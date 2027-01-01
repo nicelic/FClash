@@ -43,6 +43,14 @@ Future<void> diskWriteTextAtomic({
   content: content,
 );
 
+Future<bool> diskWriteTextIfAbsent({
+  required String path,
+  required String content,
+}) => RustLib.instance.api.crateApiDbDiskWriteTextIfAbsent(
+  path: path,
+  content: content,
+);
+
 Future<void> diskWriteTextAtomicWithTemp({
   required String path,
   required String tempPath,
@@ -82,9 +90,9 @@ Future<void> diskFlushWrites() =>
 abstract class AppDbBridge implements RustOpaqueInterface {
   String? autoUpdateGetJson({required String entryKey});
 
-  void autoUpdatePutJson({required String recordJson});
+  Future<void> autoUpdatePutJson({required String recordJson});
 
-  void autoUpdateRemove({required String entryKey});
+  Future<void> autoUpdateRemove({required String entryKey});
 
   Future<void> clearAllTables();
 
@@ -116,14 +124,14 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<String> exportSnapshotJson();
 
-  void iconRecordDelete({required String url});
+  Future<void> iconRecordDelete({required String url});
 
-  PlatformInt64? iconRecordGet({
+  Future<PlatformInt64?> iconRecordGet({
     required String url,
     required PlatformInt64 nowMs,
   });
 
-  void iconRecordPut({
+  Future<void> iconRecordPut({
     required String url,
     required PlatformInt64 nowMs,
     required PlatformInt64 maxCapacity,
@@ -137,9 +145,9 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   String kvGetAllJson();
 
-  void kvRemove({required String key});
+  Future<void> kvRemove({required String key});
 
-  void kvSet({
+  Future<void> kvSet({
     required String key,
     required String valueJson,
     required PlatformInt64 nowMs,
@@ -235,12 +243,22 @@ abstract class AppDbBridge implements RustOpaqueInterface {
     required PlatformInt64 maxEntries,
   });
 
+  Future<void> seenProcessesReplaceAllWithSuppressedJson({
+    required String itemsJson,
+    required PlatformInt64 maxEntries,
+    required String suppressedKey,
+    String? suppressedJson,
+    required PlatformInt64 nowMs,
+  });
+
   Future<void> seenProcessesUpsertBatchJson({
     required String itemsJson,
     required PlatformInt64 maxEntries,
   });
 
   Future<void> setAllCustomProxiesJson({required String rowsJson});
+
+  Future<void> setAllProfilesJson({required String rowsJson});
 
   Future<void> setProxyChainsForProfileJson({
     required PlatformInt64 profileId,
@@ -282,13 +300,19 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<void> upsertClashProviderJson({required String rowJson});
 
+  Future<void> upsertClashProvidersBatchJson({required String rowsJson});
+
   Future<void> upsertCustomProxiesBatchJson({required String rowsJson});
 
   Future<void> upsertCustomProxyJson({required String rowJson});
 
   Future<void> upsertIconSetJson({required String rowJson});
 
+  Future<void> upsertIconSetsBatchJson({required String rowsJson});
+
   Future<void> upsertProfileJson({required String rowJson});
+
+  Future<void> upsertProfilesBatchJson({required String rowsJson});
 
   Future<void> upsertProtocolParamOverrideJson({required String rowJson});
 
@@ -296,11 +320,15 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<void> upsertProxyGroupJson({required String rowJson});
 
+  Future<void> upsertProxyGroupsBatchJson({required String rowsJson});
+
   Future<void> upsertRuleJson({required String rowJson});
 
   Future<void> upsertRulesBatchJson({required String rowsJson});
 
   Future<void> upsertScriptJson({required String rowJson});
+
+  Future<void> upsertScriptsBatchJson({required String rowsJson});
 
   Future<void> writeBackupZipFile({
     required String archivePath,

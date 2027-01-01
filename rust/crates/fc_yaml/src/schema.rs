@@ -98,7 +98,10 @@ mod tests {
                 "unknown rulePayloadValues key: {key}"
             );
         }
-        assert_eq!(root["ruleOptions"].as_array().expect("ruleOptions").len(), 2);
+        assert_eq!(
+            root["ruleOptions"].as_array().expect("ruleOptions").len(),
+            2
+        );
 
         let schemas = root["schemas"].as_object().expect("schemas object");
         let expected_keys = [
@@ -132,7 +135,13 @@ mod tests {
                 referenced.contains(name.as_str()),
                 "unreferenced schema def: {name}"
             );
-            validate_refs(&defs[name], defs, &mut visiting, &mut visited, &mut referenced);
+            validate_refs(
+                &defs[name],
+                defs,
+                &mut visiting,
+                &mut visited,
+                &mut referenced,
+            );
         }
     }
 }

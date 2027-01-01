@@ -451,7 +451,9 @@ pub unsafe extern "C" fn flclash_stats_endpoints_query(ptr: *const u8, len: usiz
             return FfiSlice::empty();
         };
         let outcome = with_active_stats_handle(|db| match endpoints::query_snapshot(db, &req) {
-            Ok(snap) => Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok)),
+            Ok(snap) => {
+                Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok))
+            }
             Err(_) => Some(StatsReadResult::Error),
         })
         .unwrap_or(StatsReadResult::Closed);
@@ -516,7 +518,9 @@ pub unsafe extern "C" fn flclash_stats_endpoints_reset(ptr: *const u8, len: usiz
 pub extern "C" fn flclash_stats_traffic_query(since_rev: u64) -> FfiSlice {
     guard_slice(|| {
         let outcome = with_active_stats_handle(|db| match traffic::query_since(db, since_rev) {
-            Ok(snap) => Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok)),
+            Ok(snap) => {
+                Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok))
+            }
             Err(_) => Some(StatsReadResult::Error),
         })
         .unwrap_or(StatsReadResult::Closed);

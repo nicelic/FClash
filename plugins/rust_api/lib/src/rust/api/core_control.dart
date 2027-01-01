@@ -6,6 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `fmt`
+
 bool isPolicyBlockedLaunchSync({
   String? helperCode,
   required String message,
@@ -107,7 +109,7 @@ abstract class ConcordStreamBridge implements RustOpaqueInterface {
 
   void resetTraffic();
 
-  String snapshotJson();
+  ConcordStreamView snapshotSync();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>
@@ -120,4 +122,39 @@ abstract class LifecycleArbitratorBridge implements RustOpaqueInterface {
   String snapshotJson();
 
   String submitJson({required String target});
+}
+
+class ConcordStreamView {
+  final PlatformInt64 connectionCount;
+  final PlatformInt64 currentUp;
+  final PlatformInt64 currentDown;
+  final PlatformInt64 totalUp;
+  final PlatformInt64 totalDown;
+
+  const ConcordStreamView({
+    required this.connectionCount,
+    required this.currentUp,
+    required this.currentDown,
+    required this.totalUp,
+    required this.totalDown,
+  });
+
+  @override
+  int get hashCode =>
+      connectionCount.hashCode ^
+      currentUp.hashCode ^
+      currentDown.hashCode ^
+      totalUp.hashCode ^
+      totalDown.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ConcordStreamView &&
+          runtimeType == other.runtimeType &&
+          connectionCount == other.connectionCount &&
+          currentUp == other.currentUp &&
+          currentDown == other.currentDown &&
+          totalUp == other.totalUp &&
+          totalDown == other.totalDown;
 }
