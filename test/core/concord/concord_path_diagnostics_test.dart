@@ -37,6 +37,20 @@ void main() {
       },
     );
 
+    test('extracts failing path from Concord open permission errors', () {
+      expect(
+        extractConcordOpenErrorPath(r'open Z:\y1\temp1: permission denied'),
+        r'Z:\y1\temp1',
+      );
+      expect(
+        extractConcordOpenErrorPath(
+          'rules:12:4: open /tmp/my file.yaml: permission denied',
+        ),
+        '/tmp/my file.yaml',
+      );
+      expect(extractConcordOpenErrorPath('permission denied'), isNull);
+    });
+
     test('recognizes broader core file access failures', () {
       expect(isCoreFileAccessError('no such file or directory'), isTrue);
       expect(

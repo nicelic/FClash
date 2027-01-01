@@ -117,11 +117,12 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     String rawMessage, {
     String? homeDirOverride,
   }) async {
+    final diagnosedPath = extractConcordOpenErrorPath(rawMessage) ?? path;
     final homeDir =
         homeDirOverride ??
         (AppPath.isInitialized ? await appPath.homeDirPath : null);
     final diagnosis = await diagnoseConcordPathAccess(
-      path,
+      diagnosedPath,
       homeDirPath: homeDir,
     );
     final summary = diagnosis.technicalSummary(rawMessage);
@@ -130,7 +131,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       code: diagnosis.errorCode,
       message: summary,
       details: <String, Object?>{
-        'path': path,
+        'path': diagnosedPath,
         'homeDir': ?homeDir,
         'linkPath': ?diagnosis.linkPath,
         'rawMessage': rawMessage,

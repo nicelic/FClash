@@ -56,6 +56,18 @@ bool isConcordOpenPermissionError(String message) {
       lower.contains('elevated process requires an initialized home directory');
 }
 
+String? extractConcordOpenErrorPath(String message) {
+  final match = RegExp(
+    r'open\s+(.+?):\s*permission denied',
+    caseSensitive: false,
+  ).firstMatch(message);
+  final extracted = match?.group(1)?.trim();
+  if (extracted == null || extracted.isEmpty) {
+    return null;
+  }
+  return extracted;
+}
+
 bool isCoreFileAccessError(String message) {
   final lower = message.toLowerCase();
   return isConcordOpenPermissionError(message) ||
