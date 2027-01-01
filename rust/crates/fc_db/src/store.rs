@@ -4,7 +4,7 @@ use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::path::Path;
-use std::sync::Mutex;
+use std::sync::{Condvar, Mutex};
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,11 +22,54 @@ pub struct IconCacheRecord {
     pub last_accessed: i64,
 }
 
+#[derive(Default)]
+struct DbQueue {
+    next_ticket: u64,
+    serving: u64,
+}
+
+struct TurnGuard<'a>(&'a AppDatabase);
+
+impl Drop for TurnGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut queue) = self.0.queue.lock() {
+            queue.serving = queue.serving.wrapping_add(1);
+            self.0.cv.notify_all();
+        }
+    }
+}
+
 pub struct AppDatabase {
     conn: Mutex<Connection>,
+    queue: Mutex<DbQueue>,
+    cv: Condvar,
 }
 
 impl AppDatabase {
+    fn from_conn(conn: Connection) -> Self {
+        Self {
+            conn: Mutex::new(conn),
+            queue: Mutex::new(DbQueue::default()),
+            cv: Condvar::new(),
+        }
+    }
+
+    fn acquire_turn(&self) -> Result<TurnGuard<'_>, BackendError> {
+        let mut queue = self
+            .queue
+            .lock()
+            .map_err(|_| BackendError::internal("database queue poisoned"))?;
+        let ticket = queue.next_ticket;
+        queue.next_ticket = queue.next_ticket.wrapping_add(1);
+        while queue.serving != ticket {
+            queue = self
+                .cv
+                .wait(queue)
+                .map_err(|_| BackendError::internal("database queue poisoned"))?;
+        }
+        Ok(TurnGuard(self))
+    }
+
     pub fn open(path: &Path) -> Result<Self, BackendError> {
         if let Some(parent) = path.parent() {
             if !parent.as_os_str().is_empty() {
@@ -37,18 +80,14 @@ impl AppDatabase {
         let conn = Connection::open(path)
             .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
         apply_schema(&conn)?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        Ok(Self::from_conn(conn))
     }
 
     pub fn open_in_memory() -> Result<Self, BackendError> {
         let conn = Connection::open_in_memory()
             .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
         apply_schema(&conn)?;
-        Ok(Self {
-            conn: Mutex::new(conn),
-        })
+        Ok(Self::from_conn(conn))
     }
 
     pub fn schema_version(&self) -> i32 {
@@ -59,6 +98,7 @@ impl AppDatabase {
     where
         F: FnOnce(&Connection) -> Result<T, rusqlite::Error>,
     {
+        let _turn = self.acquire_turn()?;
         let guard = self
             .conn
             .lock()
@@ -70,6 +110,7 @@ impl AppDatabase {
     where
         F: FnOnce(&mut Connection) -> Result<T, rusqlite::Error>,
     {
+        let _turn = self.acquire_turn()?;
         let mut guard = self
             .conn
             .lock()
@@ -348,5 +389,22 @@ mod tests {
             .with_conn(|c| c.query_row("SELECT COUNT(*) FROM icon_records", [], |r| r.get(0)))
             .unwrap();
         assert_eq!(remaining, 2);
+    }
+
+    #[test]
+    fn serializes_concurrent_access_in_fifo_order() {
+        let db = std::sync::Arc::new(AppDatabase::open_in_memory().unwrap());
+        let mut handles = Vec::new();
+        for i in 0..8 {
+            let db = std::sync::Arc::clone(&db);
+            handles.push(std::thread::spawn(move || {
+                db.kv_set(&format!("k{i}"), &i.to_string(), i).unwrap();
+                db.kv_get(&format!("k{i}")).unwrap()
+            }));
+        }
+        for (i, handle) in handles.into_iter().enumerate() {
+            assert_eq!(handle.join().unwrap().as_deref(), Some(&*i.to_string()));
+        }
+        assert_eq!(db.kv_get_all().unwrap().len(), 8);
     }
 }

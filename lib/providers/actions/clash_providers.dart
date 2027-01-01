@@ -43,12 +43,10 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     if (previous != null && previous.fileName != next.fileName) {
       unawaited(_clearCache(previous));
     }
-    unawaited(
-      applyIfReferenced(ProviderKind.rule, {
-        next.label,
-        ?previous?.label,
-      }, force: content != null || download),
-    );
+    await applyIfReferenced(ProviderKind.rule, {
+      next.label,
+      ?previous?.label,
+    }, force: content != null || download);
     return next;
   }
 
@@ -122,7 +120,7 @@ class ClashProvidersAction extends _$ClashProvidersAction {
       return true;
     }
     await database.clashProviders.put(next);
-    unawaited(applyIfReferenced(ProviderKind.rule, {next.label}, force: true));
+    await applyIfReferenced(ProviderKind.rule, {next.label}, force: true);
     return false;
   }
 
@@ -179,9 +177,15 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     ];
   }
 
-  Future<void> _clearCache(ClashProvider provider) async {
-    await File(await provider.path).safeDelete();
-    await File(await provider.compiledPath).safeDelete();
+  var _cacheQueue = Future<void>.value();
+
+  Future<void> _clearCache(ClashProvider provider) {
+    final run = _cacheQueue.then((_) async {
+      await File(await provider.path).safeDelete();
+      await File(await provider.compiledPath).safeDelete();
+    });
+    _cacheQueue = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
   }
 
   Future<bool> _isReferenced(

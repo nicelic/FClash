@@ -47,26 +47,63 @@ class DbSelectable<T> {
     return rows.first;
   }
 
-  Stream<List<T>> watch() async* {
-    yield await _fetch();
-    await for (final _ in _changes) {
-      yield await _fetch();
+  Stream<List<T>> watch() {
+    late StreamController<List<T>> out;
+    StreamSubscription<void>? sub;
+    var seen = 0;
+    var latest = 0;
+    var pumping = false;
+    var cancelled = false;
+
+    Future<void> pump() async {
+      if (pumping || cancelled || out.isClosed) {
+        return;
+      }
+      pumping = true;
+      try {
+        while (!cancelled && seen < latest && !out.isClosed) {
+          seen = latest;
+          final rows = await _fetch();
+          if (!cancelled && !out.isClosed) {
+            out.add(rows);
+          }
+        }
+      } catch (error, stackTrace) {
+        if (!cancelled && !out.isClosed) {
+          out.addError(error, stackTrace);
+        }
+      } finally {
+        pumping = false;
+      }
     }
+
+    out = StreamController<List<T>>(
+      onListen: () {
+        latest++;
+        unawaited(pump());
+        sub = _changes.listen((_) {
+          latest++;
+          unawaited(pump());
+        });
+      },
+      onCancel: () async {
+        cancelled = true;
+        await sub?.cancel();
+        sub = null;
+      },
+    );
+    return out.stream;
   }
 
-  Stream<T?> watchSingleOrNull() async* {
-    yield await getSingleOrNull();
-    await for (final _ in _changes) {
-      yield await getSingleOrNull();
-    }
-  }
+  Stream<T?> watchSingleOrNull() =>
+      watch().map((rows) => rows.isEmpty ? null : rows.first);
 
-  Stream<T> watchSingle() async* {
-    yield await getSingle();
-    await for (final _ in _changes) {
-      yield await getSingle();
+  Stream<T> watchSingle() => watch().map((rows) {
+    if (rows.isEmpty) {
+      throw StateError('Expected a single row but query returned none');
     }
-  }
+    return rows.first;
+  });
 
   DbSelectable<R> map<R>(R Function(T item) mapper) {
     return DbSelectable<R>(
@@ -119,7 +156,20 @@ class Database {
   }
 
   final Future<AppDbBridge> _bridgeFuture;
+  final _serialZoneKey = Object();
+  var _serialQueue = Future<void>.value();
   bool _closed = false;
+
+  Future<T> runSerial<T>(Future<T> Function() action) {
+    if (identical(Zone.current[_serialZoneKey], this)) {
+      return action();
+    }
+    final run = _serialQueue.then(
+      (_) => runZoned(action, zoneValues: {_serialZoneKey: this}),
+    );
+    _serialQueue = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
 
   @visibleForTesting
   final Set<String> brokenTables = {};
@@ -224,14 +274,16 @@ class Database {
     changes: _customProxiesChanged.stream,
   );
 
-  Future<T> transaction<T>(Future<T> Function() action) => action();
+  Future<T> transaction<T>(Future<T> Function() action) => runSerial(action);
 
-  Future<void> batch(FutureOr<void> Function(DbBatch b) action) async {
-    final collector = DbBatch();
-    await action(collector);
-    for (final op in collector._ops) {
-      await op();
-    }
+  Future<void> batch(FutureOr<void> Function(DbBatch b) action) {
+    return runSerial(() async {
+      final collector = DbBatch();
+      await action(collector);
+      for (final op in collector._ops) {
+        await op();
+      }
+    });
   }
 
   Future<void> close() async {
@@ -251,7 +303,7 @@ class Database {
     await _iconSetsChanged.close();
   }
 
-  Future<void> deleteProfile(int profileId) async {
+  Future<void> deleteProfile(int profileId) => runSerial(() async {
     final bridge = await _writeBridge('profiles');
     await bridge.deleteProfile(id: profileId);
     _emit(_profilesChanged);
@@ -260,70 +312,72 @@ class Database {
     _emit(_proxyDialersChanged);
     _emit(_proxyChainsChanged);
     _emit(_protocolOverridesChanged);
-  }
+  });
 
-  Future<String?> kvGet(String key) async {
+  Future<String?> kvGet(String key) => runSerial(() async {
     final bridge = await _bridge;
     return bridge.kvGet(key: key);
-  }
+  });
 
-  Future<void> kvSet(String key, String valueJson) async {
+  Future<void> kvSet(String key, String valueJson) => runSerial(() async {
     final bridge = await _bridge;
     bridge.kvSet(
       key: key,
       valueJson: valueJson,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
-  }
+  });
 
-  Future<void> kvRemove(String key) async {
+  Future<void> kvRemove(String key) => runSerial(() async {
     final bridge = await _bridge;
     bridge.kvRemove(key: key);
-  }
+  });
 
-  Future<void> kvClearPrefix(String prefix) async {
+  Future<void> kvClearPrefix(String prefix) => runSerial(() async {
     final bridge = await _bridge;
     await bridge.kvClearPrefix(prefix: prefix);
-  }
+  });
 
-  Future<Map<String, String>> kvGetAll() async {
+  Future<Map<String, String>> kvGetAll() => runSerial(() async {
     final bridge = await _bridge;
     final raw = json.decode(bridge.kvGetAllJson()) as Map<String, dynamic>;
     return {for (final e in raw.entries) e.key: e.value.toString()};
-  }
+  });
 
-  Future<List<Map<String, dynamic>>> seenProcessesListAll() async {
-    final bridge = await _bridge;
-    final raw = json.decode(await bridge.seenProcessesListAllJson()) as List;
-    return [
-      for (final item in raw)
-        if (item is Map) Map<String, dynamic>.from(item),
-    ];
-  }
+  Future<List<Map<String, dynamic>>> seenProcessesListAll() =>
+      runSerial(() async {
+        final bridge = await _bridge;
+        final raw =
+            json.decode(await bridge.seenProcessesListAllJson()) as List;
+        return [
+          for (final item in raw)
+            if (item is Map) Map<String, dynamic>.from(item),
+        ];
+      });
 
   Future<void> seenProcessesReplaceAll(
     List<Map<String, dynamic>> items, {
     int maxEntries = 65535,
-  }) async {
+  }) => runSerial(() async {
     final bridge = await _bridge;
     await bridge.seenProcessesReplaceAllJson(
       itemsJson: json.encode(items),
       maxEntries: maxEntries,
     );
-  }
+  });
 
-  Future<void> clearAllTables() async {
+  Future<void> clearAllTables() => runSerial(() async {
     final bridge = await _bridge;
     await bridge.clearAllTables();
     _emitAll();
-  }
+  });
 
   Future<void> writeBackupZip({
     required String archivePath,
     required String configJson,
     required String homeDir,
     required List<String> entries,
-  }) async {
+  }) => runSerial(() async {
     final bridge = await _bridge;
     await bridge.writeBackupZipFile(
       archivePath: archivePath,
@@ -331,9 +385,37 @@ class Database {
       homeDir: homeDir,
       entries: entries,
     );
-  }
+  });
 
   Future<void> restore(
+    List<Profile> profiles,
+    List<Script> scripts,
+    List<Rule> rules,
+    List<DisabledRule> disabledRules,
+    List<ProxyGroup> proxyGroups, {
+    List<ClashProvider> clashProviders = const [],
+    List<CustomProxy> customProxies = const [],
+    List<ProxyDialer> proxyDialers = const [],
+    List<ProxyChain> proxyChains = const [],
+    List<ProtocolParamOverride> protocolParamOverrides = const [],
+    bool isOverride = false,
+  }) => runSerial(
+    () => _restoreInner(
+      profiles,
+      scripts,
+      rules,
+      disabledRules,
+      proxyGroups,
+      clashProviders: clashProviders,
+      customProxies: customProxies,
+      proxyDialers: proxyDialers,
+      proxyChains: proxyChains,
+      protocolParamOverrides: protocolParamOverrides,
+      isOverride: isOverride,
+    ),
+  );
+
+  Future<void> _restoreInner(
     List<Profile> profiles,
     List<Script> scripts,
     List<Rule> rules,

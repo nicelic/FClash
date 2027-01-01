@@ -106,10 +106,24 @@ class _Writes {
 
 mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   late final _writes = _Writes(_reread);
+  var _queue = Future<void>.value();
   Future<T> Function()? _query;
 
+  Future<R> _serial<R>(Future<R> Function() action) {
+    final run = _queue.then((_) => action());
+    _queue = run.then<void>((_) {}, onError: (Object _) {});
+    return run;
+  }
+
   @visibleForTesting
-  Future<void> waitForIdle() => _writes.waitForIdle();
+  Future<void> waitForIdle() async {
+    await _writes.waitForIdle();
+    Future<void> current;
+    do {
+      current = _queue;
+      await current;
+    } while (!identical(current, _queue));
+  }
 
   Stream<T> settled(Stream<T> rows, Future<T> Function() query) {
     _query = query;
@@ -117,11 +131,22 @@ mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   }
 
   void _reread() {
-    _query?.call().then((rows) {
-      if (ref.mounted && _writes.admit()) {
-        value = rows;
-      }
-    }, onError: _reportReread);
+    final query = _query;
+    if (query == null) {
+      return;
+    }
+    unawaited(
+      _serial(() async {
+        try {
+          final rows = await query();
+          if (ref.mounted && _writes.admit()) {
+            value = rows;
+          }
+        } catch (error, stackTrace) {
+          _reportReread(error, stackTrace);
+        }
+      }),
+    );
   }
 
   void optimistic(T next, FutureOr<void> Function() action) {
@@ -131,14 +156,19 @@ mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   }
 
   Future<void> optimisticAsync(T next, FutureOr<void> Function() action) {
+    final previous = value;
+    value = next;
     return _writes.track(
-      () => _persistOptimistically(
-        value,
-        next,
-        () => value,
-        (v) => value = v,
-        action,
-      ),
+      () => _serial(() async {
+        try {
+          await action();
+        } catch (e, s) {
+          if (ref.mounted && identical(value, next)) {
+            value = previous;
+          }
+          Error.throwWithStackTrace(e, s);
+        }
+      }),
     );
   }
 }
@@ -178,11 +208,18 @@ class Profiles extends _$Profiles {
   }
 
   void _reread() {
-    database.profilesDao.query().get().then((rows) {
-      if (ref.mounted && _writes.admit()) {
-        state = rows;
-      }
-    }, onError: _reportReread);
+    unawaited(
+      _serial(() async {
+        try {
+          final rows = await database.profilesDao.query().get();
+          if (ref.mounted && _writes.admit()) {
+            state = rows;
+          }
+        } catch (error, stackTrace) {
+          _reportReread(error, stackTrace);
+        }
+      }),
+    );
   }
 
   void _optimistic(List<Profile> next, FutureOr<void> Function() action) {
