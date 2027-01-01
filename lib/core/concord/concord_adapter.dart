@@ -131,7 +131,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       message: summary,
       details: <String, Object?>{
         'path': path,
-        if (homeDir != null) 'homeDir': homeDir,
+        'homeDir': ?homeDir,
         'linkPath': ?diagnosis.linkPath,
         'rawMessage': rawMessage,
       },

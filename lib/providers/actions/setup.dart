@@ -909,7 +909,7 @@ class SetupAction extends _$SetupAction {
         protocolOverrides = id == null
             ? const []
             : await database.protocolParamOverridesDao.query(id).get();
-        return getProfile(
+        return await getProfile(
           setupState: state,
           patchConfig: realPatchConfig,
           testUrlOverride: testUrlOverride,
