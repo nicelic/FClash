@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:collection';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -48,51 +49,47 @@ class DbSelectable<T> {
   }
 
   Stream<List<T>> watch() {
-    late StreamController<List<T>> out;
-    StreamSubscription<void>? sub;
-    var seen = 0;
-    var latest = 0;
-    var pumping = false;
-    var cancelled = false;
+    return Stream<List<T>>.multi((controller) {
+      StreamSubscription<void>? sub;
+      var seen = 0;
+      var latest = 0;
+      var pumping = false;
+      var cancelled = false;
 
-    Future<void> pump() async {
-      if (pumping || cancelled || out.isClosed) {
-        return;
-      }
-      pumping = true;
-      try {
-        while (!cancelled && seen < latest && !out.isClosed) {
-          seen = latest;
-          final rows = await _fetch();
-          if (!cancelled && !out.isClosed) {
-            out.add(rows);
+      Future<void> pump() async {
+        if (pumping || cancelled || controller.isClosed) {
+          return;
+        }
+        pumping = true;
+        try {
+          while (!cancelled && seen < latest && !controller.isClosed) {
+            seen = latest;
+            final rows = await _fetch();
+            if (!cancelled && !controller.isClosed) {
+              controller.add(rows);
+            }
           }
+        } catch (error, stackTrace) {
+          if (!cancelled && !controller.isClosed) {
+            controller.addError(error, stackTrace);
+          }
+        } finally {
+          pumping = false;
         }
-      } catch (error, stackTrace) {
-        if (!cancelled && !out.isClosed) {
-          out.addError(error, stackTrace);
-        }
-      } finally {
-        pumping = false;
       }
-    }
 
-    out = StreamController<List<T>>(
-      onListen: () {
+      latest++;
+      unawaited(pump());
+      sub = _changes.listen((_) {
         latest++;
         unawaited(pump());
-        sub = _changes.listen((_) {
-          latest++;
-          unawaited(pump());
-        });
-      },
-      onCancel: () async {
+      });
+      controller.onCancel = () async {
         cancelled = true;
         await sub?.cancel();
         sub = null;
-      },
-    );
-    return out.stream;
+      };
+    });
   }
 
   Stream<T?> watchSingleOrNull() =>
@@ -157,18 +154,45 @@ class Database {
 
   final Future<AppDbBridge> _bridgeFuture;
   final _serialZoneKey = Object();
-  var _serialQueue = Future<void>.value();
+  final _serialJobs = Queue<void Function()>();
+  var _serialRunning = false;
   bool _closed = false;
 
   Future<T> runSerial<T>(Future<T> Function() action) {
     if (identical(Zone.current[_serialZoneKey], this)) {
       return action();
     }
-    final run = _serialQueue.then(
-      (_) => runZoned(action, zoneValues: {_serialZoneKey: this}),
-    );
-    _serialQueue = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
+    final callerZone = Zone.current;
+    final completer = Completer<T>();
+    void start() {
+      callerZone.run(() {
+        runZoned(() async {
+          try {
+            completer.complete(await action());
+          } catch (error, stackTrace) {
+            completer.completeError(error, stackTrace);
+          } finally {
+            _finishSerial();
+          }
+        }, zoneValues: {_serialZoneKey: this});
+      });
+    }
+
+    if (!_serialRunning) {
+      _serialRunning = true;
+      start();
+    } else {
+      _serialJobs.add(start);
+    }
+    return completer.future;
+  }
+
+  void _finishSerial() {
+    if (_serialJobs.isEmpty) {
+      _serialRunning = false;
+      return;
+    }
+    _serialJobs.removeFirst()();
   }
 
   @visibleForTesting
