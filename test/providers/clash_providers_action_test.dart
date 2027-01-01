@@ -617,10 +617,7 @@ void main() {
       behavior: RuleProviderBehavior.domain,
       format: RuleProviderFormat.text,
     );
-    await testDatabase.clashProvidersDao.putAll([
-      remote,
-      rules,
-    ]);
+    await testDatabase.clashProvidersDao.putAll([remote, rules]);
 
     Future<ExternalProvider> loaded(
       Future<String> path, {

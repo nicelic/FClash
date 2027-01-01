@@ -412,10 +412,7 @@ class ClashProviders extends _$ClashProviders
       next.add(provider);
     }
     if (renamedFrom == null) {
-      optimistic(
-        next,
-        () => database.clashProviders.put(provider),
-      );
+      optimistic(next, () => database.clashProviders.put(provider));
       requestAutoUpdateReschedule(markResourcesDirty: true);
       return;
     }
@@ -446,10 +443,7 @@ class ClashProviders extends _$ClashProviders
     final index = next.indexWhere((item) => item.id == id);
     if (index == -1) return;
     next.removeAt(index);
-    optimistic(
-      next,
-      () => database.clashProviders.removeById(id),
-    );
+    optimistic(next, () => database.clashProviders.removeById(id));
     requestAutoUpdateReschedule(markResourcesDirty: true);
   }
 

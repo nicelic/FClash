@@ -758,9 +758,9 @@ void main() {
         ntp: Ntp(dialerProxy: 'Proxy 1'),
       );
       await testDatabase.profilesDao.putAll([
-        profile(profileId)
-            .copyWith(type: ProfileType.custom, overrides: overrides)
-            ,
+        profile(
+          profileId,
+        ).copyWith(type: ProfileType.custom, overrides: overrides),
         profile(standardId).copyWith(overrides: overrides),
       ]);
       notifier.put(proxy(1));
@@ -1198,14 +1198,12 @@ void main() {
 
     test('renaming a group moves its picks, tab and unfolding', () async {
       await testDatabase.profilesDao.putAll([
-        profile(profileId)
-            .copyWith(
-              type: ProfileType.custom,
-              selectedMap: const {'Old': 'DIRECT', 'Parent': 'Old'},
-              currentGroupName: 'Old',
-              unfoldSet: const {'Old', 'Parent'},
-            )
-            ,
+        profile(profileId).copyWith(
+          type: ProfileType.custom,
+          selectedMap: const {'Old': 'DIRECT', 'Parent': 'Old'},
+          currentGroupName: 'Old',
+          unfoldSet: const {'Old', 'Parent'},
+        ),
       ]);
       expect(notifier.put(group(1, 'Old')), isTrue);
       expect(notifier.put(group(2, 'Parent', proxies: ['Old'])), isTrue);

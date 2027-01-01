@@ -243,17 +243,21 @@ void main() {
     test(
       'an entry that climbs out of the staging directory is rejected',
       () async {
-      final source = writeFile(join(home.path, 'evil.txt'), 'outside');
-      final archivePath = rawZip([
-        (sourcePath: source.path, archiveName: '../escaped.txt'),
-      ]);
+        final source = writeFile(join(home.path, 'evil.txt'), 'outside');
+        final archivePath = rawZip([
+          (sourcePath: source.path, archiveName: '../escaped.txt'),
+        ]);
 
-      await expectLater(restore(archivePath), failsWith(BackupFailure.invalid));
-      expect(
-        File(join(staging.parent.path, 'escaped.txt')).existsSync(),
-        isFalse,
-      );
-    });
+        await expectLater(
+          restore(archivePath),
+          failsWith(BackupFailure.invalid),
+        );
+        expect(
+          File(join(staging.parent.path, 'escaped.txt')).existsSync(),
+          isFalse,
+        );
+      },
+    );
 
     test('a file that is not a zip archive is rejected', () async {
       final archivePath = writeFile(

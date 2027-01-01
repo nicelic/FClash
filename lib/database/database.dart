@@ -363,9 +363,7 @@ class Database {
       for (final (i, item) in profiles.indexed)
         _profileToMap(item, isOverride ? i : item.order),
     ];
-    final incomingScripts = [
-      for (final item in scripts) _scriptToMap(item),
-    ];
+    final incomingScripts = [for (final item in scripts) _scriptToMap(item)];
     final incomingRules = [
       for (final (i, item) in rules.indexed)
         _ruleToMap(item.copyWith(order: ruleKeys[i])),
@@ -428,15 +426,19 @@ class Database {
       for (final p in mergedCustomProxies) p['id'] as int,
     };
     final mergedRules = mergeById(current['rules'], incomingRules)
-        .where((r) => r['profileId'] == null || profileIds.contains(r['profileId']))
+        .where(
+          (r) => r['profileId'] == null || profileIds.contains(r['profileId']),
+        )
         .toList();
     final ruleIds = {for (final r in mergedRules) r['id'] as int};
-    final mergedGroups = mergeById(current['proxyGroups'], incomingGroups)
-        .where((g) => profileIds.contains(g['profileId']))
-        .toList();
-    final mergedChains = mergeById(current['proxyChains'], incomingChains)
-        .where((c) => profileIds.contains(c['profileId']))
-        .toList();
+    final mergedGroups = mergeById(
+      current['proxyGroups'],
+      incomingGroups,
+    ).where((g) => profileIds.contains(g['profileId'])).toList();
+    final mergedChains = mergeById(
+      current['proxyChains'],
+      incomingChains,
+    ).where((c) => profileIds.contains(c['profileId'])).toList();
     final mergedOverrides = mergeById(
       current['protocolParamOverrides'],
       incomingOverrides,
@@ -709,7 +711,11 @@ class RulesDao {
     _db._emit(_db._rulesChanged);
   }
 
-  void setProfileRulesWithBatch(int profileId, DbBatch b, Iterable<Rule> rules) {
+  void setProfileRulesWithBatch(
+    int profileId,
+    DbBatch b,
+    Iterable<Rule> rules,
+  ) {
     final list = rules.toList();
     b.add(() async {
       final bridge = await _db._bridge;
@@ -1066,7 +1072,9 @@ class CustomProxiesDao {
     b.add(() async {
       final bridge = await _db._bridge;
       await bridge.upsertCustomProxiesBatchJson(
-        rowsJson: json.encode([for (final item in list) _customProxyToMap(item)]),
+        rowsJson: json.encode([
+          for (final item in list) _customProxyToMap(item),
+        ]),
       );
       _db._emit(_db._customProxiesChanged);
     });
@@ -1142,10 +1150,7 @@ class ProxyDialersDao {
     final items = await query(profileId).get();
     final updated = [
       for (final item in items)
-        if (item.target == oldName)
-          item.copyWith(target: newName)
-        else
-          item,
+        if (item.target == oldName) item.copyWith(target: newName) else item,
     ];
     final bridge = await _db._bridge;
     await bridge.setProxyDialersForProfileJson(
@@ -1164,16 +1169,12 @@ class ProxyDialersDao {
     final bridge = await _db._bridge;
     final raw =
         json.decode(
-              await bridge.proxyDialersTargetsNamingJson(
-                names: names.toList(),
-              ),
+              await bridge.proxyDialersTargetsNamingJson(names: names.toList()),
             )
             as Map<String, dynamic>;
     return {
       for (final e in raw.entries)
-        int.parse(e.key): {
-          for (final v in (e.value as List)) v.toString(),
-        },
+        int.parse(e.key): {for (final v in (e.value as List)) v.toString()},
     };
   }
 }
@@ -1770,10 +1771,7 @@ DatabaseSnapshotDecoder decodeBackupSnapshot(Map<String, dynamic> raw) {
   );
 }
 
-List<T> _decodeList<T>(
-  Object? raw,
-  T Function(Map<String, dynamic>) decode,
-) {
+List<T> _decodeList<T>(Object? raw, T Function(Map<String, dynamic>) decode) {
   if (raw is! List) return const [];
   return [
     for (final item in raw)

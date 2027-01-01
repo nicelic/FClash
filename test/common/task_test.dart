@@ -4,7 +4,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
-
 void main() {
   test('encoding helpers round-trip structured data', () async {
     final encoded = await encodeJSONTask({

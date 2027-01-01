@@ -71,11 +71,7 @@ void main() {
     );
     await testDatabase.profilesDao.putAll([profile]);
     await testDatabase.scripts.put(
-      Script(
-        id: 5,
-        label: 'Script',
-        lastUpdateTime: DateTime(2026),
-      ),
+      Script(id: 5, label: 'Script', lastUpdateTime: DateTime(2026)),
     );
     await testDatabase.rulesDao.putRule(
       Rule.parse('DOMAIN,global.com,DIRECT', id: 10),
@@ -119,10 +115,7 @@ void main() {
       type: ProfileType.custom,
       autoUpdateDuration: Duration.zero,
     );
-    await testDatabase.profilesDao.putAll([
-      profile,
-      other,
-    ]);
+    await testDatabase.profilesDao.putAll([profile, other]);
     await testDatabase.customProxies.put(
       const CustomProxy(id: 30, definition: {'name': 'Home'}),
     );

@@ -262,7 +262,7 @@ final class ProfilesProvider
   }
 }
 
-String _$profilesHash() => r'60f47803bd141627e5354018339d13704b00d31e';
+String _$profilesHash() => r'b81442820a846d248f9399b28d9d0e11e3c59af6';
 
 abstract class _$Profiles extends $Notifier<List<Profile>> {
   List<Profile> build();
@@ -306,7 +306,7 @@ final class ScriptsProvider
   Scripts create() => Scripts();
 }
 
-String _$scriptsHash() => r'53982466b359f884127a2fc099405f54d7974e72';
+String _$scriptsHash() => r'b9806b9763047ddba732619a2034ddf22de43230';
 
 abstract class _$Scripts extends $StreamNotifier<List<Script>> {
   Stream<List<Script>> build();
@@ -350,7 +350,7 @@ final class ClashProvidersProvider
   ClashProviders create() => ClashProviders();
 }
 
-String _$clashProvidersHash() => r'57fa20d8f7d056b97d3bb3e83664797b89416128';
+String _$clashProvidersHash() => r'7ad0ff2265b67d7719020b45deb584fdf4fa20e7';
 
 abstract class _$ClashProviders extends $StreamNotifier<List<ClashProvider>> {
   Stream<List<ClashProvider>> build();
@@ -395,7 +395,7 @@ final class IconSetsProvider
   IconSets create() => IconSets();
 }
 
-String _$iconSetsHash() => r'64075125898d84d8469411b365889b498697780d';
+String _$iconSetsHash() => r'2c90a3079dd528f340dddfb4c89525a482476287';
 
 abstract class _$IconSets extends $StreamNotifier<List<IconSet>> {
   Stream<List<IconSet>> build();
@@ -668,7 +668,7 @@ final class ProxyGroupsProvider
   }
 }
 
-String _$proxyGroupsHash() => r'4bf2d9e4c3c1e56fa03b91fbef29c898f6f2b052';
+String _$proxyGroupsHash() => r'ec708ef45c3f73cd1f18377aaaad31240bb552d8';
 
 final class ProxyGroupsFamily extends $Family
     with
@@ -741,7 +741,7 @@ final class CustomProxiesProvider
   CustomProxies create() => CustomProxies();
 }
 
-String _$customProxiesHash() => r'77e62a3276ffd7ca1d05f656199049570fb0c73a';
+String _$customProxiesHash() => r'f941d016a58ac134fe504bee86be4616c1cab89c';
 
 abstract class _$CustomProxies extends $StreamNotifier<List<CustomProxy>> {
   Stream<List<CustomProxy>> build();
