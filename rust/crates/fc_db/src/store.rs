@@ -233,6 +233,53 @@ impl AppDatabase {
         })
     }
 
+    pub fn icon_record_get(&self, url: &str, now_ms: i64) -> Result<Option<i64>, BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            let found: Option<i64> = tx
+                .query_row(
+                    "SELECT last_accessed FROM icon_records WHERE url = ?1",
+                    params![url],
+                    |r| r.get(0),
+                )
+                .optional()?;
+            if found.is_some() {
+                tx.execute(
+                    "UPDATE icon_records SET last_accessed = ?1 WHERE url = ?2",
+                    params![now_ms, url],
+                )?;
+            }
+            tx.commit()?;
+            Ok(found.map(|_| now_ms))
+        })
+    }
+
+    pub fn icon_record_delete(&self, url: &str) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM icon_records WHERE url = ?1", params![url])?;
+            Ok(())
+        })
+    }
+
+    pub fn icon_record_query(&self, query: &str) -> Result<Vec<IconCacheRecord>, BackendError> {
+        let pattern = format!("%{query}%");
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT url, last_accessed FROM icon_records
+                 WHERE url LIKE ?1 ORDER BY last_accessed DESC",
+            )?;
+            let rows = stmt
+                .query_map(params![pattern], |r| {
+                    Ok(IconCacheRecord {
+                        url: r.get(0)?,
+                        last_accessed: r.get(1)?,
+                    })
+                })?
+                .collect();
+            rows
+        })
+    }
+
     pub fn icon_record_put(
         &self,
         url: &str,

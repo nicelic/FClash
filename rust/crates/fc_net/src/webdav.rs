@@ -386,10 +386,10 @@ impl WebDavClient {
             return None;
         }
         let mut guard = self.state.lock().await;
-        if let Some(ref challenge) = guard.challenge {
-            guard.nonce_count = guard.nonce_count.wrapping_add(1);
-            let nc = guard.nonce_count;
-            Some(challenge.authorize(&self.user, &self.password, method, uri, nc))
+        let state = &mut *guard;
+        if let Some(challenge) = state.challenge.as_ref() {
+            state.nonce_count = state.nonce_count.wrapping_add(1);
+            Some(challenge.authorize(&self.user, &self.password, method, uri, state.nonce_count))
         } else {
             let encoded = base64::engine::general_purpose::STANDARD
                 .encode(format!("{}:{}", self.user, self.password).as_bytes());

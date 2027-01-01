@@ -79,6 +79,55 @@ impl AppDbBridge {
     }
 
     #[frb(sync)]
+    pub fn icon_record_get(&self, url: String, now_ms: i64) -> Result<Option<i64>, String> {
+        self.db.icon_record_get(&url, now_ms).map_err(|e| e.message)
+    }
+
+    #[frb(sync)]
+    pub fn icon_record_delete(&self, url: String) -> Result<(), String> {
+        self.db.icon_record_delete(&url).map_err(|e| e.message)
+    }
+
+    #[frb(sync)]
+    pub fn icon_record_query_json(&self, query: String) -> Result<String, String> {
+        let rows = self.db.icon_record_query(&query).map_err(|e| e.message)?;
+        serde_json::to_string(&rows).map_err(|e| e.to_string())
+    }
+
+    pub fn list_all_proxy_chains_json(&self) -> Result<String, String> {
+        let rows = self.db.list_all_proxy_chains().map_err(|e| e.message)?;
+        serde_json::to_string(&rows).map_err(|e| e.to_string())
+    }
+
+    pub fn list_all_protocol_param_overrides_json(&self) -> Result<String, String> {
+        let rows = self
+            .db
+            .list_all_protocol_param_overrides()
+            .map_err(|e| e.message)?;
+        serde_json::to_string(&rows).map_err(|e| e.to_string())
+    }
+
+    pub fn proxy_group_names(&self, except_profile_id: Option<i64>) -> Result<Vec<String>, String> {
+        self.db
+            .proxy_group_names(except_profile_id)
+            .map_err(|e| e.message)
+    }
+
+    pub fn proxy_groups_profile_ids_using(&self, provider: String) -> Result<Vec<i64>, String> {
+        self.db
+            .proxy_groups_profile_ids_using(&provider)
+            .map_err(|e| e.message)
+    }
+
+    pub fn proxy_dialers_targets_naming_json(&self, names: Vec<String>) -> Result<String, String> {
+        let map = self
+            .db
+            .proxy_dialers_targets_naming(&names)
+            .map_err(|e| e.message)?;
+        serde_json::to_string(&map).map_err(|e| e.to_string())
+    }
+
+    #[frb(sync)]
     pub fn icon_record_put(
         &self,
         url: String,

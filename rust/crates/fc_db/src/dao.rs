@@ -1054,8 +1054,10 @@ impl AppDatabase {
 
     pub fn list_profile_ids(&self) -> Result<Vec<i64>, BackendError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT id FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
-            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+            let mut stmt =
+                conn.prepare("SELECT id FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
+            let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect();
+            rows
         })
     }
 
@@ -1064,14 +1066,112 @@ impl AppDatabase {
             let mut stmt = conn.prepare(
                 "SELECT id FROM profiles WHERE type = 'custom' ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
-            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+            let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect();
+            rows
         })
     }
 
     pub fn list_script_ids(&self) -> Result<Vec<i64>, BackendError> {
         self.with_conn(|conn| {
-            let mut stmt = conn.prepare("SELECT id FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
-            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+            let mut stmt =
+                conn.prepare("SELECT id FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
+            let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect();
+            rows
+        })
+    }
+
+    pub fn list_all_proxy_chains(&self) -> Result<Vec<ProxyChainRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
+                 landing_nodes, strategy, test_url, interval, timeout,
+                 max_failed_times, lazy, tolerance, expected_status, \"order\"
+                 FROM proxy_chains
+                 ORDER BY profile_id ASC, \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            let rows = stmt.query_map([], map_proxy_chain)?.collect();
+            rows
+        })
+    }
+
+    pub fn list_all_protocol_param_overrides(
+        &self,
+    ) -> Result<Vec<ProtocolParamOverrideRow>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id, profile_id, protocol, \"values\", fast_open,
+                 zero_rtt, disable_mtu_discovery, \"order\"
+                 FROM protocol_param_overrides
+                 ORDER BY profile_id ASC, \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            let rows = stmt.query_map([], map_protocol_override)?.collect();
+            rows
+        })
+    }
+
+    pub fn proxy_group_names(&self, except_profile_id: Option<i64>) -> Result<Vec<String>, BackendError> {
+        self.with_conn(|conn| match except_profile_id {
+            Some(pid) => {
+                let mut stmt =
+                    conn.prepare("SELECT DISTINCT name FROM proxy_groups WHERE profile_id != ?1")?;
+                let rows = stmt
+                    .query_map(params![pid], |r| r.get::<_, String>(0))?
+                    .collect();
+                rows
+            }
+            None => {
+                let mut stmt = conn.prepare("SELECT DISTINCT name FROM proxy_groups")?;
+                let rows = stmt.query_map([], |r| r.get::<_, String>(0))?.collect();
+                rows
+            }
+        })
+    }
+
+    pub fn proxy_groups_profile_ids_using(&self, provider: &str) -> Result<Vec<i64>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT profile_id, use FROM proxy_groups WHERE use IS NOT NULL")?;
+            let rows = stmt.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?;
+            let mut ids = BTreeSet::new();
+            for row in rows {
+                let (pid, raw) = row?;
+                if let Ok(list) = serde_json::from_str::<Vec<String>>(&raw) {
+                    if list.iter().any(|item| item == provider) {
+                        ids.insert(pid);
+                    }
+                }
+            }
+            Ok(ids.into_iter().collect())
+        })
+    }
+
+    pub fn proxy_dialers_targets_naming(
+        &self,
+        names: &[String],
+    ) -> Result<BTreeMap<i64, Vec<String>>, BackendError> {
+        if names.is_empty() {
+            return Ok(BTreeMap::new());
+        }
+        let name_set: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+        self.with_conn(|conn| {
+            let mut stmt =
+                conn.prepare("SELECT DISTINCT profile_id, target FROM proxy_dialers")?;
+            let rows = stmt.query_map([], |r| {
+                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+            })?;
+            let mut grouped: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();
+            for row in rows {
+                let (pid, target) = row?;
+                if name_set.contains(target.as_str()) {
+                    grouped.entry(pid).or_default().insert(target);
+                }
+            }
+            Ok(grouped
+                .into_iter()
+                .map(|(k, v)| (k, v.into_iter().collect()))
+                .collect())
         })
     }
 
