@@ -1,4 +1,7 @@
 import 'dart:async';
+import 'dart:convert';
+
+import 'package:rust_api/rust_api.dart';
 
 import 'launcher.dart';
 import 'model.dart';
@@ -28,9 +31,10 @@ enum _LifecycleAchievement { runningExisting, runningFresh, idle, closed }
 
 final class _LifecycleIntent {
   final int revision;
+  final int arbRevision;
   final _LifecycleTarget target;
 
-  const _LifecycleIntent(this.revision, this.target);
+  const _LifecycleIntent(this.revision, this.arbRevision, this.target);
 }
 
 final class _PendingLifecycleCommand {
@@ -146,7 +150,10 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
   CoreProcessLease? _unconfirmedLease;
   Future<CoreLifecycleResult>? _closeResult;
   int _revision = 0;
+  final LifecycleArbitratorBridge _arbitrator =
+      LifecycleArbitratorBridge.create();
   _LifecycleIntent _desired = const _LifecycleIntent(
+    0,
     0,
     _LifecycleTarget.stopped,
   );
@@ -222,10 +229,23 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
         ),
       );
     }
+    final decision =
+        jsonDecode(_arbitrator.submitJson(target: target.name))
+            as Map<String, dynamic>;
+    if (decision['disposition'] == 'closed') {
+      return Future.error(
+        DesktopCoreFailure(
+          code: 'lifecycle_closed',
+          phase: DesktopCorePhase.closed,
+          revision: _revision,
+        ),
+      );
+    }
     if (target == _LifecycleTarget.closed) {
       _terminalRequested = true;
     }
-    final intent = _LifecycleIntent(++_revision, target);
+    final arbRevision = (decision['revision'] as num).toInt();
+    final intent = _LifecycleIntent(++_revision, arbRevision, target);
     final command = _PendingLifecycleCommand(intent);
     _pending.add(command);
     _desired = intent;
@@ -285,6 +305,10 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
           }
           continue;
         }
+        _arbitrator.complete(
+          revision: BigInt.from(intent.arbRevision),
+          succeeded: false,
+        );
         _publish(DesktopCoreFailed(failure));
         _failCommands(intent.revision, failure);
       }
@@ -659,6 +683,10 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
   }
 
   void _completeCommands(_LifecycleIntent settled) {
+    _arbitrator.complete(
+      revision: BigInt.from(settled.arbRevision),
+      succeeded: true,
+    );
     final commands = _pending
         .where((command) => command.intent.revision <= settled.revision)
         .toList(growable: false);

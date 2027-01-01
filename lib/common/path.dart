@@ -109,11 +109,6 @@ class AppPath {
     return join(mHomeDirPath, 'config.yaml');
   }
 
-  Future<String> get seenProcessesPath async {
-    final directory = await dataDir.future;
-    return join(directory.path, 'seen_processes.json');
-  }
-
   Future<String> get profilesPath async {
     final directory = await dataDir.future;
     return join(directory.path, profilesDirectoryName);

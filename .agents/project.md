@@ -70,7 +70,7 @@ resolved-until-the-ceiling-moves rather than as debt:
 - `intl` is intentionally unbounded (`any`) and `material_color_utilities` is
   resolved by the Flutter SDK; neither is a bound this repository sets.
 
-The `riverpod` set, `build_runner`, `drift_dev` and `intl_utils` resolve to their
+The `riverpod` set, `build_runner` and `intl_utils` resolve to their
 latest releases. Two are held back:
 
 - `freezed` 4.0.2 needs `analyzer` 14, while `intl_utils` 2.8.16 still requires

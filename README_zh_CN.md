@@ -92,7 +92,7 @@ FlClash 是纯客户端应用，无独立远程后端。以下版本以 GitHub A
 | 模块 | 语言 / 工具 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | UI 与应用逻辑 | Flutter / Dart | Flutter `3.50.4`（`stable`） | Dart `3.14.4` 随 Flutter `3.50.4` 内置；根 `pubspec.yaml` 约束 `>=3.10.0 <4.0.0`，`plugins/code_forge` 最低需要 Dart `3.13.2`（Flutter `3.47.2`）。 |
-| 代码生成 | Dart 开发工具 | `build_runner ^2.16.1`、`intl_utils ^2.8.16`、`freezed ^4.0.1`、`json_serializable ^6.14.1`、`riverpod_generator ^4.0.9`、`drift_dev ^2.35.1` | 在 CI 的 `codegen` 任务中运行，期间通过 `yq` 临时跳过原生构建 hook。 |
+| 代码生成 | Dart 开发工具 | `build_runner ^2.16.1`、`intl_utils ^2.8.16`、`freezed ^4.0.1`、`json_serializable ^6.14.1`、`riverpod_generator ^4.0.9` | 在 CI 的 `sync-generated` 任务中运行，期间通过 `yq` 临时跳过原生构建 hook。 |
 | 打包编排 | `setup.dart` / `flutter_distributor` | `v0.6.11-flclash.3` | 负责调度各平台编译与安装包制作。 |
 
 ### 本地后端 / 原生核心与服务
@@ -100,8 +100,8 @@ FlClash 是纯客户端应用，无独立远程后端。以下版本以 GitHub A
 | 模块 | 语言 | 版本 | 说明 |
 | --- | --- | --- | --- |
 | 代理核心（`core/`） | Go | `1.27.5`（CI）/ `go 1.27.0`（`core/go.mod`） | 基于官方 `mihomo` `v1.19.36`。桌面端使用 `CGO_ENABLED=0`（tag `with_gvisor`）；Android 通过 `-buildmode=c-shared`（`core/androidffi`）额外加 `cmfa` tag 编译 `libclash.so`。 |
-| FFI 原生库（`plugins/rust_api/rust`） | Rust | `1.99.0`（Edition `2021`） | 在 `plugins/rust_api/rust/rust-toolchain.toml` 中固定，使用 `flutter_rust_bridge = "=2.13.0"`。承担编辑器（`ropey`）、覆写脚本（`rquickjs`）、桌面 IPC 与全局热键。 |
-| 提权服务（`services/helper`） | Rust | 未固定（Edition `2021`） | 仅 Windows / Linux 使用，直接采用 runner/本机预装工具链（Windows 启用 `--features windows-service`）。 |
+| 统一 Rust 后端工作区（`rust/`） | Rust | `1.99.0`（Edition `2021`） | 在 `rust/rust-toolchain.toml` 中固定，共享 `rust/Cargo.lock` 与 `flutter_rust_bridge = "=2.13.0"`。包含 `fc_types`、`fc_yaml`、`fc_config`、`fc_db`（`rusqlite` + `kv_settings` + `stats.redb`）、`fc_net`（`reqwest` + `rustls` `aws_lc_rs`）、`fc_core` 与 `fc_ffi`（`panic = "unwind"` + `catch_unwind`）。 |
+| 提权服务（`rust/crates/helper`） | Rust | `1.99.0`（Edition `2021`） | 工作区成员，仅 Windows / Linux 使用（`helper-release` 保持 `panic = "abort"`；Windows 启用 `--features windows-service`）。 |
 
 ### 各平台宿主与 GitHub Actions Runner
 

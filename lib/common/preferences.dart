@@ -166,41 +166,6 @@ class Preferences {
     await database.kvSet(bootRecordKey, json.encode(record));
   }
 
-  Future<List<SeenProcessEntry>> getSeenProcesses() async {
-    try {
-      final raw = await database.kvGet(seenProcessesKey);
-      if (raw == null || raw.isEmpty) {
-        return const [];
-      }
-      final decoded = json.decode(raw);
-      if (decoded is! List) {
-        return const [];
-      }
-      return [
-        for (final item in decoded)
-          if (item is Map)
-            SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
-      ];
-    } catch (e) {
-      commonPrint.log(
-        'getSeenProcesses error ${e.toString()}',
-        logLevel: LogLevel.warning,
-      );
-      return const [];
-    }
-  }
-
-  Future<void> saveSeenProcesses(List<SeenProcessEntry> entries) async {
-    await database.kvSet(
-      seenProcessesKey,
-      json.encode([for (final entry in entries) entry.toJson()]),
-    );
-  }
-
-  Future<void> clearSeenProcesses() async {
-    await database.kvRemove(seenProcessesKey);
-  }
-
   Future<Map<String, Object?>> getAutoUpdateStateMap() async {
     try {
       final raw = await database.kvGet(autoUpdateStateKey);

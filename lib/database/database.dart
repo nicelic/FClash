@@ -296,6 +296,26 @@ class Database {
     return {for (final e in raw.entries) e.key: e.value.toString()};
   }
 
+  Future<List<Map<String, dynamic>>> seenProcessesListAll() async {
+    final bridge = await _bridge;
+    final raw = json.decode(await bridge.seenProcessesListAllJson()) as List;
+    return [
+      for (final item in raw)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
+  }
+
+  Future<void> seenProcessesReplaceAll(
+    List<Map<String, dynamic>> items, {
+    int maxEntries = 65535,
+  }) async {
+    final bridge = await _bridge;
+    await bridge.seenProcessesReplaceAllJson(
+      itemsJson: json.encode(items),
+      maxEntries: maxEntries,
+    );
+  }
+
   Future<void> clearAllTables() async {
     final bridge = await _bridge;
     await bridge.clearAllTables();

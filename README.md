@@ -98,7 +98,7 @@ release configuration in [`.github/workflows/release.yml`](.github/workflows/rel
 | Component | Language / tool | Version | Notes |
 | --- | --- | --- | --- |
 | UI & app logic | Flutter / Dart | Flutter `3.50.4` (`stable`) | Dart `3.14.4` comes with Flutter `3.50.4`; root `pubspec.yaml` specifies `>=3.10.0 <4.0.0`, and `plugins/code_forge` requires at least Dart `3.13.2` (Flutter `3.47.2`). |
-| Code generation | Dart dev tools | `build_runner ^2.16.1`, `intl_utils ^2.8.16`, `freezed ^4.0.1`, `json_serializable ^6.14.1`, `riverpod_generator ^4.0.9`, `drift_dev ^2.35.1` | Run in the CI `codegen` job; `yq` temporarily skips native build hooks. |
+| Code generation | Dart dev tools | `build_runner ^2.16.1`, `intl_utils ^2.8.16`, `freezed ^4.0.1`, `json_serializable ^6.14.1`, `riverpod_generator ^4.0.9` | Run in the CI `sync-generated` job; `yq` temporarily skips native build hooks. |
 | Packaging | `setup.dart` / `flutter_distributor` | `v0.6.11-flclash.3` | Orchestrates per-platform builds and installers. |
 
 ### Local backend / native core and services
@@ -106,8 +106,8 @@ release configuration in [`.github/workflows/release.yml`](.github/workflows/rel
 | Module | Language | Version | Notes |
 | --- | --- | --- | --- |
 | Proxy core (`core/`) | Go | `1.27.5` (CI) / `go 1.27.0` (`core/go.mod`) | Built on official `mihomo` `v1.19.36`. Desktop uses `CGO_ENABLED=0` (`with_gvisor`); Android builds `libclash.so` via `-buildmode=c-shared` (`core/androidffi`) with the extra `cmfa` tag. |
-| FFI native library (`plugins/rust_api/rust`) | Rust | `1.99.0` (Edition `2021`) | Pinned in `plugins/rust_api/rust/rust-toolchain.toml` with `flutter_rust_bridge = "=2.13.0"`. Powers the editor (`ropey`), override scripts (`rquickjs`), desktop IPC, and global hotkeys. |
-| Privileged helper (`services/helper`) | Rust | Unpinned (Edition `2021`) | Windows and Linux only; uses the runner/host preinstalled toolchain (`--features windows-service` on Windows). |
+| Unified Rust backend workspace (`rust/`) | Rust | `1.99.0` (Edition `2021`) | Pinned in `rust/rust-toolchain.toml` with shared `rust/Cargo.lock` and `flutter_rust_bridge = "=2.13.0"`. Covers `fc_types`, `fc_yaml`, `fc_config`, `fc_db` (`rusqlite` + `kv_settings` + `stats.redb`), `fc_net` (`reqwest` + `rustls` `aws_lc_rs`), `fc_core`, and `fc_ffi` (`panic = "unwind"` + `catch_unwind`). |
+| Privileged helper (`rust/crates/helper`) | Rust | `1.99.0` (Edition `2021`) | Workspace member for Windows and Linux only (`panic = "abort"` via `helper-release`; `--features windows-service` on Windows). |
 
 ### Platform hosts and GitHub Actions runners
 

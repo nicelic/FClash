@@ -626,7 +626,7 @@ Provider files in `lib/providers/`:
 - `core.dart`: `coreHandlerProvider`, the container-scoped handle on `CoreController`.
 - `route_state.dart` and `routed_probe.dart`: the route tracker and the probe cache; see Route Consistency above.
 - `outbound_ip.dart` and `service_status.dart`: the dashboard probes built on them.
-- `database.dart`: Drift database provider wrappers.
+- `database.dart`: Rust SQLite (`fc_db`) database provider wrappers.
 
 ### Reaching Singletons
 
@@ -788,9 +788,9 @@ on/off signal.
 
 ## Database
 
-The app uses Drift/SQLite in `lib/database/`. `schemaVersion` in `lib/database/database.dart` is the migration
-counter; a schema change bumps it and goes into the one step the coming release takes, as the Migrations section of
-`.agents/rules.md` describes.
+The app uses Rust SQLite (`rusqlite` bundled in `rust/crates/fc_db`) behind the thin Dart `Database` facade in
+`lib/database/database.dart`. `schemaVersion` is greenfield v1 with no legacy Drift migrations, and `kv_settings`
+replaces `shared_preferences`.
 
 Tables:
 
@@ -838,7 +838,9 @@ and Loon subscribe to, kept whole as one JSON column; a record is an icon the us
 never by merely displaying it. A group stores the icon string itself, a URL or a data URI, never a reference to a set,
 so renaming, syncing or deleting a set leaves every group as it was.
 
-Generated Drift output lives in `lib/database/generated/database.g.dart`. After schema changes, run code generation and add or update focused database tests under `test/database/` when converter or migration behavior changes.
+All SQLite tables (`profiles`, `scripts`, `rules`, `disabled_rules`, `proxy_groups`, `icon_records`, `icon_sets`,
+`clash_providers`, `custom_proxies`, `proxy_dialers`, `proxy_chains`, `protocol_param_overrides`, `seen_processes`,
+and `kv_settings`) are owned by `rust/crates/fc_db/src/schema.rs` and `dao.rs`. No Drift generated code exists.
 
 ### Unreadable Stored Data
 
@@ -1232,11 +1234,12 @@ targets on first use.
 
 `flutter_rust_bridge_codegen generate` (see `.agents/commands.md`) writes `lib/src/rust/frb_generated.dart`,
 `frb_generated.io.dart`, `frb_generated.web.dart`, one `lib/src/rust/api/<module>.dart` per Rust API module, and
-`rust/src/frb_generated.rs`; none of them is edited by hand. A new Rust function is a public function in `rust/src/api/`,
-plus `pub mod <name>;` in `api/mod.rs` and an export from `lib/rust_api.dart` when it starts a new module. `RustLib` is
+`rust/crates/fc_ffi/src/frb_generated.rs`; none of them is edited by hand. A new Rust function is a public function in `rust/crates/fc_ffi/src/api/`,
+plus `pub mod <name>;` in `api/mod.rs` and an export from `plugins/rust_api/lib/rust_api.dart` when it starts a new module. `RustLib` is
 the singleton entry point: `RustLib.init()` runs before any call and `RustLib.dispose()` on teardown.
 
-`plugins/rust_api/rust/src/` separates the bridge boundary from the code behind it:
+`rust/crates/` separates domain crates from the FFI boundary in `rust/crates/fc_ffi/` (workspace root `rust/Cargo.toml`,
+shared `rust/Cargo.lock`, `fc_ffi` release profile uses `panic = "unwind"` with `catch_unwind` at every FFI boundary):
 
 - `api/` is the only input flutter_rust_bridge parses (`rust_input: crate::api`). Every function there is a thin
   delegation, so the generated bindings stay identical on every platform.
@@ -1290,8 +1293,8 @@ returns the JSON the script produced. Nothing about the script runs in Dart.
 
 ## Rust Helper Service
 
-`services/helper/` is the privileged helper that starts the core elevated so TUN works. It ships on Windows and Linux
-and is built by the setup build hook alongside the Core, which always compiles the Helper in Rust release mode
+`rust/crates/helper/` is the privileged helper workspace member that starts the core elevated so TUN works. It ships on Windows and Linux
+and keeps `panic = "abort"` via the `helper-release` profile; it is built by the setup build hook alongside the Core,
 after calculating the SHA256 of the Core produced for the active Flutter configuration.
 
 The helper owns its Windows Service Control Manager lifecycle through two elevated commands:

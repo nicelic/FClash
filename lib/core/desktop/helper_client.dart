@@ -9,6 +9,7 @@ import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:path/path.dart' as p;
+import 'package:rust_api/rust_api.dart';
 import 'package:win32_registry/win32_registry.dart';
 
 import 'core_manifest.dart';
@@ -316,7 +317,7 @@ final class HelperClient {
   }) async {
     _validateSessionId(sessionId);
     if (kernel == KernelKind.concord) {
-      if (token == null || !_sessionIdPattern.hasMatch(token)) {
+      if (token == null || !isValidHex128Sync(value: token)) {
         throw const HelperException(
           code: 'invalidToken',
           message:
@@ -325,18 +326,18 @@ final class HelperClient {
       }
     }
     try {
-      final body = <String, Object?>{
-        'address': address,
-        'sessionId': sessionId,
-        if (kernel != KernelKind.mihomo) 'kernel': kernel.id,
-        'token': ?token,
-      };
+      final payloadJson = buildHelperStartPayloadJsonSync(
+        address: address,
+        sessionId: sessionId,
+        kernel: kernel.id,
+        token: token,
+      );
       final response = await _transport.send(
         HttpRequestOptions(
           method: 'POST',
           uri: Uri.parse('$baseUrl/start'),
           headers: const {'content-type': 'application/json'},
-          body: Uint8List.fromList(utf8.encode(jsonEncode(body))),
+          body: Uint8List.fromList(utf8.encode(payloadJson)),
           connectTimeout: const Duration(milliseconds: 300),
           timeout: startTimeout,
         ),
@@ -345,17 +346,22 @@ final class HelperClient {
         throw _mapErrorResponse(response, operation: 'start');
       }
       final data = _responseMap(response, operation: 'start');
-      final returnedSession = data['sessionId'];
-      final pid = data['pid'];
-      if (returnedSession != sessionId || pid is! int || pid <= 0) {
+      final String validatedJson;
+      try {
+        validatedJson = validateHelperStartResponseJsonSync(
+          expectedSessionId: sessionId,
+          bodyJson: jsonEncode(data),
+        );
+      } catch (_) {
         throw const HelperException(
           code: 'invalidResponse',
           message: 'Helper returned an invalid start response',
         );
       }
+      final validated = jsonDecode(validatedJson) as Map<String, dynamic>;
       return HelperStartResponse(
-        sessionId: returnedSession as String,
-        pid: pid,
+        sessionId: validated['sessionId'] as String,
+        pid: (validated['pid'] as num).toInt(),
       );
     } on HelperException {
       rethrow;
@@ -377,14 +383,13 @@ final class HelperClient {
   Future<HelperStopResponse> stop(String sessionId) async {
     _validateSessionId(sessionId);
     try {
+      final payloadJson = buildHelperStopPayloadJsonSync(sessionId: sessionId);
       final response = await _transport.send(
         HttpRequestOptions(
           method: 'POST',
           uri: Uri.parse('$baseUrl/stop'),
           headers: const {'content-type': 'application/json'},
-          body: Uint8List.fromList(
-            utf8.encode(jsonEncode({'sessionId': sessionId})),
-          ),
+          body: Uint8List.fromList(utf8.encode(payloadJson)),
           connectTimeout: const Duration(milliseconds: 300),
           timeout: stopTimeout,
         ),
@@ -426,22 +431,23 @@ final class HelperClient {
     String sessionId,
   ) {
     final data = _responseMap(response, operation: 'stop');
-    final returnedSession = data['sessionId'];
-    final stopped = data['stopped'];
-    final reason = data['reason'];
-    if (returnedSession != sessionId ||
-        stopped is! bool ||
-        (stopped && reason != null) ||
-        (!stopped && reason != 'notRunning')) {
+    final String validatedJson;
+    try {
+      validatedJson = validateHelperStopResponseJsonSync(
+        expectedSessionId: sessionId,
+        bodyJson: jsonEncode(data),
+      );
+    } catch (_) {
       throw const HelperException(
         code: 'invalidResponse',
         message: 'Helper returned an invalid stop response',
       );
     }
+    final validated = jsonDecode(validatedJson) as Map<String, dynamic>;
     return HelperStopResponse(
-      sessionId: returnedSession as String,
-      stopped: stopped,
-      reason: reason as String?,
+      sessionId: validated['sessionId'] as String,
+      stopped: validated['stopped'] as bool,
+      reason: validated['reason'] as String?,
     );
   }
 
@@ -511,10 +517,8 @@ final class HelperClient {
     return Map<String, Object?>.from(data);
   }
 
-  static final _sessionIdPattern = RegExp(r'^[0-9a-f]{32}$');
-
   void _validateSessionId(String sessionId) {
-    if (!_sessionIdPattern.hasMatch(sessionId)) {
+    if (!isValidHex128Sync(value: sessionId)) {
       throw const HelperException(
         code: 'invalidSessionId',
         message: 'Core session ID must be 128-bit lowercase hexadecimal',
@@ -629,11 +633,6 @@ final class HelperLauncher implements CoreProcessLauncher {
   }
 }
 
-// The Helper reports these codes before it spawns a Core, and /start releases
-// the previously managed Core first, so no Helper-managed Core is left behind
-// and a direct launch is safe to retry.
-const _preSpawnHelperErrors = {'coreVerificationFailed', 'processLaunchFailed'};
-
 final class FallbackCoreLauncher implements CoreProcessLauncher {
   final CoreProcessLauncher primary;
   final CoreProcessLauncher fallback;
@@ -648,7 +647,7 @@ final class FallbackCoreLauncher implements CoreProcessLauncher {
     try {
       return await primary.start(sessionId: sessionId, address: address);
     } on HelperException catch (error) {
-      if (!_preSpawnHelperErrors.contains(error.code)) rethrow;
+      if (!isPreSpawnHelperErrorSync(code: error.code)) rethrow;
       commonPrint.log(
         'Helper could not start the Core ($error); '
         'falling back to direct Core',

@@ -8,15 +8,19 @@ pub enum CoreKernel {
     Concord,
 }
 
+fn is_default_kernel(kernel: &CoreKernel) -> bool {
+    *kernel == CoreKernel::Mihomo
+}
+
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
 pub struct StartParams {
     pub address: String,
     #[serde(rename = "sessionId")]
     pub session_id: String,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "is_default_kernel")]
     pub kernel: CoreKernel,
-    #[serde(default)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub token: Option<String>,
 }
 

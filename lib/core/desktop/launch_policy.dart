@@ -2,11 +2,8 @@ import 'dart:io';
 
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/desktop/model.dart';
+import 'package:rust_api/rust_api.dart';
 import 'package:win32_registry/win32_registry.dart';
-
-/// CreateProcess reports these when a policy, not the file, refused the image:
-/// ERROR_VIRUS_INFECTED, ERROR_INVALID_IMAGE_HASH, ERROR_ACCESS_DISABLED_BY_POLICY.
-const policyBlockedOsErrors = {225, 577, 1260};
 
 enum SmartAppControlState { off, on, evaluation, unknown }
 
@@ -45,23 +42,37 @@ SmartAppControlState readSmartAppControlState() {
 int? launchOsError(Object? error) {
   return switch (error) {
     DesktopCoreFailure(:final cause) => launchOsError(cause),
-    ProcessException(:final errorCode) => errorCode == 0 ? null : errorCode,
-    HelperException(code: 'processLaunchFailed') => _helperOsError(error),
+    ProcessException(:final errorCode) => resolveLaunchOsErrorSync(
+      message: '',
+      processExitCode: errorCode,
+    ),
+    HelperException(:final code, :final message, :final details) =>
+      resolveLaunchOsErrorSync(
+        helperCode: code,
+        message: message,
+        detailsOsError: details is Map && details['osError'] is int
+            ? details['osError'] as int
+            : null,
+      ),
     _ => null,
   };
 }
 
 bool isPolicyBlockedLaunch(Object? error) {
-  return policyBlockedOsErrors.contains(launchOsError(error));
-}
-
-final _osErrorPattern = RegExp(r'os error (\d+)');
-
-int? _helperOsError(HelperException error) {
-  final details = error.details;
-  if (details is Map && details['osError'] is int) {
-    return details['osError'] as int;
-  }
-  final match = _osErrorPattern.firstMatch(error.message);
-  return match == null ? null : int.tryParse(match.group(1)!);
+  return switch (error) {
+    DesktopCoreFailure(:final cause) => isPolicyBlockedLaunch(cause),
+    ProcessException(:final errorCode) => isPolicyBlockedLaunchSync(
+      message: '',
+      processExitCode: errorCode,
+    ),
+    HelperException(:final code, :final message, :final details) =>
+      isPolicyBlockedLaunchSync(
+        helperCode: code,
+        message: message,
+        detailsOsError: details is Map && details['osError'] is int
+            ? details['osError'] as int
+            : null,
+      ),
+    _ => false,
+  };
 }

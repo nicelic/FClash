@@ -140,7 +140,6 @@ const clashConfigKey = 'clash_config';
 const configKey = 'config';
 const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
-const seenProcessesKey = 'seen_processes';
 const autoUpdateStateKey = 'auto_update_state';
 const defaultSystemDnsFallback = '223.5.5.5';
 const double dialogCommonWidth = 300;

@@ -1,12 +1,12 @@
 import 'dart:async';
 import 'dart:collection';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/process_traffic.dart';
+import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/widgets.dart';
@@ -33,32 +33,13 @@ typedef _SeenProcessesDiskState = ({
   bool exists,
 });
 
-class _SeenProcessesFileStore {
+const _seenProcessesSuppressedKey = 'seen_processes_suppressed';
+
+class _SeenProcessesDbStore {
   Future<void> _writeChain = Future.value();
 
-  Future<File?> _file() async {
-    if (!AppPath.isInitialized) {
-      return null;
-    }
-    return File(await appPath.seenProcessesPath);
-  }
-
-  List<SeenProcessEntry> _decodeEntries(Object? raw) {
-    if (raw is! List) {
-      return const [];
-    }
-    return [
-      for (final item in raw)
-        if (item is Map<String, Object?>)
-          SeenProcessEntry.fromJson(item)
-        else if (item is Map)
-          SeenProcessEntry.fromJson(Map<String, Object?>.from(item)),
-    ];
-  }
-
   Future<_SeenProcessesDiskState> load() async {
-    final file = await _file();
-    if (file == null) {
+    if (!AppPath.isInitialized) {
       return (
         entries: const <SeenProcessEntry>[],
         suppressedCycleStartMillis: 0,
@@ -67,62 +48,48 @@ class _SeenProcessesFileStore {
       );
     }
     try {
-      if (!await file.exists()) {
-        return (
-          entries: const <SeenProcessEntry>[],
-          suppressedCycleStartMillis: 0,
-          suppressedTotals: const <String, int>{},
-          exists: false,
-        );
+      final rows = await db.database.seenProcessesListAll();
+      final entries = <SeenProcessEntry>[];
+      for (final row in rows) {
+        final payloadJson = row['payloadJson'];
+        if (payloadJson is! String || payloadJson.isEmpty) continue;
+        final decoded = json.decode(payloadJson);
+        if (decoded is Map) {
+          entries.add(
+            SeenProcessEntry.fromJson(Map<String, Object?>.from(decoded)),
+          );
+        }
       }
-      final raw = await file.readAsString();
-      if (raw.isEmpty) {
-        return (
-          entries: const <SeenProcessEntry>[],
-          suppressedCycleStartMillis: 0,
-          suppressedTotals: const <String, int>{},
-          exists: true,
-        );
-      }
-      final decoded = json.decode(raw);
-      if (decoded is List) {
-        return (
-          entries: _decodeEntries(decoded),
-          suppressedCycleStartMillis: 0,
-          suppressedTotals: const <String, int>{},
-          exists: true,
-        );
-      }
-      if (decoded is! Map) {
-        return (
-          entries: const <SeenProcessEntry>[],
-          suppressedCycleStartMillis: 0,
-          suppressedTotals: const <String, int>{},
-          exists: true,
-        );
-      }
-      final suppressedRaw = decoded['suppressed'];
       var cycleStartMillis = 0;
       final suppressedTotals = <String, int>{};
-      if (suppressedRaw is Map) {
-        final cycleRaw = suppressedRaw['cycleStartMillis'];
-        if (cycleRaw is num && cycleRaw > 0) {
-          cycleStartMillis = cycleRaw.toInt();
-        }
-        final totalsRaw = suppressedRaw['totals'];
-        if (totalsRaw is Map) {
-          totalsRaw.forEach((key, value) {
-            if (key is String && key.isNotEmpty && value is num && value > 0) {
-              suppressedTotals[key] = value.toInt();
-            }
-          });
+      final suppressedText = await db.database.kvGet(
+        _seenProcessesSuppressedKey,
+      );
+      if (suppressedText != null && suppressedText.isNotEmpty) {
+        final suppressedRaw = json.decode(suppressedText);
+        if (suppressedRaw is Map) {
+          final cycleRaw = suppressedRaw['cycleStartMillis'];
+          if (cycleRaw is num && cycleRaw > 0) {
+            cycleStartMillis = cycleRaw.toInt();
+          }
+          final totalsRaw = suppressedRaw['totals'];
+          if (totalsRaw is Map) {
+            totalsRaw.forEach((key, value) {
+              if (key is String &&
+                  key.isNotEmpty &&
+                  value is num &&
+                  value > 0) {
+                suppressedTotals[key] = value.toInt();
+              }
+            });
+          }
         }
       }
       return (
-        entries: _decodeEntries(decoded['entries']),
+        entries: entries,
         suppressedCycleStartMillis: cycleStartMillis,
         suppressedTotals: suppressedTotals,
-        exists: true,
+        exists: entries.isNotEmpty || suppressedTotals.isNotEmpty,
       );
     } catch (error) {
       commonPrint.log(
@@ -144,25 +111,36 @@ class _SeenProcessesFileStore {
     required Map<String, int> suppressedTotals,
   }) {
     final completer = Completer<bool>();
-    final snapshot = <String, Object?>{
-      'entries': [for (final entry in entries) entry.toJson()],
-      if (suppressedTotals.isNotEmpty)
-        'suppressed': {
-          'cycleStartMillis': suppressedCycleStartMillis,
-          'totals': Map<String, int>.from(suppressedTotals),
+    final rows = [
+      for (final entry in entries)
+        <String, dynamic>{
+          'processKey': entry.key,
+          'payloadJson': json.encode(entry.toJson()),
+          'lastSeenMs': entry.lastSeenMillis,
         },
-    };
+    ];
+    final suppressedCopy = Map<String, int>.from(suppressedTotals);
     _writeChain = _writeChain.then((_) async {
-      final file = await _file();
-      if (file == null) {
+      if (!AppPath.isInitialized) {
         completer.complete(false);
         return;
       }
       try {
-        await file.parent.create(recursive: true);
-        final temp = File('${file.path}.tmp');
-        await temp.writeAsString(json.encode(snapshot), flush: true);
-        await temp.rename(file.path);
+        await db.database.seenProcessesReplaceAll(
+          rows,
+          maxEntries: _maxAutoSeenProcesses,
+        );
+        if (suppressedCopy.isEmpty) {
+          await db.database.kvRemove(_seenProcessesSuppressedKey);
+        } else {
+          await db.database.kvSet(
+            _seenProcessesSuppressedKey,
+            json.encode({
+              'cycleStartMillis': suppressedCycleStartMillis,
+              'totals': suppressedCopy,
+            }),
+          );
+        }
         completer.complete(true);
       } catch (error) {
         commonPrint.log(
@@ -550,12 +528,11 @@ class AppAccessFallbackStatusStore
 
 class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     with WidgetsBindingObserver {
-  final _fileStore = _SeenProcessesFileStore();
+  final _dbStore = _SeenProcessesDbStore();
   var _loaded = false;
   var _loading = false;
   var _clearedBeforeLoad = false;
   var _dirtyDisk = false;
-  var _migratingLegacy = false;
   var _dirtyEmit = false;
   final _clients = <Object, bool>{};
   Timer? _emitTimer;
@@ -581,7 +558,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       if (_dirtyDisk) {
         _dirtyDisk = false;
         unawaited(
-          _fileStore.save(
+          _dbStore.save(
             _entries.values.toList(),
             suppressedCycleStartMillis: _suppressedCycleStartMillis,
             suppressedTotals: _suppressedTotals,
@@ -647,17 +624,8 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   Future<void> _load() async {
     if (_loaded || _loading) return;
     _loading = true;
-    final loaded = await _fileStore.load();
-    List<SeenProcessEntry> stored;
-    if (loaded.exists) {
-      stored = loaded.entries;
-    } else {
-      stored = await preferences.getSeenProcesses();
-      if (stored.isNotEmpty) {
-        _migratingLegacy = true;
-        _dirtyDisk = true;
-      }
-    }
+    final loaded = await _dbStore.load();
+    final stored = loaded.entries;
     _loading = false;
     _loaded = true;
     if (!ref.mounted) {
@@ -722,9 +690,6 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     _trimIfNeeded();
     if (changed) {
       _emitIfActive(immediate: true);
-    }
-    if (_migratingLegacy) {
-      _schedulePersist(delay: _seenManualPersistDelay);
     }
   }
 
@@ -1078,10 +1043,8 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       return;
     }
     _dirtyDisk = false;
-    final clearLegacy = _migratingLegacy;
-    _migratingLegacy = false;
     unawaited(
-      _fileStore
+      _dbStore
           .save(
             _entries.values.toList(),
             suppressedCycleStartMillis: _suppressedCycleStartMillis,
@@ -1090,13 +1053,6 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
           .then((saved) {
             if (!saved) {
               _dirtyDisk = true;
-              if (clearLegacy) {
-                _migratingLegacy = true;
-              }
-              return;
-            }
-            if (clearLegacy) {
-              unawaited(preferences.clearSeenProcesses());
             }
           }),
     );

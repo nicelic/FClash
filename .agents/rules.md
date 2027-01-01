@@ -333,8 +333,8 @@ it there is.
 - Sending data to an isolate copies it on the sending isolate, so hand the task the smallest input it reads. A value
   the UI reads synchronously, such as a sync provider watched in `build`, becomes an async provider with a loading
   state rather than a blocking call.
-- drift runs SQL on its own isolate but maps rows into models on the caller's, so a watched query over a large table
-  costs the UI isolate on every emission, and any write to that table makes it emit again.
+- `fc_db` runs SQLite inside Rust (`rusqlite` bundled), while the Dart facade maps returned JSON rows into models on
+  the caller isolate; avoid broadcasting large full-table reads on every write.
 - Bounded work stays where it is: a provider recompute that reuses a cache, a single-item update, a search filter over
   a list sized for scrolling.
 - Decide on measurements taken at the expected maximum. A `flutter test` probe that counts provider recomputes, times
@@ -574,7 +574,6 @@ Do not manually edit generated files under:
 - `lib/l10n/l10n.dart`
 - `lib/models/generated/`
 - `lib/providers/generated/`
-- `lib/database/generated/`
 - `lib/l10n/intl/`
 
 After schema, model, or provider changes, run build generation and include focused tests when behavior changes.

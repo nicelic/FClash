@@ -22,7 +22,6 @@ Future<void> clearAppData() async {
   for (final suffix in const ['', '-wal', '-shm']) {
     await File('$dbPath$suffix').safeDelete(recursive: true);
   }
-  await File(await appPath.seenProcessesPath).safeDelete(recursive: true);
   await File(join(homeDir, 'stats.redb')).safeDelete(recursive: true);
   for (final fileName in const [
     'process_traffic.json',
