@@ -177,6 +177,21 @@ void main() {
           .single
           .ruleProvider;
 
+  Future<void> waitForCachedProvider(int id) async {
+    for (var i = 0; i < 40; i++) {
+      final list = container.read(clashProvidersProvider).value;
+      if (list != null && list.any((item) => item.id == id)) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
+  }
+
+  Future<void> waitForIdle() async {
+    await container.read(clashProvidersProvider.notifier).waitForIdle();
+    await container.read(profilesProvider.notifier).waitForIdle();
+  }
+
   test('a rule set a rule references reapplies', () async {
     await ruleSetIn(profileId, 'Ad block', id: 30);
 
@@ -216,10 +231,10 @@ void main() {
   test('a rule set a rule still references is deleted', () async {
     await ruleSetIn(profileId, 'Ad block', id: 30);
     await testDatabase.clashProvidersDao.putAll([rules]);
-    await pumpEventQueue();
+    await waitForCachedProvider(rules.id);
 
     action().delProvider(rules);
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(await testDatabase.clashProvidersDao.query().get(), isEmpty);
     expect(setup.applies, 0);
@@ -254,7 +269,9 @@ void main() {
       profileId,
     ]);
     await action().putProvider(rules);
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
     expect(setup.forced, [false]);
   });
 
@@ -274,14 +291,13 @@ void main() {
           ),
         );
     await testDatabase.clashProvidersDao.putAll([rules]);
-    await pumpEventQueue();
+    await waitForCachedProvider(rules.id);
 
     await action().putProvider(
       rules.copyWith(label: 'Renamed'),
       previous: rules,
     );
-    await container.read(clashProvidersProvider.notifier).waitForIdle();
-    await container.read(profilesProvider.notifier).waitForIdle();
+    await waitForIdle();
     await pumpEventQueue();
 
     expect(await ruleSetOf(profileId), 'Renamed');
@@ -355,7 +371,7 @@ void main() {
 
   test('a rule set no rule references does not reapply', () async {
     await action().putProvider(rules);
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(setup.applies, 0);
   });
@@ -365,7 +381,7 @@ void main() {
     container.read(currentProfileIdProvider.notifier).value = standardProfileId;
 
     await action().putProvider(rules);
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(setup.applies, 0);
   });
@@ -375,13 +391,13 @@ void main() {
     await testDatabase.clashProvidersDao.putAll([rules]);
     await ruleSetIn(profileId, 'Ad block', id: 30);
     await ruleSetIn(standardProfileId, 'Ad block', id: 31);
-    await pumpEventQueue();
+    await waitForCachedProvider(rules.id);
 
     final saved = await action().putProvider(
       rules.copyWith(label: 'Renamed "rules"'),
       previous: rules,
     );
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(saved.label, 'Renamed "rules"');
     expect(await ruleSetOf(profileId), 'Renamed "rules"');
@@ -406,7 +422,7 @@ void main() {
     const local = ClashProvider(id: 40, label: 'Local');
 
     await action().putProvider(local, content: 'IP-CIDR,10.0.0.0/8'.codeUnits);
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(compiles.single, (name: '${local.fileName}.new', url: ''));
     final saved = await stored(local.id);
@@ -433,7 +449,7 @@ void main() {
       action().putProvider(rules, content: 'example.com\n10.0.0.0/8'.codeUnits),
       throwsA(isA<CoreMethodException>()),
     );
-    await pumpEventQueue();
+    await waitForIdle();
 
     expect(await read(rules.path), 'example.com');
     expect(await testDatabase.clashProvidersDao.query().get(), isEmpty);
