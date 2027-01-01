@@ -97,9 +97,7 @@ final class RustLiveConnHandle implements ffi.Finalizable {
     final encodedUpdates = <(Uint8List, int, int)>[
       for (final u in updates) (utf8.encode(u.id), u.upload, u.download),
     ];
-    final encodedClosed = <Uint8List>[
-      for (final id in closed) utf8.encode(id),
-    ];
+    final encodedClosed = <Uint8List>[for (final id in closed) utf8.encode(id)];
     var totalLen = 8 + 8 + 8 + 4 + 4;
     for (final (idBytes, _, _) in encodedUpdates) {
       totalLen += 4 + idBytes.length + 16;

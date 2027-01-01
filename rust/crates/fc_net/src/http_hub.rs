@@ -260,7 +260,13 @@ impl HttpClientHub {
                 reg.in_flight.insert(request_id, tx);
             }
         }
-        (CancelGuard { hub: self, id: request_id }, rx)
+        (
+            CancelGuard {
+                hub: self,
+                id: request_id,
+            },
+            rx,
+        )
     }
 
     pub fn update_proxy(&self, proxy: Option<ProxyConfig>) -> Result<(), BackendError> {

@@ -110,7 +110,8 @@ pub unsafe extern "C" fn flclash_live_conn_apply_delta_handle(
         }
         let store = &mut *handle.cast::<ConnectionStore>();
         let bytes = std::slice::from_raw_parts(ptr, len);
-        if bytes.len() >= 8 && bytes[0] == 0xF1 && bytes[1] == 1 && (bytes[2] == 4 || bytes[2] == 7) {
+        if bytes.len() >= 8 && bytes[0] == 0xF1 && bytes[1] == 1 && (bytes[2] == 4 || bytes[2] == 7)
+        {
             return i32::from(store.apply_binary_frame(bytes, now_us).unwrap_or(false));
         }
         let Ok(delta) = serde_json::from_slice::<ConnectionsDelta>(bytes) else {

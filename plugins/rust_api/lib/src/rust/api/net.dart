@@ -6,6 +6,8 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
+
 PlatformInt64 computeAutoUpdateRetryBackoffSecs({
   required PlatformInt64 failCount,
 }) => RustLib.instance.api.crateApiNetComputeAutoUpdateRetryBackoffSecs(
@@ -70,6 +72,33 @@ String normalizeCountryCodeSync({
 String? normalizeRegionCodeSync({String? raw}) =>
     RustLib.instance.api.crateApiNetNormalizeRegionCodeSync(raw: raw);
 
+String? normalizeOutboundPublicIpSync({required String raw}) =>
+    RustLib.instance.api.crateApiNetNormalizeOutboundPublicIpSync(raw: raw);
+
+String? canonicalPublicIpKeySync({required String raw}) =>
+    RustLib.instance.api.crateApiNetCanonicalPublicIpKeySync(raw: raw);
+
+String? parseOutboundIpSnapshotJsonSync({
+  required String url,
+  required String body,
+}) => RustLib.instance.api.crateApiNetParseOutboundIpSnapshotJsonSync(
+  url: url,
+  body: body,
+);
+
+String? parseNodeProbeResultJsonSync({
+  required String url,
+  required String body,
+  required String family,
+}) => RustLib.instance.api.crateApiNetParseNodeProbeResultJsonSync(
+  url: url,
+  body: body,
+  family: family,
+);
+
+bool matchesIpFamilySync({required String ip, required String family}) =>
+    RustLib.instance.api.crateApiNetMatchesIpFamilySync(ip: ip, family: family);
+
 List<String> mergeNodeIpsSync({
   required List<String> existing,
   required List<String> incoming,
@@ -115,6 +144,8 @@ String parseMacosDefaultRoutesJsonSync({required String output}) => RustLib
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>
 abstract class HttpHubBridge implements RustOpaqueInterface {
+  bool cancelRequest({required BigInt requestId});
+
   static HttpHubBridge create({String? userAgent}) =>
       RustLib.instance.api.crateApiNetHttpHubBridgeCreate(userAgent: userAgent);
 
@@ -127,11 +158,27 @@ abstract class HttpHubBridge implements RustOpaqueInterface {
 
   Future<String> fetchLatestGithubReleaseJson({required String repository});
 
+  Future<String> lookupIpQualityCancellableJson({
+    required String ip,
+    required bool routed,
+    required BigInt timeoutMs,
+    required BigInt hedgeMs,
+    BigInt? requestId,
+  });
+
   Future<String> lookupIpQualityJson({
     required String ip,
     required bool routed,
     required BigInt timeoutMs,
     required BigInt hedgeMs,
+  });
+
+  BigInt nextRequestId();
+
+  Future<RustHttpResponse> requestBytes({
+    required String specJson,
+    Uint8List? body,
+    BigInt? requestId,
   });
 
   Future<String> requestJson({required String specJson});
@@ -150,4 +197,75 @@ abstract class HttpHubBridge implements RustOpaqueInterface {
     required String path,
     Uint8List? body,
   });
+}
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<WebDavClientBridge>>
+abstract class WebDavClientBridge implements RustOpaqueInterface {
+  static WebDavClientBridge create({
+    required HttpHubBridge hub,
+    required String baseUri,
+    required String user,
+    required String password,
+    required bool routed,
+    required bool insecure,
+  }) => RustLib.instance.api.crateApiNetWebDavClientBridgeCreate(
+    hub: hub,
+    baseUri: baseUri,
+    user: user,
+    password: password,
+    routed: routed,
+    insecure: insecure,
+  );
+
+  Future<RustWebDavReply> execute({
+    required String method,
+    required String path,
+    Uint8List? body,
+  });
+}
+
+class RustHttpResponse {
+  final int status;
+  final String reason;
+  final String headersJson;
+  final Uint8List body;
+
+  const RustHttpResponse({
+    required this.status,
+    required this.reason,
+    required this.headersJson,
+    required this.body,
+  });
+
+  @override
+  int get hashCode =>
+      status.hashCode ^ reason.hashCode ^ headersJson.hashCode ^ body.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RustHttpResponse &&
+          runtimeType == other.runtimeType &&
+          status == other.status &&
+          reason == other.reason &&
+          headersJson == other.headersJson &&
+          body == other.body;
+}
+
+class RustWebDavReply {
+  final int status;
+  final Uint8List body;
+
+  const RustWebDavReply({required this.status, required this.body});
+
+  @override
+  int get hashCode => status.hashCode ^ body.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is RustWebDavReply &&
+          runtimeType == other.runtimeType &&
+          status == other.status &&
+          body == other.body;
 }

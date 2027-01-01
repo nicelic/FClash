@@ -155,9 +155,8 @@ impl WebDavClientBridge {
         routed: bool,
         insecure: bool,
     ) -> Result<Self, String> {
-        let client =
-            fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
-                .map_err(|e| e.to_string())?;
+        let client = fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
+            .map_err(|e| e.to_string())?;
         Ok(Self {
             client: std::sync::Arc::new(client),
             hub: std::sync::Arc::clone(&hub.hub),

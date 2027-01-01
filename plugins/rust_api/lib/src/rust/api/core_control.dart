@@ -35,6 +35,9 @@ int? extractOsErrorFromMessageSync({required String message}) => RustLib
     .api
     .crateApiCoreControlExtractOsErrorFromMessageSync(message: message);
 
+String readCoreManifestJsonSync({required String path}) => RustLib.instance.api
+    .crateApiCoreControlReadCoreManifestJsonSync(path: path);
+
 bool isValidHex128Sync({required String value}) =>
     RustLib.instance.api.crateApiCoreControlIsValidHex128Sync(value: value);
 

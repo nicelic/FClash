@@ -276,11 +276,20 @@ impl WebDavClient {
         Ok(out)
     }
 
-    pub async fn options(&self, hub: &HttpClientHub, path: &str) -> Result<WebDavReply, BackendError> {
-        self.send(hub, "OPTIONS", path, true, None, &[200, 204]).await
+    pub async fn options(
+        &self,
+        hub: &HttpClientHub,
+        path: &str,
+    ) -> Result<WebDavReply, BackendError> {
+        self.send(hub, "OPTIONS", path, true, None, &[200, 204])
+            .await
     }
 
-    pub async fn mkcol(&self, hub: &HttpClientHub, path: &str) -> Result<WebDavReply, BackendError> {
+    pub async fn mkcol(
+        &self,
+        hub: &HttpClientHub,
+        path: &str,
+    ) -> Result<WebDavReply, BackendError> {
         self.send(hub, "MKCOL", path, true, None, &[200, 201, 204, 405])
             .await
     }

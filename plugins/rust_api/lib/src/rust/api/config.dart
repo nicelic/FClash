@@ -82,6 +82,29 @@ String processKeyForRuleMatchingSync({
   isWindows: isWindows,
 );
 
+List<String> listUsableProxyFallbackCandidatesJsonSync({
+  required String proxyGroupDefsJson,
+  required List<String> proxyNames,
+}) => RustLib.instance.api
+    .crateApiConfigListUsableProxyFallbackCandidatesJsonSync(
+      proxyGroupDefsJson: proxyGroupDefsJson,
+      proxyNames: proxyNames,
+    );
+
+String resolveProxyFallbackGroupJsonSync({
+  required String proxyGroupDefsJson,
+  required List<String> proxyNames,
+  required List<String> rules,
+  String? manualGroup,
+  String? overrideMatchTarget,
+}) => RustLib.instance.api.crateApiConfigResolveProxyFallbackGroupJsonSync(
+  proxyGroupDefsJson: proxyGroupDefsJson,
+  proxyNames: proxyNames,
+  rules: rules,
+  manualGroup: manualGroup,
+  overrideMatchTarget: overrideMatchTarget,
+);
+
 List<String> selectMatchingConnectionIdsJsonSync({
   required String connectionsJson,
   required String targetsJson,
@@ -115,12 +138,34 @@ String findProxyChainConflictsJsonSync({
   rawConfigJson: rawConfigJson,
 );
 
+String applyProxyChainsJsonSync({
+  required String rawConfigJson,
+  required String chainsJson,
+}) => RustLib.instance.api.crateApiConfigApplyProxyChainsJsonSync(
+  rawConfigJson: rawConfigJson,
+  chainsJson: chainsJson,
+);
+
 Future<String> applyProxyChainsJson({
   required String rawConfigJson,
   required String chainsJson,
 }) => RustLib.instance.api.crateApiConfigApplyProxyChainsJson(
   rawConfigJson: rawConfigJson,
   chainsJson: chainsJson,
+);
+
+String reconcileProxyChainsJsonSync({
+  required String chainsJson,
+  required List<String> availableProxyNames,
+  required List<String> availableGroupNames,
+  String? rawConfigJson,
+  required bool allowTinyReplace,
+}) => RustLib.instance.api.crateApiConfigReconcileProxyChainsJsonSync(
+  chainsJson: chainsJson,
+  availableProxyNames: availableProxyNames,
+  availableGroupNames: availableGroupNames,
+  rawConfigJson: rawConfigJson,
+  allowTinyReplace: allowTinyReplace,
 );
 
 Future<String> reconcileProxyChainsJson({
@@ -163,6 +208,16 @@ List<String> buildAllNodeOverrideExprsJsonSync({
   outboundOverrideJson: outboundOverrideJson,
 );
 
+String applyNodeOverridesJsonSync({
+  required String rawConfigJson,
+  required String protocolOverridesJson,
+  required String outboundOverrideJson,
+}) => RustLib.instance.api.crateApiConfigApplyNodeOverridesJsonSync(
+  rawConfigJson: rawConfigJson,
+  protocolOverridesJson: protocolOverridesJson,
+  outboundOverrideJson: outboundOverrideJson,
+);
+
 Future<String> applyNodeOverridesJson({
   required String rawConfigJson,
   required String protocolOverridesJson,
@@ -191,6 +246,26 @@ String applyDirectIpVersionJsonSync({
   versionJson: versionJson,
 );
 
+String buildAppAccessRulesJsonSync({
+  required String configJson,
+  required String platformKey,
+  required List<String> effectiveRules,
+  required String existingSubRulesJson,
+  required String proxyGroupDefsJson,
+  required List<String> proxyNames,
+  String? manualGroup,
+  String? overrideMatchTarget,
+}) => RustLib.instance.api.crateApiConfigBuildAppAccessRulesJsonSync(
+  configJson: configJson,
+  platformKey: platformKey,
+  effectiveRules: effectiveRules,
+  existingSubRulesJson: existingSubRulesJson,
+  proxyGroupDefsJson: proxyGroupDefsJson,
+  proxyNames: proxyNames,
+  manualGroup: manualGroup,
+  overrideMatchTarget: overrideMatchTarget,
+);
+
 Future<String> buildAppAccessRulesJson({
   required String configJson,
   required String platformKey,
@@ -216,10 +291,26 @@ Future<String> makeRealProfileJson({required String requestJson}) => RustLib
     .api
     .crateApiConfigMakeRealProfileJson(requestJson: requestJson);
 
+String readCustomProfileImportJsonSync({
+  required List<int> yamlBytes,
+  required String appStateJson,
+}) => RustLib.instance.api.crateApiConfigReadCustomProfileImportJsonSync(
+  yamlBytes: yamlBytes,
+  appStateJson: appStateJson,
+);
+
 Future<String> readCustomProfileImportJson({
   required List<int> yamlBytes,
   required String appStateJson,
 }) => RustLib.instance.api.crateApiConfigReadCustomProfileImportJson(
   yamlBytes: yamlBytes,
   appStateJson: appStateJson,
+);
+
+List<String> computeProxyChainDerivedNamesJsonSync({
+  required String chainJson,
+  required String rawConfigJson,
+}) => RustLib.instance.api.crateApiConfigComputeProxyChainDerivedNamesJsonSync(
+  chainJson: chainJson,
+  rawConfigJson: rawConfigJson,
 );

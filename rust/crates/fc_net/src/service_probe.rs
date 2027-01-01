@@ -60,7 +60,10 @@ fn format_asn(value: Option<&Value>) -> Option<String> {
 fn split_asn_and_name(value: Option<&Value>) -> Option<(String, Option<String>)> {
     let text = non_empty(value)?;
     let bytes = text.as_bytes();
-    if bytes.len() < 3 || !bytes[0].eq_ignore_ascii_case(&b'a') || !bytes[1].eq_ignore_ascii_case(&b's') {
+    if bytes.len() < 3
+        || !bytes[0].eq_ignore_ascii_case(&b'a')
+        || !bytes[1].eq_ignore_ascii_case(&b's')
+    {
         return None;
     }
     let mut i = 2usize;
@@ -266,7 +269,9 @@ fn parse_json_snapshot(url: &str, json: &Value) -> Option<OutboundIpSnapshot> {
         "https://api.ip.sb/geoip" => {
             let ip = non_empty(obj.get("ip"))?;
             let country_code = normalize_country_code(
-                obj.get("country_code").and_then(Value::as_str).unwrap_or(""),
+                obj.get("country_code")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
                 obj.get("country").and_then(Value::as_str),
                 obj.get("region").and_then(Value::as_str),
             );
@@ -290,7 +295,9 @@ fn parse_json_snapshot(url: &str, json: &Value) -> Option<OutboundIpSnapshot> {
             let ip = non_empty(obj.get("ip"))?;
             let conn = obj.get("connection").and_then(Value::as_object);
             let country_code = normalize_country_code(
-                obj.get("country_code").and_then(Value::as_str).unwrap_or(""),
+                obj.get("country_code")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
                 obj.get("country").and_then(Value::as_str),
                 obj.get("region").and_then(Value::as_str),
             );
@@ -337,7 +344,9 @@ fn parse_json_snapshot(url: &str, json: &Value) -> Option<OutboundIpSnapshot> {
         "https://get.geojs.io/v1/ip/geo.json" => {
             let ip = non_empty(obj.get("ip"))?;
             let country_code = normalize_country_code(
-                obj.get("country_code").and_then(Value::as_str).unwrap_or(""),
+                obj.get("country_code")
+                    .and_then(Value::as_str)
+                    .unwrap_or(""),
                 obj.get("country").and_then(Value::as_str),
                 obj.get("region").and_then(Value::as_str),
             );
@@ -577,8 +586,8 @@ mod tests {
     #[test]
     fn parses_cloudflare_and_ipip_and_node_probe() {
         let trace = "fl=1\nip=1.1.1.1\nloc=us\n";
-        let snap = parse_outbound_ip_snapshot("https://www.cloudflare.com/cdn-cgi/trace", trace)
-            .unwrap();
+        let snap =
+            parse_outbound_ip_snapshot("https://www.cloudflare.com/cdn-cgi/trace", trace).unwrap();
         assert_eq!(snap.ip, "1.1.1.1");
         assert_eq!(snap.country_code, "US");
 
@@ -596,7 +605,9 @@ mod tests {
     #[test]
     fn rejects_private_and_unknown_country_snapshots() {
         let trace = "ip=192.168.1.1\nloc=US\n";
-        assert!(parse_outbound_ip_snapshot("https://www.cloudflare.com/cdn-cgi/trace", trace).is_none());
+        assert!(
+            parse_outbound_ip_snapshot("https://www.cloudflare.com/cdn-cgi/trace", trace).is_none()
+        );
         let xx = r#"{"ip":"1.1.1.1","country":"XX"}"#;
         assert!(parse_outbound_ip_snapshot("https://api.country.is", xx).is_none());
     }
