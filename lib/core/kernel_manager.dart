@@ -129,11 +129,15 @@ Future<void> switchKernel(
       throw StateError('New kernel initialization failed');
     }
     container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-    final applied = await container
-        .read(setupActionProvider.notifier)
-        .applyProfile(force: true);
+    final setupAction = container.read(setupActionProvider.notifier);
+    final applied = await setupAction.applyProfile(force: true);
     if (!applied) {
-      throw StateError('Failed to apply profile on ${target.displayLabel}');
+      final detail = setupAction.lastApplyError;
+      throw StateError(
+        detail == null || detail.isEmpty
+            ? 'Failed to apply profile on ${target.displayLabel}'
+            : 'Failed to apply profile on ${target.displayLabel}: $detail',
+      );
     }
     if (container.read(appSettingProvider).openLogs) {
       coreController.startLog();

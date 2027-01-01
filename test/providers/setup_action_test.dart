@@ -1216,6 +1216,10 @@ void main() {
         expect(succeeded, isFalse);
         expect(pushedConfig, isEmpty);
         expect(scoped.read(currentProfileIdProvider), profile.id);
+        expect(
+          scoped.read(setupActionProvider.notifier).lastApplyError,
+          contains('broken yaml'),
+        );
       },
     );
 
@@ -1249,6 +1253,10 @@ void main() {
 
           expect(succeeded, isFalse);
           verifyNever(() => core.setupConfig(any()));
+          expect(
+            scoped.read(setupActionProvider.notifier).lastApplyError,
+            isNotEmpty,
+          );
         } finally {
           await configAsDirectory.delete(recursive: true);
         }

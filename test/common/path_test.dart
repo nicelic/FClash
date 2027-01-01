@@ -8,33 +8,42 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:yaml/yaml.dart';
 
 class _FakePathProvider extends PathProviderPlatform {
-  _FakePathProvider(this.root);
+  _FakePathProvider({required this.supportRoot, required this.tempRoot});
 
-  final String root;
-
-  @override
-  Future<String?> getTemporaryPath() async => root;
+  final String supportRoot;
+  final String tempRoot;
 
   @override
-  Future<String?> getApplicationSupportPath() async => root;
+  Future<String?> getTemporaryPath() async => tempRoot;
 
   @override
-  Future<String?> getApplicationCachePath() async => root;
+  Future<String?> getApplicationSupportPath() async => supportRoot;
+
+  @override
+  Future<String?> getApplicationCachePath() async => tempRoot;
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   late Directory root;
+  late Directory separateTempRoot;
 
   setUpAll(() {
-    root = Directory.systemTemp.createTempSync('path_test');
-    PathProviderPlatform.instance = _FakePathProvider(root.path);
+    root = Directory.systemTemp.createTempSync('path_test_');
+    separateTempRoot = Directory.systemTemp.createTempSync('path_test_temp_');
+    PathProviderPlatform.instance = _FakePathProvider(
+      supportRoot: root.path,
+      tempRoot: separateTempRoot.path,
+    );
   });
 
   tearDownAll(() {
     if (root.existsSync()) {
       root.deleteSync(recursive: true);
+    }
+    if (separateTempRoot.existsSync()) {
+      separateTempRoot.deleteSync(recursive: true);
     }
   });
 
@@ -171,5 +180,71 @@ void main() {
     }
 
     await expectLater(appPath.ensureProviderDirs(9), completes);
+  });
+
+  group('core staging path contract', () {
+    test('keeps core staging paths inside homeDirPath', () async {
+      final homeDir = await appPath.homeDirPath;
+      final stagingRoot = await appPath.coreStagingRootPath;
+      final tempFile = await appPath.coreTempFilePath;
+      final stagingDir = await appPath.createCoreStagingDir('group_stage_1');
+
+      expect(stagingRoot, join(homeDir, coreStagingDirectoryName));
+      expect(isWithin(stagingRoot, tempFile), isTrue);
+      expect(isWithin(separateTempRoot.path, tempFile), isFalse);
+      expect(isWithin(stagingRoot, stagingDir.path), isTrue);
+      expect(stagingDir.existsSync(), isTrue);
+    });
+
+    test('cleanupStaleCoreStaging deletes stale entries and symlinks', () async {
+      final stagingRoot = await appPath.coreStagingRootPath;
+      Directory(stagingRoot).createSync(recursive: true);
+
+      final staleFile = File(join(stagingRoot, 'stale.yaml'))
+        ..writeAsStringSync('proxies: []');
+      staleFile.setLastModifiedSync(
+        DateTime.now().subtract(const Duration(hours: 2)),
+      );
+      final freshFile = File(join(stagingRoot, 'fresh.yaml'))
+        ..writeAsStringSync('proxies: []');
+
+      final targetFile = File(join(separateTempRoot.path, 'target.yaml'))
+        ..writeAsStringSync('proxies: []');
+      final linkPath = join(stagingRoot, 'symlink.yaml');
+      var linkCreated = false;
+      try {
+        Link(linkPath).createSync(targetFile.path);
+        linkCreated = true;
+      } on FileSystemException {
+        linkCreated = false;
+      }
+
+      await appPath.cleanupStaleCoreStaging(
+        maxAge: const Duration(hours: 1),
+      );
+
+      expect(staleFile.existsSync(), isFalse);
+      expect(freshFile.existsSync(), isTrue);
+      if (linkCreated) {
+        expect(
+          FileSystemEntity.typeSync(linkPath, followLinks: false),
+          FileSystemEntityType.notFound,
+        );
+        expect(targetFile.existsSync(), isTrue);
+      }
+    });
+
+    test('core-facing profile paths never reference appPath.tempFilePath', () {
+      const guardedFiles = [
+        'lib/models/profile.dart',
+        'lib/core/controller.dart',
+        'lib/providers/actions/profiles.dart',
+      ];
+      for (final path in guardedFiles) {
+        final content = File(path).readAsStringSync();
+        expect(content, isNot(contains('appPath.tempFilePath')), reason: path);
+        expect(content, isNot(contains('appPath.tempPath')), reason: path);
+      }
+    });
   });
 }

@@ -1202,5 +1202,9 @@
   "switchKernelFailed": "切换内核失败：{error}",
   "switchKernelSuccess": "已切换至 {target}",
   "concordCongestionControllerDesc": "concord 使用内置 Rust TCP/IP 协议栈（支持 cubic、reno、bbr；bbr3 会自动回退为 cubic）。",
-  "concordTunNotice": "concord 使用内置原生 Rust 协议栈，无需选择栈模式；其余 DNS 劫持与路由选项均保持生效。"
+  "concordTunNotice": "concord 使用内置原生 Rust 协议栈，无需选择栈模式；其余 DNS 劫持与路由选项均保持生效。",
+  "concordPathOutsideHomeTip": "concord 无法访问位于应用数据目录（{homeDir}）之外的文件：{path}。",
+  "concordPathSymlinkTip": "concord 拒绝穿过符号链接或目录联接：{path}。",
+  "concordPathHomeUnavailableTip": "应用数据目录（{homeDir}）不存在或为符号链接/目录联接，concord 无法安全初始化。",
+  "concordPathPermissionDeniedTip": "concord 拒绝访问 {path}。请检查数据目录内是否存在符号链接、目录联接或硬链接，或尝试重新授权 Helper 服务。"
 }

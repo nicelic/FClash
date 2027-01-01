@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:fl_clash/common/exception.dart';
+import 'package:fl_clash/common/path.dart';
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/desktop/model.dart';
@@ -153,6 +154,67 @@ void main() {
         expect(await controller.validateProfile(path, 'AGE-SECRET-KEY-1A'), '');
         verifyNever(() => mock.decryptConfig(any(), any()));
         expect(File(path).readAsStringSync(), 'proxies: []');
+      });
+
+      test('returns early on file access error without converting proxies', () async {
+        File(path).writeAsStringSync('not valid: [');
+        const accessError = 'open profile.yaml: permission denied';
+        when(() => mock.validateConfig(path))
+            .thenAnswer((_) async => accessError);
+
+        expect(await controller.validateProfile(path), accessError);
+        verifyNever(() => mock.convertProxies(any()));
+      });
+    });
+
+    group('validateConfigWithData', () {
+      late Directory homeRoot;
+      late Directory tempRoot;
+      late Future<Directory> Function() prevSupport;
+      late Future<Directory> Function() prevTemp;
+      late Future<Directory> Function() prevCache;
+      late Future<Directory> Function() prevDownload;
+
+      setUpAll(() {
+        homeRoot = Directory.systemTemp.createTempSync('ctrl_home_test_');
+        tempRoot = Directory.systemTemp.createTempSync('ctrl_temp_test_');
+        prevSupport = AppPath.supportDirectory;
+        prevTemp = AppPath.temporaryDirectory;
+        prevCache = AppPath.cacheDirectory;
+        prevDownload = AppPath.downloadDirectory;
+        AppPath.supportDirectory = () async => homeRoot;
+        AppPath.temporaryDirectory = () async => tempRoot;
+        AppPath.cacheDirectory = () async => tempRoot;
+        AppPath.downloadDirectory = () async => tempRoot;
+      });
+
+      tearDownAll(() {
+        AppPath.supportDirectory = prevSupport;
+        AppPath.temporaryDirectory = prevTemp;
+        AppPath.cacheDirectory = prevCache;
+        AppPath.downloadDirectory = prevDownload;
+        if (homeRoot.existsSync()) homeRoot.deleteSync(recursive: true);
+        if (tempRoot.existsSync()) tempRoot.deleteSync(recursive: true);
+      });
+
+      test('stages inside coreStagingRootPath and cleans up on error', () async {
+        String? seenPath;
+        final stagingRoot = await appPath.coreStagingRootPath;
+        when(() => mock.validateConfig(any())).thenAnswer((inv) async {
+          seenPath = inv.positionalArguments.first as String;
+          expect(File(seenPath!).existsSync(), isTrue);
+          throw StateError('validate boom');
+        });
+
+        await expectLater(
+          controller.validateConfigWithData('proxies: []'),
+          throwsA(isA<StateError>()),
+        );
+
+        expect(seenPath, isNotNull);
+        expect(seenPath!, startsWith(stagingRoot));
+        expect(seenPath!, isNot(startsWith(tempRoot.path)));
+        expect(File(seenPath!).existsSync(), isFalse);
       });
     });
 

@@ -1202,5 +1202,9 @@
   "switchKernelFailed": "カーネルの切り替えに失敗しました：{error}",
   "switchKernelSuccess": "{target} に切り替えました",
   "concordCongestionControllerDesc": "concord は内蔵の Rust TCP/IP スタックを使用します（cubic、reno、bbr に対応。bbr3 は cubic にフォールバックします）。",
-  "concordTunNotice": "concord は内蔵のネイティブ Rust スタックを使用するため、スタック選択は非表示になります。DNS ハイジャックやルーティング設定は有効です。"
+  "concordTunNotice": "concord は内蔵のネイティブ Rust スタックを使用するため、スタック選択は非表示になります。DNS ハイジャックやルーティング設定は有効です。",
+  "concordPathOutsideHomeTip": "concord はアプリデータディレクトリ（{homeDir}）外のファイルにアクセスできません：{path}。",
+  "concordPathSymlinkTip": "concord はシンボリックリンクまたはジャンクションの通過を拒否しました：{path}。",
+  "concordPathHomeUnavailableTip": "アプリデータディレクトリ（{homeDir}）が存在しないか、シンボリックリンク／ジャンクションのため concord を安全に初期化できません。",
+  "concordPathPermissionDeniedTip": "concord は {path} へのアクセスを拒否しました。データディレクトリ内にシンボリックリンク、ジャンクション、ハードリンクがないか確認するか、Helper サービスを再承認してください。"
 }

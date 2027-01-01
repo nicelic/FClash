@@ -229,4 +229,68 @@ void main() {
       );
     });
   });
+
+  group('Concord path diagnostics messages', () {
+    test('maps all typed Concord path error codes with details', () {
+      const outside = CoreMethodException(
+        code: 'concord_path_outside_home',
+        message: 'raw outside',
+        details: {'path': '/tmp/a.yaml', 'homeDir': '/home/flclash'},
+      );
+      expect(
+        userFacingErrorMessage(outside, appLocalizations),
+        appLocalizations.concordPathOutsideHomeTip(
+          '/tmp/a.yaml',
+          '/home/flclash',
+        ),
+      );
+
+      const symlink = CoreMethodException(
+        code: 'concord_path_symlink',
+        message: 'raw symlink',
+        details: {
+          'path': '/home/flclash/link.yaml',
+          'homeDir': '/home/flclash',
+          'linkPath': '/home/flclash/link.yaml',
+        },
+      );
+      expect(
+        userFacingErrorMessage(symlink, appLocalizations),
+        appLocalizations.concordPathSymlinkTip('/home/flclash/link.yaml'),
+      );
+
+      const homeUnavailable = CoreMethodException(
+        code: 'concord_path_home_unavailable',
+        message: 'raw home',
+        details: {'path': '/home/flclash', 'homeDir': '/home/flclash'},
+      );
+      expect(
+        userFacingErrorMessage(homeUnavailable, appLocalizations),
+        appLocalizations.concordPathHomeUnavailableTip('/home/flclash'),
+      );
+
+      const denied = CoreMethodException(
+        code: 'concord_path_permission_denied',
+        message: 'raw denied',
+        details: {'path': '/home/flclash/a.yaml', 'homeDir': '/home/flclash'},
+      );
+      expect(
+        userFacingErrorMessage(denied, appLocalizations),
+        appLocalizations.concordPathPermissionDeniedTip(
+          '/home/flclash/a.yaml',
+        ),
+      );
+    });
+
+    test('falls back to raw message when details are missing', () {
+      const missingDetails = CoreMethodException(
+        code: 'concord_path_outside_home',
+        message: 'fallback summary',
+      );
+      expect(
+        userFacingErrorMessage(missingDetails, appLocalizations),
+        'fallback summary',
+      );
+    });
+  });
 }

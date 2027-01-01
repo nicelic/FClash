@@ -261,7 +261,7 @@ extension ProfileExtension on Profile {
     Future<void> Function(String tempPath)? validatePatchedPath,
     bool saveRawBaseline = false,
   }) async {
-    final path = await appPath.tempFilePath;
+    final path = await appPath.coreTempFilePath;
     final tempFile = File(path);
     try {
       await tempFile.safeWriteAsBytes(bytes);

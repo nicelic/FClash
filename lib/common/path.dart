@@ -99,6 +99,52 @@ class AppPath {
     return join(mTempDir.path, 'temp$uniqueId');
   }
 
+  Future<String> get coreStagingRootPath async {
+    final mHomeDirPath = await homeDirPath;
+    return join(mHomeDirPath, coreStagingDirectoryName);
+  }
+
+  Future<String> get coreTempFilePath async {
+    return join(await coreStagingRootPath, 'tmp_$uniqueId.yaml');
+  }
+
+  Future<Directory> createCoreStagingDir(String prefix) async {
+    final dir = Directory(
+      join(await coreStagingRootPath, '${prefix}_$uniqueId'),
+    );
+    await DiskWriteCenter.instance.ensureDir(dir.path);
+    return dir;
+  }
+
+  Future<void> cleanupStaleCoreStaging({
+    Duration maxAge = const Duration(hours: 1),
+  }) async {
+    try {
+      final root = Directory(await coreStagingRootPath);
+      if (!await root.exists()) {
+        return;
+      }
+      final cutoff = DateTime.now().subtract(maxAge);
+      await for (final entity in root.list(followLinks: false)) {
+        try {
+          final type = await FileSystemEntity.type(
+            entity.path,
+            followLinks: false,
+          );
+          final shouldDelete =
+              type == FileSystemEntityType.link ||
+              (await entity.stat()).modified.isBefore(cutoff);
+          if (shouldDelete) {
+            await DiskWriteCenter.instance.deletePath(
+              entity.path,
+              recursive: true,
+            );
+          }
+        } catch (_) {}
+      }
+    } catch (_) {}
+  }
+
   Future<String> get lockFilePath async {
     final homeDirPath = await appPath.homeDirPath;
     return join(homeDirPath, 'FlClash.lock');

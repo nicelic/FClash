@@ -38,6 +38,23 @@ pub fn write_yaml_with_md5_json_sync(
         .map_err(|e| e.to_string())
 }
 
+const MAX_PROFILE_YAML_BYTES: u64 = 64 * 1024 * 1024;
+
+pub fn parse_profile_yaml_file_json(path: String) -> Result<String, String> {
+    let meta = std::fs::metadata(&path).map_err(|e| format!("{path}: {e}"))?;
+    if meta.len() > MAX_PROFILE_YAML_BYTES {
+        return Err(format!(
+            "{path}: profile file exceeds {} bytes",
+            MAX_PROFILE_YAML_BYTES
+        ));
+    }
+    let bytes = std::fs::read(&path).map_err(|e| format!("{path}: {e}"))?;
+    let content = std::str::from_utf8(bytes.strip_prefix(b"\xEF\xBB\xBF").unwrap_or(&bytes))
+        .map_err(|e| format!("{path}: invalid UTF-8: {e}"))?;
+    let val = fc_yaml::parse_profile_config_to_json(content).map_err(|e| e.message)?;
+    serde_json::to_string(&val).map_err(|e| e.to_string())
+}
+
 #[frb(sync)]
 pub fn clash_schema_json_sync() -> String {
     fc_yaml::CLASH_SCHEMA_JSON.to_owned()

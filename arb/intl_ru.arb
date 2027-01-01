@@ -1202,5 +1202,9 @@
   "switchKernelFailed": "Не удалось переключить ядро: {error}",
   "switchKernelSuccess": "Переключено на {target}",
   "concordCongestionControllerDesc": "concord использует встроенный стек Rust TCP/IP (поддерживаются cubic, reno и bbr; bbr3 откатывается к cubic).",
-  "concordTunNotice": "concord использует встроенный нативный стек Rust, поэтому выбор стека скрыт. Перехват DNS и параметры маршрутизации остаются активными."
+  "concordTunNotice": "concord использует встроенный нативный стек Rust, поэтому выбор стека скрыт. Перехват DNS и параметры маршрутизации остаются активными.",
+  "concordPathOutsideHomeTip": "concord не может обратиться к файлу {path}, так как он находится вне каталога данных приложения ({homeDir}).",
+  "concordPathSymlinkTip": "concord отклонил переход по символической ссылке или точке соединения: {path}.",
+  "concordPathHomeUnavailableTip": "Каталог данных приложения ({homeDir}) отсутствует или является символической ссылкой/точкой соединения, поэтому concord не может безопасно инициализироваться.",
+  "concordPathPermissionDeniedTip": "concord отказал в доступе к {path}. Проверьте отсутствие символических ссылок, точек соединения и жёстких ссылок в каталоге данных или заново авторизуйте службу Helper."
 }

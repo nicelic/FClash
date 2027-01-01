@@ -134,6 +134,7 @@ const groupMembersDirectoryName = 'group_members';
 const providersDirectoryName = 'providers';
 const proxiesProviderDirectoryName = 'proxies';
 const rulesProviderDirectoryName = 'rules';
+const coreStagingDirectoryName = '.core_staging';
 
 const localhost = '127.0.0.1';
 const clashConfigKey = 'clash_config';

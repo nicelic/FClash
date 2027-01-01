@@ -78,7 +78,33 @@ class ProfilesAction extends _$ProfilesAction {
     });
   }
 
+  Future<void> _waitForCoreReady() async {
+    final coreReady = await ref
+        .read(coreActionProvider.notifier)
+        .waitForCoreInit();
+    if (!coreReady) {
+      throw const CoreMethodException(
+        code: 'core_not_initialized',
+        message: 'Core initialization failed',
+      );
+    }
+  }
+
+  Future<String> _validateProfileWhenReady(
+    String path, [
+    String ageSecretKey = '',
+  ]) async {
+    await _waitForCoreReady();
+    return _core.validateProfile(path, ageSecretKey);
+  }
+
+  Future<String> _validateConfigWhenReady(String path) async {
+    await _waitForCoreReady();
+    return _core.validateConfig(path);
+  }
+
   Future<String> validateConfigWithData(String data) async {
+    await _waitForCoreReady();
     return _core.validateConfigWithData(data);
   }
 
@@ -293,7 +319,7 @@ class ProfilesAction extends _$ProfilesAction {
         }
         ref.read(profilesProvider.notifier).put(profile);
         final newProfile = await profile.update(
-          validate: (path, key) => _core.validateProfile(path, key),
+          validate: _validateProfileWhenReady,
         );
         if (!_profileExists(profile.id)) {
           await File(
@@ -335,7 +361,7 @@ class ProfilesAction extends _$ProfilesAction {
         Profile.normal(label: platformFile.name),
         (profile) => profile.saveFile(
           bytes,
-          validate: (path, key) => _core.validateProfile(path, key),
+          validate: _validateProfileWhenReady,
           saveRawBaseline: true,
         ),
       ),
@@ -430,7 +456,7 @@ class ProfilesAction extends _$ProfilesAction {
             : () async => profiles.put(
                 await profile.saveFile(
                   utf8.encode(content),
-                  validate: (path, key) => _core.validateProfile(path, key),
+                  validate: _validateProfileWhenReady,
                 ),
               ),
       ));
@@ -540,9 +566,7 @@ class ProfilesAction extends _$ProfilesAction {
   }
 
   Future<Profile> _download(Profile profile) {
-    return profile.update(
-      validate: (path, key) => _core.validateProfile(path, key),
-    );
+    return profile.update(validate: _validateProfileWhenReady);
   }
 
   Future<Profile> _withAgeSecretKey(
@@ -594,7 +618,7 @@ class ProfilesAction extends _$ProfilesAction {
         .copyWith(label: profile.label.takeFirstValid([decoded.label]))
         .saveFile(
           utf8.encode(decoded.yaml),
-          validate: (path, _) => _core.validateConfig(path),
+          validate: (path, _) => _validateConfigWhenReady(path),
         );
   }
 
@@ -1204,7 +1228,7 @@ class ProfilesAction extends _$ProfilesAction {
       }
       final saved = await merged.saveFile(
         fileData,
-        validate: (path, key) => _core.validateProfile(path, key),
+        validate: _validateProfileWhenReady,
         saveRawBaseline: merged.type == ProfileType.file,
       );
       if (!_profileExists(profile.id)) {
@@ -1440,7 +1464,7 @@ class ProfilesAction extends _$ProfilesAction {
         return null;
       }
       final updated = await latest.checkAndUpdateAndCopy(
-        validate: (path, key) => _core.validateProfile(path, key),
+        validate: _validateProfileWhenReady,
       );
       if (updated != null && _profileExists(latest.id)) {
         _markProfileContentChanged(latest.id);
@@ -2027,7 +2051,7 @@ class ProfilesAction extends _$ProfilesAction {
           final stagedMainPath = join(stagingDir.path, '${mainMember.id}.yaml');
           final tempFile = File(stagedMainPath);
           await tempFile.safeWriteAsBytes(uploadedFileData);
-          final message = await _core.validateProfile(
+          final message = await _validateProfileWhenReady(
             stagedMainPath,
             mainMember.ageSecretKey,
           );
@@ -2221,11 +2245,11 @@ class ProfilesAction extends _$ProfilesAction {
         logLevel: LogLevel.warning,
       );
       final bytes = await sourceFile.readAsBytes();
-      final tempPath = await appPath.tempFilePath;
+      final tempPath = await appPath.coreTempFilePath;
       final tempFile = File(tempPath);
       try {
         await tempFile.safeWriteAsBytes(bytes);
-        final message = await _core.validateProfile(
+        final message = await _validateProfileWhenReady(
           tempPath,
           source.ageSecretKey,
         );
@@ -2286,11 +2310,11 @@ class ProfilesAction extends _$ProfilesAction {
     String? targetPath,
   }) async {
     final decoded = await _decodeShareLinkYaml([member.url]);
-    final tempPath = await appPath.tempFilePath;
+    final tempPath = await appPath.coreTempFilePath;
     final tempFile = File(tempPath);
     try {
       await tempFile.safeWriteAsString(decoded.yaml);
-      final message = await _core.validateConfig(tempPath);
+      final message = await _validateConfigWhenReady(tempPath);
       if (message.isNotEmpty) {
         throw MessageException(message);
       }
@@ -2369,7 +2393,7 @@ class ProfilesAction extends _$ProfilesAction {
     ProfileGroupMember member, {
     String? targetPath,
   }) async {
-    final tempPath = await appPath.tempFilePath;
+    final tempPath = await appPath.coreTempFilePath;
     final tempFile = File(tempPath);
     try {
       final response = await request.getFileResponseForUrl(member.url);
@@ -2377,7 +2401,7 @@ class ProfilesAction extends _$ProfilesAction {
       final userinfo = response.headers.value('subscription-userinfo');
       final bytes = decompressUnlabeled(response.data ?? Uint8List(0));
       await tempFile.safeWriteAsBytes(bytes);
-      final message = await _core.validateProfile(
+      final message = await _validateProfileWhenReady(
         tempPath,
         member.ageSecretKey,
       );
@@ -2422,12 +2446,8 @@ class ProfilesAction extends _$ProfilesAction {
     }
   }
 
-  Future<Directory> _createGroupStagingDir(int groupId) async {
-    final dir = Directory(
-      join(await appPath.tempPath, 'group_stage_${groupId}_$uniqueId'),
-    );
-    await DiskWriteCenter.instance.ensureDir(dir.path);
-    return dir;
+  Future<Directory> _createGroupStagingDir(int groupId) {
+    return appPath.createCoreStagingDir('group_stage_$groupId');
   }
 
   Future<void> _commitStagedMemberFiles(
@@ -2487,11 +2507,11 @@ class ProfilesAction extends _$ProfilesAction {
       subTags: subTags,
     ));
     final mergedYaml = await encodeYamlTask(mergedConfig);
-    final tempPath = await appPath.tempFilePath;
+    final tempPath = await appPath.coreTempFilePath;
     final tempFile = File(tempPath);
     try {
       await tempFile.safeWriteAsString(mergedYaml);
-      final message = await _core.validateConfig(tempPath);
+      final message = await _validateConfigWhenReady(tempPath);
       if (message.isNotEmpty) {
         throw MessageException(message);
       }

@@ -35,9 +35,70 @@ String userFacingErrorMessage(Object error, AppLocalizations appLocalizations) {
           appLocalizations.ruleSetMixedTip,
         CoreMethodException(code: 'rule_set_invalid') =>
           appLocalizations.ruleSetInvalidTip,
+        CoreMethodException(
+          code: 'concord_path_outside_home',
+          :final details,
+          :final message,
+        ) =>
+          _concordPathErrorMessage(
+            details,
+            message,
+            (path, homeDir, _) =>
+                appLocalizations.concordPathOutsideHomeTip(path, homeDir),
+          ),
+        CoreMethodException(
+          code: 'concord_path_symlink',
+          :final details,
+          :final message,
+        ) =>
+          _concordPathErrorMessage(
+            details,
+            message,
+            (path, _, linkPath) =>
+                appLocalizations.concordPathSymlinkTip(linkPath ?? path),
+          ),
+        CoreMethodException(
+          code: 'concord_path_home_unavailable',
+          :final details,
+          :final message,
+        ) =>
+          _concordPathErrorMessage(
+            details,
+            message,
+            (_, homeDir, _) =>
+                appLocalizations.concordPathHomeUnavailableTip(homeDir),
+          ),
+        CoreMethodException(
+          code: 'concord_path_permission_denied',
+          :final details,
+          :final message,
+        ) =>
+          _concordPathErrorMessage(
+            details,
+            message,
+            (path, _, _) =>
+                appLocalizations.concordPathPermissionDeniedTip(path),
+          ),
         CoreMethodException(:final message) => message,
         _ => error.toString(),
       };
+}
+
+String _concordPathErrorMessage(
+  Object? details,
+  String fallback,
+  String Function(String path, String homeDir, String? linkPath) format,
+) {
+  if (details is! Map) {
+    return fallback;
+  }
+  final path = details['path']?.toString() ?? '';
+  final homeDir = details['homeDir']?.toString() ?? '';
+  final linkPath = details['linkPath']?.toString();
+  if (path.isEmpty && homeDir.isEmpty) {
+    return fallback;
+  }
+  return format(path, homeDir, linkPath);
 }
 
 String delayFailureText(int delay, AppLocalizations appLocalizations) {

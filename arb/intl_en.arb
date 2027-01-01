@@ -1202,5 +1202,9 @@
   "switchKernelFailed": "Failed to switch kernel: {error}",
   "switchKernelSuccess": "Switched to {target}",
   "concordCongestionControllerDesc": "concord uses its built-in Rust TCP/IP stack (supports cubic, reno, and bbr; bbr3 falls back to cubic).",
-  "concordTunNotice": "concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active."
+  "concordTunNotice": "concord uses its built-in native Rust stack, so stack selection is hidden. DNS hijack and routing options remain active.",
+  "concordPathOutsideHomeTip": "concord cannot access {path} because it is outside the app data directory ({homeDir}).",
+  "concordPathSymlinkTip": "concord refused to follow a symlink or junction at {path}.",
+  "concordPathHomeUnavailableTip": "App data directory ({homeDir}) is missing or is a symlink/junction, which concord rejects.",
+  "concordPathPermissionDeniedTip": "concord refused access to {path}. Check for symlinks, junctions, or hard links in the app data directory, or re-authorize the Helper service."
 }

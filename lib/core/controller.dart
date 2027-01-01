@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/concord/concord_android_lib.dart';
 import 'package:fl_clash/core/concord/concord_desktop_service.dart';
+import 'package:fl_clash/core/concord/concord_path_diagnostics.dart';
 import 'package:fl_clash/core/core.dart';
 import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -68,7 +69,12 @@ class CoreController {
     if (!isExists) {
       await DiskWriteCenter.instance.ensureDir(homePath);
     }
+    final stagingPath = await appPath.coreStagingRootPath;
+    if (!await Directory(stagingPath).exists()) {
+      await DiskWriteCenter.instance.ensureDir(stagingPath);
+    }
     await system.grantHomeDirAccess(homePath);
+    await appPath.cleanupStaleCoreStaging();
   }
 
   static Future<void> initGeo() async {
@@ -133,7 +139,7 @@ class CoreController {
       );
     }
     final message = await validateConfig(path);
-    if (message.isEmpty) {
+    if (message.isEmpty || isCoreFileAccessError(message)) {
       return message;
     }
     final List<Map<String, dynamic>> proxies;
@@ -180,12 +186,14 @@ class CoreController {
   }
 
   Future<String> validateConfigWithData(String data) async {
-    final path = await appPath.tempFilePath;
+    final path = await appPath.coreTempFilePath;
     final file = File(path);
-    await file.safeWriteAsString(data);
-    final res = await _interface.validateConfig(path);
-    await File(path).safeDelete();
-    return res;
+    try {
+      await file.safeWriteAsString(data);
+      return await _interface.validateConfig(path);
+    } finally {
+      await file.safeDelete();
+    }
   }
 
   bool needsFullReapplyForUpdate(UpdateParams updateParams) {

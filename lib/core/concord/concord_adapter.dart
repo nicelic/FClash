@@ -7,13 +7,21 @@ import 'package:fl_clash/core/interface.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
+import 'concord_path_diagnostics.dart';
 import 'concord_rpc_client.dart';
 import 'concord_stream_state.dart';
+
+typedef ConcordProfileConfigReader =
+    Future<Map<String, dynamic>> Function(String path);
 
 const _defaultCredit = 4;
 
 abstract class ConcordCoreAdapter extends CoreHandlerInterface {
+  @visibleForTesting
+  ConcordProfileConfigReader? profileConfigReader;
+
   final ConcordStreamState _streamState = ConcordStreamState();
   final Map<String, String> _currentPicks = {};
 
@@ -92,6 +100,42 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       );
     }
     return active;
+  }
+
+  void _requireInitialized() {
+    _requireClient();
+    if (!_initialized) {
+      throw const CoreMethodException(
+        code: 'core_not_initialized',
+        message: 'Concord core is not initialized yet',
+      );
+    }
+  }
+
+  Future<CoreMethodException> _diagnosePermissionException(
+    String path,
+    String rawMessage, {
+    String? homeDirOverride,
+  }) async {
+    final homeDir =
+        homeDirOverride ??
+        (AppPath.isInitialized ? await appPath.homeDirPath : null);
+    final diagnosis = await diagnoseConcordPathAccess(
+      path,
+      homeDirPath: homeDir,
+    );
+    final summary = diagnosis.technicalSummary(rawMessage);
+    commonPrint.log('[concord] $summary', logLevel: LogLevel.error);
+    return CoreMethodException(
+      code: diagnosis.errorCode,
+      message: summary,
+      details: <String, Object?>{
+        'path': path,
+        if (homeDir != null) 'homeDir': homeDir,
+        if (diagnosis.linkPath != null) 'linkPath': diagnosis.linkPath,
+        'rawMessage': rawMessage,
+      },
+    );
   }
 
   Future<void> _performHandshake(ConcordRpcClient rpc) async {
@@ -614,10 +658,22 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
   Future<bool> init(InitParams params) async {
     final rpc = _requireClient();
     await _performHandshake(rpc);
-    await rpc.call<Object?>('core.init', {
-      'home': params.homeDir,
-      if (system.isAndroid && params.version > 0) 'sdkInt': params.version,
-    });
+    try {
+      await rpc.call<Object?>('core.init', {
+        'home': params.homeDir,
+        if (system.isAndroid && params.version > 0) 'sdkInt': params.version,
+      });
+    } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message) ||
+          error.message.toLowerCase().contains('home directory')) {
+        throw await _diagnosePermissionException(
+          params.homeDir,
+          error.message,
+          homeDirOverride: params.homeDir,
+        );
+      }
+      rethrow;
+    }
     _initialized = true;
     try {
       await _startCoreStreams(rpc);
@@ -641,32 +697,50 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   @override
   Future<String> validateConfig(String path) async {
+    _requireInitialized();
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>('config.validate', {
-      'profile': {'path': path},
-    });
+    final Object? res;
+    try {
+      res = await rpc.call<Object?>('config.validate', {
+        'profile': {'path': path},
+      });
+    } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message)) {
+        throw await _diagnosePermissionException(path, error.message);
+      }
+      rethrow;
+    }
     final issues = res is Map ? res['issues'] : null;
     if (issues is! List || issues.isEmpty) {
       return '';
     }
-    return [
-      for (final issue in issues)
-        if (issue is Map)
-          issue['message']?.toString() ?? ''
-        else
-          issue.toString(),
-    ].where((text) => text.isNotEmpty).join('\n');
+    final message = issues
+        .map(formatConcordValidationIssue)
+        .where((text) => text.isNotEmpty)
+        .join('\n');
+    if (isConcordOpenPermissionError(message)) {
+      throw await _diagnosePermissionException(path, message);
+    }
+    return message;
   }
 
   @override
   Future<String> decryptConfig(String path, String ageSecretKey) async {
+    _requireInitialized();
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>('config.decrypt', {
-      'profile': {'path': path},
-      'key': ageSecretKey,
-      'output': {'inline': true},
-    });
-    return res is Map ? (res['text']?.toString() ?? '') : '';
+    try {
+      final res = await rpc.call<Object?>('config.decrypt', {
+        'profile': {'path': path},
+        'key': ageSecretKey,
+        'output': {'inline': true},
+      });
+      return res is Map ? (res['text']?.toString() ?? '') : '';
+    } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message)) {
+        throw await _diagnosePermissionException(path, error.message);
+      }
+      rethrow;
+    }
   }
 
   @override
@@ -709,18 +783,26 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   @override
   Future<List<Map<String, dynamic>>> convertProxies(String path) async {
+    _requireInitialized();
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>('convert.subscription', {
-      'profile': {'path': path},
-    });
-    final proxies = res is Map ? res['proxies'] : null;
-    if (proxies is! List) {
-      return const [];
+    try {
+      final res = await rpc.call<Object?>('convert.subscription', {
+        'profile': {'path': path},
+      });
+      final proxies = res is Map ? res['proxies'] : null;
+      if (proxies is! List) {
+        return const [];
+      }
+      return [
+        for (final item in proxies)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message)) {
+        throw await _diagnosePermissionException(path, error.message);
+      }
+      rethrow;
     }
-    return [
-      for (final item in proxies)
-        if (item is Map) Map<String, dynamic>.from(item),
-    ];
   }
 
   @override
@@ -761,22 +843,18 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   @override
   Future<Map<String, dynamic>> getConfig(String path) async {
-    final rpc = _requireClient();
-    final res = await rpc.call<Object?>('profile.inspect', {
-      'profile': {'path': path},
-    });
-    final config = res is Map ? res['config'] : null;
-    if (config is! Map) {
-      throw const CoreMethodException(
-        code: 'empty_result',
-        message: 'Concord returned an empty profile inspect result',
+    try {
+      final reader = profileConfigReader ?? loadProfileConfigFromFile;
+      return await reader(path);
+    } on CoreMethodException {
+      rethrow;
+    } catch (error) {
+      throw CoreMethodException(
+        code: 'config_read_error',
+        message: error.toString(),
+        details: {'path': path},
       );
     }
-    final map = Map<String, dynamic>.from(config);
-    if (map.containsKey('rules') && !map.containsKey('rule')) {
-      map['rule'] = map['rules'];
-    }
-    return map;
   }
 
   @override
@@ -803,6 +881,7 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     required String testUrl,
     required bool skipCertVerify,
   }) async {
+    _requireInitialized();
     final rpc = _requireClient();
     final host = <String, Object?>{
       if (_lastExternalController.isNotEmpty)
@@ -825,6 +904,13 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
       }
       return '';
     } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message)) {
+        final diagnosed = await _diagnosePermissionException(
+          configPath,
+          error.message,
+        );
+        return diagnosed.message;
+      }
       return error.message;
     }
   }
@@ -1203,12 +1289,20 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   @override
   Future<String> dumpRuleSet(String path) async {
+    _requireInitialized();
     final rpc = _requireClient();
-    final res = await rpc.call<Object?>('ruleSet.dump', {
-      'profile': {'path': path},
-      'output': {'inline': true},
-    });
-    return res is Map ? (res['text']?.toString() ?? '') : '';
+    try {
+      final res = await rpc.call<Object?>('ruleSet.dump', {
+        'profile': {'path': path},
+        'output': {'inline': true},
+      });
+      return res is Map ? (res['text']?.toString() ?? '') : '';
+    } on CoreMethodException catch (error) {
+      if (isConcordOpenPermissionError(error.message)) {
+        throw await _diagnosePermissionException(path, error.message);
+      }
+      rethrow;
+    }
   }
 
   @override

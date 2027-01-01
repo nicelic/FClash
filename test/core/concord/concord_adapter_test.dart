@@ -126,9 +126,35 @@ final class _Recorder with CoreEventListener {
 
 void main() {
   late Directory tempDir;
+  late File profileFile;
 
   setUpAll(() {
     tempDir = Directory.systemTemp.createTempSync('concord_adapter_test_');
+    profileFile = File('${tempDir.path}/profile.yaml')
+      ..writeAsStringSync(
+        '\uFEFFx-base: &base\n'
+        '  cipher: aes-128-gcm\n'
+        'proxies:\n'
+        '  - name: N1\n'
+        '    type: ss\n'
+        '    <<: *base\n'
+        'proxy-groups:\n'
+        '  - name: G1\n'
+        '    type: select\n'
+        '    proxies:\n'
+        '      - N1\n'
+        'rules:\n'
+        '  - MATCH,G1\n'
+        'sub-rules:\n'
+        '  sub:\n'
+        '    - MATCH,DIRECT\n'
+        'proxy-providers:\n'
+        '  pp:\n'
+        '    type: inline\n'
+        'rule-providers:\n'
+        '  rp:\n'
+        '    type: inline\n',
+      );
     AppPath.supportDirectory = () async => tempDir;
     AppPath.temporaryDirectory = () async => tempDir;
     AppPath.cacheDirectory = () async => tempDir;
@@ -204,7 +230,10 @@ void main() {
         },
         'profile.inspect' => {
           'config': {
-            'rules': ['MATCH,DIRECT'],
+            'proxies': null,
+            'proxy-groups': null,
+            'rule': null,
+            'sub-rules': null,
           },
         },
         'config.apply' => {
@@ -445,7 +474,14 @@ void main() {
       ['ss://abc'],
     );
     expect(await adapter.decodeShareLinks(['ss://abc']), hasLength(1));
-    expect((await adapter.getConfig('/tmp/c.yaml'))['rule'], ['MATCH,DIRECT']);
+    final cfg = await adapter.getConfig(profileFile.path);
+    expect(cfg['rule'], ['MATCH,G1']);
+    expect(cfg['proxies'], hasLength(1));
+    expect((cfg['proxies'] as List).first['cipher'], 'aes-128-gcm');
+    expect(cfg['proxy-groups'], hasLength(1));
+    expect(cfg['sub-rules'], isA<Map>());
+    expect(cfg['proxy-providers'], isA<Map>());
+    expect(cfg['rule-providers'], isA<Map>());
 
     expect(
       await adapter.setupConfig(
@@ -613,8 +649,14 @@ void main() {
     );
     expect(await adapter.decodeShareLinks(['ss://a']), [[]]);
     await expectLater(
-      adapter.getConfig('/tmp/c.yaml'),
-      throwsA(isA<CoreMethodException>()),
+      adapter.getConfig('${tempDir.path}/does_not_exist.yaml'),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'config_read_error',
+        ),
+      ),
     );
     expect((await adapter.getProxies()).all, isEmpty);
     expect(await adapter.getExternalProviders(), isEmpty);
@@ -1060,5 +1102,181 @@ void main() {
     final whole =
         ((lastApplyParams?['source'] as Map?)?['whole'] as Map?) ?? const {};
     expect(whole.containsKey('host'), isFalse);
+  });
+
+  test('diagnoses Concord path permission failures and guards uninitialized '
+      'RPCs', () async {
+    final outsideDir = Directory.systemTemp.createTempSync(
+      'concord_outside_test_',
+    );
+    final outsideFile = File('${outsideDir.path}/sub.yaml')
+      ..writeAsStringSync('proxies: []');
+    final missingHome = '${tempDir.path}/missing_home';
+    final channel = _FakeChannel();
+    final rpc = ConcordRpcClient(channel);
+    final adapter = _TestConcordAdapter()..attachClient(rpc);
+    addTearDown(() async {
+      adapter.detachClient();
+      await rpc.close();
+      if (outsideDir.existsSync()) {
+        outsideDir.deleteSync(recursive: true);
+      }
+    });
+
+    await expectLater(
+      adapter.validateConfig(outsideFile.path),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'core_not_initialized',
+        ),
+      ),
+    );
+
+    channel.handler = (method, params) {
+      if (method == 'core.init') {
+        throw const CoreMethodException(
+          code: 'permission_denied',
+          message: 'elevated process requires an initialized home directory',
+        );
+      }
+      return const <String, Object?>{};
+    };
+    await expectLater(
+      adapter.init(InitParams(homeDir: missingHome, version: 34)),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'concord_path_home_unavailable',
+        ),
+      ),
+    );
+    await expectLater(
+      adapter.init(InitParams(homeDir: tempDir.path, version: 34)),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'concord_path_permission_denied',
+        ),
+      ),
+    );
+
+    var validateAsRpcError = false;
+    channel.handler = (method, params) => switch (method) {
+      'config.validate' => validateAsRpcError
+          ? throw CoreMethodException(
+              code: 'open_failed',
+              message: 'open ${outsideFile.path}: permission denied',
+            )
+          : {
+              'issues': [
+                {
+                  'path': 'rules',
+                  'line': 7,
+                  'column': 3,
+                  'message': 'unknown rule',
+                },
+              ],
+            },
+      'config.decrypt' ||
+      'convert.subscription' ||
+      'ruleSet.dump' ||
+      'config.apply' => throw CoreMethodException(
+        code: 'open_failed',
+        message: 'open ${outsideFile.path}: permission denied',
+      ),
+      _ => const <String, Object?>{},
+    };
+
+    expect(
+      await adapter.init(InitParams(homeDir: tempDir.path, version: 34)),
+      isTrue,
+    );
+    expect(
+      await adapter.validateConfig(profileFile.path),
+      'rules:7:3: unknown rule',
+    );
+
+    validateAsRpcError = true;
+    for (final action in <Future<Object?> Function()>[
+      () => adapter.validateConfig(outsideFile.path),
+      () => adapter.decryptConfig(outsideFile.path, 'k'),
+      () => adapter.convertProxies(outsideFile.path),
+      () => adapter.dumpRuleSet(outsideFile.path),
+    ]) {
+      await expectLater(
+        action(),
+        throwsA(
+          isA<CoreMethodException>().having(
+            (e) => e.code,
+            'code',
+            'concord_path_outside_home',
+          ),
+        ),
+      );
+    }
+
+    validateAsRpcError = false;
+    channel.handler = (method, params) => switch (method) {
+      'config.validate' => {
+        'issues': [
+          {'message': 'open ${outsideFile.path}: permission denied'},
+        ],
+      },
+      'config.apply' => throw CoreMethodException(
+        code: 'open_failed',
+        message: 'open ${outsideFile.path}: permission denied',
+      ),
+      _ => const <String, Object?>{},
+    };
+    await expectLater(
+      adapter.validateConfig(outsideFile.path),
+      throwsA(
+        isA<CoreMethodException>().having(
+          (e) => e.code,
+          'code',
+          'concord_path_outside_home',
+        ),
+      ),
+    );
+    expect(
+      await adapter.setupConfig(
+        const SetupParams(selectedMap: {}, testUrl: ''),
+      ),
+      contains('outside home directory'),
+    );
+
+    final linkPath = '${tempDir.path}/linked_profile.yaml';
+    var linkCreated = false;
+    try {
+      Link(linkPath).createSync(profileFile.path);
+      linkCreated = true;
+    } on FileSystemException {
+      linkCreated = false;
+    }
+    if (linkCreated) {
+      addTearDown(() => Link(linkPath).deleteSync());
+      channel.handler = (method, params) => switch (method) {
+        'config.validate' => {
+          'issues': [
+            {'message': 'open $linkPath: permission denied'},
+          ],
+        },
+        _ => const <String, Object?>{},
+      };
+      await expectLater(
+        adapter.validateConfig(linkPath),
+        throwsA(
+          isA<CoreMethodException>().having(
+            (e) => e.code,
+            'code',
+            'concord_path_symlink',
+          ),
+        ),
+      );
+    }
   });
 }

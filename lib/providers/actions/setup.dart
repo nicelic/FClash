@@ -40,6 +40,7 @@ class SetupAction extends _$SetupAction {
   DateTime? _startTime;
   _SetupInputs? _appliedInputs;
   var _pendingForceApply = false;
+  String? lastApplyError;
 
   bool get _isRunning => _startTime != null && _startTime!.isBeforeNow;
 
@@ -869,6 +870,7 @@ class SetupAction extends _$SetupAction {
     FutureOr Function()? onUpdated,
   }) async {
     var profile = ref.read(currentProfileProvider) ?? recoverMissingProfile();
+    lastApplyError = null;
     // A refresh failure is surfaced by safeRun; setup keeps the old profile.
     final nextProfile = await globalState.safeRun(() {
       final active = profile;
@@ -898,22 +900,31 @@ class SetupAction extends _$SetupAction {
     SetupState? setupState;
     List<ProtocolParamOverride> protocolOverrides = const [];
     final setupWatch = Stopwatch()..start();
+    Object? buildError;
     final realProfile = await globalState.safeRun(() async {
-      final state = await ref.read(setupStateProvider(profile?.id).future);
-      setupState = state;
-      final id = state.profileId;
-      protocolOverrides = id == null
-          ? const []
-          : await database.protocolParamOverridesDao.query(id).get();
-      return getProfile(
-        setupState: state,
-        patchConfig: realPatchConfig,
-        testUrlOverride: testUrlOverride,
-        protocolParamOverrides: protocolOverrides,
-      );
+      try {
+        final state = await ref.read(setupStateProvider(profile?.id).future);
+        setupState = state;
+        final id = state.profileId;
+        protocolOverrides = id == null
+            ? const []
+            : await database.protocolParamOverridesDao.query(id).get();
+        return getProfile(
+          setupState: state,
+          patchConfig: realPatchConfig,
+          testUrlOverride: testUrlOverride,
+          protocolParamOverrides: protocolOverrides,
+        );
+      } catch (error) {
+        buildError = error;
+        rethrow;
+      }
     }, title: 'build profile');
     final buildMs = setupWatch.elapsedMilliseconds;
     final profileFailed = realProfile == null;
+    if (profileFailed && buildError != null) {
+      lastApplyError = buildError.toString();
+    }
     if (!profileFailed) {
       _notifyAppAccessFallback(
         realProfile.accessResolution,
@@ -975,6 +986,7 @@ class SetupAction extends _$SetupAction {
               .waitForCoreInit();
           if (!coreReady) {
             setupFailed = true;
+            lastApplyError = 'Core initialization failed';
             return;
           }
           final configFilePath = await appPath.configFilePath;
@@ -996,6 +1008,7 @@ class SetupAction extends _$SetupAction {
             );
           }
           if (message.isNotEmpty) {
+            lastApplyError = message;
             await globalState.safeRun(() => onUpdated?.call());
             throw MessageException(message);
           }
@@ -1008,6 +1021,7 @@ class SetupAction extends _$SetupAction {
               ),
             );
             if (patchMessage.isNotEmpty) {
+              lastApplyError = patchMessage;
               await globalState.safeRun(() => onUpdated?.call());
               throw MessageException(patchMessage);
             }
@@ -1017,6 +1031,7 @@ class SetupAction extends _$SetupAction {
               .setSnapshot(realProfile?.directOutbound);
         } catch (e, s) {
           setupFailed = true;
+          lastApplyError ??= e.toString();
           ref.read(activeDirectOutboundProvider.notifier).setSnapshot(null);
           if (preloadInvoke != null) {
             handoffFailure = (e, s);
