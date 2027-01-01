@@ -6,6 +6,14 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+Future<String> readBackupZipJson({
+  required String archivePath,
+  required String stagingDir,
+}) => RustLib.instance.api.crateApiDbReadBackupZipJson(
+  archivePath: archivePath,
+  stagingDir: stagingDir,
+);
+
 int dbSchemaVersionSync() =>
     RustLib.instance.api.crateApiDbDbSchemaVersionSync();
 
@@ -27,7 +35,19 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   void autoUpdateRemove({required String entryKey});
 
+  Future<void> clearAllTables();
+
+  Future<void> delCustomProxies({required Int64List ids});
+
+  Future<void> delProxyGroups({required Int64List ids});
+
+  Future<void> delRules({required Int64List ids});
+
+  Future<void> deleteClashProvider({required PlatformInt64 id});
+
   Future<void> deleteCustomProxy({required PlatformInt64 id});
+
+  Future<void> deleteIconSet({required PlatformInt64 id});
 
   Future<void> deleteProfile({required PlatformInt64 id});
 
@@ -43,11 +63,22 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<String> exportSnapshotJson();
 
+  void iconRecordDelete({required String url});
+
+  PlatformInt64? iconRecordGet({
+    required String url,
+    required PlatformInt64 nowMs,
+  });
+
   void iconRecordPut({
     required String url,
     required PlatformInt64 nowMs,
     required PlatformInt64 maxCapacity,
   });
+
+  String iconRecordQueryJson({required String query});
+
+  Future<void> kvClearPrefix({required String prefix});
 
   String? kvGet({required String key});
 
@@ -63,11 +94,21 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<String> listAddedRulesJson({required PlatformInt64 profileId});
 
+  Future<String> listAllProtocolParamOverridesJson();
+
+  Future<String> listAllProxyChainsJson();
+
   Future<String> listClashProvidersJson();
+
+  Future<Int64List> listCustomProfileIds();
 
   Future<String> listCustomProxiesJson();
 
+  Future<Int64List> listDisabledRuleIds({required PlatformInt64 profileId});
+
   Future<String> listIconSetsJson();
+
+  Future<Int64List> listProfileIds();
 
   Future<String> listProfilesJson();
 
@@ -83,6 +124,8 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<String> listRulesJson({PlatformInt64? profileId});
 
+  Future<Int64List> listScriptIds();
+
   Future<String> listScriptsJson();
 
   static AppDbBridge open({required String path}) =>
@@ -90,6 +133,45 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   static AppDbBridge openInMemory() =>
       RustLib.instance.api.crateApiDbAppDbBridgeOpenInMemory();
+
+  Future<String> proxyDialersTargetsNamingJson({required List<String> names});
+
+  Future<List<String>> proxyGroupNames({PlatformInt64? exceptProfileId});
+
+  Future<Int64List> proxyGroupsProfileIdsUsing({required String provider});
+
+  Future<void> renameProxyDialerTarget({
+    required String oldName,
+    required String newName,
+  });
+
+  Future<void> renameProxyGroupUse({
+    required String oldName,
+    required String newName,
+  });
+
+  Future<void> renameRuleProvider({
+    required String oldName,
+    required String newName,
+  });
+
+  Future<void> renameRuleTarget({
+    required String oldName,
+    required String newName,
+  });
+
+  Future<void> reorderClashProviders({required Int64List ids});
+
+  Future<void> reorderIconSets({required Int64List ids});
+
+  Future<void> reorderProfiles({required Int64List ids});
+
+  Future<void> reorderScripts({required Int64List ids});
+
+  Future<void> replaceAllDataJson({
+    required String snapshotJson,
+    required PlatformInt64 nowMs,
+  });
 
   int schemaVersion();
 
@@ -100,10 +182,27 @@ abstract class AppDbBridge implements RustOpaqueInterface {
     required PlatformInt64 maxEntries,
   });
 
+  Future<void> setAllCustomProxiesJson({required String rowsJson});
+
+  Future<void> setProxyChainsForProfileJson({
+    required PlatformInt64 profileId,
+    required String rowsJson,
+  });
+
   Future<void> setProxyDialer({
     required PlatformInt64 profileId,
     required PlatformInt64 proxyId,
     String? target,
+  });
+
+  Future<void> setProxyDialersForProfileJson({
+    required PlatformInt64 profileId,
+    required String rowsJson,
+  });
+
+  Future<void> setProxyGroupsForProfileJson({
+    required PlatformInt64 profileId,
+    required String rowsJson,
   });
 
   Future<void> setRuleDisabled({
@@ -112,7 +211,20 @@ abstract class AppDbBridge implements RustOpaqueInterface {
     required bool disabled,
   });
 
+  Future<void> setRulesForProfileJson({
+    PlatformInt64? profileId,
+    required String rowsJson,
+  });
+
+  Future<void> updateCustomProxyOrdersJson({required String entriesJson});
+
+  Future<void> updateProxyGroupOrdersJson({required String entriesJson});
+
+  Future<void> updateRuleOrdersJson({required String entriesJson});
+
   Future<void> upsertClashProviderJson({required String rowJson});
+
+  Future<void> upsertCustomProxiesBatchJson({required String rowsJson});
 
   Future<void> upsertCustomProxyJson({required String rowJson});
 
@@ -128,5 +240,14 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<void> upsertRuleJson({required String rowJson});
 
+  Future<void> upsertRulesBatchJson({required String rowsJson});
+
   Future<void> upsertScriptJson({required String rowJson});
+
+  Future<void> writeBackupZipFile({
+    required String archivePath,
+    required String configJson,
+    required String homeDir,
+    required List<String> entries,
+  });
 }

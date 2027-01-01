@@ -342,7 +342,9 @@ impl AppDbBridge {
     pub fn replace_all_data_json(&self, snapshot_json: String, now_ms: i64) -> Result<(), String> {
         let snap: DatabaseSnapshot =
             serde_json::from_str(&snapshot_json).map_err(|e| e.to_string())?;
-        self.db.replace_all_data(&snap, now_ms).map_err(|e| e.message)
+        self.db
+            .replace_all_data(&snap, now_ms)
+            .map_err(|e| e.message)
     }
 
     pub fn write_backup_zip_file(

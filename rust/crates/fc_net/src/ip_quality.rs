@@ -254,11 +254,7 @@ fn from_ip_api_com(ip: &str, json: &Value) -> Result<Option<Answer>, IpQualitySo
     if json.get("status").and_then(Value::as_str) != Some("success") {
         return Err(IpQualitySourceStatus::Failed);
     }
-    let picked = pick_type(
-        flag(json.get("hosting")),
-        flag(json.get("mobile")),
-        None,
-    );
+    let picked = pick_type(flag(json.get("hosting")), flag(json.get("mobile")), None);
     Ok(build_quality(
         ip,
         IpQualitySource::IpApiCom,

@@ -1109,7 +1109,10 @@ impl AppDatabase {
         })
     }
 
-    pub fn proxy_group_names(&self, except_profile_id: Option<i64>) -> Result<Vec<String>, BackendError> {
+    pub fn proxy_group_names(
+        &self,
+        except_profile_id: Option<i64>,
+    ) -> Result<Vec<String>, BackendError> {
         self.with_conn(|conn| match except_profile_id {
             Some(pid) => {
                 let mut stmt =
@@ -1131,9 +1134,7 @@ impl AppDatabase {
         self.with_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT profile_id, use FROM proxy_groups WHERE use IS NOT NULL")?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             let mut ids = BTreeSet::new();
             for row in rows {
                 let (pid, raw) = row?;
@@ -1156,11 +1157,8 @@ impl AppDatabase {
         }
         let name_set: BTreeSet<&str> = names.iter().map(String::as_str).collect();
         self.with_conn(|conn| {
-            let mut stmt =
-                conn.prepare("SELECT DISTINCT profile_id, target FROM proxy_dialers")?;
-            let rows = stmt.query_map([], |r| {
-                Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-            })?;
+            let mut stmt = conn.prepare("SELECT DISTINCT profile_id, target FROM proxy_dialers")?;
+            let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             let mut grouped: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();
             for row in rows {
                 let (pid, target) = row?;
@@ -1318,7 +1316,10 @@ impl AppDatabase {
         })
     }
 
-    pub fn update_rule_orders(&self, entries: &[(i64, Option<String>)]) -> Result<(), BackendError> {
+    pub fn update_rule_orders(
+        &self,
+        entries: &[(i64, Option<String>)],
+    ) -> Result<(), BackendError> {
         self.update_str_orders("rules", entries)
     }
 
@@ -1400,10 +1401,10 @@ impl AppDatabase {
         self.with_conn_mut(|conn| {
             let tx = conn.transaction()?;
             let updates: Vec<(i64, String)> = {
-                let mut stmt = tx.prepare("SELECT id, use FROM proxy_groups WHERE use IS NOT NULL")?;
-                let rows = stmt.query_map([], |r| {
-                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-                })?;
+                let mut stmt =
+                    tx.prepare("SELECT id, use FROM proxy_groups WHERE use IS NOT NULL")?;
+                let rows =
+                    stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
                 let mut changed = Vec::new();
                 for row in rows {
                     let (id, raw) = row?;
@@ -1484,7 +1485,12 @@ impl AppDatabase {
                        empty_options = excluded.empty_options",
                 )?;
                 for row in rows {
-                    stmt.execute(params![row.id, row.definition, row.order, row.empty_options])?;
+                    stmt.execute(params![
+                        row.id,
+                        row.definition,
+                        row.order,
+                        row.empty_options
+                    ])?;
                 }
             }
             tx.commit()?;
@@ -1502,7 +1508,12 @@ impl AppDatabase {
                      VALUES (?1, ?2, ?3, ?4)",
                 )?;
                 for row in rows {
-                    stmt.execute(params![row.id, row.definition, row.order, row.empty_options])?;
+                    stmt.execute(params![
+                        row.id,
+                        row.definition,
+                        row.order,
+                        row.empty_options
+                    ])?;
                 }
             }
             tx.commit()?;
@@ -1579,7 +1590,11 @@ impl AppDatabase {
         })
     }
 
-    pub fn replace_all_data(&self, snapshot: &DatabaseSnapshot, now_ms: i64) -> Result<(), BackendError> {
+    pub fn replace_all_data(
+        &self,
+        snapshot: &DatabaseSnapshot,
+        now_ms: i64,
+    ) -> Result<(), BackendError> {
         self.with_conn_mut(|conn| {
             let tx = conn.transaction()?;
             for table in [

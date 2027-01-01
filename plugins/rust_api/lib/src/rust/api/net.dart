@@ -79,3 +79,75 @@ List<String> mergeNodeIpsSync({
   incoming: incoming,
   maxIps: maxIps,
 );
+
+String downloadTargetJsonSync({required String rawUrl}) =>
+    RustLib.instance.api.crateApiNetDownloadTargetJsonSync(rawUrl: rawUrl);
+
+String? parseContentDispositionFilenameSync({required String disposition}) =>
+    RustLib.instance.api.crateApiNetParseContentDispositionFilenameSync(
+      disposition: disposition,
+    );
+
+bool isSelfTunInterfaceSync({required String name, required String device}) =>
+    RustLib.instance.api.crateApiNetIsSelfTunInterfaceSync(
+      name: name,
+      device: device,
+    );
+
+bool isWifiInterfaceNameSync({required String name}) =>
+    RustLib.instance.api.crateApiNetIsWifiInterfaceNameSync(name: name);
+
+bool isVirtualInterfaceSync({required String name}) =>
+    RustLib.instance.api.crateApiNetIsVirtualInterfaceSync(name: name);
+
+bool isLanInterfaceSync({required String name}) =>
+    RustLib.instance.api.crateApiNetIsLanInterfaceSync(name: name);
+
+String parseLinuxDefaultRoutesJsonSync({required String output}) => RustLib
+    .instance
+    .api
+    .crateApiNetParseLinuxDefaultRoutesJsonSync(output: output);
+
+String parseMacosDefaultRoutesJsonSync({required String output}) => RustLib
+    .instance
+    .api
+    .crateApiNetParseMacosDefaultRoutesJsonSync(output: output);
+
+// Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>
+abstract class HttpHubBridge implements RustOpaqueInterface {
+  static HttpHubBridge create({String? userAgent}) =>
+      RustLib.instance.api.crateApiNetHttpHubBridgeCreate(userAgent: userAgent);
+
+  Future<Uint8List> downloadBytes({
+    required String rawUrl,
+    required bool routed,
+    required bool insecure,
+    String? userAgent,
+  });
+
+  Future<String> fetchLatestGithubReleaseJson({required String repository});
+
+  Future<String> lookupIpQualityJson({
+    required String ip,
+    required bool routed,
+    required BigInt timeoutMs,
+    required BigInt hedgeMs,
+  });
+
+  Future<String> requestJson({required String specJson});
+
+  void setUserAgent({required String userAgent});
+
+  void updateProxyJson({String? proxyJson});
+
+  Future<Uint8List> webdavRequestBytes({
+    required String baseUri,
+    required String user,
+    required String password,
+    required bool routed,
+    required bool insecure,
+    required String method,
+    required String path,
+    Uint8List? body,
+  });
+}

@@ -11,7 +11,10 @@ pub struct DefaultRouteCandidate {
 }
 
 fn is_virtual_tun_name(name: &str) -> bool {
-    if let Some(rest) = name.strip_prefix("utun").or_else(|| name.strip_prefix("tun")) {
+    if let Some(rest) = name
+        .strip_prefix("utun")
+        .or_else(|| name.strip_prefix("tun"))
+    {
         return !rest.is_empty() && rest.bytes().all(|b| b.is_ascii_digit());
     }
     if let Some(rest) = name.strip_prefix("wintun") {
@@ -51,26 +54,18 @@ pub fn is_virtual_interface(name: &str) -> bool {
         || lower.starts_with("br-")
         || lower.starts_with("zerotier")
         || lower.starts_with("tap-")
-        || lower
-            .strip_prefix("vmnet")
-            .is_some_and(digits_only)
-        || lower
-            .strip_prefix("vboxnet")
-            .is_some_and(digits_only)
-        || lower
-            .strip_prefix("docker")
-            .is_some_and(digits_only)
-        || lower
-            .strip_prefix("virbr")
-            .is_some_and(digits_only)
-        || lower
-            .strip_prefix("tailscale")
-            .is_some_and(digits_only)
+        || lower.strip_prefix("vmnet").is_some_and(digits_only)
+        || lower.strip_prefix("vboxnet").is_some_and(digits_only)
+        || lower.strip_prefix("docker").is_some_and(digits_only)
+        || lower.strip_prefix("virbr").is_some_and(digits_only)
+        || lower.strip_prefix("tailscale").is_some_and(digits_only)
         || lower
             .strip_prefix("zt")
             .is_some_and(|r| !r.is_empty() && r.bytes().all(|b| b.is_ascii_alphanumeric()))
         || lower.strip_prefix("wg").is_some_and(digits_only)
-        || lower.strip_prefix("tap").is_some_and(|r| r.is_empty() || digits_only(r))
+        || lower
+            .strip_prefix("tap")
+            .is_some_and(|r| r.is_empty() || digits_only(r))
         || lower.strip_prefix("ppp").is_some_and(digits_only)
         || lower.strip_prefix("dummy").is_some_and(digits_only)
         || lower.strip_prefix("awdl").is_some_and(digits_only)
@@ -200,17 +195,15 @@ mod tests {
 
     #[test]
     fn parses_linux_and_macos_default_routes() {
-        let linux = parse_linux_default_routes(
-            "default via 192.168.1.1 dev wlan0 proto dhcp metric 600\n",
-        );
+        let linux =
+            parse_linux_default_routes("default via 192.168.1.1 dev wlan0 proto dhcp metric 600\n");
         assert_eq!(linux.len(), 1);
         assert_eq!(linux[0].interface_name.as_deref(), Some("wlan0"));
         assert_eq!(linux[0].metric, 600);
         assert_eq!(linux[0].next_hop.as_deref(), Some("192.168.1.1"));
 
-        let mac = parse_macos_default_routes(
-            "default 10.0.0.1 UGScg en0\ndefault 10.0.0.2 UGScIg en1\n",
-        );
+        let mac =
+            parse_macos_default_routes("default 10.0.0.1 UGScg en0\ndefault 10.0.0.2 UGScIg en1\n");
         assert_eq!(mac.len(), 2);
         assert_eq!(mac[0].metric, 0);
         assert_eq!(mac[1].metric, 1001);

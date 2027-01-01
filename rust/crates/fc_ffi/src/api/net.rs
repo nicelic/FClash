@@ -158,8 +158,8 @@ pub struct HttpHubBridge {
 impl HttpHubBridge {
     #[frb(sync)]
     pub fn create(user_agent: Option<String>) -> Result<Self, String> {
-        let hub = fc_net::http_hub::HttpClientHub::new(user_agent.as_deref())
-            .map_err(|e| e.message)?;
+        let hub =
+            fc_net::http_hub::HttpClientHub::new(user_agent.as_deref()).map_err(|e| e.message)?;
         Ok(Self {
             hub: std::sync::Arc::new(hub),
         })
@@ -259,8 +259,9 @@ impl HttpHubBridge {
         let rt = fc_net::http_hub::global_runtime().map_err(|e| e.message)?;
         let hub = std::sync::Arc::clone(&self.hub);
         rt.block_on(async move {
-            let dav = fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
-                .map_err(|e| e.to_string())?;
+            let dav =
+                fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
+                    .map_err(|e| e.to_string())?;
             match method.to_ascii_uppercase().as_str() {
                 "OPTIONS" => {
                     dav.options(&hub, &path).await.map_err(|e| e.to_string())?;

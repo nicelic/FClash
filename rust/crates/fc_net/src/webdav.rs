@@ -474,8 +474,12 @@ mod tests {
         server.await.unwrap();
 
         let logs = seen_auth.lock().unwrap();
-        assert!(logs[0].to_ascii_lowercase().contains("authorization: basic"));
-        assert!(logs[1].to_ascii_lowercase().contains("authorization: digest"));
+        assert!(logs[0]
+            .to_ascii_lowercase()
+            .contains("authorization: basic"));
+        assert!(logs[1]
+            .to_ascii_lowercase()
+            .contains("authorization: digest"));
     }
 
     #[tokio::test]

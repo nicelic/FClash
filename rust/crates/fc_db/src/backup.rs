@@ -114,7 +114,12 @@ pub fn read_backup_zip(
         Some(serde_json::Value::Number(n)) => n
             .as_i64()
             .ok_or_else(|| BackendError::new("backup_invalid", "invalid config version"))?,
-        Some(_) => return Err(BackendError::new("backup_invalid", "invalid config version")),
+        Some(_) => {
+            return Err(BackendError::new(
+                "backup_invalid",
+                "invalid config version",
+            ))
+        }
     };
     if version > i64::from(SCHEMA_VERSION) {
         return Err(BackendError::new(
@@ -303,7 +308,10 @@ mod tests {
         assert_eq!(payload.config["version"], 1);
         let snap = payload.snapshot.unwrap();
         assert_eq!(snap.profiles.len(), 1);
-        assert_eq!(snap.kv_settings.get("theme").map(String::as_str), Some(r#""dark""#));
+        assert_eq!(
+            snap.kv_settings.get("theme").map(String::as_str),
+            Some(r#""dark""#)
+        );
         assert_eq!(
             fs::read_to_string(staging.join("profiles/1.yaml")).unwrap(),
             "proxies: []\n"

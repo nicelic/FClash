@@ -53,6 +53,8 @@ abstract class SealedIpBridge implements RustOpaqueInterface {
 
   bool sameIpAs({required String ip});
 
+  bool sameSnapshot({required SealedIpBridge other});
+
   static SealedIpBridge sealJson({required String snapshotJson}) => RustLib
       .instance
       .api

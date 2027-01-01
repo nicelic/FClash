@@ -112,7 +112,10 @@ impl AppDatabase {
     pub fn kv_clear_prefix(&self, prefix: &str) -> Result<(), BackendError> {
         let pattern = format!("{prefix}%");
         self.with_conn(|conn| {
-            conn.execute("DELETE FROM kv_settings WHERE key LIKE ?1", params![pattern])?;
+            conn.execute(
+                "DELETE FROM kv_settings WHERE key LIKE ?1",
+                params![pattern],
+            )?;
             Ok(())
         })
     }
