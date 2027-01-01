@@ -326,6 +326,18 @@ impl AppDbBridge {
         serde_json::to_string(&rows).map_err(|e| e.to_string())
     }
 
+    pub fn seen_processes_replace_all_json(
+        &self,
+        items_json: String,
+        max_entries: i64,
+    ) -> Result<(), String> {
+        let items: Vec<SeenProcessRow> =
+            serde_json::from_str(&items_json).map_err(|e| e.to_string())?;
+        self.db
+            .seen_processes_replace_all(&items, max_entries)
+            .map_err(|e| e.message)
+    }
+
     pub fn export_snapshot_json(&self) -> Result<String, String> {
         let snap = self.db.export_snapshot().map_err(|e| e.message)?;
         serde_json::to_string(&snap).map_err(|e| e.to_string())

@@ -9,6 +9,7 @@ export 'src/ffi_profile.dart';
 export 'src/ffi_stats.dart';
 export 'src/ffi_utils.dart';
 export 'src/rust/api/config.dart';
+export 'src/rust/api/core_control.dart';
 export 'src/rust/api/core_proto.dart';
 export 'src/rust/api/db.dart';
 export 'src/rust/api/hotkey.dart';

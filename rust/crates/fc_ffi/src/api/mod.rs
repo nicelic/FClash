@@ -1,4 +1,5 @@
 pub mod config;
+pub mod core_control;
 pub mod core_proto;
 pub mod db;
 pub mod editor;

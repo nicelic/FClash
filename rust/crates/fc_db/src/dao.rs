@@ -944,6 +944,40 @@ impl AppDatabase {
         })
     }
 
+    pub fn seen_processes_replace_all(
+        &self,
+        items: &[SeenProcessRow],
+        max_entries: i64,
+    ) -> Result<(), BackendError> {
+        let cap = if max_entries <= 0 {
+            SEEN_PROCESSES_MAX_ENTRIES
+        } else {
+            max_entries
+        };
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM seen_processes", [])?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO seen_processes (process_key, payload_json, last_seen_ms)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(process_key) DO UPDATE SET
+                       payload_json = excluded.payload_json,
+                       last_seen_ms = excluded.last_seen_ms",
+                )?;
+                for item in items.iter().take(cap as usize) {
+                    stmt.execute(params![
+                        item.process_key,
+                        item.payload_json,
+                        item.last_seen_ms
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
     pub fn export_snapshot(&self) -> Result<DatabaseSnapshot, BackendError> {
         let profiles = self.list_profiles()?;
         let scripts = self.list_scripts()?;

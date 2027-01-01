@@ -530,14 +530,14 @@ final class _UnixSocketHttpTransport implements HttpTransport {
 
   @override
   Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
-    final client = HttpClient()
-      ..findProxy = (_) => 'DIRECT'
-        ..connectionTimeout = options.connectTimeout
-        ..connectionFactory = (uri, proxyHost, proxyPort) =>
-            Socket.startConnect(
-              InternetAddress(_socketPath, type: InternetAddressType.unix),
-              0,
-            );
+    final client = HttpClient();
+    client.findProxy = (_) => 'DIRECT';
+    client.connectionTimeout = options.connectTimeout;
+    client.connectionFactory = (uri, proxyHost, proxyPort) =>
+        Socket.startConnect(
+          InternetAddress(_socketPath, type: InternetAddressType.unix),
+          0,
+        );
     try {
       final request = await client.openUrl(options.method, options.uri);
       options.headers.forEach(request.headers.set);

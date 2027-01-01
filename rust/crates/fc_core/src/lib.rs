@@ -4,5 +4,9 @@
 )]
 
 pub mod binary_proto;
+pub mod concord_stream;
 pub mod core_manifest;
+pub mod helper_protocol;
+pub mod launch_policy;
+pub mod lifecycle_machine;
 pub mod process_models;

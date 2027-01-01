@@ -268,7 +268,7 @@ String selectLocalIpAddress(
       validatedRank: iface.validated ? 0 : 1,
       internetRank: iface.hasInternet ? 0 : 1,
       addressRank: bestAddress.rank,
-      lanNameRank: _lanInterfacePattern.hasMatch(iface.name) ? 0 : 1,
+      lanNameRank: isLanInterfaceSync(name: iface.name) ? 0 : 1,
       order: order,
     );
     if (best == null || _compareCandidates(candidate, best) < 0) {
