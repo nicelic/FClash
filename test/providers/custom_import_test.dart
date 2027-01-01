@@ -713,6 +713,20 @@ tun:
       home.deleteSync(recursive: true);
     });
 
+    Future<void> waitForImports() async {
+      await container.read(customProxiesProvider.notifier).waitForIdle();
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
+      await container
+          .read(proxyGroupsProvider(profileId).notifier)
+          .waitForIdle();
+      await container
+          .read(profileRulesProvider(profileId).notifier)
+          .waitForIdle();
+      await container
+          .read(proxyDialersProvider(profileId).notifier)
+          .waitForIdle();
+    }
+
     test('replaces the profile and adds what it brings to the app', () async {
       final action = container.read(profilesActionProvider.notifier);
       final config = await action.readCustomImport(
@@ -735,6 +749,7 @@ dns:
       );
 
       await action.importCustomProfile(profileId, config);
+      await waitForImports();
       await pumpEventQueue();
 
       final local = container
@@ -801,6 +816,7 @@ proxy-groups:
       );
 
       await action.importCustomProfile(profileId, config);
+      await waitForImports();
       await pumpEventQueue();
 
       expect(

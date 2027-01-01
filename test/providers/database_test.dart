@@ -312,6 +312,7 @@ void main() {
 
     test('updateProfile ignores an id that is not in state', () async {
       notifier.put(profile(1, label: 'Only'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.updateProfile(404, (item) => item.copyWith(label: 'Never'));
@@ -338,6 +339,7 @@ void main() {
       'updateProfile restores the previous list when the write fails',
       () async {
         notifier.put(profile(1, label: 'Before'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
         await breakTable('profiles');
 
@@ -469,6 +471,7 @@ void main() {
 
     test('put restores the previous list when the write fails', () async {
       notifier.put(script(1, 'Kept'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('scripts');
 
@@ -483,6 +486,7 @@ void main() {
 
     test('del ignores an id that is not in state', () async {
       notifier.put(script(1, 'Only'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('scripts');
 
@@ -679,12 +683,14 @@ void main() {
       );
 
       notifier.delAll([1]);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(read().map((item) => item.id), [2]);
     });
 
     test('put restores the previous list when the write fails', () async {
       notifier.put(const Rule(id: 1, content: 'one'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('rules');
 
@@ -721,6 +727,7 @@ void main() {
 
     test('delAll restores the previous list when the write fails', () async {
       notifier.put(const Rule(id: 1, content: 'one'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('rules');
 
@@ -819,6 +826,7 @@ void main() {
       await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(proxy(2));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await testDatabase.proxyGroups.put(
         const ProxyGroup(
@@ -1015,6 +1023,7 @@ void main() {
         await profiles.waitForIdle();
         await pumpEventQueue();
         notifier.put(proxy(1));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         notifier.put(

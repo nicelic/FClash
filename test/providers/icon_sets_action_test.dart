@@ -73,6 +73,7 @@ void main() {
   IconSetsAction action() => container.read(iconSetsActionProvider.notifier);
 
   Future<List<IconSet>> stored() async {
+    await container.read(iconSetsProvider.notifier).waitForIdle();
     await pumpEventQueue();
     return testDatabase.iconSetsDao.query().get();
   }
@@ -126,6 +127,7 @@ void main() {
 
     test('stays deleted', () async {
       container.read(iconSetsProvider.notifier).del(saved.id);
+      await container.read(iconSetsProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       await download();
@@ -137,6 +139,7 @@ void main() {
       container
           .read(iconSetsProvider.notifier)
           .put(saved.copyWith(name: 'Renamed'));
+      await container.read(iconSetsProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       await download();
