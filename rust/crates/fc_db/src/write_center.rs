@@ -222,16 +222,14 @@ pub fn copy_file_atomic(
     create_empty_if_missing: bool,
 ) -> Result<(), BackendError> {
     try_run_write(|| {
-        if !src.exists() {
-            if create_empty_if_missing {
+        let mut input = match File::open(src) {
+            Ok(file) => file,
+            Err(err) if err.kind() == io::ErrorKind::NotFound && create_empty_if_missing => {
                 let temp = unique_sibling_temp_path(dst, "copy.tmp");
                 return write_atomic_inner(dst, &temp, &[]);
             }
-            return Err(io_err(
-                src,
-                io::Error::new(io::ErrorKind::NotFound, "source file not found"),
-            ));
-        }
+            Err(err) => return Err(io_err(src, err)),
+        };
         if let (Ok(canon_src), Ok(canon_dst)) = (fs::canonicalize(src), fs::canonicalize(dst)) {
             if canon_src == canon_dst {
                 return Ok(());
@@ -241,12 +239,12 @@ pub fn copy_file_atomic(
         let temp = unique_sibling_temp_path(dst, "copy.tmp");
         let mut created_temp = false;
         let copy_res = (|| -> io::Result<()> {
-            let mut input = File::open(src)?;
             let mut output = File::create(&temp)?;
             created_temp = true;
             io::copy(&mut input, &mut output)?;
             output.sync_all()?;
             drop(output);
+            drop(input);
             rename_retrying(&temp, dst)
         })();
         if let Err(err) = copy_res {

@@ -26,16 +26,16 @@ class Picker {
 
   Future<Uri?> saveFileWithPath(String fileName, String localPath) async {
     final localFile = File(localPath);
-    if (!await localFile.exists()) {
-      await localFile.create(recursive: true);
-    }
-    final bytes = await localFile.readAsBytes();
+    final exists = await localFile.exists();
+    final bytes = exists ? await localFile.readAsBytes() : Uint8List(0);
     final uri = await FilePicker.saveFile(
       fileName: fileName,
       initialDirectory: await appPath.downloadDirPath,
       bytes: bytes,
     );
-    await localFile.safeDelete();
+    if (exists) {
+      await localFile.safeDelete();
+    }
     return uri;
   }
 

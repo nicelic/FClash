@@ -173,15 +173,23 @@ pub fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> io::Result
                     .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
             }
             let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_written);
-            let mut out = File::create(&out_path)
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-            let mut limited = entry.take(remaining.saturating_add(1));
-            let written = io::copy(&mut limited, &mut out).map_err(|err| {
-                let _ = fs::remove_file(&out_path);
-                BackendError::new("backup_io_error", err.to_string())
-            })?;
-            out.sync_all()
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            let copy_res = (|| -> Result<u64, BackendError> {
+                let mut out = File::create(&out_path)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                let mut limited = entry.take(remaining.saturating_add(1));
+                let written = io::copy(&mut limited, &mut out)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                out.sync_all()
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                Ok(written)
+            })();
+            let written = match copy_res {
+                Ok(n) => n,
+                Err(err) => {
+                    let _ = fs::remove_file(&out_path);
+                    return Err(err);
+                }
+            };
             if written > remaining {
                 let _ = fs::remove_file(&out_path);
                 return Err(BackendError::new(

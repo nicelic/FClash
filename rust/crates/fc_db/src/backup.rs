@@ -140,6 +140,9 @@ pub fn read_backup_zip(
             ))
         }
     };
+    if version < 0 {
+        return Err(BackendError::new("backup_invalid", "invalid config version"));
+    }
     if version > i64::from(SCHEMA_VERSION) {
         return Err(BackendError::new(
             "backup_newer_version",
@@ -170,6 +173,12 @@ pub fn read_backup_zip(
     }
     let schema_ver = read_sqlite_user_version(&header)
         .ok_or_else(|| BackendError::new("backup_invalid", "invalid sqlite header"))?;
+    if schema_ver < 0 {
+        return Err(BackendError::new(
+            "backup_invalid",
+            "invalid sqlite schema version",
+        ));
+    }
     if schema_ver > SCHEMA_VERSION {
         return Err(BackendError::new(
             "backup_newer_version",
@@ -239,7 +248,7 @@ fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> Result<(), Bac
             let mut entry = archive
                 .by_index(i)
                 .map_err(|_| BackendError::new("backup_invalid", "corrupt zip entry"))?;
-            if entry.is_dir() {
+            if !entry.is_file() {
                 continue;
             }
             let Some(dest) = resolve_entry_path(staging_dir, entry.name()) else {
@@ -250,15 +259,23 @@ fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> Result<(), Bac
                     .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
             }
             let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_bytes);
-            let mut limited = (&mut entry).take(remaining.saturating_add(1));
-            let mut out = File::create(&dest)
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-            let copied = io::copy(&mut limited, &mut out).map_err(|err| {
-                let _ = fs::remove_file(&dest);
-                BackendError::new("backup_io_error", err.to_string())
-            })?;
-            out.sync_all()
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            let copy_res = (|| -> Result<u64, BackendError> {
+                let mut limited = (&mut entry).take(remaining.saturating_add(1));
+                let mut out = File::create(&dest)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                let copied = io::copy(&mut limited, &mut out)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                out.sync_all()
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+                Ok(copied)
+            })();
+            let copied = match copy_res {
+                Ok(n) => n,
+                Err(err) => {
+                    let _ = fs::remove_file(&dest);
+                    return Err(err);
+                }
+            };
             total_bytes = total_bytes.saturating_add(copied);
             if total_bytes > MAX_BACKUP_TOTAL_BYTES {
                 let _ = fs::remove_file(&dest);

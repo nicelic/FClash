@@ -46,8 +46,8 @@ class Request {
     }
     final rust = _ensureRustTransport();
     if (_lastUserAgent != ua) {
-      _lastUserAgent = ua;
       rust.setUserAgent(ua);
+      _lastUserAgent = ua;
     }
     if (read == null || uri.host == localhost) {
       return (routed: false, insecure: false, ua: ua);
@@ -59,8 +59,8 @@ class Request {
     );
     if (!isStart || suspend) {
       if (_lastProxySignature != '') {
-        _lastProxySignature = '';
         rust.updateProxy(null);
+        _lastProxySignature = '';
       }
       return (routed: false, insecure: !checkCertificate, ua: ua);
     }
@@ -76,12 +76,12 @@ class Request {
     final password = username != null ? auth.password : null;
     final signature = '$mixedPort|${username ?? ''}|${password ?? ''}';
     if (_lastProxySignature != signature) {
-      _lastProxySignature = signature;
       rust.updateProxy({
         'url': 'http://localhost:$mixedPort',
         'username': ?username,
         'password': ?password,
       });
+      _lastProxySignature = signature;
     }
     return (routed: true, insecure: !checkCertificate, ua: ua);
   }

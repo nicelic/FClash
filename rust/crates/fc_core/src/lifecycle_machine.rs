@@ -124,7 +124,10 @@ impl LifecycleArbitrator {
     }
 
     pub fn complete(&mut self, revision: u64, succeeded: bool) -> LifecycleDisposition {
-        if revision < self.latest_revision {
+        if self.phase == DesktopCorePhase::Closed {
+            return LifecycleDisposition::Closed;
+        }
+        if revision < self.latest_revision || self.active_revision != Some(revision) {
             return LifecycleDisposition::Superseded;
         }
         let target = self.active_target.take();
@@ -166,6 +169,8 @@ mod tests {
         assert_eq!(arb.snapshot().phase, DesktopCorePhase::Stopping);
 
         assert_eq!(arb.complete(2, true), LifecycleDisposition::Applied);
+        assert_eq!(arb.snapshot().phase, DesktopCorePhase::Stopped);
+        assert_eq!(arb.complete(2, false), LifecycleDisposition::Superseded);
         assert_eq!(arb.snapshot().phase, DesktopCorePhase::Stopped);
     }
 

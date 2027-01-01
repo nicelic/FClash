@@ -6,6 +6,13 @@ import 'package:rust_api/rust_api.dart';
 
 /// Strict FIFO queue that isolates each job in the caller's Zone so FakeAsync
 /// tests never hang on a chain anchored in a different Zone.
+class _SerialToken {
+  _SerialToken(this.queue);
+
+  final SerialQueue queue;
+  bool active = true;
+}
+
 class SerialQueue {
   SerialQueue({this.reentrant = false});
 
@@ -15,13 +22,19 @@ class SerialQueue {
   bool _running = false;
 
   Future<T> run<T>(Future<T> Function() action) {
-    if (reentrant && identical(Zone.current[_zoneKey], this)) {
-      return action();
+    if (reentrant) {
+      final token = Zone.current[_zoneKey];
+      if (token is _SerialToken &&
+          identical(token.queue, this) &&
+          token.active) {
+        return action();
+      }
     }
     final callerZone = Zone.current;
     final completer = Completer<T>();
 
     void start() {
+      final token = reentrant ? _SerialToken(this) : null;
       callerZone.run(() {
         runZoned(() async {
           try {
@@ -29,9 +42,10 @@ class SerialQueue {
           } catch (error, stackTrace) {
             completer.completeError(error, stackTrace);
           } finally {
+            token?.active = false;
             _advance();
           }
-        }, zoneValues: reentrant ? {_zoneKey: this} : null);
+        }, zoneValues: token != null ? {_zoneKey: token} : null);
       });
     }
 

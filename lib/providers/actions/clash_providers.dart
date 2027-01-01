@@ -62,9 +62,10 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     ClashProvider provider, {
     bool download = false,
   }) async {
+    final providerPath = await provider.path;
     // Made here, or a Core running as root would create it as its own.
-    await DiskWriteCenter.instance.ensureDir(
-      File(await provider.path).parent.path,
+    await _cacheQueue.run(
+      () => DiskWriteCenter.instance.ensureDir(File(providerPath).parent.path),
     );
     final info = await _core.compileRuleSet(
       provider.fileName,
@@ -72,7 +73,8 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     );
     final next = provider.withInfo(info);
     if (!next.isCompiled) {
-      await File(await next.compiledPath).safeDelete();
+      final compiledPath = await next.compiledPath;
+      await _cacheQueue.run(() => File(compiledPath).safeDelete());
     }
     return next;
   }
@@ -156,8 +158,9 @@ class ClashProvidersAction extends _$ClashProvidersAction {
   }
 
   void delProvider(ClashProvider provider) {
-    ref.read(clashProvidersProvider.notifier).del(provider.id);
-    unawaited(_clearCache(provider));
+    ref
+        .read(clashProvidersProvider.notifier)
+        .del(provider.id, afterDelete: () => _clearCache(provider));
   }
 
   Future<List<Profile>> profilesUsing(ClashProvider provider) {

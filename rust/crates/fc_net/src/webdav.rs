@@ -70,11 +70,57 @@ fn random_cnonce() -> String {
     out
 }
 
+fn find_digest_params(header: &str) -> Option<&str> {
+    let bytes = header.as_bytes();
+    let mut i = 0;
+    let mut in_quotes = false;
+    let mut at_scheme_start = true;
+    while i < bytes.len() {
+        let b = bytes[i];
+        if in_quotes {
+            if b == b'\\' && i + 1 < bytes.len() {
+                i += 2;
+                continue;
+            }
+            if b == b'"' {
+                in_quotes = false;
+            }
+            i += 1;
+            continue;
+        }
+        if b == b'"' {
+            in_quotes = true;
+            at_scheme_start = false;
+            i += 1;
+            continue;
+        }
+        if b == b',' {
+            at_scheme_start = true;
+            i += 1;
+            continue;
+        }
+        if b.is_ascii_whitespace() {
+            i += 1;
+            continue;
+        }
+        if at_scheme_start
+            && i + 6 <= bytes.len()
+            && bytes[i..i + 6].eq_ignore_ascii_case(b"digest")
+        {
+            let next_ok = i + 6 == bytes.len() || bytes[i + 6].is_ascii_whitespace();
+            if next_ok {
+                return Some(&header[i + 6..]);
+            }
+        }
+        at_scheme_start = false;
+        i += 1;
+    }
+    None
+}
+
 impl DigestChallenge {
     fn parse(header: &str) -> Option<Self> {
-        let lower = header.to_ascii_lowercase();
-        let start = lower.find("digest")?;
-        let rest = &header[start + 6..];
+        let rest = find_digest_params(header)?;
         let mut realm = String::new();
         let mut nonce: Option<String> = None;
         let mut qop_raw: Option<String> = None;
@@ -375,7 +421,11 @@ impl WebDavClient {
                     body: bytes.to_vec(),
                 });
             }
-            if code == 401 && !retried_auth && self.adopt_challenge(resp.headers()).await {
+            if code == 401
+                && !retried_auth
+                && same_origin(&uri, &origin)
+                && self.adopt_challenge(resp.headers()).await
+            {
                 retried_auth = true;
                 continue;
             }
@@ -474,6 +524,10 @@ mod tests {
         assert!(header.contains(r#"username="alice""#));
         assert!(header.contains("qop=auth"));
         assert!(header.contains("nc=00000001"));
+        assert!(DigestChallenge::parse(r#"Basic realm="Digest Auth, nonce=fake""#).is_none());
+        assert!(
+            DigestChallenge::parse(r#"Basic realm="a", Digest realm="dav", nonce="n2""#).is_some()
+        );
     }
 
     #[tokio::test]

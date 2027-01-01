@@ -82,6 +82,10 @@ class _Writes {
     return idle;
   }
 
+  void markMissed() {
+    _missed = true;
+  }
+
   Future<void> track(Future<void> Function() write) async {
     if (_pending == 0) {
       _idle = Completer<void>();
@@ -155,8 +159,12 @@ mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
         try {
           await action();
         } catch (e, s) {
-          if (ref.mounted && identical(value, next)) {
-            value = previous;
+          if (ref.mounted) {
+            if (identical(value, next)) {
+              value = previous;
+            } else {
+              _writes.markMissed();
+            }
           }
           Error.throwWithStackTrace(e, s);
         }
@@ -227,7 +235,10 @@ class Profiles extends _$Profiles {
   Future<void> _serial(Future<void> Function() write) => _queue.run(write);
 
   @visibleForTesting
-  Future<void> waitForIdle() => _queue.waitForIdle();
+  Future<void> waitForIdle() async {
+    await _writes.waitForIdle();
+    await _queue.waitForIdle();
+  }
 
   Future<void> _putLatest(Iterable<int> ids) async {
     for (final id in ids) {
@@ -495,13 +506,35 @@ class ClashProviders extends _$ClashProviders
     return persist;
   }
 
-  void del(int id) {
+  void del(int id, {Future<void> Function()? afterDelete}) {
+    unawaited(
+      delAsync(
+        id,
+        afterDelete: afterDelete,
+      ).catchError(_reportOptimisticFailure),
+    );
+  }
+
+  Future<void> delAsync(int id, {Future<void> Function()? afterDelete}) {
     final next = List<ClashProvider>.from(value);
     final index = next.indexWhere((item) => item.id == id);
-    if (index == -1) return;
+    if (index == -1) return Future.value();
     next.removeAt(index);
-    optimistic(next, () => database.clashProviders.removeById(id));
+    final persist = optimisticAsync(next, () async {
+      await database.clashProviders.removeById(id);
+      if (afterDelete != null) {
+        try {
+          await afterDelete();
+        } catch (error) {
+          commonPrint.log(
+            'clear deleted rule set cache failed: ${compactError(error)}',
+            logLevel: LogLevel.warning,
+          );
+        }
+      }
+    });
     requestAutoUpdateReschedule(markResourcesDirty: true);
+    return persist;
   }
 
   void order(int oldIndex, int newIndex) {

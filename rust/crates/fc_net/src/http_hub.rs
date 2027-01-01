@@ -4,7 +4,7 @@ use fc_types::BackendError;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, LOCATION, USER_AGENT};
 use reqwest::{redirect::Policy, Client, Method, Proxy, Url};
 use serde::{Deserialize, Serialize};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 use std::error::Error as _;
 use std::str::FromStr;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -132,14 +132,41 @@ struct ClientSet {
     routed_insecure_no_redirect: ArcSwap<Client>,
 }
 
+const MAX_EARLY_CANCELLED: usize = 1024;
+
 #[derive(Default)]
 struct CancelRegistry {
     in_flight: HashMap<u64, oneshot::Sender<()>>,
     early_cancelled: HashSet<u64>,
+    early_order: VecDeque<u64>,
+}
+
+impl CancelRegistry {
+    fn remove_early(&mut self, request_id: u64) -> bool {
+        if self.early_cancelled.remove(&request_id) {
+            self.early_order.retain(|&id| id != request_id);
+            return true;
+        }
+        false
+    }
+
+    fn insert_early(&mut self, request_id: u64) {
+        if self.early_cancelled.insert(request_id) {
+            self.early_order.push_back(request_id);
+            while self.early_cancelled.len() > MAX_EARLY_CANCELLED {
+                if let Some(evicted) = self.early_order.pop_front() {
+                    self.early_cancelled.remove(&evicted);
+                } else {
+                    break;
+                }
+            }
+        }
+    }
 }
 
 pub struct HttpClientHub {
     clients: ClientSet,
+    config_lock: Mutex<()>,
     proxy: Mutex<Option<ProxyConfig>>,
     user_agent: ArcSwap<String>,
     next_request_id: AtomicU64,
@@ -155,7 +182,7 @@ impl Drop for CancelGuard<'_> {
     fn drop(&mut self) {
         if let Ok(mut reg) = self.hub.cancels.lock() {
             reg.in_flight.remove(&self.id);
-            reg.early_cancelled.remove(&self.id);
+            reg.remove_early(self.id);
         }
     }
 }
@@ -226,6 +253,7 @@ impl HttpClientHub {
         };
         Ok(Self {
             clients,
+            config_lock: Mutex::new(()),
             proxy: Mutex::new(None),
             user_agent: ArcSwap::from_pointee(ua),
             next_request_id: AtomicU64::new(1),
@@ -243,10 +271,7 @@ impl HttpClientHub {
                 let _ = tx.send(());
                 return true;
             }
-            if reg.early_cancelled.len() >= 1024 {
-                reg.early_cancelled.clear();
-            }
-            reg.early_cancelled.insert(request_id);
+            reg.insert_early(request_id);
         }
         false
     }
@@ -254,7 +279,7 @@ impl HttpClientHub {
     pub fn register_cancel(&self, request_id: u64) -> (CancelGuard<'_>, oneshot::Receiver<()>) {
         let (tx, rx) = oneshot::channel();
         if let Ok(mut reg) = self.cancels.lock() {
-            if reg.early_cancelled.remove(&request_id) {
+            if reg.remove_early(request_id) {
                 let _ = tx.send(());
             } else {
                 reg.in_flight.insert(request_id, tx);
@@ -270,6 +295,10 @@ impl HttpClientHub {
     }
 
     pub fn update_proxy(&self, proxy: Option<ProxyConfig>) -> Result<(), BackendError> {
+        let _cfg_guard = match self.config_lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
         if let Ok(guard) = self.proxy.lock() {
             if *guard == proxy {
                 return Ok(());
@@ -293,6 +322,10 @@ impl HttpClientHub {
     }
 
     pub fn set_user_agent(&self, user_agent: &str) -> Result<(), BackendError> {
+        let _cfg_guard = match self.config_lock.lock() {
+            Ok(guard) => guard,
+            Err(poisoned) => poisoned.into_inner(),
+        };
         let ua = if user_agent.trim().is_empty() {
             DEFAULT_BROWSER_UA
         } else {
