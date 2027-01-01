@@ -27,3 +27,6 @@ String writeYamlWithMd5JsonSync({
   jsonPayload: jsonPayload,
   sanitize: sanitize,
 );
+
+String clashSchemaJsonSync() =>
+    RustLib.instance.api.crateApiYamlClashSchemaJsonSync();

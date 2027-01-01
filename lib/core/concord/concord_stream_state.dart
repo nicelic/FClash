@@ -15,8 +15,7 @@ final class ConcordStreamState {
   Map<String, dynamic> _snapshot() =>
       json.decode(_bridge.snapshotJson()) as Map<String, dynamic>;
 
-  Traffic get currentTraffic =>
-      _trafficFromJson(_snapshot()['currentTraffic']);
+  Traffic get currentTraffic => _trafficFromJson(_snapshot()['currentTraffic']);
 
   Traffic get totalTraffic => _trafficFromJson(_snapshot()['totalTraffic']);
 

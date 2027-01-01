@@ -63,7 +63,10 @@ mod tests {
                 .len(),
             5
         );
-        assert_eq!(root["ruleOptions"].as_array().expect("ruleOptions").len(), 2);
+        assert_eq!(
+            root["ruleOptions"].as_array().expect("ruleOptions").len(),
+            2
+        );
 
         let schemas = root["schemas"].as_object().expect("schemas object");
         let expected_keys = [

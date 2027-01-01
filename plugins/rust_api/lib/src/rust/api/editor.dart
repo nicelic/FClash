@@ -6,7 +6,7 @@
 import '../frb_generated.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `fmt`, `fmt`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `fmt`, `fmt`, `fmt`
 
 Future<List<RustFoldRange>> foldsComputeAll({
   required RopeBridge rope,
@@ -39,6 +39,15 @@ List<GuideBlock> guidesComputeViewport({
 Future<List<String>> wordsExtract({required RopeBridge rope}) =>
     RustLib.instance.api.crateApiEditorWordsExtract(rope: rope);
 
+Uint8List clipboardEncodeSetDataSync({required String text}) =>
+    RustLib.instance.api.crateApiEditorClipboardEncodeSetDataSync(text: text);
+
+ClipboardDecodeResult clipboardDecodeTextReplySync({
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiEditorClipboardDecodeTextReplySync(
+  bytes: bytes,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RopeBridge>>
 abstract class RopeBridge implements RustOpaqueInterface {
   List<String> cachedLinesRange({
@@ -68,6 +77,27 @@ abstract class RopeBridge implements RustOpaqueInterface {
   void remove({required BigInt start, required BigInt end});
 
   String slice({required BigInt start, required BigInt end});
+}
+
+class ClipboardDecodeResult {
+  final String? text;
+  final String? errorKind;
+  final String? errorPayload;
+
+  const ClipboardDecodeResult({this.text, this.errorKind, this.errorPayload});
+
+  @override
+  int get hashCode =>
+      text.hashCode ^ errorKind.hashCode ^ errorPayload.hashCode;
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClipboardDecodeResult &&
+          runtimeType == other.runtimeType &&
+          text == other.text &&
+          errorKind == other.errorKind &&
+          errorPayload == other.errorPayload;
 }
 
 class GuideBlock {

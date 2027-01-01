@@ -602,7 +602,11 @@ impl ConcordStreamEngine {
         let added: Vec<Value> = self
             .pending_added_ids
             .drain()
-            .filter_map(|id| self.connections.get(&id).map(ConcordConnectionRecord::snapshot_raw))
+            .filter_map(|id| {
+                self.connections
+                    .get(&id)
+                    .map(ConcordConnectionRecord::snapshot_raw)
+            })
             .collect();
         let updated: Vec<ConnectionCounters> =
             self.pending_updates.drain().map(|(_, v)| v).collect();
@@ -677,13 +681,8 @@ mod tests {
         assert_eq!(rstats.traffic[0].direct_down, 20);
         assert!(rstats.endpoints.is_empty());
 
-        let closed = engine.apply_connection_batch(
-            &[json!({ "closed": [1] })],
-            false,
-            7000,
-            false,
-            true,
-        );
+        let closed =
+            engine.apply_connection_batch(&[json!({ "closed": [1] })], false, 7000, false, true);
         assert_eq!(closed.total_connections, 0);
     }
 }

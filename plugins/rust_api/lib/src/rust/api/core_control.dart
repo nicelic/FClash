@@ -84,6 +84,9 @@ abstract class ConcordStreamBridge implements RustOpaqueInterface {
   String applyConnectionBatchJson({
     required String itemsJson,
     required bool resync,
+    required PlatformInt64 nowMillis,
+    required bool windowsCi,
+    required bool isAndroid,
   });
 
   void applyTrafficBatchJson({required String itemsJson});
@@ -92,7 +95,10 @@ abstract class ConcordStreamBridge implements RustOpaqueInterface {
     required BigInt requestEpoch,
     required bool full,
     required bool release,
+    required PlatformInt64 nowUs,
   });
+
+  String connectionsJson();
 
   static ConcordStreamBridge create() =>
       RustLib.instance.api.crateApiCoreControlConcordStreamBridgeCreate();
@@ -100,6 +106,8 @@ abstract class ConcordStreamBridge implements RustOpaqueInterface {
   void resetAll();
 
   void resetTraffic();
+
+  String snapshotJson();
 }
 
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>

@@ -230,6 +230,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   BigInt dco_decode_box_autoadd_usize(dynamic raw);
 
   @protected
+  ClipboardDecodeResult dco_decode_clipboard_decode_result(dynamic raw);
+
+  @protected
   GuideBlock dco_decode_guide_block(dynamic raw);
 
   @protected
@@ -494,6 +497,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   BigInt sse_decode_box_autoadd_usize(SseDeserializer deserializer);
+
+  @protected
+  ClipboardDecodeResult sse_decode_clipboard_decode_result(
+    SseDeserializer deserializer,
+  );
 
   @protected
   GuideBlock sse_decode_guide_block(SseDeserializer deserializer);
@@ -797,6 +805,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_box_autoadd_usize(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_clipboard_decode_result(
+    ClipboardDecodeResult self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_guide_block(GuideBlock self, SseSerializer serializer);
