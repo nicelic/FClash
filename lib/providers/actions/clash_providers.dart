@@ -231,7 +231,8 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     final profile = ref.read(currentProfileProvider);
     if (profile == null ||
         profile.type != ProfileType.custom ||
-        !await isReferenced(profile.id)) {
+        !await isReferenced(profile.id) ||
+        !ref.mounted) {
       return;
     }
     ref

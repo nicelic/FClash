@@ -761,6 +761,11 @@ pub fn read_custom_profile_import(
                     if let Some(mapped_rs) = rule_prov_names.get(&parsed.payload) {
                         parsed.payload = mapped_rs.clone();
                     }
+                } else if matches!(
+                    parsed.upper_action.as_str(),
+                    "AND" | "OR" | "NOT" | "SUB-RULE"
+                ) {
+                    parsed.payload = rename_nested_rule_sets(&parsed.payload, &rule_prov_names);
                 }
                 let next_target = names
                     .get(&parsed.target)
@@ -825,6 +830,76 @@ pub fn read_custom_profile_import(
     })
 }
 
+fn rename_nested_rule_sets(content: &str, names: &HashMap<String, String>) -> String {
+    if names.is_empty() {
+        return content.to_string();
+    }
+    let mut out = String::with_capacity(content.len());
+    let mut pos = 0;
+    while pos < content.len() {
+        let Some(open_rel) = content[pos..].find('(') else {
+            out.push_str(&content[pos..]);
+            break;
+        };
+        let open = pos + open_rel;
+        let after_open = open + 1;
+        let ws1_len = content[after_open..]
+            .bytes()
+            .take_while(|b| b.is_ascii_whitespace())
+            .count();
+        let kw_start = after_open + ws1_len;
+        let Some(kw_slice) = content.get(kw_start..kw_start + 8) else {
+            out.push_str(&content[pos..=open]);
+            pos = after_open;
+            continue;
+        };
+        if !kw_slice.eq_ignore_ascii_case("RULE-SET") {
+            out.push_str(&content[pos..=open]);
+            pos = after_open;
+            continue;
+        }
+        let after_kw = kw_start + 8;
+        let ws2_len = content[after_kw..]
+            .bytes()
+            .take_while(|b| b.is_ascii_whitespace())
+            .count();
+        let comma = after_kw + ws2_len;
+        if content.as_bytes().get(comma) != Some(&b',') {
+            out.push_str(&content[pos..=open]);
+            pos = after_open;
+            continue;
+        }
+        let after_comma = comma + 1;
+        let ws3_len = content[after_comma..]
+            .bytes()
+            .take_while(|b| b.is_ascii_whitespace())
+            .count();
+        let name_start = after_comma + ws3_len;
+        let Some(end_rel) = content[name_start..].find([',', '(', ')']) else {
+            out.push_str(&content[pos..]);
+            break;
+        };
+        let delim_pos = name_start + end_rel;
+        if content.as_bytes()[delim_pos] == b'(' {
+            out.push_str(&content[pos..=open]);
+            pos = after_open;
+            continue;
+        }
+        let trimmed = content[name_start..delim_pos].trim_end();
+        if trimmed.is_empty() {
+            out.push_str(&content[pos..delim_pos]);
+            pos = delim_pos;
+            continue;
+        }
+        let trimmed_end = name_start + trimmed.len();
+        out.push_str(&content[pos..name_start]);
+        out.push_str(names.get(trimmed).map_or(trimmed, String::as_str));
+        out.push_str(&content[trimmed_end..delim_pos]);
+        pos = delim_pos;
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -869,5 +944,24 @@ rules:
         let yaml = br#"rules: ["BOGUS,foo,DIRECT"]"#;
         let err = read_custom_profile_import(yaml, &CustomImportAppState::default()).unwrap_err();
         assert_eq!(err.issue, CustomImportIssue::RuleType);
+    }
+
+    #[test]
+    fn renames_nested_rule_sets_in_compound_rules() {
+        let names = HashMap::from([
+            ("ads".to_string(), "ads(1)".to_string()),
+            ("广告".to_string(), "广告(1)".to_string()),
+        ]);
+        assert_eq!(
+            rename_nested_rule_sets("((RULE-SET,ads),(NETWORK,UDP))", &names),
+            "((RULE-SET,ads(1)),(NETWORK,UDP))"
+        );
+        assert_eq!(
+            rename_nested_rule_sets(
+                "(( rule-set , 广告 , no-resolve ),(NOT,((RULE-SET,other))))",
+                &names
+            ),
+            "(( rule-set , 广告(1) , no-resolve ),(NOT,((RULE-SET,other))))"
+        );
     }
 }

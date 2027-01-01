@@ -470,7 +470,9 @@ void main() {
     await ruleSetIn(profileId, 'Remote', id: 30);
 
     await action().putProvider(remote);
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(compiles.single, (name: remote.fileName, url: remote.url));
     expect(setup.forced, [true]);
@@ -482,7 +484,9 @@ void main() {
       saved.copyWith(label: 'Renamed'),
       previous: saved,
     );
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.length < 2; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(compiles, hasLength(1));
     expect(setup.forced, [true, false]);
@@ -515,7 +519,14 @@ void main() {
 
     test('stays deleted, its cache too', () async {
       action().delProvider(saved);
-      await pumpEventQueue();
+      for (
+        var i = 0;
+        i < 40 &&
+            (await testDatabase.clashProvidersDao.query().get()).isNotEmpty;
+        i++
+      ) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
 
       await download();
 
@@ -611,7 +622,9 @@ void main() {
       format: RuleProviderFormat.text,
     );
     expect(await action().syncRemote(remote), isFalse);
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(setup.forced, [true]);
     expect((await stored(remote.id)).behavior, RuleProviderBehavior.classical);
