@@ -741,8 +741,10 @@ void main() {
     test('setAll keeps the dialers of the proxies it keeps', () async {
       await testDatabase.profilesDao.putAll([profile(profileId)]);
       notifier.put(proxy(1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(proxy(2));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await testDatabase.proxyDialersDao.set(profileId, 1, 'Relay');
       await testDatabase.proxyDialersDao.set(profileId, 2, 'Relay');
@@ -752,6 +754,7 @@ void main() {
         3,
         1,
       ], reason: 'optimistic');
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.customProxiesDao.query().get();
@@ -1073,6 +1076,7 @@ void main() {
     test('put disables the rule and del enables it again', () async {
       notifier.put(7);
       expect(read(), [7]);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(
@@ -1081,6 +1085,7 @@ void main() {
       );
 
       notifier.del(7);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(read(), isEmpty);
       expect(
