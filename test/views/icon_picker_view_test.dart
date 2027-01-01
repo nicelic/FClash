@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
@@ -249,7 +251,9 @@ void main() {
   testWidgets('suggested leads with the matches and then the recent icons', (
     tester,
   ) async {
-    await testDatabase.iconRecordsDao.put('https://example.com/Proxy.png');
+    await tester.runAsync(
+      () => testDatabase.iconRecordsDao.put('https://example.com/Proxy.png'),
+    );
     await _pumpPicker(
       tester,
       iconSets: [_regions, _services],
@@ -296,7 +300,9 @@ void main() {
   testWidgets('a recent icon can be forgotten with a long press', (
     tester,
   ) async {
-    await testDatabase.iconRecordsDao.put('https://example.com/Proxy.png');
+    await tester.runAsync(
+      () => testDatabase.iconRecordsDao.put('https://example.com/Proxy.png'),
+    );
     await _pumpPicker(tester);
 
     expect(find.text('Suggested'), findsOne);
@@ -304,6 +310,19 @@ void main() {
     await tester.longPress(find.text('Proxy'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Confirm'));
+    await tester.pumpAndSettle();
+
+    final idle = testDatabase.runSerial(() async {});
+    var done = false;
+    unawaited(idle.whenComplete(() => done = true));
+    for (var i = 0; i < 100 && !done; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(done, isTrue);
+    await idle;
     await tester.pumpAndSettle();
 
     expect(find.text('Proxy'), findsNothing);
