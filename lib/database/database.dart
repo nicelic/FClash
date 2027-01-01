@@ -1,457 +1,321 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
-import 'package:drift/drift.dart';
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter/foundation.dart' show visibleForTesting;
+import 'package:rust_api/rust_api.dart';
 
-part 'clash_providers.dart';
 part 'converter.dart';
-part 'custom_proxies.dart';
-part 'dialers.dart';
-part 'generated/database.g.dart';
-part 'groups.dart';
-part 'icons.dart';
-part 'profiles.dart';
-part 'protocol_param_overrides.dart';
-part 'proxy_chains.dart';
-part 'rules.dart';
-part 'scripts.dart';
 
-@DriftDatabase(
-  tables: [
-    Profiles,
-    Scripts,
-    Rules,
-    DisabledRules,
-    ProxyGroups,
-    IconRecords,
-    IconSets,
-    ClashProviders,
-    CustomProxies,
-    ProxyDialers,
-    ProxyChains,
-    ProtocolParamOverrides,
-  ],
-  daos: [
-    ProfilesDao,
-    ScriptsDao,
-    RulesDao,
-    ProxyGroupsDao,
-    IconRecordsDao,
-    IconSetsDao,
-    ClashProvidersDao,
-    CustomProxiesDao,
-    ProxyDialersDao,
-    ProxyChainsDao,
-    ProtocolParamOverridesDao,
-  ],
-)
-class Database extends _$Database {
-  Database([QueryExecutor? executor]) : super(executor ?? _openConnection());
+class IconRecord {
+  const IconRecord({required this.url, required this.lastAccessed});
+
+  final String url;
+  final int lastAccessed;
 
   @override
-  int get schemaVersion => 25;
-
-  static LazyDatabase _openConnection() {
-    return LazyDatabase(() async {
-      final databaseFile = File(await appPath.databasePath);
-      return NativeDatabase.createInBackground(databaseFile);
-    });
-  }
+  bool operator ==(Object other) =>
+      other is IconRecord &&
+      other.url == url &&
+      other.lastAccessed == lastAccessed;
 
   @override
-  MigrationStrategy get migration {
-    return MigrationStrategy(
-      onUpgrade: (m, from, to) => transaction(() async {
-        if (from < 2) {
-          await m.createTable(iconRecords);
-          await _migrateV1Rules();
-        }
-        if (from < 3) {
-          await _addColumnIfMissing(m, profiles, profiles.matchTarget);
-        }
-        if (from < 4) {
-          await _addColumnIfMissing(m, scripts, scripts.url);
-        }
-        if (from < 5) {
-          await _addColumnIfMissing(m, scripts, scripts.order);
-        }
-        if (from < 6) {
-          await _createTableIfMissing(m, clashProviders);
-        }
-        if (from < 8) {
-          await m.alterTable(TableMigration(clashProviders));
-        }
-        if (from < 10) {
-          await _createTableIfMissing(m, customProxies);
-        }
-        if (from < 17) {
-          await _renameColumnIfPresent(
-            m,
-            profiles,
-            'overwrite_type',
-            profiles.extendType,
-          );
-          await _dropProfileCustomProxies(m);
-          await _migrateToCustomProfiles(m);
-          await _createTableIfMissing(m, iconSets);
-          await _addColumnIfMissing(m, iconSets, iconSets.lastUpdateTime);
-          await _addColumnIfMissing(m, profiles, profiles.overrides);
-        }
-        if (from < 18) {
-          await _moveGroupOptionsToDefinition(m);
-        }
-        if (from < 19) {
-          await _addColumnIfMissing(m, profiles, profiles.ageSecretKey);
-        }
-        if (from < 20) {
-          await _addColumnIfMissing(
-            m,
-            customProxies,
-            customProxies.emptyOptions,
-          );
-        }
-        if (from < 21) {
-          await _createTableIfMissing(m, proxyChains);
-        }
-        if (from < 22) {
-          await _addColumnIfMissing(m, profiles, profiles.groupMembers);
-        }
-        if (from < 23) {
-          await _createTableIfMissing(m, protocolParamOverrides);
-        }
-        if (from < 24) {
-          await _addColumnIfMissing(m, profiles, profiles.proxyFallbackGroup);
-        }
-        if (from < 25) {
-          await _deduplicateProxyChains();
-          await _addColumnIfMissing(m, proxyChains, proxyChains.extraRelayHops);
-          await m.alterTable(TableMigration(proxyChains));
-        }
-      }),
-      beforeOpen: (_) async {
-        await customStatement('PRAGMA foreign_keys = ON');
-        await customStatement('PRAGMA journal_mode = WAL');
-        await customStatement('PRAGMA synchronous = NORMAL');
-        await customStatement('PRAGMA busy_timeout = 5000');
-      },
+  int get hashCode => Object.hash(url, lastAccessed);
+}
+
+class DbSelectable<T> {
+  const DbSelectable(this._fetch, this._changes);
+
+  final Future<List<T>> Function() _fetch;
+  final Stream<void> _changes;
+
+  Future<List<T>> get() => _fetch();
+
+  Future<T?> getSingleOrNull() async {
+    final rows = await _fetch();
+    return rows.isEmpty ? null : rows.first;
+  }
+
+  Future<T> getSingle() async {
+    final rows = await _fetch();
+    if (rows.isEmpty) {
+      throw StateError('Expected a single row but query returned none');
+    }
+    return rows.first;
+  }
+
+  Stream<List<T>> watch() async* {
+    yield await _fetch();
+    await for (final _ in _changes) {
+      yield await _fetch();
+    }
+  }
+
+  Stream<T?> watchSingleOrNull() async* {
+    yield await getSingleOrNull();
+    await for (final _ in _changes) {
+      yield await getSingleOrNull();
+    }
+  }
+
+  Stream<T> watchSingle() async* {
+    yield await getSingle();
+    await for (final _ in _changes) {
+      yield await getSingle();
+    }
+  }
+
+  DbSelectable<R> map<R>(R Function(T item) mapper) {
+    return DbSelectable<R>(
+      () async => (await _fetch()).map(mapper).toList(),
+      _changes,
     );
   }
+}
 
-  Future<Set<String>> _columnsOf(String table) async {
-    final tableInfo = await customSelect('PRAGMA table_info($table)').get();
-    return {for (final row in tableInfo) row.read<String>('name')};
+class DbBatch {
+  final List<Future<void> Function()> _ops = [];
+
+  void add(Future<void> Function() op) => _ops.add(op);
+}
+
+class DbTable<T> {
+  const DbTable({
+    required Future<void> Function(T item) onPut,
+    required Future<void> Function(int id) onRemove,
+    required Future<int> Function() onCount,
+    required Stream<void> changes,
+  }) : _onPut = onPut,
+       _onRemove = onRemove,
+       _onCount = onCount,
+       _changes = changes;
+
+  final Future<void> Function(T item) _onPut;
+  final Future<void> Function(int id) _onRemove;
+  final Future<int> Function() _onCount;
+  final Stream<void> _changes;
+
+  Future<void> put(T item) => _onPut(item);
+
+  Future<void> removeById(int id) => _onRemove(id);
+
+  DbSelectable<int> get count =>
+      DbSelectable<int>(() async => [await _onCount()], _changes);
+}
+
+class Database {
+  Database([AppDbBridge? bridge])
+    : _bridgeFuture = bridge != null ? Future.value(bridge) : _openDefault();
+
+  Database.memory() : _bridgeFuture = Future.value(AppDbBridge.openInMemory());
+
+  @visibleForTesting
+  Database.failing(Object error)
+    : _bridgeFuture = Future<AppDbBridge>.error(error) {
+    unawaited(_bridgeFuture.catchError((_) => AppDbBridge.openInMemory()));
   }
 
-  Future<void> _deduplicateProxyChains() async {
-    final rows = await customSelect(
-      'SELECT id, profile_id, name FROM proxy_chains '
-      'ORDER BY profile_id ASC, ("order" IS NULL) ASC, "order" ASC, id ASC',
-    ).get();
-    final takenByProfile = <int, Set<String>>{};
-    for (final row in rows) {
-      final id = row.read<int>('id');
-      final profileId = row.read<int>('profile_id');
-      final rawName = row.read<String>('name');
-      final trimmed = rawName.trim();
-      final base = trimmed.isEmpty ? 'chain' : trimmed;
-      final taken = takenByProfile.putIfAbsent(profileId, () => {});
-      var candidate = base;
-      var suffix = 2;
-      while (!taken.add(candidate)) {
-        candidate = '$base ($suffix)';
-        suffix++;
-      }
-      if (candidate != rawName) {
-        await customStatement('UPDATE proxy_chains SET name = ? WHERE id = ?', [
-          candidate,
-          id,
-        ]);
-      }
+  final Future<AppDbBridge> _bridgeFuture;
+  bool _closed = false;
+
+  @visibleForTesting
+  final Set<String> brokenTables = {};
+
+  Future<AppDbBridge> _writeBridge(String table) async {
+    if (brokenTables.contains(table)) {
+      throw Exception('Table $table is unavailable');
+    }
+    return _bridge;
+  }
+
+  final _profilesChanged = StreamController<void>.broadcast();
+  final _scriptsChanged = StreamController<void>.broadcast();
+  final _rulesChanged = StreamController<void>.broadcast();
+  final _proxyGroupsChanged = StreamController<void>.broadcast();
+  final _clashProvidersChanged = StreamController<void>.broadcast();
+  final _customProxiesChanged = StreamController<void>.broadcast();
+  final _proxyDialersChanged = StreamController<void>.broadcast();
+  final _proxyChainsChanged = StreamController<void>.broadcast();
+  final _protocolOverridesChanged = StreamController<void>.broadcast();
+  final _iconSetsChanged = StreamController<void>.broadcast();
+
+  static Future<AppDbBridge> _openDefault() async {
+    final path = await appPath.databasePath;
+    return AppDbBridge.open(path: path);
+  }
+
+  int get schemaVersion => dbSchemaVersionSync();
+
+  Future<AppDbBridge> get _bridge async {
+    if (_closed) {
+      throw StateError('Database is closed');
+    }
+    return _bridgeFuture;
+  }
+
+  void _emit(StreamController<void> controller) {
+    if (!_closed && !controller.isClosed) {
+      controller.add(null);
     }
   }
 
-  /// Drift rewinds user_version on downgrade but keeps the tables it added.
-  Future<bool> _createTableIfMissing(Migrator m, TableInfo table) async {
-    if ((await _columnsOf(table.actualTableName)).isNotEmpty) {
-      return false;
-    }
-    await m.createTable(table);
-    return true;
+  void _emitAll() {
+    _emit(_profilesChanged);
+    _emit(_scriptsChanged);
+    _emit(_rulesChanged);
+    _emit(_proxyGroupsChanged);
+    _emit(_clashProvidersChanged);
+    _emit(_customProxiesChanged);
+    _emit(_proxyDialersChanged);
+    _emit(_proxyChainsChanged);
+    _emit(_protocolOverridesChanged);
+    _emit(_iconSetsChanged);
   }
 
-  /// Drift rewinds user_version on downgrade but keeps the columns it added.
-  Future<void> _addColumnIfMissing(
-    Migrator m,
-    TableInfo table,
-    GeneratedColumn column,
-  ) async {
-    if ((await _columnsOf(table.actualTableName)).contains(column.name)) {
+  late final profilesDao = ProfilesDao(this);
+  late final scriptsDao = ScriptsDao(this);
+  late final rulesDao = RulesDao(this);
+  late final proxyGroupsDao = ProxyGroupsDao(this);
+  late final iconRecordsDao = IconRecordsDao(this);
+  late final iconSetsDao = IconSetsDao(this);
+  late final clashProvidersDao = ClashProvidersDao(this);
+  late final customProxiesDao = CustomProxiesDao(this);
+  late final proxyDialersDao = ProxyDialersDao(this);
+  late final proxyChainsDao = ProxyChainsDao(this);
+  late final protocolParamOverridesDao = ProtocolParamOverridesDao(this);
+
+  late final profiles = DbTable<Profile>(
+    onPut: profilesDao.put,
+    onRemove: deleteProfile,
+    onCount: () async => (await profilesDao.ids().get()).length,
+    changes: _profilesChanged.stream,
+  );
+  late final scripts = DbTable<Script>(
+    onPut: scriptsDao.put,
+    onRemove: scriptsDao.del,
+    onCount: () async => (await scriptsDao.ids().get()).length,
+    changes: _scriptsChanged.stream,
+  );
+  late final clashProviders = DbTable<ClashProvider>(
+    onPut: clashProvidersDao.put,
+    onRemove: clashProvidersDao.del,
+    onCount: () async => (await clashProvidersDao.query().get()).length,
+    changes: _clashProvidersChanged.stream,
+  );
+  late final iconSets = DbTable<IconSet>(
+    onPut: iconSetsDao.put,
+    onRemove: iconSetsDao.del,
+    onCount: () async => (await iconSetsDao.query().get()).length,
+    changes: _iconSetsChanged.stream,
+  );
+  late final proxyGroups = DbTable<ProxyGroup>(
+    onPut: proxyGroupsDao.put,
+    onRemove: proxyGroupsDao.del,
+    onCount: () async => 0,
+    changes: _proxyGroupsChanged.stream,
+  );
+  late final customProxies = DbTable<CustomProxy>(
+    onPut: customProxiesDao.put,
+    onRemove: (id) => customProxiesDao.delAll([id]),
+    onCount: () async => (await customProxiesDao.query().get()).length,
+    changes: _customProxiesChanged.stream,
+  );
+
+  Future<T> transaction<T>(Future<T> Function() action) => action();
+
+  Future<void> batch(FutureOr<void> Function(DbBatch b) action) async {
+    final collector = DbBatch();
+    await action(collector);
+    for (final op in collector._ops) {
+      await op();
+    }
+  }
+
+  Future<void> close() async {
+    if (_closed) {
       return;
     }
-    await m.addColumn(table, column);
-  }
-
-  Future<void> _renameColumnIfPresent(
-    Migrator m,
-    TableInfo table,
-    String oldName,
-    GeneratedColumn column,
-  ) async {
-    if (!(await _columnsOf(table.actualTableName)).contains(oldName)) {
-      return;
-    }
-    await m.renameColumn(table, oldName, column);
-  }
-
-  /// alterTable re-creates the old index, which names the dropped column.
-  Future<void> _dropProfileCustomProxies(Migrator m) async {
-    final columns = await _columnsOf(customProxies.actualTableName);
-    if (!columns.contains('profile_id')) {
-      return;
-    }
-    await customStatement(
-      'DELETE FROM ${customProxies.actualTableName} '
-      'WHERE profile_id IS NOT NULL',
-    );
-    await customStatement(
-      'DROP INDEX IF EXISTS idx_custom_proxies_profile_order',
-    );
-    await m.alterTable(
-      TableMigration(
-        customProxies,
-        newColumns: [
-          if (!columns.contains(customProxies.emptyOptions.name))
-            customProxies.emptyOptions,
-        ],
-      ),
-    );
-  }
-
-  /// Schema 17 kept each group option in a column of its own.
-  Future<void> _moveGroupOptionsToDefinition(Migrator m) async {
-    final columns = await _columnsOf(proxyGroups.actualTableName);
-    if (columns.isEmpty || columns.contains(proxyGroups.definition.name)) {
-      return;
-    }
-    final rows = await customSelect(
-      'SELECT * FROM ${proxyGroups.actualTableName}',
-    ).get();
-    await m.alterTable(
-      TableMigration(proxyGroups, newColumns: [proxyGroups.definition]),
-    );
-    for (final row in rows) {
-      final options = {
-        for (final (column, key) in _v17GroupOptions)
-          if (row.data[column] case final Object value) key: value,
-        for (final (column, key) in _v17GroupFlags)
-          if (row.data[column] case final int value) key: value != 0,
-      };
-      if (options.isEmpty) {
-        continue;
-      }
-      final stmt = proxyGroups.update()
-        ..where((t) => t.id.equals(row.read<int>('id')));
-      await stmt.write(
-        ProxyGroupsCompanion(definition: Value(json.encode(options))),
-      );
-    }
-  }
-
-  /// Schema 1 kept each rule as one `value` string and its links in reverse
-  /// order; [_migrateToCustomProfiles] then moves both onto the rules.
-  Future<void> _migrateV1Rules() async {
-    final columns = await _columnsOf('rules');
-    if (columns.contains('value')) {
-      await customStatement(
-        'ALTER TABLE rules ADD COLUMN rule_action TEXT NOT NULL DEFAULT ""',
-      );
-      await customStatement('ALTER TABLE rules ADD COLUMN content TEXT');
-      await customStatement('ALTER TABLE rules ADD COLUMN rule_target TEXT');
-      await customStatement('ALTER TABLE rules ADD COLUMN rule_provider TEXT');
-      await customStatement('ALTER TABLE rules ADD COLUMN sub_rule TEXT');
-      await customStatement(
-        'ALTER TABLE rules ADD COLUMN no_resolve INTEGER NOT NULL DEFAULT 0',
-      );
-      await customStatement(
-        'ALTER TABLE rules ADD COLUMN src INTEGER NOT NULL DEFAULT 0',
-      );
-      final oldRows = await customSelect('SELECT id, value FROM rules').get();
-      for (final row in oldRows) {
-        final id = row.read<int>('id');
-        final parsed = Rule.parse(row.read<String>('value'), id: id);
-        await customStatement(
-          'UPDATE rules SET rule_action = ?, content = ?, rule_target = ?, rule_provider = ?, sub_rule = ?, no_resolve = ?, src = ? WHERE id = ?',
-          [
-            parsed.ruleAction.name,
-            parsed.content,
-            parsed.ruleTarget,
-            parsed.ruleProvider,
-            parsed.subRule,
-            parsed.noResolve ? 1 : 0,
-            parsed.src ? 1 : 0,
-            id,
-          ],
-        );
-      }
-      await customStatement('ALTER TABLE rules DROP COLUMN value');
-    }
-    final links = await customSelect(
-      'SELECT id FROM profile_rule_mapping '
-      'ORDER BY scene ASC, "order" DESC, id DESC',
-    ).get();
-    final keys = indexing.generateNKeys(links.length);
-    for (final (index, link) in links.indexed) {
-      await customStatement(
-        'UPDATE profile_rule_mapping SET "order" = ? WHERE id = ?',
-        [keys[index], link.read<String>('id')],
-      );
-    }
-  }
-
-  /// Rules move from `profile_rule_mapping` onto their owner, and everything a
-  /// custom overwrite kept — its groups, its rules and its dialers — is
-  /// dropped: those groups named the subscription's own proxies, which a
-  /// custom profile does not have. The mapping table marks the old shape, so
-  /// a database that went back to an older build and returns is left as is.
-  Future<void> _migrateToCustomProfiles(Migrator m) async {
-    final profileColumns = await _columnsOf('profiles');
-    if (!profileColumns.contains(profiles.type.name)) {
-      await m.alterTable(
-        TableMigration(
-          profiles,
-          columnTransformer: {
-            profiles.type: const CustomExpression<String>(
-              "CASE WHEN url = '' THEN 'file' ELSE 'url' END",
-            ),
-          },
-          newColumns: [
-            for (final column in profiles.$columns)
-              if (!profileColumns.contains(column.name)) column,
-          ],
-        ),
-      );
-    }
-    final customOverwrites = {
-      for (final row in await customSelect(
-        'SELECT id FROM profiles '
-        "WHERE extend_type NOT IN ('standard', 'script')",
-      ).get())
-        row.read<int>('id'),
-    };
-    await customStatement(
-      "UPDATE profiles SET extend_type = 'standard', match_target = NULL "
-      "WHERE extend_type NOT IN ('standard', 'script')",
-    );
-    if ((await _columnsOf('profile_rule_mapping')).isEmpty) {
-      return;
-    }
-    final profileIds = {
-      for (final row in await customSelect('SELECT id FROM profiles').get())
-        row.read<int>('id'),
-    };
-    final ruleRows = (await _columnsOf('rules')).isEmpty
-        ? const <QueryRow>[]
-        : await customSelect(
-            'SELECT id, rule_action, content, rule_target, rule_provider, '
-            'sub_rule, no_resolve, src FROM rules',
-          ).get();
-    final linkRows = await customSelect(
-      'SELECT profile_id, rule_id, scene, "order" FROM profile_rule_mapping '
-      'ORDER BY profile_id IS NOT NULL, "order"',
-    ).get();
-    final owners = <int, (int?, String?)>{};
-    final disabled = <(int, int)>{};
-    for (final link in linkRows) {
-      final profileId = link.readNullable<int>('profile_id');
-      final ruleId = link.read<int>('rule_id');
-      final scene = link.readNullable<String>('scene');
-      if (profileId != null && !profileIds.contains(profileId)) {
-        continue;
-      }
-      switch ((profileId, scene)) {
-        case (null, null):
-        case (int(), 'added') when !customOverwrites.contains(profileId):
-          owners.putIfAbsent(
-            ruleId,
-            () => (profileId, link.readNullable<String>('order')),
-          );
-        case (final int owner, 'disabled'):
-          disabled.add((owner, ruleId));
-      }
-    }
-    for (final MapEntry(key: ruleId, value: (owner, _)) in owners.entries) {
-      if (owner != null) {
-        continue;
-      }
-      for (final profileId in customOverwrites) {
-        disabled.add((profileId, ruleId));
-      }
-    }
-    for (final table in [
-      'profile_rule_mapping',
-      'rules',
-      'proxy_dialers',
-      'proxy_groups',
+    _closed = true;
+    for (final controller in [
+      _profilesChanged,
+      _scriptsChanged,
+      _rulesChanged,
+      _proxyGroupsChanged,
+      _clashProvidersChanged,
+      _customProxiesChanged,
+      _proxyDialersChanged,
+      _proxyChainsChanged,
+      _protocolOverridesChanged,
+      _iconSetsChanged,
     ]) {
-      await customStatement('DROP TABLE IF EXISTS $table');
+      await controller.close();
     }
-    for (final table in <TableInfo>[
-      rules,
-      disabledRules,
-      proxyGroups,
-      proxyDialers,
-    ]) {
-      await m.createTable(table);
-    }
-    for (final index in [
-      idxRuleTarget,
-      idxRulesProfileOrder,
-      idxProxyGroupsProfileOrder,
-    ]) {
-      await m.createIndex(index);
-    }
-    final keptRuleIds = <int>{};
-    for (final row in ruleRows) {
-      final id = row.read<int>('id');
-      final owner = owners[id];
-      if (owner == null) {
-        continue;
-      }
-      keptRuleIds.add(id);
-      await customStatement(
-        'INSERT INTO rules (id, profile_id, rule_action, content, rule_target, '
-        'rule_provider, sub_rule, no_resolve, src, "order") '
-        'VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-        [
-          id,
-          owner.$1,
-          row.read<String>('rule_action'),
-          row.readNullable<String>('content'),
-          row.readNullable<String>('rule_target'),
-          row.readNullable<String>('rule_provider'),
-          row.readNullable<String>('sub_rule'),
-          row.read<int>('no_resolve'),
-          row.read<int>('src'),
-          owner.$2,
-        ],
-      );
-    }
-    for (final (profileId, ruleId) in disabled) {
-      if (!keptRuleIds.contains(ruleId)) {
-        continue;
-      }
-      await customStatement(
-        'INSERT INTO disabled_rules (profile_id, rule_id) VALUES (?, ?)',
-        [profileId, ruleId],
-      );
-    }
+  }
+
+  Future<void> deleteProfile(int profileId) async {
+    final bridge = await _writeBridge('profiles');
+    await bridge.deleteProfile(id: profileId);
+    _emit(_profilesChanged);
+    _emit(_rulesChanged);
+    _emit(_proxyGroupsChanged);
+    _emit(_proxyDialersChanged);
+    _emit(_proxyChainsChanged);
+    _emit(_protocolOverridesChanged);
+  }
+
+  Future<String?> kvGet(String key) async {
+    final bridge = await _bridge;
+    return bridge.kvGet(key: key);
+  }
+
+  Future<void> kvSet(String key, String valueJson) async {
+    final bridge = await _bridge;
+    bridge.kvSet(
+      key: key,
+      valueJson: valueJson,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+  }
+
+  Future<void> kvRemove(String key) async {
+    final bridge = await _bridge;
+    bridge.kvRemove(key: key);
+  }
+
+  Future<void> kvClearPrefix(String prefix) async {
+    final bridge = await _bridge;
+    await bridge.kvClearPrefix(prefix: prefix);
+  }
+
+  Future<Map<String, String>> kvGetAll() async {
+    final bridge = await _bridge;
+    final raw = json.decode(bridge.kvGetAllJson()) as Map<String, dynamic>;
+    return {for (final e in raw.entries) e.key: e.value.toString()};
+  }
+
+  Future<void> clearAllTables() async {
+    final bridge = await _bridge;
+    await bridge.clearAllTables();
+    _emitAll();
+  }
+
+  Future<void> writeBackupZip({
+    required String archivePath,
+    required String configJson,
+    required String homeDir,
+    required List<String> entries,
+  }) async {
+    final bridge = await _bridge;
+    await bridge.writeBackupZipFile(
+      archivePath: archivePath,
+      configJson: configJson,
+      homeDir: homeDir,
+      entries: entries,
+    );
   }
 
   Future<void> restore(
@@ -479,200 +343,1468 @@ class Database extends _$Database {
         protocolParamOverrides.isEmpty) {
       return;
     }
-    await transaction(() async {
-      // Backups taken while foreign keys were off may carry orphaned rows.
-      await customStatement('PRAGMA defer_foreign_keys = ON');
-      await batch((b) {
-        if (isOverride) {
-          profilesDao.setAllWithBatch(b, profiles);
-          scriptsDao.setAllWithBatch(b, scripts);
-          rulesDao.setAllWithBatch(b, rules, disabledRules);
-          proxyGroupsDao.setAllWithBatch(b, proxyGroups);
-          customProxiesDao.setAllWithBatch(b, customProxies);
-          clashProvidersDao.setAllWithBatch(b, clashProviders);
-          // Rewriting profiles or custom proxies cascades into these.
-          proxyDialersDao.setAllWithBatch(b, proxyDialers);
-          proxyChainsDao.setAllWithBatch(b, proxyChains);
-          protocolParamOverridesDao.setAllWithBatch(b, protocolParamOverrides);
-          return;
+    final bridge = await _bridge;
+    final current =
+        json.decode(await bridge.exportSnapshotJson()) as Map<String, dynamic>;
+    final existingKv = current['kvSettings'] is Map
+        ? Map<String, String>.from(current['kvSettings'] as Map)
+        : <String, String>{};
+    final existingIconSets = current['iconSets'] is List
+        ? List<Map<String, dynamic>>.from(
+            (current['iconSets'] as List).whereType<Map>().map(
+              Map<String, dynamic>.from,
+            ),
+          )
+        : <Map<String, dynamic>>[];
+
+    final ruleKeys = indexing.generateNKeys(rules.length);
+    final groupKeys = indexing.generateNKeys(proxyGroups.length);
+    final incomingProfiles = [
+      for (final (i, item) in profiles.indexed)
+        _profileToMap(item, isOverride ? i : item.order),
+    ];
+    final incomingScripts = [
+      for (final item in scripts) _scriptToMap(item),
+    ];
+    final incomingRules = [
+      for (final (i, item) in rules.indexed)
+        _ruleToMap(item.copyWith(order: ruleKeys[i])),
+    ];
+    final incomingDisabled = [
+      for (final item in disabledRules) _disabledRuleToMap(item),
+    ];
+    final incomingGroups = [
+      for (final (i, item) in proxyGroups.indexed)
+        _proxyGroupToMap(item, order: groupKeys[i]),
+    ];
+    final incomingProviders = [
+      for (final item in clashProviders) _clashProviderToMap(item),
+    ];
+    final incomingCustomProxies = [
+      for (final item in customProxies) _customProxyToMap(item),
+    ];
+    final incomingDialers = [
+      for (final item in proxyDialers) _proxyDialerToMap(item),
+    ];
+    final incomingChains = [
+      for (final item in proxyChains) _proxyChainToMap(item),
+    ];
+    final incomingOverrides = [
+      for (final item in protocolParamOverrides) _protocolOverrideToMap(item),
+    ];
+
+    List<Map<String, dynamic>> mergeById(
+      Object? existingRaw,
+      List<Map<String, dynamic>> incoming,
+    ) {
+      if (isOverride) {
+        return incoming;
+      }
+      final byId = <int, Map<String, dynamic>>{};
+      if (existingRaw is List) {
+        for (final entry in existingRaw) {
+          if (entry is Map && entry['id'] is int) {
+            byId[entry['id'] as int] = Map<String, dynamic>.from(entry);
+          }
         }
-        profilesDao.putAllWithBatch(
-          b,
-          profiles.map((item) => item.toCompanion()),
-        );
-        scriptsDao.putAllWithBatch(b, scripts);
-        rulesDao.putAllWithBatch(b, rules, disabledRules);
-        proxyGroupsDao.putAllWithBatch(b, proxyGroups);
-        customProxiesDao.putAllWithBatch(b, customProxies);
-        clashProvidersDao.putAllWithBatch(b, clashProviders);
-        proxyDialersDao.putAllWithBatch(b, proxyDialers);
-        proxyChainsDao.putAllWithBatch(b, proxyChains);
-        protocolParamOverridesDao.putAllWithBatch(b, protocolParamOverrides);
-      });
-      await _purgeOrphans();
+      }
+      for (final item in incoming) {
+        byId[item['id'] as int] = item;
+      }
+      return byId.values.toList();
+    }
+
+    final mergedProfiles = mergeById(current['profiles'], incomingProfiles);
+    final mergedScripts = mergeById(current['scripts'], incomingScripts);
+    final mergedProviders = isOverride
+        ? incomingProviders
+        : mergeById(current['clashProviders'], incomingProviders);
+    final mergedCustomProxies = mergeById(
+      current['customProxies'],
+      incomingCustomProxies,
+    );
+    final profileIds = {for (final p in mergedProfiles) p['id'] as int};
+    final customProxyIds = {
+      for (final p in mergedCustomProxies) p['id'] as int,
+    };
+    final mergedRules = mergeById(current['rules'], incomingRules)
+        .where((r) => r['profileId'] == null || profileIds.contains(r['profileId']))
+        .toList();
+    final ruleIds = {for (final r in mergedRules) r['id'] as int};
+    final mergedGroups = mergeById(current['proxyGroups'], incomingGroups)
+        .where((g) => profileIds.contains(g['profileId']))
+        .toList();
+    final mergedChains = mergeById(current['proxyChains'], incomingChains)
+        .where((c) => profileIds.contains(c['profileId']))
+        .toList();
+    final mergedOverrides = mergeById(
+      current['protocolParamOverrides'],
+      incomingOverrides,
+    ).where((o) => profileIds.contains(o['profileId'])).toList();
+
+    final disabledByKey = <(int, int), Map<String, dynamic>>{};
+    if (!isOverride && current['disabledRules'] is List) {
+      for (final raw in current['disabledRules'] as List) {
+        if (raw is Map) {
+          final m = Map<String, dynamic>.from(raw);
+          disabledByKey[(m['profileId'] as int, m['ruleId'] as int)] = m;
+        }
+      }
+    }
+    for (final m in incomingDisabled) {
+      disabledByKey[(m['profileId'] as int, m['ruleId'] as int)] = m;
+    }
+    final mergedDisabled = disabledByKey.values
+        .where(
+          (d) =>
+              profileIds.contains(d['profileId']) &&
+              ruleIds.contains(d['ruleId']),
+        )
+        .toList();
+
+    final dialersByKey = <(int, int), Map<String, dynamic>>{};
+    if (!isOverride && current['proxyDialers'] is List) {
+      for (final raw in current['proxyDialers'] as List) {
+        if (raw is Map) {
+          final m = Map<String, dynamic>.from(raw);
+          dialersByKey[(m['profileId'] as int, m['proxyId'] as int)] = m;
+        }
+      }
+    }
+    for (final m in incomingDialers) {
+      dialersByKey[(m['profileId'] as int, m['proxyId'] as int)] = m;
+    }
+    final mergedDialers = dialersByKey.values
+        .where(
+          (d) =>
+              profileIds.contains(d['profileId']) &&
+              customProxyIds.contains(d['proxyId']),
+        )
+        .toList();
+
+    final payload = {
+      'profiles': mergedProfiles,
+      'scripts': mergedScripts,
+      'rules': mergedRules,
+      'disabledRules': mergedDisabled,
+      'proxyGroups': mergedGroups,
+      'iconSets': existingIconSets,
+      'clashProviders': mergedProviders,
+      'customProxies': mergedCustomProxies,
+      'proxyDialers': mergedDialers,
+      'proxyChains': mergedChains,
+      'protocolParamOverrides': mergedOverrides,
+      'kvSettings': existingKv,
+    };
+    if (brokenTables.contains('profiles')) {
+      throw Exception('Table profiles is unavailable');
+    }
+    final bridge = await _bridge;
+    await bridge.replaceAllDataJson(
+      snapshotJson: json.encode(payload),
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    _emitAll();
+  }
+}
+
+class ProfilesDao {
+  ProfilesDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<Profile> query() {
+    return DbSelectable<Profile>(() async {
+      final bridge = await _db._bridge;
+      return _decodeProfilesJson(await bridge.listProfilesJson());
+    }, _db._profilesChanged.stream);
+  }
+
+  Future<Profile?> get(int id) async {
+    final all = await query().get();
+    return all.firstWhereOrNull((p) => p.id == id);
+  }
+
+  DbSelectable<int> ids() {
+    return DbSelectable<int>(() async {
+      final bridge = await _db._bridge;
+      return (await bridge.listProfileIds()).toList();
+    }, _db._profilesChanged.stream);
+  }
+
+  DbSelectable<int> customIds() {
+    return DbSelectable<int>(() async {
+      final bridge = await _db._bridge;
+      return (await bridge.listCustomProfileIds()).toList();
+    }, _db._profilesChanged.stream);
+  }
+
+  DbSelectable<String> fileNames() => ids().map((id) => '$id.yaml');
+
+  Future<void> put(Profile profile) async {
+    final bridge = await _db._writeBridge('profiles');
+    await bridge.upsertProfileJson(
+      rowJson: json.encode(_profileToMap(profile, profile.order)),
+    );
+    _db._emit(_db._profilesChanged);
+  }
+
+  Future<void> putAll(Iterable<Profile> profiles) async {
+    final bridge = await _db._writeBridge('profiles');
+    for (final profile in profiles) {
+      await bridge.upsertProfileJson(
+        rowJson: json.encode(_profileToMap(profile, profile.order)),
+      );
+    }
+    _db._emit(_db._profilesChanged);
+  }
+
+  Future<void> setAll(Iterable<Profile> profiles) async {
+    final list = profiles.toList();
+    final keepIds = {for (final p in list) p.id};
+    final existingIds = await ids().get();
+    final bridge = await _db._writeBridge('profiles');
+    for (final (i, profile) in list.indexed) {
+      await bridge.upsertProfileJson(
+        rowJson: json.encode(_profileToMap(profile, i)),
+      );
+    }
+    for (final id in existingIds) {
+      if (!keepIds.contains(id)) {
+        await bridge.deleteProfile(id: id);
+      }
+    }
+    _db._emitAll();
+  }
+}
+
+class ScriptsDao {
+  ScriptsDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<Script> query() {
+    return DbSelectable<Script>(() async {
+      final bridge = await _db._bridge;
+      final list = json.decode(await bridge.listScriptsJson()) as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _scriptFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._scriptsChanged.stream);
+  }
+
+  DbSelectable<Script> get(int scriptId) {
+    return DbSelectable<Script>(() async {
+      final all = await query().get();
+      final match = all.firstWhereOrNull((s) => s.id == scriptId);
+      return match == null ? const [] : [match];
+    }, _db._scriptsChanged.stream);
+  }
+
+  DbSelectable<int> ids() {
+    return DbSelectable<int>(() async {
+      final bridge = await _db._bridge;
+      return (await bridge.listScriptIds()).toList();
+    }, _db._scriptsChanged.stream);
+  }
+
+  DbSelectable<String> fileNames() => ids().map((id) => '$id.js');
+
+  Future<void> put(Script script) async {
+    final bridge = await _db._writeBridge('scripts');
+    await bridge.upsertScriptJson(rowJson: json.encode(_scriptToMap(script)));
+    _db._emit(_db._scriptsChanged);
+  }
+
+  Future<void> putAll(Iterable<Script> scripts) async {
+    final bridge = await _db._writeBridge('scripts');
+    for (final script in scripts) {
+      await bridge.upsertScriptJson(rowJson: json.encode(_scriptToMap(script)));
+    }
+    _db._emit(_db._scriptsChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._writeBridge('scripts');
+    await bridge.deleteScript(id: id);
+    _db._emit(_db._scriptsChanged);
+  }
+}
+
+class RulesDao {
+  RulesDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<Rule> queryGlobalRules() => _ownedBy(null);
+
+  DbSelectable<Rule> queryProfileRules(int profileId) => _ownedBy(profileId);
+
+  DbSelectable<int> profileRulesCount(int profileId) {
+    return DbSelectable<int>(() async {
+      final rules = await queryProfileRules(profileId).get();
+      return [rules.length];
+    }, _db._rulesChanged.stream);
+  }
+
+  DbSelectable<int> queryDisabledRuleIds(int profileId) {
+    return DbSelectable<int>(() async {
+      final bridge = await _db._bridge;
+      return (await bridge.listDisabledRuleIds(profileId: profileId)).toList();
+    }, _db._rulesChanged.stream);
+  }
+
+  DbSelectable<Rule> queryAddedRules(int profileId) {
+    return DbSelectable<Rule>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listAddedRulesJson(profileId: profileId))
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _ruleFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._rulesChanged.stream);
+  }
+
+  DbSelectable<Rule> _ownedBy(int? profileId) {
+    return DbSelectable<Rule>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listRulesJson(profileId: profileId))
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _ruleFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._rulesChanged.stream);
+  }
+
+  Future<void> putRule(Rule rule, {int? profileId}) async {
+    final bridge = await _db._writeBridge('rules');
+    await bridge.upsertRuleJson(
+      rowJson: json.encode(_ruleToMap(rule, profileId: profileId)),
+    );
+    _db._emit(_db._rulesChanged);
+  }
+
+  Future<void> order({required int ruleId, required String order}) async {
+    final bridge = await _db._writeBridge('rules');
+    await bridge.updateRuleOrdersJson(
+      entriesJson: json.encode([
+        [ruleId, order],
+      ]),
+    );
+    _db._emit(_db._rulesChanged);
+  }
+
+  Future<void> delRules(Iterable<int> ruleIds) async {
+    final list = ruleIds.toList();
+    if (list.isEmpty) {
+      return;
+    }
+    final bridge = await _db._writeBridge('rules');
+    await bridge.delRules(ids: Int64List.fromList(list));
+    _db._emit(_db._rulesChanged);
+  }
+
+  void setProfileRulesWithBatch(int profileId, DbBatch b, Iterable<Rule> rules) {
+    final list = rules.toList();
+    b.add(() async {
+      final bridge = await _db._bridge;
+      final keys = indexing.generateNKeys(list.length);
+      final rows = [
+        for (final (i, item) in list.indexed)
+          _ruleToMap(item.copyWith(order: keys[i]), profileId: profileId),
+      ];
+      await bridge.setRulesForProfileJson(
+        profileId: profileId,
+        rowsJson: json.encode(rows),
+      );
+      _db._emit(_db._rulesChanged);
     });
   }
 
-  Future<void> deleteProfile(int profileId) {
-    return profiles.remove((t) => t.id.equals(profileId));
+  Future<void> putDisabled(int profileId, int ruleId) async {
+    final bridge = await _db._writeBridge('disabled_rules');
+    await bridge.setRuleDisabled(
+      profileId: profileId,
+      ruleId: ruleId,
+      disabled: true,
+    );
+    _db._emit(_db._rulesChanged);
   }
 
-  Future<void> _purgeOrphans() async {
-    final profileIds = selectOnly(profiles)..addColumns([profiles.id]);
-    final ruleIds = selectOnly(rules)..addColumns([rules.id]);
-    final customProxyIds = selectOnly(customProxies)
-      ..addColumns([customProxies.id]);
-    await rules.remove(
-      (t) => t.profileId.isNotNull() & t.profileId.isNotInQuery(profileIds),
+  Future<void> delDisabled(int profileId, int ruleId) async {
+    final bridge = await _db._writeBridge('disabled_rules');
+    await bridge.setRuleDisabled(
+      profileId: profileId,
+      ruleId: ruleId,
+      disabled: false,
     );
-    await disabledRules.remove(
-      (t) =>
-          t.profileId.isNotInQuery(profileIds) | t.ruleId.isNotInQuery(ruleIds),
+    _db._emit(_db._rulesChanged);
+  }
+
+  Future<void> renameRuleTarget(
+    int profileId, {
+    required String oldName,
+    required String newName,
+  }) async {
+    final rules = await queryProfileRules(profileId).get();
+    final updated = [
+      for (final rule in rules)
+        if (rule.ruleTarget == oldName) rule.copyWith(ruleTarget: newName),
+    ];
+    if (updated.isEmpty) {
+      return;
+    }
+    final bridge = await _db._bridge;
+    await bridge.upsertRulesBatchJson(
+      rowsJson: json.encode([
+        for (final rule in updated) _ruleToMap(rule, profileId: profileId),
+      ]),
     );
-    await proxyGroups.remove((t) => t.profileId.isNotInQuery(profileIds));
-    await proxyDialers.remove(
-      (t) =>
-          t.profileId.isNotInQuery(profileIds) |
-          t.proxyId.isNotInQuery(customProxyIds),
-    );
-    await proxyChains.remove((t) => t.profileId.isNotInQuery(profileIds));
-    await protocolParamOverrides.remove(
-      (t) => t.profileId.isNotInQuery(profileIds),
-    );
+    _db._emit(_db._rulesChanged);
+  }
+
+  Future<Map<int, Set<String>>> targetsNaming(Set<String> names) async {
+    if (names.isEmpty) {
+      return const {};
+    }
+    final bridge = await _db._bridge;
+    final profileIds = await bridge.listProfileIds();
+    final result = <int, Set<String>>{};
+    for (final pid in profileIds) {
+      final rules = await queryProfileRules(pid).get();
+      for (final rule in rules) {
+        final target = rule.ruleTarget;
+        if (target != null && names.contains(target)) {
+          result.putIfAbsent(pid, () => {}).add(target);
+        }
+      }
+    }
+    return result;
+  }
+
+  Future<int> renameRuleProvider(
+    Iterable<int> profileIds, {
+    required String oldName,
+    required String newName,
+  }) async {
+    if (profileIds.isEmpty) {
+      return 0;
+    }
+    final changed = <Map<String, dynamic>>[];
+    for (final pid in profileIds) {
+      final rules = await queryProfileRules(pid).get();
+      for (final rule in rules) {
+        if (rule.ruleAction == RuleAction.RULE_SET &&
+            rule.ruleProvider == oldName) {
+          changed.add(
+            _ruleToMap(rule.copyWith(ruleProvider: newName), profileId: pid),
+          );
+        } else if (rule.ruleAction.nestsRules &&
+            rule.ruleSets.contains(oldName)) {
+          final next = rule.renamedRuleSets({oldName: newName});
+          changed.add(_ruleToMap(next, profileId: pid));
+        }
+      }
+    }
+    if (changed.isEmpty) {
+      return 0;
+    }
+    final bridge = await _db._bridge;
+    await bridge.upsertRulesBatchJson(rowsJson: json.encode(changed));
+    _db._emit(_db._rulesChanged);
+    return changed.length;
+  }
+
+  Future<Set<int>> profileIdsUsingRuleProvider(String provider) async {
+    final bridge = await _db._bridge;
+    final customIds = await bridge.listCustomProfileIds();
+    final result = <int>{};
+    for (final pid in customIds) {
+      final rules = await queryProfileRules(pid).get();
+      if (rules.any((rule) => rule.ruleSets.contains(provider))) {
+        result.add(pid);
+      }
+    }
+    return result;
   }
 }
 
-const _v17GroupOptions = [
-  ('url', 'url'),
-  ('interval', 'interval'),
-  ('timeout', 'timeout'),
-  ('max_failed_times', 'max-failed-times'),
-  ('filter', 'filter'),
-  ('exclude_filter', 'exclude-filter'),
-  ('exclude_type', 'exclude-type'),
-  ('expected_status', 'expected-status'),
-  ('tolerance', 'tolerance'),
-  ('strategy', 'strategy'),
-  ('hash_key', 'hash-key'),
-  ('default_selected', 'default-selected'),
-  ('empty_fallback', 'empty-fallback'),
-  ('icon', 'icon'),
-];
+class ProxyGroupsDao {
+  ProxyGroupsDao(this._db);
 
-const _v17GroupFlags = [
-  ('lazy', 'lazy'),
-  ('disable_u_d_p', 'disable-udp'),
-  ('include_all', 'include-all'),
-  ('include_all_proxies', 'include-all-proxies'),
-  ('include_all_providers', 'include-all-providers'),
-  ('hidden', 'hidden'),
-];
+  final Database _db;
 
-// SQLite builds before 3.32 cap a statement at 999 bound parameters.
-const _maxBoundValues = 900;
+  DbSelectable<ProxyGroup> query(int profileId) {
+    return DbSelectable<ProxyGroup>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listProxyGroupsJson(profileId: profileId))
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _proxyGroupFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._proxyGroupsChanged.stream);
+  }
 
-extension TableInfoExt<Tbl extends Table, Row> on TableInfo<Tbl, Row> {
-  void setAll(
-    Batch batch,
-    Iterable<Insertable<Row>> items, {
-    required Expression<bool> Function(Tbl tbl) deleteFilter,
-    bool preDelete = false,
+  DbSelectable<int> count(int profileId) {
+    return DbSelectable<int>(() async {
+      return [(await query(profileId).get()).length];
+    }, _db._proxyGroupsChanged.stream);
+  }
+
+  Future<void> put(ProxyGroup group, {int? profileId}) async {
+    final bridge = await _db._writeBridge('proxy_groups');
+    await bridge.upsertProxyGroupJson(
+      rowJson: json.encode(_proxyGroupToMap(group, profileId: profileId)),
+    );
+    _db._emit(_db._proxyGroupsChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._writeBridge('proxy_groups');
+    await bridge.deleteProxyGroup(id: id);
+    _db._emit(_db._proxyGroupsChanged);
+  }
+
+  Future<void> delAll(Iterable<int> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) {
+      return;
+    }
+    final bridge = await _db._writeBridge('proxy_groups');
+    await bridge.delProxyGroups(ids: Int64List.fromList(list));
+    _db._emit(_db._proxyGroupsChanged);
+  }
+
+  Future<void> order(
+    int profileId, {
+    required ProxyGroup proxyGroup,
+    required String order,
   }) async {
-    if (preDelete) {
-      batch.deleteWhere(this, deleteFilter);
+    await put(proxyGroup.copyWith(order: order), profileId: profileId);
+  }
+
+  Future<void> rewrite(
+    Iterable<ProxyGroup> groups,
+    ProxyGroup Function(ProxyGroup group) rewrite,
+  ) async {
+    var touched = false;
+    final bridge = await _db._bridge;
+    for (final group in groups) {
+      final next = rewrite(group);
+      if (next != group) {
+        await bridge.upsertProxyGroupJson(
+          rowJson: json.encode(_proxyGroupToMap(next)),
+        );
+        touched = true;
+      }
     }
-    batch.insertAllOnConflictUpdate(this, items);
-    if (!preDelete) {
-      batch.deleteWhere(this, deleteFilter);
+    if (touched) {
+      _db._emit(_db._proxyGroupsChanged);
     }
   }
 
-  void deleteInChunks<V extends Object>(
-    Batch batch,
-    Iterable<V> values,
-    Expression<bool> Function(Tbl tbl, List<V> chunk) filter,
+  DbSelectable<String> names({int? except}) {
+    return DbSelectable<String>(() async {
+      final bridge = await _db._bridge;
+      return bridge.proxyGroupNames(exceptProfileId: except);
+    }, _db._proxyGroupsChanged.stream);
+  }
+
+  Future<Set<int>> profileIdsUsing(String provider) async {
+    final bridge = await _db._bridge;
+    return (await bridge.proxyGroupsProfileIdsUsing(
+      provider: provider,
+    )).toSet();
+  }
+
+  Future<void> renameUse(
+    Iterable<int> profileIds, {
+    required String oldName,
+    required String newName,
+  }) async {
+    if (profileIds.isEmpty) {
+      return;
+    }
+    final bridge = await _db._bridge;
+    var touched = false;
+    for (final pid in profileIds) {
+      final groups = await query(pid).get();
+      for (final group in groups) {
+        final use = group.use;
+        if (use == null || !use.contains(oldName)) {
+          continue;
+        }
+        final nextUse = [
+          for (final item in use) item == oldName ? newName : item,
+        ];
+        final usePos = group.usePosition;
+        final nextPos = usePos?.containsKey(oldName) == true
+            ? {
+                for (final e in usePos!.entries)
+                  e.key == oldName ? newName : e.key: e.value,
+              }
+            : usePos;
+        final updated = group.copyWith(use: nextUse, usePosition: nextPos);
+        await bridge.upsertProxyGroupJson(
+          rowJson: json.encode(_proxyGroupToMap(updated, profileId: pid)),
+        );
+        touched = true;
+      }
+    }
+    if (touched) {
+      _db._emit(_db._proxyGroupsChanged);
+    }
+  }
+
+  void setProfileGroupsWithBatch(
+    int profileId,
+    DbBatch b,
+    Iterable<ProxyGroup> proxyGroups,
   ) {
-    for (final chunk in values.chunks(_maxBoundValues)) {
-      batch.deleteWhere(this, (tbl) => filter(tbl, chunk));
-    }
+    final list = proxyGroups.toList();
+    b.add(() async {
+      final bridge = await _db._bridge;
+      await bridge.setProxyGroupsForProfileJson(
+        profileId: profileId,
+        rowsJson: json.encode([
+          for (final item in list) _proxyGroupToMap(item, profileId: profileId),
+        ]),
+      );
+      _db._emit(_db._proxyGroupsChanged);
+    });
+  }
+}
+
+class ClashProvidersDao {
+  ClashProvidersDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<ClashProvider> query() {
+    return DbSelectable<ClashProvider>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listClashProvidersJson()) as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map)
+            _clashProviderFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._clashProvidersChanged.stream);
   }
 
-  Selectable<int?> get count {
-    final countExp = countAll();
-    final query = select().addColumns([countExp]);
-    return query.map((row) => row.read(countExp));
+  DbSelectable<String> fileNames() {
+    return query().map((item) => item.fileName);
   }
 
-  /// [select] that skips a row this version cannot read instead of failing the
-  /// whole query; the row itself stays in the table.
-  Selectable<R> readable<R extends Object>(
-    R Function(Row row) read, {
-    Expression<bool> Function(Tbl tbl)? where,
-    List<OrderingTerm Function(Tbl tbl)> orderBy = const [],
-  }) {
-    final query = selectOnly()..addColumns($columns);
-    if (where != null) {
-      query.where(where(asDslTable));
+  Future<void> put(ClashProvider provider) async {
+    final bridge = await _db._bridge;
+    await bridge.upsertClashProviderJson(
+      rowJson: json.encode(_clashProviderToMap(provider)),
+    );
+    _db._emit(_db._clashProvidersChanged);
+  }
+
+  Future<void> putAll(Iterable<ClashProvider> items) async {
+    final bridge = await _db._bridge;
+    for (final item in items) {
+      await bridge.upsertClashProviderJson(
+        rowJson: json.encode(_clashProviderToMap(item)),
+      );
     }
-    query.orderBy([for (final term in orderBy) term(asDslTable)]);
-    return _NonNullSelectable(
-      query.map((row) => _readRow(row.rawData.data, read)),
+    _db._emit(_db._clashProvidersChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._bridge;
+    await bridge.deleteClashProvider(id: id);
+    _db._emit(_db._clashProvidersChanged);
+  }
+}
+
+class CustomProxiesDao {
+  CustomProxiesDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<CustomProxy> query() {
+    return DbSelectable<CustomProxy>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listCustomProxiesJson()) as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _customProxyFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._customProxiesChanged.stream);
+  }
+
+  Future<void> put(CustomProxy proxy) async {
+    final bridge = await _db._bridge;
+    await bridge.upsertCustomProxyJson(
+      rowJson: json.encode(_customProxyToMap(proxy)),
+    );
+    _db._emit(_db._customProxiesChanged);
+  }
+
+  Future<void> order({
+    required CustomProxy proxy,
+    required String order,
+  }) async {
+    await put(proxy.copyWith(order: order));
+  }
+
+  void putAllWithBatch(DbBatch b, Iterable<CustomProxy> items) {
+    final list = items.toList();
+    b.add(() async {
+      final bridge = await _db._bridge;
+      await bridge.upsertCustomProxiesBatchJson(
+        rowsJson: json.encode([for (final item in list) _customProxyToMap(item)]),
+      );
+      _db._emit(_db._customProxiesChanged);
+    });
+  }
+
+  Future<void> delAll(Iterable<int> ids) async {
+    final list = ids.toList();
+    if (list.isEmpty) {
+      return;
+    }
+    final bridge = await _db._bridge;
+    await bridge.delCustomProxies(ids: Int64List.fromList(list));
+    _db._emit(_db._customProxiesChanged);
+    _db._emit(_db._proxyDialersChanged);
+  }
+}
+
+class ProxyDialersDao {
+  ProxyDialersDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<ProxyDialer> query(int profileId) {
+    return DbSelectable<ProxyDialer>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listProxyDialersJson(profileId: profileId))
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _proxyDialerFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._proxyDialersChanged.stream);
+  }
+
+  Future<void> set(int profileId, int proxyId, String? target) async {
+    final bridge = await _db._bridge;
+    await bridge.setProxyDialer(
+      profileId: profileId,
+      proxyId: proxyId,
+      target: target,
+    );
+    _db._emit(_db._proxyDialersChanged);
+  }
+
+  void setProfileDialersWithBatch(
+    int profileId,
+    DbBatch b,
+    Map<int, String> dialers,
+  ) {
+    b.add(() async {
+      final bridge = await _db._bridge;
+      await bridge.setProxyDialersForProfileJson(
+        profileId: profileId,
+        rowsJson: json.encode([
+          for (final entry in dialers.entries)
+            {
+              'profileId': profileId,
+              'proxyId': entry.key,
+              'target': entry.value,
+            },
+        ]),
+      );
+      _db._emit(_db._proxyDialersChanged);
+    });
+  }
+
+  Future<void> renameTarget(
+    int profileId, {
+    required String oldName,
+    required String newName,
+  }) async {
+    final items = await query(profileId).get();
+    final updated = [
+      for (final item in items)
+        if (item.target == oldName)
+          item.copyWith(target: newName)
+        else
+          item,
+    ];
+    final bridge = await _db._bridge;
+    await bridge.setProxyDialersForProfileJson(
+      profileId: profileId,
+      rowsJson: json.encode([
+        for (final item in updated) _proxyDialerToMap(item),
+      ]),
+    );
+    _db._emit(_db._proxyDialersChanged);
+  }
+
+  Future<Map<int, Set<String>>> targetsNaming(Set<String> names) async {
+    if (names.isEmpty) {
+      return const {};
+    }
+    final bridge = await _db._bridge;
+    final raw =
+        json.decode(
+              await bridge.proxyDialersTargetsNamingJson(
+                names: names.toList(),
+              ),
+            )
+            as Map<String, dynamic>;
+    return {
+      for (final e in raw.entries)
+        int.parse(e.key): {
+          for (final v in (e.value as List)) v.toString(),
+        },
+    };
+  }
+}
+
+class ProxyChainsDao {
+  ProxyChainsDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<ProxyChain> query(int profileId) {
+    return DbSelectable<ProxyChain>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listProxyChainsJson(profileId: profileId))
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _proxyChainFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._proxyChainsChanged.stream);
+  }
+
+  DbSelectable<ProxyChain> queryAll() {
+    return DbSelectable<ProxyChain>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listAllProxyChainsJson()) as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _proxyChainFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._proxyChainsChanged.stream);
+  }
+
+  Future<void> put(ProxyChain chain) async {
+    final bridge = await _db._bridge;
+    await bridge.upsertProxyChainJson(
+      rowJson: json.encode(_proxyChainToMap(chain)),
+    );
+    _db._emit(_db._proxyChainsChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._bridge;
+    await bridge.deleteProxyChain(id: id);
+    _db._emit(_db._proxyChainsChanged);
+  }
+
+  void setProfileChainsWithBatch(
+    int profileId,
+    DbBatch b,
+    List<ProxyChain> items,
+  ) {
+    b.add(() async {
+      final bridge = await _db._bridge;
+      await bridge.setProxyChainsForProfileJson(
+        profileId: profileId,
+        rowsJson: json.encode([
+          for (final (i, item) in items.indexed)
+            _proxyChainToMap(item.copyWith(profileId: profileId, order: i)),
+        ]),
+      );
+      _db._emit(_db._proxyChainsChanged);
+    });
+  }
+}
+
+class ProtocolParamOverridesDao {
+  ProtocolParamOverridesDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<ProtocolParamOverride> query(int profileId) {
+    return DbSelectable<ProtocolParamOverride>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(
+                await bridge.listProtocolParamOverridesJson(
+                  profileId: profileId,
+                ),
+              )
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map)
+            _protocolOverrideFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._protocolOverridesChanged.stream);
+  }
+
+  DbSelectable<ProtocolParamOverride> queryAll() {
+    return DbSelectable<ProtocolParamOverride>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listAllProtocolParamOverridesJson())
+              as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map)
+            _protocolOverrideFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._protocolOverridesChanged.stream);
+  }
+
+  Future<void> put(ProtocolParamOverride item) async {
+    final bridge = await _db._bridge;
+    await bridge.upsertProtocolParamOverrideJson(
+      rowJson: json.encode(_protocolOverrideToMap(item)),
+    );
+    _db._emit(_db._protocolOverridesChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._bridge;
+    await bridge.deleteProtocolParamOverride(id: id);
+    _db._emit(_db._protocolOverridesChanged);
+  }
+}
+
+class IconRecordsDao {
+  IconRecordsDao(this._db);
+
+  final Database _db;
+  final int maxCapacity = 1000;
+
+  Future<IconRecord?> get(String url) async {
+    final bridge = await _db._bridge;
+    final ts = bridge.iconRecordGet(
+      url: url,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+    );
+    return ts == null ? null : IconRecord(url: url, lastAccessed: ts);
+  }
+
+  Future<void> put(String url) async {
+    final bridge = await _db._bridge;
+    bridge.iconRecordPut(
+      url: url,
+      nowMs: DateTime.now().millisecondsSinceEpoch,
+      maxCapacity: maxCapacity,
     );
   }
 
-  R? _readRow<R extends Object>(
-    Map<String, Object?> data,
-    R Function(Row row) read,
-  ) {
+  Future<void> del(String url) async {
+    final bridge = await _db._bridge;
+    bridge.iconRecordDelete(url: url);
+  }
+
+  Future<List<IconRecord>> query(String query) async {
+    final bridge = await _db._bridge;
+    final list =
+        json.decode(bridge.iconRecordQueryJson(query: query)) as List<dynamic>;
+    return [
+      for (final item in list)
+        if (item is Map)
+          IconRecord(
+            url: item['url'] as String,
+            lastAccessed: (item['lastAccessed'] as num).toInt(),
+          ),
+    ];
+  }
+}
+
+class IconSetsDao {
+  IconSetsDao(this._db);
+
+  final Database _db;
+
+  DbSelectable<IconSet> query() {
+    return DbSelectable<IconSet>(() async {
+      final bridge = await _db._bridge;
+      final list =
+          json.decode(await bridge.listIconSetsJson()) as List<dynamic>;
+      return [
+        for (final item in list)
+          if (item is Map) _iconSetFromMap(Map<String, dynamic>.from(item)),
+      ];
+    }, _db._iconSetsChanged.stream);
+  }
+
+  Future<void> put(IconSet iconSet) async {
+    final bridge = await _db._bridge;
+    await bridge.upsertIconSetJson(
+      rowJson: json.encode(_iconSetToMap(iconSet)),
+    );
+    _db._emit(_db._iconSetsChanged);
+  }
+
+  Future<void> putAll(Iterable<IconSet> items) async {
+    final bridge = await _db._bridge;
+    for (final item in items) {
+      await bridge.upsertIconSetJson(rowJson: json.encode(_iconSetToMap(item)));
+    }
+    _db._emit(_db._iconSetsChanged);
+  }
+
+  Future<void> del(int id) async {
+    final bridge = await _db._bridge;
+    await bridge.deleteIconSet(id: id);
+    _db._emit(_db._iconSetsChanged);
+  }
+}
+
+const _stringMapConverter = StringMapConverter();
+const _stringListConverter = StringListConverter();
+const _stringListListConverter = StringListListConverter();
+const _stringSetConverter = StringSetConverter();
+const _jsonMapConverter = JsonMapConverter();
+const _iconSetIconsConverter = IconSetIconsConverter();
+
+const _proxyGroupColumnKeys = {
+  'profileId',
+  'id',
+  'name',
+  'type',
+  'proxies',
+  'use',
+  'order',
+};
+
+List<Profile> _decodeProfilesJson(String raw) {
+  final list = json.decode(raw) as List<dynamic>;
+  final result = <Profile>[];
+  for (final item in list) {
+    if (item is! Map) continue;
     try {
-      return read(map(data, tablePrefix: aliasedName) as Row);
+      result.add(_profileFromMap(Map<String, dynamic>.from(item)));
     } catch (error) {
       commonPrint.log(
-        'Skipped unreadable $actualTableName row: ${compactError(error)}',
+        'Skipped unreadable profiles row: ${compactError(error)}',
         logLevel: LogLevel.warning,
       );
-      return null;
     }
   }
-
-  Future<int> remove(Expression<bool> Function(Tbl tbl) filter) async {
-    return (delete()..where(filter)).go();
-  }
-
-  Future<int> put(Insertable<Row> item) async {
-    return insertOnConflictUpdate(item);
-  }
+  return result;
 }
 
-class _NonNullSelectable<T extends Object> extends Selectable<T> {
-  _NonNullSelectable(this._source);
+Map<String, dynamic> _profileToMap(Profile p, int? order) => {
+  'id': p.id,
+  'type': p.type.name,
+  'label': p.label,
+  'currentGroupName': p.currentGroupName,
+  'url': p.url,
+  'ageSecretKey': p.ageSecretKey.isEmpty ? null : p.ageSecretKey,
+  'lastUpdateDate': p.lastUpdateDate?.millisecondsSinceEpoch,
+  'extendType': p.extendType.name,
+  'scriptId': p.scriptId,
+  'matchTarget': p.matchTarget,
+  'proxyFallbackGroup': p.proxyFallbackGroup,
+  'autoUpdateDurationMillis': p.autoUpdateDuration.inMilliseconds,
+  'subscriptionInfo': p.subscriptionInfo == null
+      ? null
+      : json.encode(p.subscriptionInfo!.toJson()),
+  'autoUpdate': p.autoUpdate,
+  'selectedMap': _stringMapConverter.toSql(p.selectedMap),
+  'unfoldSet': _stringSetConverter.toSql(p.unfoldSet),
+  'order': order,
+  'overrides': p.overrides == const ProfileOverrides()
+      ? null
+      : json.encode(p.overrides.toJson()),
+  'proxyChainDefaults': p.proxyChainDefaults == null
+      ? null
+      : json.encode(p.proxyChainDefaults!.toJson()),
+  'groupMembers': p.groupMembers.isEmpty
+      ? null
+      : json.encode([for (final m in p.groupMembers) m.toJson()]),
+};
 
-  final Selectable<T?> _source;
-
-  @override
-  Future<List<T>> get() async => (await _source.get()).nonNulls.toList();
-
-  @override
-  Stream<List<T>> watch() =>
-      _source.watch().map((rows) => rows.nonNulls.toList());
+Profile _profileFromMap(Map<String, dynamic> m) {
+  final subRaw = m['subscriptionInfo'] as String?;
+  final ovRaw = m['overrides'] as String?;
+  final cdRaw = m['proxyChainDefaults'] as String?;
+  final gmRaw = m['groupMembers'] as String?;
+  final lastUpdateMs = (m['lastUpdateDate'] as num?)?.toInt();
+  return Profile(
+    id: (m['id'] as num).toInt(),
+    type: ProfileType.values.byName(m['type'] as String),
+    label: m['label'] as String,
+    currentGroupName: m['currentGroupName'] as String?,
+    url: m['url'] as String,
+    ageSecretKey: (m['ageSecretKey'] as String?) ?? '',
+    lastUpdateDate: lastUpdateMs == null
+        ? null
+        : DateTime.fromMillisecondsSinceEpoch(lastUpdateMs),
+    extendType: ExtendType.values.byName(m['extendType'] as String),
+    scriptId: (m['scriptId'] as num?)?.toInt(),
+    matchTarget: m['matchTarget'] as String?,
+    proxyFallbackGroup: m['proxyFallbackGroup'] as String?,
+    autoUpdateDuration: Duration(
+      milliseconds: (m['autoUpdateDurationMillis'] as num).toInt(),
+    ),
+    subscriptionInfo: subRaw == null
+        ? null
+        : decodeOrRestoreDefault(
+            'subscription info',
+            () => SubscriptionInfo.fromJson(json.decode(subRaw)),
+            () => null,
+          ),
+    autoUpdate: m['autoUpdate'] as bool,
+    selectedMap: _stringMapConverter.fromSql(m['selectedMap'] as String),
+    unfoldSet: _stringSetConverter.fromSql(m['unfoldSet'] as String),
+    order: (m['order'] as num?)?.toInt(),
+    overrides: ovRaw == null
+        ? const ProfileOverrides()
+        : decodeOrRestoreDefault(
+            'profile overrides',
+            () => ProfileOverrides.safeFromJson(json.decode(ovRaw)),
+            () => const ProfileOverrides(),
+          ),
+    proxyChainDefaults: cdRaw == null
+        ? null
+        : decodeOrRestoreDefault(
+            'proxy chain defaults',
+            () => ProxyChainDefaults.safeFromNullableJson(
+              Map<String, Object?>.from(json.decode(cdRaw) as Map),
+            ),
+            () => null,
+          ),
+    groupMembers: gmRaw == null
+        ? const []
+        : decodeOrRestoreDefault('profile group members', () {
+            final decoded = json.decode(gmRaw);
+            if (decoded is! List) return const <ProfileGroupMember>[];
+            return [
+              for (final item in decoded)
+                if (item is Map)
+                  ProfileGroupMember.fromJson(Map<String, Object?>.from(item)),
+            ];
+          }, () => const <ProfileGroupMember>[]),
+  );
 }
 
-extension SimpleSelectStatementExt<T extends HasResultSet, D>
-    on SimpleSelectStatement<T, D> {
-  Selectable<int> get count {
-    final countExp = countAll();
-    final query = addColumns([countExp]);
-    return query.map((row) => row.read(countExp)!);
-  }
+Map<String, dynamic> _scriptToMap(Script s) => {
+  'id': s.id,
+  'label': s.label,
+  'lastUpdateTime': s.lastUpdateTime.millisecondsSinceEpoch,
+  'url': s.url,
+  'order': s.order,
+};
+
+Script _scriptFromMap(Map<String, dynamic> m) => Script(
+  id: (m['id'] as num).toInt(),
+  label: m['label'] as String,
+  lastUpdateTime: DateTime.fromMillisecondsSinceEpoch(
+    (m['lastUpdateTime'] as num).toInt(),
+  ),
+  url: m['url'] as String?,
+  order: (m['order'] as num?)?.toInt(),
+);
+
+Map<String, dynamic> _ruleToMap(Rule r, {int? profileId}) => {
+  'id': r.id,
+  'profileId': profileId ?? r.profileId,
+  'ruleAction': r.ruleAction.name,
+  'content': r.content,
+  'ruleTarget': r.ruleTarget,
+  'ruleProvider': r.ruleProvider,
+  'subRule': r.subRule,
+  'noResolve': r.noResolve,
+  'src': r.src,
+  'order': r.order,
+};
+
+Rule _ruleFromMap(Map<String, dynamic> m) => Rule(
+  id: (m['id'] as num).toInt(),
+  profileId: (m['profileId'] as num?)?.toInt(),
+  ruleAction: RuleAction.values.byName(m['ruleAction'] as String),
+  content: m['content'] as String?,
+  ruleTarget: m['ruleTarget'] as String?,
+  ruleProvider: m['ruleProvider'] as String?,
+  subRule: m['subRule'] as String?,
+  noResolve: (m['noResolve'] as bool?) ?? false,
+  src: (m['src'] as bool?) ?? false,
+  order: m['order'] as String?,
+);
+
+Map<String, dynamic> _disabledRuleToMap(DisabledRule d) => {
+  'profileId': d.profileId,
+  'ruleId': d.ruleId,
+};
+
+Map<String, dynamic> _proxyGroupToMap(
+  ProxyGroup g, {
+  int? profileId,
+  String? order,
+}) => {
+  'id': g.id,
+  'profileId': g.profileId ?? profileId,
+  'name': g.name,
+  'type': g.type.value,
+  'proxies': g.proxies == null ? null : _stringListConverter.toSql(g.proxies!),
+  'use': g.use == null ? null : _stringListConverter.toSql(g.use!),
+  'definition': json.encode({
+    for (final entry in g.toJson().entries)
+      if (entry.value != null && !_proxyGroupColumnKeys.contains(entry.key))
+        entry.key: entry.value,
+  }),
+  'order': order ?? g.order,
+};
+
+ProxyGroup _proxyGroupFromMap(Map<String, dynamic> m) {
+  final options = decodeOrRestoreDefault(
+    'proxy group options',
+    () => Map<String, Object?>.from(
+      json.decode((m['definition'] as String?) ?? '{}') as Map,
+    ),
+    () => const <String, Object?>{},
+  );
+  final proxiesRaw = m['proxies'] as String?;
+  final useRaw = m['use'] as String?;
+  return decodeSalvaging(
+    'proxy group options',
+    options,
+    (opts) => ProxyGroup.fromJson({
+      ...opts,
+      'profileId': (m['profileId'] as num).toInt(),
+      'id': (m['id'] as num).toInt(),
+      'name': m['name'] as String,
+      'type': m['type'] as String,
+      'proxies': proxiesRaw == null
+          ? null
+          : _stringListConverter.fromSql(proxiesRaw),
+      'use': useRaw == null ? null : _stringListConverter.fromSql(useRaw),
+      'order': m['order'] as String?,
+    }),
+  );
 }
 
-extension JoinedSelectStatementExt<T extends HasResultSet, D>
-    on JoinedSelectStatement<T, D> {
-  Selectable<int> get count {
-    final countExp = countAll();
-    addColumns([countExp]);
-    return map((row) => row.read(countExp)!);
-  }
+Map<String, dynamic> _clashProviderToMap(ClashProvider p) => {
+  'id': p.id,
+  'kind': ProviderKind.rule.name,
+  'label': p.label,
+  'url': p.url,
+  'behavior': p.behavior.name,
+  'format': p.format.name,
+  'order': p.order,
+};
+
+ClashProvider _clashProviderFromMap(Map<String, dynamic> m) {
+  final behaviorRaw = m['behavior'] as String?;
+  final formatRaw = m['format'] as String?;
+  return ClashProvider(
+    id: (m['id'] as num).toInt(),
+    label: m['label'] as String,
+    url: m['url'] as String,
+    behavior: behaviorRaw == null
+        ? RuleProviderBehavior.classical
+        : RuleProviderBehavior.values.byName(behaviorRaw),
+    format: formatRaw == null
+        ? RuleProviderFormat.yaml
+        : RuleProviderFormat.values.byName(formatRaw),
+    order: (m['order'] as num?)?.toInt(),
+  );
+}
+
+Map<String, dynamic> _customProxyToMap(CustomProxy p) => {
+  'id': p.id,
+  'definition': _jsonMapConverter.toSql(p.definition),
+  'order': p.order,
+  'emptyOptions': _stringSetConverter.toSql({
+    for (final field in p.emptyOptions) field.name,
+  }),
+};
+
+CustomProxy _customProxyFromMap(Map<String, dynamic> m) {
+  final fields = ProxyField.values.asNameMap();
+  final emptyRaw = m['emptyOptions'] as String?;
+  final emptyNames = emptyRaw == null
+      ? const <String>{}
+      : _stringSetConverter.fromSql(emptyRaw);
+  return CustomProxy(
+    id: (m['id'] as num).toInt(),
+    definition: _jsonMapConverter.fromSql(m['definition'] as String),
+    order: m['order'] as String?,
+    emptyOptions: {for (final name in emptyNames) ?fields[name]},
+  );
+}
+
+Map<String, dynamic> _proxyDialerToMap(ProxyDialer d) => {
+  'profileId': d.profileId,
+  'proxyId': d.proxyId,
+  'target': d.target,
+};
+
+ProxyDialer _proxyDialerFromMap(Map<String, dynamic> m) => ProxyDialer(
+  profileId: (m['profileId'] as num).toInt(),
+  proxyId: (m['proxyId'] as num).toInt(),
+  target: m['target'] as String,
+);
+
+Map<String, dynamic> _proxyChainToMap(ProxyChain c) => {
+  'id': c.id,
+  'profileId': c.profileId,
+  'name': c.name,
+  'relayNodes': _stringListConverter.toSql(c.relayNodes),
+  'extraRelayHops': _stringListListConverter.toSql(c.extraRelayHops),
+  'landingNodes': _stringListConverter.toSql(c.landingNodes),
+  'strategy': c.strategy.name,
+  'testUrl': c.testUrl,
+  'interval': c.interval,
+  'timeout': c.timeout,
+  'maxFailedTimes': c.maxFailedTimes,
+  'lazy': c.lazy,
+  'tolerance': c.tolerance,
+  'expectedStatus': c.expectedStatus,
+  'order': c.order,
+};
+
+ProxyChain _proxyChainFromMap(Map<String, dynamic> m) => ProxyChain(
+  id: (m['id'] as num).toInt(),
+  profileId: (m['profileId'] as num).toInt(),
+  name: m['name'] as String,
+  relayNodes: _stringListConverter.fromSql(m['relayNodes'] as String),
+  extraRelayHops: _stringListListConverter.fromSql(
+    (m['extraRelayHops'] as String?) ?? '[]',
+  ),
+  landingNodes: _stringListConverter.fromSql(m['landingNodes'] as String),
+  strategy: ProxyChainStrategy.values.byName(m['strategy'] as String),
+  testUrl: m['testUrl'] as String,
+  interval: (m['interval'] as num).toInt(),
+  timeout: (m['timeout'] as num).toInt(),
+  maxFailedTimes: (m['maxFailedTimes'] as num).toInt(),
+  lazy: m['lazy'] as bool,
+  tolerance: (m['tolerance'] as num).toInt(),
+  expectedStatus: m['expectedStatus'] as String,
+  order: (m['order'] as num?)?.toInt(),
+);
+
+Map<String, dynamic> _protocolOverrideToMap(ProtocolParamOverride o) => {
+  'id': o.id,
+  'profileId': o.profileId,
+  'protocol': o.protocol.name,
+  'values': _stringMapConverter.toSql(o.values),
+  'fastOpen': o.fastOpen,
+  'zeroRtt': o.zeroRtt,
+  'disableMtuDiscovery': o.disableMtuDiscovery,
+  'order': o.order,
+};
+
+ProtocolParamOverride _protocolOverrideFromMap(Map<String, dynamic> m) =>
+    ProtocolParamOverride(
+      id: (m['id'] as num).toInt(),
+      profileId: (m['profileId'] as num).toInt(),
+      protocol: ProtocolParamType.values.byName(m['protocol'] as String),
+      values: _stringMapConverter.fromSql(m['values'] as String),
+      fastOpen: m['fastOpen'] as bool,
+      zeroRtt: m['zeroRtt'] as bool,
+      disableMtuDiscovery: m['disableMtuDiscovery'] as bool,
+      order: (m['order'] as num?)?.toInt(),
+    );
+
+Map<String, dynamic> _iconSetToMap(IconSet s) => {
+  'id': s.id,
+  'name': s.name,
+  'url': s.url,
+  'icons': _iconSetIconsConverter.toSql(s.icons),
+  'lastUpdateTime': s.lastUpdateTime?.millisecondsSinceEpoch,
+  'order': s.order,
+};
+
+IconSet _iconSetFromMap(Map<String, dynamic> m) {
+  final ts = (m['lastUpdateTime'] as num?)?.toInt();
+  return IconSet(
+    id: (m['id'] as num).toInt(),
+    name: m['name'] as String,
+    url: m['url'] as String,
+    icons: _iconSetIconsConverter.fromSql(m['icons'] as String),
+    lastUpdateTime: ts == null ? null : DateTime.fromMillisecondsSinceEpoch(ts),
+    order: (m['order'] as num?)?.toInt(),
+  );
+}
+
+DatabaseSnapshotDecoder decodeBackupSnapshot(Map<String, dynamic> raw) {
+  return DatabaseSnapshotDecoder(
+    profiles: _decodeList(raw['profiles'], _profileFromMap),
+    scripts: _decodeList(raw['scripts'], _scriptFromMap),
+    rules: _decodeList(raw['rules'], _ruleFromMap),
+    disabledRules: _decodeList(
+      raw['disabledRules'],
+      (m) => DisabledRule(
+        profileId: (m['profileId'] as num).toInt(),
+        ruleId: (m['ruleId'] as num).toInt(),
+      ),
+    ),
+    proxyGroups: _decodeList(raw['proxyGroups'], _proxyGroupFromMap),
+    clashProviders: _decodeList(raw['clashProviders'], _clashProviderFromMap),
+    customProxies: _decodeList(raw['customProxies'], _customProxyFromMap),
+    proxyDialers: _decodeList(raw['proxyDialers'], _proxyDialerFromMap),
+    proxyChains: _decodeList(raw['proxyChains'], _proxyChainFromMap),
+    protocolParamOverrides: _decodeList(
+      raw['protocolParamOverrides'],
+      _protocolOverrideFromMap,
+    ),
+  );
+}
+
+List<T> _decodeList<T>(
+  Object? raw,
+  T Function(Map<String, dynamic>) decode,
+) {
+  if (raw is! List) return const [];
+  return [
+    for (final item in raw)
+      if (item is Map) decode(Map<String, dynamic>.from(item)),
+  ];
+}
+
+class DatabaseSnapshotDecoder {
+  const DatabaseSnapshotDecoder({
+    required this.profiles,
+    required this.scripts,
+    required this.rules,
+    required this.disabledRules,
+    required this.proxyGroups,
+    required this.clashProviders,
+    required this.customProxies,
+    required this.proxyDialers,
+    required this.proxyChains,
+    required this.protocolParamOverrides,
+  });
+
+  final List<Profile> profiles;
+  final List<Script> scripts;
+  final List<Rule> rules;
+  final List<DisabledRule> disabledRules;
+  final List<ProxyGroup> proxyGroups;
+  final List<ClashProvider> clashProviders;
+  final List<CustomProxy> customProxies;
+  final List<ProxyDialer> proxyDialers;
+  final List<ProxyChain> proxyChains;
+  final List<ProtocolParamOverride> protocolParamOverrides;
 }
 
 Database _database = Database();

@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:drift/native.dart';
 // `Profiles`, `Scripts` and `ProxyGroups` name both a drift table and a
 // notifier, so the schema side is imported behind a prefix.
 import 'package:fl_clash/database/database.dart' as db;
@@ -30,7 +29,7 @@ void main() {
   );
 
   setUp(() async {
-    testDatabase = db.Database(NativeDatabase.memory());
+    testDatabase = db.Database.memory();
     db.database = testDatabase;
     container = ProviderContainer();
   });
@@ -58,11 +57,11 @@ void main() {
     return completer.future.timeout(const Duration(seconds: 5));
   }
 
-  /// `customStatement` does not raise a drift table-update notification, so the
-  /// streams the notifiers watch keep serving their last good rows — which is
-  /// what lets a test observe the rolled-back state rather than an error state.
-  Future<void> breakTable(String table) =>
-      testDatabase.customStatement('DROP TABLE $table');
+  /// Marks [table] as unwritable without emitting a stream update so tests can
+  /// observe the rolled-back state rather than an error state.
+  Future<void> breakTable(String table) async {
+    testDatabase.brokenTables.add(table);
+  }
 
   group('withRollback', () {
     test('rolls back with snapshot and rethrows async errors', () async {
@@ -197,10 +196,11 @@ void main() {
           await testDatabase.proxyGroups.put(
             ProxyGroup(
               id: id,
+              profileId: id,
               name: 'Group',
               type: GroupType.Selector,
               use: const ['Home', 'Other'],
-            ).toCompanion(id),
+            ),
           );
         }
 
@@ -249,10 +249,11 @@ void main() {
       await testDatabase.proxyGroups.put(
         const ProxyGroup(
           id: 9,
+          profileId: 2,
           name: 'Group',
           type: GroupType.Selector,
           use: ['Custom 2'],
-        ).toCompanion(2),
+        ),
       );
 
       notifier.put(custom(2).copyWith(label: 'Renamed'));
@@ -409,7 +410,7 @@ void main() {
         'once the write settles', () async {
       final landing = Completer<void>();
       final write = notifier.optimisticAsync(read(), () => landing.future);
-      await testDatabase.scripts.put(script(1, 'Direct').toCompanion());
+      await testDatabase.scripts.put(script(1, 'Direct'));
       await pumpEventQueue();
       expect(read(), isEmpty);
 
@@ -594,7 +595,7 @@ void main() {
     late ProfileRules notifier;
 
     setUp(() async {
-      await testDatabase.profilesDao.putAll([profile(profileId).toCompanion()]);
+      await testDatabase.profilesDao.putAll([profile(profileId)]);
       await keepAlive(profileRulesProvider(profileId));
       notifier = container.read(profileRulesProvider(profileId).notifier);
     });
@@ -720,7 +721,7 @@ void main() {
     );
 
     test('setAll keeps the dialers of the proxies it keeps', () async {
-      await testDatabase.profilesDao.putAll([profile(profileId).toCompanion()]);
+      await testDatabase.profilesDao.putAll([profile(profileId)]);
       notifier.put(proxy(1));
       await pumpEventQueue();
       notifier.put(proxy(2));
@@ -759,8 +760,8 @@ void main() {
       await testDatabase.profilesDao.putAll([
         profile(profileId)
             .copyWith(type: ProfileType.custom, overrides: overrides)
-            .toCompanion(),
-        profile(standardId).copyWith(overrides: overrides).toCompanion(),
+            ,
+        profile(standardId).copyWith(overrides: overrides),
       ]);
       notifier.put(proxy(1));
       await pumpEventQueue();
@@ -769,12 +770,13 @@ void main() {
       await testDatabase.proxyGroups.put(
         const ProxyGroup(
           id: 7,
+          profileId: profileId,
           name: 'Landing',
           type: GroupType.Selector,
           proxies: ['Proxy 1', 'Proxy 2'],
           defaultSelected: 'Proxy 1',
           order: 'a',
-        ).toCompanion(profileId),
+        ),
       );
       for (final (id, owner) in [(8, profileId), (9, standardId)]) {
         await testDatabase.rulesDao.putRule(
@@ -821,7 +823,7 @@ void main() {
         );
 
     Future<void> putGroup(int owner, ProxyGroup group) =>
-        testDatabase.proxyGroups.put(group.toCompanion(owner));
+        testDatabase.proxyGroups.put(group.copyWith(profileId: owner));
 
     test('renaming a proxy leaves the profiles where a group takes either '
         'name', () async {
@@ -830,7 +832,7 @@ void main() {
         ntpOverrideKeys: {NtpOverrideKey.dialerProxy},
       );
       await testDatabase.profilesDao.putAll([
-        for (final id in [1, 2, 3]) custom(id, overrides: ntp).toCompanion(),
+        for (final id in [1, 2, 3]) custom(id, overrides: ntp),
       ]);
       notifier.put(proxy(1));
       await pumpEventQueue();
@@ -1032,7 +1034,7 @@ void main() {
     late ProfileDisabledRuleIds notifier;
 
     setUp(() async {
-      await testDatabase.profilesDao.putAll([profile(profileId).toCompanion()]);
+      await testDatabase.profilesDao.putAll([profile(profileId)]);
       await testDatabase.rulesDao.putRule(
         const Rule(id: 7, content: 'toggled', order: 'a'),
       );
@@ -1095,7 +1097,7 @@ void main() {
         );
 
     setUp(() async {
-      await testDatabase.profilesDao.putAll([profile(profileId).toCompanion()]);
+      await testDatabase.profilesDao.putAll([profile(profileId)]);
       await keepAlive(proxyGroupsProvider(profileId));
       notifier = container.read(proxyGroupsProvider(profileId).notifier);
     });
@@ -1203,7 +1205,7 @@ void main() {
               currentGroupName: 'Old',
               unfoldSet: const {'Old', 'Parent'},
             )
-            .toCompanion(),
+            ,
       ]);
       expect(notifier.put(group(1, 'Old')), isTrue);
       expect(notifier.put(group(2, 'Parent', proxies: ['Old'])), isTrue);

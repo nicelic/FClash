@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -661,30 +660,25 @@ tun:
       AppPath.temporaryDirectory = () async => home;
       AppPath.cacheDirectory = () async => home;
       AppPath.downloadDirectory = () async => home;
-      testDatabase = db.Database(NativeDatabase.memory());
+      testDatabase = db.Database.memory();
       db.database = testDatabase;
-      await testDatabase.profiles.put(custom.toCompanion());
-      await testDatabase.customProxies.put(hongKong.toCompanion('a0'));
+      await testDatabase.profiles.put(custom);
+      await testDatabase.customProxies.put(hongKong.copyWith(order: 'a0'));
       await testDatabase.proxyGroups.put(
         const ProxyGroup(
           id: 7,
+          profileId: profileId,
           name: 'Old',
           type: GroupType.Selector,
           proxies: ['HK'],
           order: 'a0',
-        ).toCompanion(profileId),
+        ),
       );
       await testDatabase.rulesDao.putRule(
         const Rule(id: 8, ruleAction: RuleAction.MATCH, ruleTarget: 'Old'),
         profileId: profileId,
       );
-      await testDatabase.proxyDialers.put(
-        const ProxyDialer(
-          profileId: profileId,
-          proxyId: 5,
-          target: 'Old',
-        ).toCompanion(),
-      );
+      await testDatabase.proxyDialersDao.set(profileId, 5, 'Old');
       compiledUrls = [];
       final core = _MockCoreHandlerInterface();
       when(() => core.validateConfig(any())).thenAnswer((_) async => '');
@@ -788,11 +782,10 @@ dns:
     test('takes an app proxy carrying a dialer for the same proxy and gives '
         'the dialer to the profile', () async {
       await testDatabase.customProxies.put(
-        hongKong
-            .copyWith(
-              definition: {...hongKong.definition, 'dialer-proxy': 'Old'},
-            )
-            .toCompanion('a0'),
+        hongKong.copyWith(
+          definition: {...hongKong.definition, 'dialer-proxy': 'Old'},
+          order: 'a0',
+        ),
       );
       await pumpEventQueue();
       final action = container.read(profilesActionProvider.notifier);

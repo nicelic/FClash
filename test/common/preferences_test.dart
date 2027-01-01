@@ -3,9 +3,9 @@ import 'dart:convert';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/preferences.dart';
+import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 const _sharedState = SharedState(
   stopTip: 'stop',
@@ -18,13 +18,13 @@ const _sharedState = SharedState(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  SharedPreferences.setMockInitialValues({});
 
-  late SharedPreferences store;
+  setUp(() {
+    db.database = db.Database.memory();
+  });
 
-  setUp(() async {
-    store = await SharedPreferences.getInstance();
-    await store.clear();
+  tearDown(() async {
+    await db.database.close();
   });
 
   group('version', () {
@@ -60,13 +60,13 @@ void main() {
     });
 
     test('getConfigMap returns null for malformed JSON', () async {
-      await store.setString(configKey, 'not-json');
+      await db.database.kvSet(configKey, 'not-json');
 
       expect(await preferences.getConfigMap(), isNull);
     });
 
     test('getConfigMap returns null when the payload is not a map', () async {
-      await store.setString(configKey, '123');
+      await db.database.kvSet(configKey, '123');
 
       expect(await preferences.getConfigMap(), isNull);
     });
@@ -78,19 +78,19 @@ void main() {
     });
 
     test('getClashConfigMap decodes a stored map', () async {
-      await store.setString(clashConfigKey, json.encode({'mode': 'rule'}));
+      await db.database.kvSet(clashConfigKey, json.encode({'mode': 'rule'}));
 
       expect(await preferences.getClashConfigMap(), {'mode': 'rule'});
     });
 
     test('getClashConfigMap returns null for malformed JSON', () async {
-      await store.setString(clashConfigKey, '{oops');
+      await db.database.kvSet(clashConfigKey, '{oops');
 
       expect(await preferences.getClashConfigMap(), isNull);
     });
 
     test('clearClashConfig removes only the clash config entry', () async {
-      await store.setString(clashConfigKey, json.encode({'mode': 'rule'}));
+      await db.database.kvSet(clashConfigKey, json.encode({'mode': 'rule'}));
       await preferences.setVersion(3);
 
       await preferences.clearClashConfig();
@@ -103,7 +103,7 @@ void main() {
   test('saveShareState writes the encoded shared state', () async {
     await preferences.saveShareState(_sharedState);
 
-    final raw = store.getString('sharedState');
+    final raw = await db.database.kvGet('sharedState');
     expect(raw, isNotNull);
     expect(
       SharedState.fromJson(json.decode(raw!) as Map<String, Object?>),
@@ -121,7 +121,7 @@ void main() {
     expect(await preferences.getConfig(), isNull);
   });
 
-  test('isInit resolves true once shared preferences are available', () async {
+  test('isInit resolves true once database KV is available', () async {
     expect(await preferences.isInit, isTrue);
   });
 
@@ -146,7 +146,7 @@ void main() {
     });
 
     test('getBootRecord survives a corrupt entry', () async {
-      await store.setString(bootRecordKey, 'not json');
+      await db.database.kvSet(bootRecordKey, 'not json');
 
       expect(await preferences.getBootRecord(), isNull);
     });

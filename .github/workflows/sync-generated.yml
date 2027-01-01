@@ -103,7 +103,7 @@ jobs:
           if [[ "$FORMAT_ALL" == 'true' ]]; then
             dart format lib test tool plugins setup.dart
           else
-            dart format lib/l10n lib/models/generated lib/providers/generated lib/database/generated
+            dart format lib/l10n lib/models/generated lib/providers/generated
             if [[ "$SYNC_FRB" == 'true' ]]; then
               dart format plugins/rust_api/lib/src/rust
             fi
@@ -118,7 +118,7 @@ jobs:
           UPDATE_CARGO_LOCK: ${{ inputs.update_cargo_lock }}
         run: |
           set -euo pipefail
-          sync_paths=(lib test)
+          sync_paths=(lib test pubspec.lock)
           if [[ "$SYNC_FRB" == 'true' ]]; then
             sync_paths+=(plugins/rust_api/lib/src/rust rust/crates/fc_ffi/src/frb_generated.rs)
           fi

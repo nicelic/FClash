@@ -121,7 +121,7 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     if (next == provider) {
       return true;
     }
-    await database.clashProviders.put(next.toCompanion());
+    await database.clashProviders.put(next);
     unawaited(applyIfReferenced(ProviderKind.rule, {next.label}, force: true));
     return false;
   }
@@ -138,7 +138,7 @@ class ClashProvidersAction extends _$ClashProvidersAction {
             provider.isRemote && !await File(await provider.path).exists(),
       );
       if (next != provider) {
-        await database.clashProviders.put(next.toCompanion());
+        await database.clashProviders.put(next);
       }
       return next;
     } catch (e) {

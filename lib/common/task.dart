@@ -10,7 +10,6 @@ import 'package:path/path.dart';
 import 'package:rust_api/rust_api.dart';
 
 part 'task_files.dart';
-part 'task_migration.dart';
 
 Future<T> decodeJSONTask<T>(String data) {
   return Future.value(json.decode(data) as T);

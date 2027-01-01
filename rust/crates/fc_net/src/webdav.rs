@@ -447,7 +447,7 @@ mod tests {
             assert_eq!(m1, "MKCOL");
             seen_clone.lock().unwrap().push(raw1);
             s1.write_all(
-                b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"dav\", nonce=\"n1\", qop=\"auth\"\r\nContent-Length: 0\r\n\r\n",
+                b"HTTP/1.1 401 Unauthorized\r\nWWW-Authenticate: Digest realm=\"dav\", nonce=\"n1\", qop=\"auth\"\r\nConnection: close\r\nContent-Length: 0\r\n\r\n",
             )
             .await
             .unwrap();

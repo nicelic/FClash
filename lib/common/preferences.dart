@@ -1,53 +1,67 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/system_dns.dart';
+import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:fl_clash/plugins/service.dart';
 
 class Preferences {
   static Preferences? _instance;
-  Completer<SharedPreferences?> sharedPreferencesCompleter = Completer();
 
-  Future<bool> get isInit async =>
-      await sharedPreferencesCompleter.future != null;
-
-  Preferences._internal() {
-    SharedPreferences.getInstance()
-        .then((value) => sharedPreferencesCompleter.complete(value))
-        .onError((_, _) => sharedPreferencesCompleter.complete(null));
-  }
+  Preferences._internal();
 
   factory Preferences() {
     _instance ??= Preferences._internal();
     return _instance!;
   }
 
+  Future<bool> get isInit async {
+    try {
+      await database.kvGet('version');
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<int> getVersion() async {
-    final preferences = await sharedPreferencesCompleter.future;
-    return preferences?.getInt('version') ?? 0;
+    try {
+      final raw = await database.kvGet('version');
+      if (raw == null) return 0;
+      final decoded = json.decode(raw);
+      return decoded is num ? decoded.toInt() : 0;
+    } catch (_) {
+      return 0;
+    }
   }
 
   Future<void> setVersion(int version) async {
-    final preferences = await sharedPreferencesCompleter.future;
-    await preferences?.setInt('version', version);
+    await database.kvSet('version', json.encode(version));
   }
 
   Future<void> saveShareState(SharedState shareState) async {
-    final preferences = await sharedPreferencesCompleter.future;
-    await preferences?.setString('sharedState', json.encode(shareState));
+    final encoded = json.encode(shareState);
+    await database.kvSet('sharedState', encoded);
+    if (Platform.isAndroid) {
+      await service?.syncState(encoded);
+    }
   }
 
   Future<Map<String, Object?>?> getConfigMap() async {
     try {
-      final preferences = await sharedPreferencesCompleter.future;
-      final configString = preferences?.getString(configKey);
-      if (configString == null) return null;
-      final Map<String, Object?>? configMap = json.decode(configString);
-      return configMap;
+      final raw = await database.kvGet(configKey);
+      if (raw == null) return null;
+      final decoded = json.decode(raw);
+      return decoded is Map<String, Object?>
+          ? decoded
+          : decoded is Map
+          ? Map<String, Object?>.from(decoded)
+          : null;
     } catch (e) {
       commonPrint.log(
         'getConfigMap error ${e.toString()}',
@@ -59,10 +73,14 @@ class Preferences {
 
   Future<Map<String, Object?>?> getClashConfigMap() async {
     try {
-      final preferences = await sharedPreferencesCompleter.future;
-      final clashConfigString = preferences?.getString(clashConfigKey);
-      if (clashConfigString == null) return null;
-      return json.decode(clashConfigString);
+      final raw = await database.kvGet(clashConfigKey);
+      if (raw == null) return null;
+      final decoded = json.decode(raw);
+      return decoded is Map<String, Object?>
+          ? decoded
+          : decoded is Map
+          ? Map<String, Object?>.from(decoded)
+          : null;
     } catch (e) {
       commonPrint.log(
         'getClashConfigMap error ${e.toString()}',
@@ -74,15 +92,12 @@ class Preferences {
 
   Future<void> clearClashConfig() async {
     try {
-      final preferences = await sharedPreferencesCompleter.future;
-      await preferences?.remove(clashConfigKey);
-      return;
+      await database.kvRemove(clashConfigKey);
     } catch (e) {
       commonPrint.log(
         'clearClashConfig error ${e.toString()}',
         logLevel: LogLevel.warning,
       );
-      return;
     }
   }
 
@@ -95,14 +110,21 @@ class Preferences {
   }
 
   Future<bool> saveConfig(Config config) async {
-    final preferences = await sharedPreferencesCompleter.future;
-    return preferences?.setString(configKey, json.encode(config)) ?? false;
+    try {
+      await database.kvSet(configKey, json.encode(config));
+      return true;
+    } catch (e) {
+      commonPrint.log(
+        'saveConfig error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
   }
 
   Future<SystemDnsRecord?> getSystemDnsRecord() async {
     try {
-      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-      final raw = sharedPreferencesIns?.getString(systemDnsRecordKey);
+      final raw = await database.kvGet(systemDnsRecordKey);
       if (raw == null) {
         return null;
       }
@@ -117,22 +139,16 @@ class Preferences {
   }
 
   Future<void> saveSystemDnsRecord(SystemDnsRecord record) async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.setString(
-      systemDnsRecordKey,
-      json.encode(record),
-    );
+    await database.kvSet(systemDnsRecordKey, json.encode(record));
   }
 
   Future<void> clearSystemDnsRecord() async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.remove(systemDnsRecordKey);
+    await database.kvRemove(systemDnsRecordKey);
   }
 
   Future<BootRecord?> getBootRecord() async {
     try {
-      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-      final raw = sharedPreferencesIns?.getString(bootRecordKey);
+      final raw = await database.kvGet(bootRecordKey);
       if (raw == null) {
         return null;
       }
@@ -147,14 +163,12 @@ class Preferences {
   }
 
   Future<void> saveBootRecord(BootRecord record) async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.setString(bootRecordKey, json.encode(record));
+    await database.kvSet(bootRecordKey, json.encode(record));
   }
 
   Future<List<SeenProcessEntry>> getSeenProcesses() async {
     try {
-      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-      final raw = sharedPreferencesIns?.getString(seenProcessesKey);
+      final raw = await database.kvGet(seenProcessesKey);
       if (raw == null || raw.isEmpty) {
         return const [];
       }
@@ -177,22 +191,19 @@ class Preferences {
   }
 
   Future<void> saveSeenProcesses(List<SeenProcessEntry> entries) async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.setString(
+    await database.kvSet(
       seenProcessesKey,
       json.encode([for (final entry in entries) entry.toJson()]),
     );
   }
 
   Future<void> clearSeenProcesses() async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.remove(seenProcessesKey);
+    await database.kvRemove(seenProcessesKey);
   }
 
   Future<Map<String, Object?>> getAutoUpdateStateMap() async {
     try {
-      final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-      final raw = sharedPreferencesIns?.getString(autoUpdateStateKey);
+      final raw = await database.kvGet(autoUpdateStateKey);
       if (raw == null || raw.isEmpty) {
         return const {};
       }
@@ -211,31 +222,40 @@ class Preferences {
   }
 
   Future<void> saveAutoUpdateStateMap(Map<String, Object?> state) async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.setString(
-      autoUpdateStateKey,
-      json.encode(state),
-    );
+    await database.kvSet(autoUpdateStateKey, json.encode(state));
   }
 
   Future<KernelKind> getActiveKernel() async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    return KernelKind.parse(
-      sharedPreferencesIns?.getString(activeKernelPrefsKey),
-    );
+    try {
+      final raw = await database.kvGet(activeKernelPrefsKey);
+      if (raw == null) {
+        return KernelKind.mihomo;
+      }
+      final decoded = json.decode(raw);
+      return KernelKind.parse(decoded is String ? decoded : raw);
+    } catch (_) {
+      return KernelKind.mihomo;
+    }
   }
 
   Future<bool> setActiveKernel(KernelKind kind) async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    if (sharedPreferencesIns == null) {
+    try {
+      await database.kvSet(activeKernelPrefsKey, json.encode(kind.id));
+      return true;
+    } catch (_) {
       return false;
     }
-    return sharedPreferencesIns.setString(activeKernelPrefsKey, kind.id);
   }
 
   Future<void> clearPreferences() async {
-    final sharedPreferencesIns = await sharedPreferencesCompleter.future;
-    await sharedPreferencesIns?.clear();
+    try {
+      await database.kvClearPrefix('');
+    } catch (e) {
+      commonPrint.log(
+        'clearPreferences error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+    }
   }
 }
 

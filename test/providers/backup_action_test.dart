@@ -1,7 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -13,7 +12,6 @@ import 'package:flutter/widgets.dart' show Locale;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
 import 'package:riverpod/riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 Profile _profile(int id, String label) => Profile(
   id: id,
@@ -29,7 +27,6 @@ void main() {
   late Directory home;
 
   setUpAll(() async {
-    SharedPreferences.setMockInitialValues({'version': 1});
     await AppLocalizations.load(const Locale('en'));
     home = Directory.systemTemp.createTempSync('flclash-backup-action-');
     AppPath.supportDirectory = () async => home;
@@ -42,9 +39,10 @@ void main() {
     if (home.existsSync()) home.deleteSync(recursive: true);
   });
 
-  setUp(() {
-    testDatabase = Database(NativeDatabase.memory());
+  setUp(() async {
+    testDatabase = Database.memory();
     database = testDatabase;
+    await preferences.setVersion(1);
   });
 
   tearDown(() async {
@@ -90,7 +88,7 @@ void main() {
 
     test('restores the rows, files and settings a backup carries', () async {
       await testDatabase.profilesDao.putAll([
-        _profile(1, 'Backed up').toCompanion(0),
+        _profile(1, 'Backed up').copyWith(order: 0),
       ]);
       final profileFile = File(await appPath.getProfilePath('1'))
         ..createSync(recursive: true)
@@ -99,7 +97,7 @@ void main() {
       source.read(excludeSSIDsProvider.notifier).value = ['home-wifi'];
       final archivePath = await backupToKept(actionOf(source));
 
-      await testDatabase.delete(testDatabase.profiles).go();
+      await testDatabase.profilesDao.setAll(const []);
       profileFile.deleteSync();
       final target = buildContainer()..listen(configProvider, (_, _) {});
       final restored = await actionOf(
@@ -139,7 +137,7 @@ void main() {
 
     test('an unreadable archive is reported and changes nothing', () async {
       await testDatabase.profilesDao.putAll([
-        _profile(9, 'Pre-existing').toCompanion(0),
+        _profile(9, 'Pre-existing').copyWith(order: 0),
       ]);
       final bogus = File(join(kept.path, 'bogus.zip'))
         ..writeAsStringSync('not a zip');
@@ -190,7 +188,7 @@ void main() {
     test('an override restore drops profiles the backup omits', () async {
       final container = buildContainer();
       await testDatabase.profilesDao.putAll([
-        _profile(9, 'Pre-existing').toCompanion(0),
+        _profile(9, 'Pre-existing').copyWith(order: 0),
       ]);
       container
           .read(appSettingProvider.notifier)
@@ -211,7 +209,7 @@ void main() {
     test('a compatible restore keeps profiles the backup omits', () async {
       final container = buildContainer();
       await testDatabase.profilesDao.putAll([
-        _profile(9, 'Pre-existing').toCompanion(0),
+        _profile(9, 'Pre-existing').copyWith(order: 0),
       ]);
       container
           .read(appSettingProvider.notifier)
@@ -239,9 +237,7 @@ void main() {
         url: 'https://example.com/dropped.yaml',
       );
       const kept = ClashProvider(id: 6, label: 'Kept');
-      await testDatabase.clashProvidersDao.putAll(
-        [dropped, kept].map((item) => item.toCompanion()),
-      );
+      await testDatabase.clashProvidersDao.putAll([dropped, kept]);
       for (final path in [
         await dropped.path,
         await dropped.compiledPath,
@@ -285,10 +281,7 @@ void main() {
           ..createSync(recursive: true)
           ..writeAsStringSync('from backup');
       }
-      await testDatabase.customStatement(
-        'CREATE TRIGGER refuse_profiles BEFORE INSERT ON profiles '
-        "BEGIN SELECT RAISE(ABORT, 'refused'); END",
-      );
+      testDatabase.brokenTables.add('profiles');
 
       await expectLater(
         actionOf(buildContainer()).applyRestore(
@@ -305,7 +298,7 @@ void main() {
 
     test('a backup carrying only proxy groups still writes them', () async {
       await testDatabase.profiles.put(
-        const Profile(id: 7, autoUpdateDuration: Duration.zero).toCompanion(),
+        const Profile(id: 7, autoUpdateDuration: Duration.zero),
       );
       final container = buildContainer();
 
@@ -451,7 +444,7 @@ void main() {
     test('restores the rest without keeping a dropped profile', () async {
       final container = buildContainer();
       await testDatabase.profilesDao.putAll([
-        _profile(9, 'Pre-existing').toCompanion(0),
+        _profile(9, 'Pre-existing').copyWith(order: 0),
       ]);
       container.read(currentProfileIdProvider.notifier).value = 9;
       container
@@ -483,7 +476,7 @@ void main() {
     test('deduplicates colliding proxy chain names in merge mode', () async {
       final container = buildContainer();
       final profile = _profile(1, 'Main');
-      await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+      await testDatabase.profilesDao.putAll([profile.copyWith(order: 0)]);
       await testDatabase.proxyChainsDao.put(
         const ProxyChain(
           id: 10,
@@ -528,7 +521,7 @@ void main() {
       () async {
         final container = buildContainer();
         final profile = _profile(1, 'Main');
-        await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+        await testDatabase.profilesDao.putAll([profile.copyWith(order: 0)]);
         await testDatabase.proxyChainsDao.put(
           const ProxyChain(
             id: 10,
@@ -592,8 +585,8 @@ void main() {
         final p1 = _profile(1, 'One');
         final p2 = _profile(2, 'Two');
         await testDatabase.profilesDao.putAll([
-          p1.toCompanion(0),
-          p2.toCompanion(1),
+          p1.copyWith(order: 0),
+          p2.copyWith(order: 1),
         ]);
         await testDatabase.proxyChainsDao.put(
           const ProxyChain(

@@ -259,7 +259,6 @@ jobs:
         run: |
           set -euo pipefail
           tar -czf generated-dart.tar.gz \
-            lib/database/generated \
             lib/models/generated \
             lib/providers/generated \
             lib/l10n
@@ -311,7 +310,7 @@ jobs:
         run: |
           set -euo pipefail
           test -s generated-dart.tar.gz
-          rm -rf lib/database/generated lib/models/generated lib/providers/generated lib/l10n
+          rm -rf lib/models/generated lib/providers/generated lib/l10n
           tar -xzf generated-dart.tar.gz
           rm -f generated-dart.tar.gz
 

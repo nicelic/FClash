@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/l10n/l10n.dart';
@@ -57,7 +56,7 @@ void main() {
 
   setUp(() {
     held = null;
-    testDatabase = db.Database(NativeDatabase.memory());
+    testDatabase = db.Database.memory();
     db.database = testDatabase;
     container = ProviderContainer();
     globalState.container = container;

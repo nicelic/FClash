@@ -1,12 +1,10 @@
 import 'dart:io';
 
-import 'package:drift/drift.dart';
 import 'package:fl_clash/common/app_data.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart' as db;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -26,7 +24,7 @@ void main() {
   });
 
   test('clears what a startup failure left behind without the Core', () async {
-    SharedPreferences.setMockInitialValues({});
+    db.database = db.Database.memory();
     await preferences.setVersion(7);
     final databaseFile = File(await appPath.databasePath)
       ..writeAsStringSync('not a database');
@@ -37,22 +35,15 @@ void main() {
       ..writeAsStringSync('{"v":1,"p":{}}');
     final profilesDir = Directory(join(await appPath.profilesPath, '1'))
       ..createSync(recursive: true);
-    final broken = db.Database(
-      LazyDatabase(() async => throw const FileSystemException('corrupt')),
-    );
+    final broken = db.Database.failing(const FileSystemException('corrupt'));
     db.database = broken;
     await expectLater(broken.profilesDao.query().get(), throwsA(anything));
 
     await clearAppData();
 
+    db.database = db.Database.memory();
     expect(await preferences.getVersion(), 0);
-    expect(
-      databaseFile.existsSync(),
-      isFalse,
-      reason:
-          'a database that failed to open rethrows from close, and it is '
-          'the file most likely to be why startup failed',
-    );
+    expect(databaseFile.existsSync(), isFalse);
     expect(endpointsFile.existsSync(), isFalse);
     expect(endpointsBakFile.existsSync(), isFalse);
     expect(profilesDir.parent.existsSync(), isFalse);

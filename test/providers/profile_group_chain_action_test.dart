@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:drift/native.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/interface.dart';
@@ -65,7 +64,7 @@ void main() {
         ],
       },
     );
-    testDatabase = db.Database(NativeDatabase.memory());
+    testDatabase = db.Database.memory();
     db.database = testDatabase;
   });
 
@@ -95,7 +94,7 @@ void main() {
         selectedMap: {'Selector': 'Old', 'Old': 'n1', 'Other': 'DIRECT'},
         unfoldSet: {'Old', 'Selector'},
       );
-      await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+      await testDatabase.profilesDao.putAll([profile.copyWith(order: 0)]);
       await testDatabase.rulesDao.putRule(
         const Rule(
           id: 77,
@@ -161,7 +160,7 @@ void main() {
         label: 'Main',
         autoUpdateDuration: defaultUpdateDuration,
       );
-      await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+      await testDatabase.profilesDao.putAll([profile.copyWith(order: 0)]);
       final container = buildContainer([profile]);
       final action = container.read(profilesActionProvider.notifier);
 
@@ -373,7 +372,7 @@ void main() {
           ageSecretKey: 'AGE-SECRET-KEY-1DUMMY',
           autoUpdateDuration: defaultUpdateDuration,
         );
-        await testDatabase.profilesDao.putAll([profile.toCompanion(0)]);
+        await testDatabase.profilesDao.putAll([profile.copyWith(order: 0)]);
         final profilePath = await appPath.getProfilePath('300');
         const initialYaml = '''
 proxies:
@@ -457,8 +456,8 @@ proxies:
           autoUpdateDuration: defaultUpdateDuration,
         );
         await testDatabase.profilesDao.putAll([
-          custom.toCompanion(0),
-          other.toCompanion(1),
+          custom.copyWith(order: 0),
+          other.copyWith(order: 1),
         ]);
         when(
           () => core.validateProxies(any()),
@@ -532,8 +531,8 @@ proxies:
           autoUpdateDuration: defaultUpdateDuration,
         );
         await testDatabase.profilesDao.putAll([
-          profileA.toCompanion(0),
-          profileB.toCompanion(1),
+          profileA.copyWith(order: 0),
+          profileB.copyWith(order: 1),
         ]);
         final container = buildContainer([profileA, profileB]);
         final action = container.read(profilesActionProvider.notifier);

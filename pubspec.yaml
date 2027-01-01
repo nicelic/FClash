@@ -19,8 +19,6 @@ dependencies:
   intl: any
   path_provider: ^2.1.6
   path: ^1.9.1
-  shared_preferences: ^2.5.6
-  shared_preferences_platform_interface: ^2.4.2
   window:
     path: plugins/window
   dynamic_color: ^2.1.0
@@ -66,8 +64,6 @@ dependencies:
   path_parsing: ^1.1.0
   flutter_cache_manager: ^3.4.5
   super_sliver_list: ^0.4.1
-  drift: ^2.35.1
-  drift_flutter: ^0.3.1
   rust_api:
     path: plugins/rust_api
   setup:
@@ -82,13 +78,10 @@ dev_dependencies:
   freezed: ^4.0.1
   riverpod_generator: ^4.0.9
 
-  drift_dev: ^2.35.1
   intl_utils: ^2.8.16
   test: ^1.31.1
-  sqlite3: ^3.7.0
   cross_file: ^0.3.5+5
   mocktail: ^1.0.5
-  archive: ^4.3.0
   crypto: ^3.0.7
   yaml: ^3.1.4
   path_provider_platform_interface: ^2.1.3

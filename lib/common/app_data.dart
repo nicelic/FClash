@@ -11,7 +11,6 @@ Future<void> clearAppData() async {
   try {
     await database.close();
   } catch (error) {
-    // Drift rethrows a failed open from close; that file still has to go.
     commonPrint.log(
       'close database failed: $error',
       logLevel: LogLevel.warning,
@@ -19,7 +18,10 @@ Future<void> clearAppData() async {
   }
   RustStatsFfi.maybeInstance?.close();
   final homeDir = await appPath.homeDirPath;
-  await File(await appPath.databasePath).safeDelete(recursive: true);
+  final dbPath = await appPath.databasePath;
+  for (final suffix in const ['', '-wal', '-shm']) {
+    await File('$dbPath$suffix').safeDelete(recursive: true);
+  }
   await File(await appPath.seenProcessesPath).safeDelete(recursive: true);
   await File(join(homeDir, 'stats.redb')).safeDelete(recursive: true);
   for (final fileName in const [

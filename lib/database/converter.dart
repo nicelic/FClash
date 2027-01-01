@@ -1,9 +1,8 @@
 part of 'database.dart';
 
-class StringMapConverter extends TypeConverter<Map<String, String>, String> {
+class StringMapConverter {
   const StringMapConverter();
 
-  @override
   Map<String, String> fromSql(String fromDb) {
     return decodeOrRestoreDefault(
       'string map',
@@ -12,16 +11,14 @@ class StringMapConverter extends TypeConverter<Map<String, String>, String> {
     );
   }
 
-  @override
   String toSql(Map<String, String> value) {
     return json.encode(value);
   }
 }
 
-class StringListConverter extends TypeConverter<List<String>, String> {
+class StringListConverter {
   const StringListConverter();
 
-  @override
   List<String> fromSql(String fromDb) {
     return decodeOrRestoreDefault(
       'string list',
@@ -30,17 +27,14 @@ class StringListConverter extends TypeConverter<List<String>, String> {
     );
   }
 
-  @override
   String toSql(List<String> value) {
     return json.encode(value.toList());
   }
 }
 
-class StringListListConverter
-    extends TypeConverter<List<List<String>>, String> {
+class StringListListConverter {
   const StringListListConverter();
 
-  @override
   List<List<String>> fromSql(String fromDb) {
     return decodeOrRestoreDefault('string list list', () {
       final decoded = json.decode(fromDb);
@@ -54,16 +48,14 @@ class StringListListConverter
     }, () => []);
   }
 
-  @override
   String toSql(List<List<String>> value) {
     return json.encode(value);
   }
 }
 
-class StringSetConverter extends TypeConverter<Set<String>, String> {
+class StringSetConverter {
   const StringSetConverter();
 
-  @override
   Set<String> fromSql(String fromDb) {
     return decodeOrRestoreDefault(
       'string set',
@@ -72,30 +64,26 @@ class StringSetConverter extends TypeConverter<Set<String>, String> {
     );
   }
 
-  @override
   String toSql(Set<String> value) {
     return json.encode(value.toList());
   }
 }
 
-class JsonMapConverter extends TypeConverter<Map<String, dynamic>, String> {
+class JsonMapConverter {
   const JsonMapConverter();
 
-  @override
   Map<String, dynamic> fromSql(String fromDb) {
     return Map<String, dynamic>.from(json.decode(fromDb));
   }
 
-  @override
   String toSql(Map<String, dynamic> value) {
     return json.encode(value);
   }
 }
 
-class IconSetIconsConverter extends TypeConverter<List<IconSetIcon>, String> {
+class IconSetIconsConverter {
   const IconSetIconsConverter();
 
-  @override
   List<IconSetIcon> fromSql(String fromDb) {
     return [
       for (final item in json.decode(fromDb) as List)
@@ -103,7 +91,6 @@ class IconSetIconsConverter extends TypeConverter<List<IconSetIcon>, String> {
     ];
   }
 
-  @override
   String toSql(List<IconSetIcon> value) {
     return json.encode([for (final icon in value) icon.toJson()]);
   }

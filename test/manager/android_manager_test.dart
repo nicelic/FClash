@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:fl_clash/core/event.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/manager/android_manager.dart';
+import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/action.dart';
@@ -13,7 +14,6 @@ import 'package:fl_clash/state.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
@@ -41,14 +41,13 @@ class _CountingEventListener with CoreEventListener {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  SharedPreferences.setMockInitialValues({});
 
   late ProviderContainer container;
-  late SharedPreferences store;
+  late db.Database testDatabase;
 
   setUp(() async {
-    store = await SharedPreferences.getInstance();
-    await store.clear();
+    testDatabase = db.Database.memory();
+    db.database = testDatabase;
     _RecordingSetupAction.requests.clear();
     container = ProviderContainer(
       overrides: [
@@ -64,7 +63,10 @@ void main() {
     globalState.container = container;
   });
 
-  tearDown(() => container.dispose());
+  tearDown(() async {
+    container.dispose();
+    await testDatabase.close();
+  });
 
   Future<void> pumpAndroidManager(WidgetTester tester) async {
     await container.read(vpnOptionsProvider.future);

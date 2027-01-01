@@ -4,7 +4,6 @@ import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:yaml/yaml.dart';
 
-int _double(int value) => value * 2;
 
 void main() {
   test('encoding helpers round-trip structured data', () async {
@@ -799,7 +798,6 @@ void main() {
 
     expect(encoded, contains('first'));
     expect(encoded, contains('\n'));
-    expect(await mapListTask([1, 2, 3], _double), [2, 4, 6]);
   });
 
   test('testUrlOverride rewrites groups and provider health checks and clears '

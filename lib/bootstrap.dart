@@ -6,7 +6,6 @@ import 'package:fl_clash/common/boot_guard.dart';
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/launch.dart';
-import 'package:fl_clash/common/migration.dart';
 import 'package:fl_clash/common/tray.dart';
 import 'package:fl_clash/common/window.dart';
 import 'package:fl_clash/database/database.dart';
@@ -47,10 +46,23 @@ class Bootstrap {
     final (dynamicColor, packageInfo, config) = await (
       _initDynamicColor(),
       PackageInfo.fromPlatform(),
-      migration.run(),
+      _loadInitialConfig(),
     ).wait;
     globalState.packageInfo = packageInfo;
     return _initData(version, dynamicColor, config);
+  }
+
+  Future<Config> _loadInitialConfig() async {
+    final configMap = await preferences.getConfigMap();
+    final config = Config.realFromJson(configMap);
+    if (configMap == null) {
+      if (await preferences.saveConfig(config)) {
+        await preferences.setVersion(database.schemaVersion);
+      } else if (await preferences.isInit) {
+        throw StateError('Failed to save initial preferences');
+      }
+    }
+    return config;
   }
 
   Future<DynamicColorSeeds> _initDynamicColor() async {
@@ -244,8 +256,10 @@ class Bootstrap {
       message: TextSpan(text: currentAppLocalizations.cacheCorrupt),
     );
     if (res == true) {
-      final file = File(await appPath.sharedPreferencesPath);
-      await file.safeDelete();
+      final dbPath = await appPath.databasePath;
+      for (final suffix in const ['', '-wal', '-shm']) {
+        await File('$dbPath$suffix').safeDelete();
+      }
     }
     // Saving here would rewrite the preferences file the user just chose to delete.
     await _container.read(systemActionProvider.notifier).handleExit(false);

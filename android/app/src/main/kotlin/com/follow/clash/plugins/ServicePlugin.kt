@@ -1,5 +1,6 @@
 package com.follow.clash.plugins
 
+import android.content.Context
 import android.content.Intent
 import android.os.Handler
 import android.os.Looper
@@ -184,6 +185,11 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                 result.success("Invalid shared state")
                 return@launch
             }
+            GlobalState.application
+                .getSharedPreferences("FlutterSharedPreferences", Context.MODE_PRIVATE)
+                .edit()
+                .putString("flutter.sharedState", data)
+                .apply()
             ServiceState.syncSharedState(state)
             result.success("")
         }

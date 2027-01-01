@@ -5,6 +5,7 @@ import 'dart:ui' show Brightness, Color;
 import 'package:fl_clash/common/app_ports.dart';
 import 'package:fl_clash/common/network.dart';
 import 'package:fl_clash/common/preferences.dart';
+import 'package:fl_clash/database/database.dart' as db;
 import 'package:fl_clash/models/config.dart';
 import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/actions/system_exit.dart';
@@ -13,7 +14,6 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/state.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:riverpod/riverpod.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 class TestSystemAction extends SystemAction {
   final List<String> calls = [];
@@ -287,7 +287,8 @@ void main() {
   test(
     'saving preferences captures the latest normal window geometry',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      final testDatabase = db.Database.memory();
+      db.database = testDatabase;
       const geometry = WindowProps(width: 1180, height: 760, left: 72, top: 48);
       windowPort = _GeometryWindowPort(geometry);
       final action = _PersistenceSystemAction();
@@ -295,9 +296,10 @@ void main() {
         overrides: [systemActionProvider.overrideWith(() => action)],
       );
       globalState.container = container;
-      addTearDown(() {
+      addTearDown(() async {
         windowPort = null;
         container.dispose();
+        await testDatabase.close();
       });
 
       container.read(systemActionProvider.notifier);
@@ -311,7 +313,8 @@ void main() {
   test(
     'a geometry failure does not prevent saving the current config',
     () async {
-      SharedPreferences.setMockInitialValues({});
+      final testDatabase = db.Database.memory();
+      db.database = testDatabase;
       const current = WindowProps(width: 900, height: 640, left: 24, top: 16);
       windowPort = _GeometryWindowPort(
         const WindowProps(),
@@ -325,9 +328,10 @@ void main() {
         ],
       );
       globalState.container = container;
-      addTearDown(() {
+      addTearDown(() async {
         windowPort = null;
         container.dispose();
+        await testDatabase.close();
       });
 
       container.read(systemActionProvider.notifier);
