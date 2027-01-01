@@ -29,10 +29,22 @@ final class HttpClientException implements Exception {
 
   factory HttpClientException.fromRustError(Object error) {
     final text = error.toString();
-    final lower = text.toLowerCase();
+    if (text.contains('http_cancelled')) {
+      return HttpClientException(kind: HttpErrorKind.cancelled, detail: text);
+    }
     if (text.contains('http_timeout')) {
       return HttpClientException(kind: HttpErrorKind.timeout, detail: text);
     }
+    if (text.contains('http_host_lookup')) {
+      return HttpClientException(kind: HttpErrorKind.hostLookup, detail: text);
+    }
+    if (text.contains('http_tls')) {
+      return HttpClientException(kind: HttpErrorKind.tls, detail: text);
+    }
+    if (text.contains('http_connect_error')) {
+      return HttpClientException(kind: HttpErrorKind.connection, detail: text);
+    }
+    final lower = text.toLowerCase();
     if (lower.contains('failed to lookup') ||
         lower.contains('dns error') ||
         lower.contains('failed host lookup') ||
@@ -44,9 +56,6 @@ final class HttpClientException implements Exception {
         lower.contains('handshake') ||
         lower.contains('ssl')) {
       return HttpClientException(kind: HttpErrorKind.tls, detail: text);
-    }
-    if (text.contains('http_connect_error')) {
-      return HttpClientException(kind: HttpErrorKind.connection, detail: text);
     }
     return HttpClientException(kind: HttpErrorKind.unknown, detail: text);
   }
@@ -94,10 +103,20 @@ final class HttpResponse<T> {
 final class CancelSignal {
   bool _cancelled = false;
   final _completer = Completer<void>();
+  final _listeners = <void Function()>[];
 
   bool get isCancelled => _cancelled;
 
   Future<void> get whenCancelled => _completer.future;
+
+  void Function() addListener(void Function() listener) {
+    if (_cancelled) {
+      listener();
+      return () {};
+    }
+    _listeners.add(listener);
+    return () => _listeners.remove(listener);
+  }
 
   void cancel([String? reason]) {
     if (_cancelled) {
@@ -106,6 +125,11 @@ final class CancelSignal {
     _cancelled = true;
     if (!_completer.isCompleted) {
       _completer.complete();
+    }
+    final snapshot = List<void Function()>.of(_listeners);
+    _listeners.clear();
+    for (final listener in snapshot) {
+      listener();
     }
   }
 }
@@ -166,7 +190,6 @@ final class RustHttpTransport implements HttpTransport {
       'method': options.method,
       'url': options.uri.toString(),
       'headers': options.headers,
-      if (options.body != null) 'body': options.body!.toList(),
       if (options.timeout != null) 'timeoutMs': options.timeout!.inMilliseconds,
       if (options.connectTimeout != null)
         'connectTimeoutMs': options.connectTimeout!.inMilliseconds,
@@ -174,15 +197,23 @@ final class RustHttpTransport implements HttpTransport {
       'insecure': options.insecure,
       'followRedirects': options.followRedirects,
     };
-    final future = _hub.requestJson(specJson: json.encode(spec));
-    final String raw;
+    final requestId = signal == null ? null : _hub.nextRequestId();
+    final detach = signal?.addListener(() {
+      _hub.cancelRequest(requestId: requestId!);
+    });
+    final future = _hub.requestBytes(
+      specJson: json.encode(spec),
+      body: options.body,
+      requestId: requestId,
+    );
+    final RustHttpResponse resp;
     try {
       if (signal == null) {
-        raw = await future;
+        resp = await future;
       } else {
-        raw = await Future.any<String>([
+        resp = await Future.any<RustHttpResponse>([
           future,
-          signal.whenCancelled.then<String>(
+          signal.whenCancelled.then<RustHttpResponse>(
             (_) =>
                 throw const HttpClientException(kind: HttpErrorKind.cancelled),
           ),
@@ -192,11 +223,10 @@ final class RustHttpTransport implements HttpTransport {
       rethrow;
     } catch (error) {
       throw HttpClientException.fromRustError(error);
+    } finally {
+      detach?.call();
     }
-    final decoded = json.decode(raw) as Map<String, dynamic>;
-    final status = (decoded['status'] as num).toInt();
-    final reason = decoded['reason']?.toString() ?? '';
-    final headersRaw = decoded['headers'];
+    final headersRaw = json.decode(resp.headersJson);
     final headers = <String, List<String>>{};
     if (headersRaw is Map) {
       for (final entry in headersRaw.entries) {
@@ -208,15 +238,11 @@ final class RustHttpTransport implements HttpTransport {
         }
       }
     }
-    final bodyRaw = decoded['body'];
-    final bytes = bodyRaw is List
-        ? Uint8List.fromList([for (final b in bodyRaw) (b as num).toInt()])
-        : Uint8List(0);
     return HttpResponse<Uint8List>(
-      statusCode: status,
+      statusCode: resp.status,
       headers: HttpHeadersMap(headers),
-      data: bytes,
-      reasonPhrase: reason,
+      data: resp.body,
+      reasonPhrase: resp.reason,
     );
   }
 }

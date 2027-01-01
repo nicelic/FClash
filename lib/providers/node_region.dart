@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/method.dart';
@@ -15,6 +14,7 @@ import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:flutter/foundation.dart' show listEquals, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:rust_api/rust_api.dart';
 
 // Keep well below `probeConcurrency` (8) in core/probe.go so dashboard probes
 // stay responsive.
@@ -45,8 +45,6 @@ const nodeRegionIpv6Sources = [
 ];
 
 const _persistDebounce = Duration(seconds: 2);
-const _unknownRegionCodes = {'XX', 'ZZ'};
-final _alpha2RegionPattern = RegExp(r'^[A-Z]{2}$');
 
 String nodeRegionKey(int profileId, String proxyName) =>
     '$profileId\u0000$proxyName';
@@ -54,12 +52,7 @@ String nodeRegionKey(int profileId, String proxyName) =>
 String _profileKeyPrefix(int profileId) => '$profileId\u0000';
 
 String? normalizeRegionCode(String? raw) {
-  final code = normalizeCountryCode(raw ?? '');
-  if (!_alpha2RegionPattern.hasMatch(code) ||
-      _unknownRegionCodes.contains(code)) {
-    return null;
-  }
-  return code;
+  return normalizeRegionCodeSync(raw: raw);
 }
 
 List<String> mergeNodeIps(
@@ -67,30 +60,13 @@ List<String> mergeNodeIps(
   Iterable<String> incoming, {
   int maxIps = nodeRegionMaxIps,
 }) {
-  final seen = <String>{};
-  final result = <String>[];
-  void add(String raw) {
-    if (result.length >= maxIps) {
-      return;
-    }
-    final ip = normalizePublicIp(raw);
-    if (ip == null) {
-      return;
-    }
-    final key = canonicalPublicIpKey(ip);
-    if (key == null || !seen.add(key)) {
-      return;
-    }
-    result.add(ip);
-  }
-
-  for (final ip in incoming) {
-    add(ip);
-  }
-  for (final ip in existing) {
-    add(ip);
-  }
-  return List<String>.unmodifiable(result);
+  return List<String>.unmodifiable(
+    mergeNodeIpsSync(
+      existing: existing.toList(),
+      incoming: incoming.toList(),
+      maxIps: maxIps,
+    ),
+  );
 }
 
 class NodeRegionEntry {
@@ -114,24 +90,6 @@ typedef _ParsedProbe = ({String? ip, String? countryCode});
 
 enum _IpFamily { any, v4, v6 }
 
-bool _matchesFamily(String ip, _IpFamily family) {
-  if (family == _IpFamily.any) {
-    return true;
-  }
-  final address = InternetAddress.tryParse(ip);
-  if (address == null) {
-    return false;
-  }
-  final raw = address.rawAddress;
-  final isV4Mapped =
-      raw.length == 16 &&
-      raw.take(10).every((byte) => byte == 0) &&
-      raw[10] == 0xff &&
-      raw[11] == 0xff;
-  final isV4 = address.type == InternetAddressType.IPv4 || isV4Mapped;
-  return family == _IpFamily.v4 ? isV4 : !isV4;
-}
-
 _ParsedProbe? _parseNodeProbeResult(
   OutboundIpResult? result,
   _IpFamily family,
@@ -139,43 +97,19 @@ _ParsedProbe? _parseNodeProbeResult(
   if (result == null || result.error != null || result.body.isEmpty) {
     return null;
   }
-  final body = result.body.trim();
-  if (body.isEmpty) {
+  final raw = parseNodeProbeResultJsonSync(
+    url: result.url,
+    body: result.body,
+    family: family.name,
+  );
+  if (raw == null) {
     return null;
   }
-  final url = result.url;
-  String? ip;
-  String? code;
-  if (url.endsWith('/cdn-cgi/trace')) {
-    try {
-      final info = IpInfo.fromCloudflareTrace(body);
-      ip = normalizePublicIp(info.ip);
-      code = normalizeRegionCode(info.countryCode);
-    } on FormatException {
-      return null;
-    }
-  } else if (url == 'https://api.country.is') {
-    try {
-      final decoded = jsonDecode(body);
-      if (decoded is Map<String, dynamic>) {
-        final rawIp = decoded['ip'];
-        final rawCountry = decoded['country'];
-        ip = rawIp is String ? normalizePublicIp(rawIp) : null;
-        code = rawCountry is String ? normalizeRegionCode(rawCountry) : null;
-      }
-    } on FormatException {
-      return null;
-    }
-  } else {
-    ip = normalizePublicIp(body);
-  }
-  if (ip != null && !_matchesFamily(ip, family)) {
-    ip = null;
-  }
-  if (ip == null && code == null) {
-    return null;
-  }
-  return (ip: ip, countryCode: code);
+  final decoded = jsonDecode(raw) as Map<String, dynamic>;
+  return (
+    ip: decoded['ip'] as String?,
+    countryCode: decoded['countryCode'] as String?,
+  );
 }
 
 NodeRegionEntry? _decodeCacheEntry(Object? raw) {

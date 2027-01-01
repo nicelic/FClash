@@ -47,6 +47,12 @@ pub fn extract_os_error_from_message_sync(message: String) -> Option<i32> {
 }
 
 #[frb(sync)]
+pub fn read_core_manifest_json_sync(path: String) -> Result<String, String> {
+    let data = fc_core::core_manifest::read_core_manifest(std::path::Path::new(&path));
+    serde_json::to_string(&data).map_err(|e| e.to_string())
+}
+
+#[frb(sync)]
 pub fn is_valid_hex_128_sync(value: String) -> bool {
     is_valid_hex_128(&value)
 }

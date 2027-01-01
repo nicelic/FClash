@@ -29,12 +29,22 @@ pub fn normalize_ip_input(raw_ip: &str) -> String {
     clean.to_string()
 }
 
+fn unwrap_v4_mapped(addr: IpAddr) -> IpAddr {
+    match addr {
+        IpAddr::V6(v6) => match v6.to_ipv4_mapped() {
+            Some(v4) => IpAddr::V4(v4),
+            None => IpAddr::V6(v6),
+        },
+        v4 => v4,
+    }
+}
+
 pub fn is_tun_ip(ip: &str) -> bool {
     let trimmed = ip.trim();
     let Ok(addr) = IpAddr::from_str(trimmed) else {
         return false;
     };
-    match addr {
+    match unwrap_v4_mapped(addr) {
         IpAddr::V4(v4) => {
             let [p0, p1, p2, _] = v4.octets();
             (p0 == 198 && p1 == 51 && p2 == 100) || (p0 == 198 && (p1 == 18 || p1 == 19))
@@ -45,9 +55,10 @@ pub fn is_tun_ip(ip: &str) -> bool {
 
 pub fn is_private_or_reserved_ip(ip: &str) -> bool {
     let trimmed = ip.trim();
-    let Ok(addr) = IpAddr::from_str(trimmed) else {
+    let Ok(raw_addr) = IpAddr::from_str(trimmed) else {
         return false;
     };
+    let addr = unwrap_v4_mapped(raw_addr);
     if addr.is_loopback() || addr.is_multicast() {
         return true;
     }
@@ -83,15 +94,11 @@ pub fn is_private_or_reserved_ip(ip: &str) -> bool {
             if v6.is_unspecified() || v6.is_loopback() {
                 return true;
             }
-            let clean = trimmed.to_ascii_lowercase();
-            clean.starts_with("fe8")
-                || clean.starts_with("fe9")
-                || clean.starts_with("fea")
-                || clean.starts_with("feb")
-                || clean.starts_with("fc")
-                || clean.starts_with("fd")
-                || clean.starts_with("ff")
-                || clean.starts_with("2001:db8:")
+            let segs = v6.segments();
+            (segs[0] & 0xfe00) == 0xfc00
+                || (segs[0] & 0xffc0) == 0xfe80
+                || (segs[0] & 0xff00) == 0xff00
+                || (segs[0] == 0x2001 && segs[1] == 0x0db8)
         }
     }
 }
@@ -116,12 +123,25 @@ pub fn normalize_public_ip(raw: &str) -> Option<String> {
     if is_tun_ip(&clean) || is_private_or_reserved_ip(&clean) {
         return None;
     }
-    Some(addr.to_string())
+    Some(addr.to_string().to_ascii_lowercase())
 }
 
 pub fn canonical_public_ip_key(ip: &str) -> Option<String> {
-    let addr = IpAddr::from_str(ip.trim()).ok()?;
-    Some(addr.to_string().to_ascii_lowercase())
+    let addr = unwrap_v4_mapped(IpAddr::from_str(ip.trim()).ok()?);
+    if is_tun_ip(&addr.to_string()) || is_private_or_reserved_ip(&addr.to_string()) {
+        return None;
+    }
+    let mut out = String::new();
+    let bytes: &[u8] = match &addr {
+        IpAddr::V4(v4) => &v4.octets(),
+        IpAddr::V6(v6) => &v6.octets(),
+    };
+    const HEX: &[u8; 16] = b"0123456789abcdef";
+    for &b in bytes {
+        out.push(HEX[(b >> 4) as usize] as char);
+        out.push(HEX[(b & 0x0f) as usize] as char);
+    }
+    Some(out)
 }
 
 fn is_taiwan_text(text: Option<&str>) -> bool {
@@ -243,9 +263,16 @@ mod tests {
 
         let merged = merge_node_ips(
             &["1.1.1.1".into(), "192.168.0.1".into()],
-            &["8.8.8.8".into(), "1.1.1.1".into()],
+            &["8.8.8.8".into(), "::ffff:1.1.1.1".into()],
             5,
         );
-        assert_eq!(merged, vec!["8.8.8.8", "1.1.1.1"]);
+        assert_eq!(merged, vec!["8.8.8.8", "::ffff:1.1.1.1"]);
+        assert!(is_private_or_reserved_ip("::ffff:192.168.1.1"));
+        assert!(is_tun_ip("::ffff:198.18.0.1"));
+        assert_eq!(normalize_public_ip("::ffff:192.168.1.1"), None);
+        assert_eq!(
+            canonical_public_ip_key("::ffff:1.1.1.1"),
+            canonical_public_ip_key("1.1.1.1")
+        );
     }
 }

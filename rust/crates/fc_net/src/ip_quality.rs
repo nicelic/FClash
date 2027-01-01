@@ -3,6 +3,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::sync::Arc;
 use std::time::Duration;
+use tokio::sync::oneshot;
 use tokio::task::JoinSet;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
@@ -101,6 +102,17 @@ pub async fn lookup_ip_quality(
     timeout: Duration,
     hedge: Duration,
 ) -> IpQualityOutcome {
+    lookup_ip_quality_cancellable(hub, ip, routed, timeout, hedge, None).await
+}
+
+pub async fn lookup_ip_quality_cancellable(
+    hub: Arc<HttpClientHub>,
+    ip: &str,
+    routed: bool,
+    timeout: Duration,
+    hedge: Duration,
+    mut cancel_rx: Option<oneshot::Receiver<()>>,
+) -> IpQualityOutcome {
     let mut wave_idx = 0usize;
     let mut in_flight = 0usize;
     let mut fallback: Option<IpQualityResult> = None;
@@ -123,6 +135,17 @@ pub async fn lookup_ip_quality(
         let hedge_active = next_wave_at.is_some();
 
         tokio::select! {
+            biased;
+            _ = async {
+                if let Some(rx) = cancel_rx.as_mut() {
+                    let _ = rx.await;
+                } else {
+                    std::future::pending::<()>().await;
+                }
+            }, if cancel_rx.is_some() => {
+                tasks.abort_all();
+                return IpQualityOutcome::Err { failures };
+            }
             joined = tasks.join_next() => {
                 let Some(join_res) = joined else {
                     break;

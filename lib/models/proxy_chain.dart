@@ -1,6 +1,9 @@
+import 'dart:typed_data';
+
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
+import 'package:rust_api/rust_api.dart';
 
 part 'generated/proxy_chain.freezed.dart';
 part 'generated/proxy_chain.g.dart';
@@ -29,26 +32,12 @@ bool canSetProxyChainSideCounts({
 }
 
 bool canSetProxyChainHopCounts(List<int> stageCounts) {
-  if (stageCounts.length < 2 || stageCounts.length > proxyChainMaxHops) {
+  if (stageCounts.any((count) => count < 0)) {
     return false;
   }
-  if (stageCounts.length == 2) {
-    return canSetProxyChainSideCounts(
-      relayCount: stageCounts[0],
-      landingCount: stageCounts[1],
-    );
-  }
-  var product = 1;
-  for (final count in stageCounts) {
-    if (count <= 0) {
-      continue;
-    }
-    product *= count;
-    if (product > proxyChainMaxTotalCombinations) {
-      return false;
-    }
-  }
-  return true;
+  return canSetChainHopCountsSync(
+    stageCounts: Uint64List.fromList(stageCounts),
+  );
 }
 
 @freezed

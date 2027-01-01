@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/string.dart';
+import 'package:rust_api/rust_api.dart';
 
 final class DAVException implements Exception {
   final String method;
@@ -51,6 +52,8 @@ class DAVTransport {
   final Uri _base;
   final HttpTransport? _injectedTransport;
 
+  WebDavClientBridge? _rustClient;
+  String? _rustClientKey;
   _DigestChallenge? _digest;
   int _digestNonceCount = 0;
 
@@ -111,13 +114,25 @@ class DAVTransport {
     final injected = _injectedTransport;
     if (injected == null) {
       final state = request.syncRoutedState(_base);
-      try {
-        final bytes = await request.rustHub.webdavRequestBytes(
+      final clientKey =
+          '${_base.toString()}\u0000$user\u0000${state.routed}\u0000${state.insecure}';
+      final WebDavClientBridge client;
+      if (_rustClient != null && _rustClientKey == clientKey) {
+        client = _rustClient!;
+      } else {
+        client = WebDavClientBridge.create(
+          hub: request.rustHub,
           baseUri: _base.toString(),
           user: user,
           password: password,
           routed: state.routed,
           insecure: state.insecure,
+        );
+        _rustClient = client;
+        _rustClientKey = clientKey;
+      }
+      try {
+        final reply = await client.execute(
           method: method,
           path: path,
           body: body == null
@@ -125,9 +140,9 @@ class DAVTransport {
               : (body is Uint8List ? body : Uint8List.fromList(body)),
         );
         return HttpResponse<Uint8List>(
-          statusCode: 200,
+          statusCode: reply.status,
           headers: HttpHeadersMap(),
-          data: bytes,
+          data: reply.body,
         );
       } catch (error) {
         final text = error.toString();

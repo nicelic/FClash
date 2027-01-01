@@ -61,179 +61,103 @@ class CustomProfileImport {
   });
 }
 
-const _importedSections = [
-  'proxies',
-  'proxy-groups',
-  'proxy-providers',
-  'rule-providers',
-  'rules',
-  'dns',
-  'ntp',
-  'sniffer',
-];
-
 CustomProfileImport readCustomProfileImport(
   ({Uint8List bytes, CustomImportApp app}) input,
 ) {
-  final Object? document;
-  try {
-    document = loadPlainYaml(utf8.decode(input.bytes));
-  } on FormatException {
-    throw const CustomImportException(CustomImportIssue.unreadable);
-  }
-  if (document is! Map<String, Object?> ||
-      !_importedSections.any(document.containsKey)) {
-    throw const CustomImportException(CustomImportIssue.unreadable);
-  }
   final app = input.app;
-  final proxyProviders = _importProviders(
-    document['proxy-providers'],
-    labels: app.profileLabels,
-    sources: app.profileSources,
-    payloadKey: 'proxies',
-    readsAgeSecretKey: true,
-  );
-  final ruleProviders = _importProviders(
-    document['rule-providers'],
-    labels: app.ruleProviderLabels,
-    sources: app.ruleProviderSources,
-    payloadKey: 'payload',
-    readsAgeSecretKey: false,
-  );
-  final groups = [
-    for (final item in _listOf(document['proxy-groups']))
-      if (item is Map) Map<String, Object?>.from(item),
-  ];
-  final proxies = _importProxies(
-    [
-      for (final item in _listOf(document['proxies']))
+  final appState = <String, Object?>{
+    'profileLabels': app.profileLabels.toList(),
+    'profileSources': [
+      for (final entry in app.profileSources.entries)
+        [
+          {'url': entry.key.url, 'ageSecretKey': entry.key.ageSecretKey},
+          entry.value,
+        ],
+    ],
+    'ruleProviderLabels': app.ruleProviderLabels.toList(),
+    'ruleProviderSources': [
+      for (final entry in app.ruleProviderSources.entries)
+        [
+          {'url': entry.key.url, 'ageSecretKey': entry.key.ageSecretKey},
+          entry.value,
+        ],
+    ],
+    'proxies': toYamlJsonValue(app.proxies),
+    'groupNames': app.groupNames.toList(),
+  };
+  final String raw;
+  try {
+    raw = readCustomProfileImportJsonSync(
+      yamlBytes: input.bytes,
+      appStateJson: json.encode(appState),
+    );
+  } catch (error) {
+    throw _decodeImportError(error);
+  }
+  final decoded = json.decode(raw) as Map<String, Object?>;
+  return CustomProfileImport(
+    proxyProviders: _decodeProviders(decoded['proxyProviders']),
+    ruleProviders: _decodeProviders(decoded['ruleProviders']),
+    proxies: [
+      for (final item in decoded['proxies'] as List<Object?>? ?? const [])
         if (item is Map) Map<String, dynamic>.from(item),
     ],
-    groups: groups,
-    existing: app.proxies,
-    groupNames: app.groupNames,
-  );
-  final ruleSets = ruleProviders.names;
-  return CustomProfileImport(
-    proxyProviders: proxyProviders.added,
-    ruleProviders: ruleProviders.added,
-    proxies: proxies.added,
-    dialers: proxies.dialers,
+    dialers: {
+      for (final entry
+          in (decoded['dialers'] as Map<Object?, Object?>? ?? const {}).entries)
+        entry.key.toString(): entry.value.toString(),
+    },
     proxyGroups: [
-      for (final (index, group) in groups.indexed)
-        _importGroup(
-          group,
-          name: proxies.importedGroupNames[index],
-          names: proxies.names,
-          use: proxyProviders.names,
-        ),
+      for (final item in decoded['proxyGroups'] as List<Object?>? ?? const [])
+        if (item is Map) _decodeGroup(Map<String, Object?>.from(item)),
     ],
     rules: [
-      for (final item in _listOf(document['rules']))
-        _importRule(item.toString(), names: proxies.names, ruleSets: ruleSets),
+      for (final item in decoded['rules'] as List<Object?>? ?? const [])
+        Rule.parse(item.toString(), id: 0),
     ],
-    overrides: _importOverrides(
-      document,
-      names: proxies.names,
-      ruleSets: ruleSets,
-      proxyProviders: _proxyProvidersOptions(
-        document['proxy-providers'],
-        proxyProviders.names,
-      ),
-    ),
+    overrides: _decodeOverrides(decoded),
   );
 }
 
-List<Object?> _listOf(Object? value) => value is List ? value : const [];
-
-Map<String, Object?>? _mapOf(Object? value) =>
-    value is Map ? Map<String, Object?>.from(value) : null;
-
-String _nameOf(Map<String, Object?> item) => item['name']?.toString() ?? '';
-
-({Map<String, String> names, List<ImportedProvider> added}) _importProviders(
-  Object? section, {
-  required Set<String> labels,
-  required Map<ProviderSource, String> sources,
-  required String payloadKey,
-  required bool readsAgeSecretKey,
-}) {
-  final taken = {...labels};
-  final bySource = {...sources};
-  final byUrl = <String, String>{};
-  for (final MapEntry(:key, :value) in sources.entries) {
-    byUrl.putIfAbsent(key.url, () => value);
-  }
-  final names = <String, String>{};
-  final added = <ImportedProvider>[];
-  for (final MapEntry(:key, :value) in (_mapOf(section) ?? const {}).entries) {
-    final provider = _mapOf(value);
-    if (provider == null || key.trim().isEmpty) {
-      continue;
-    }
-    final type = provider['type']?.toString();
-    final url = type == 'http' ? provider['url']?.toString().trim() ?? '' : '';
-    final ProviderSource source = (
-      url: url,
-      ageSecretKey: readsAgeSecretKey && url.isNotEmpty
-          ? provider['age-secret-key']?.toString().trim() ?? ''
-          : '',
-    );
-    var label = url.isEmpty
-        ? null
-        : source.ageSecretKey.isEmpty
-        ? byUrl[url]
-        : bySource[source];
-    if (label == null) {
-      label = uniqueLabelFor(key, fallback: key, taken: taken.contains);
-      taken.add(label);
-      if (url.isNotEmpty) {
-        bySource[source] = label;
-        byUrl[url] ??= label;
+CustomImportException _decodeImportError(Object error) {
+  final text = error.toString();
+  final start = text.indexOf('{');
+  final end = text.lastIndexOf('}');
+  if (start >= 0 && end > start) {
+    try {
+      final map = json.decode(text.substring(start, end + 1));
+      if (map is Map<String, Object?>) {
+        final issueName = map['issue']?.toString();
+        final issue = switch (issueName) {
+          'ruleType' => CustomImportIssue.ruleType,
+          'entry' => CustomImportIssue.entry,
+          _ => CustomImportIssue.unreadable,
+        };
+        return CustomImportException(
+          issue,
+          item: map['item']?.toString() ?? '',
+          detail: map['detail']?.toString() ?? '',
+        );
       }
-      final payload = provider['payload'];
-      added.add((
-        label: label,
-        url: url,
-        ageSecretKey: source.ageSecretKey,
-        content: type == 'inline' && payload is List
-            ? yaml.encode({payloadKey: payload})
-            : '',
-      ));
-    }
-    names[key] = label;
+    } catch (_) {}
   }
-  return (names: names, added: added);
+  return CustomImportException(
+    CustomImportIssue.unreadable,
+    detail: compactError(error),
+  );
 }
 
-Map<String, ProxyProviderOptions> _proxyProvidersOptions(
-  Object? section,
-  Map<String, String> names,
-) {
-  final options = <String, ProxyProviderOptions>{};
-  for (final MapEntry(:key, :value) in (_mapOf(section) ?? const {}).entries) {
-    final label = names[key];
-    final provider = _mapOf(value);
-    if (label == null || provider == null) {
-      continue;
-    }
-    final providerOptions = _proxyProviderOptions(key, provider);
-    if (providerOptions != const ProxyProviderOptions()) {
-      options[label] = providerOptions;
-    }
-  }
-  return options;
-}
-
-Map<String, Object?> _stringified(
-  Map<String, Object?> json,
-  Iterable<String> keys,
-) => {
-  ...json,
-  for (final key in keys)
-    if (json[key] case final value? when value is! String)
-      key: value.toString(),
-};
+List<ImportedProvider> _decodeProviders(Object? raw) => [
+  if (raw is List)
+    for (final item in raw)
+      if (item is Map)
+        (
+          label: item['label']?.toString() ?? '',
+          url: item['url']?.toString() ?? '',
+          ageSecretKey: item['ageSecretKey']?.toString() ?? '',
+          content: item['content']?.toString() ?? '',
+        ),
+];
 
 T _decodeEntry<T>(String item, T Function() decode) {
   try {
@@ -247,277 +171,64 @@ T _decodeEntry<T>(String item, T Function() decode) {
   }
 }
 
-ProxyProviderOptions _proxyProviderOptions(
-  String name,
-  Map<String, Object?> provider,
-) {
-  final healthCheck = _mapOf(provider['health-check']);
-  final proxyOverride = _mapOf(provider['override']);
-  final json = _stringified(
-    {
-      if (healthCheck != null && healthCheck['enable'] == true)
-        'health-check': _stringified(healthCheck, const [
-          'url',
-          'expected-status',
-        ]),
-      'filter': ?provider['filter'],
-      'exclude-filter': ?provider['exclude-filter'],
-      if (proxyOverride != null)
-        'override': _stringified(proxyOverride, const [
-          'additional-prefix',
-          'additional-suffix',
-          'ip-version',
-        ]),
-    },
-    const ['filter', 'exclude-filter'],
-  );
-  return _decodeEntry(name, () => ProxyProviderOptions.fromJson(json));
-}
-
-Map<String, dynamic> _withoutName(Map<String, dynamic> definition) =>
-    {...definition}..remove('name');
-
-/// Each profile picks a proxy's dialer, so the proxy keeps none of its own.
-Map<String, dynamic> _withoutDialer(Map<String, dynamic> definition) =>
-    {...definition}..remove('dialer-proxy');
-
-Object? _weaklyTyped(Object? value) => switch (value) {
-  final Map map => {
-    for (final MapEntry(:key, :value) in map.entries)
-      key.toString(): _weaklyTyped(value),
-  },
-  final List list => [for (final item in list) _weaklyTyped(item)],
-  final num number => number.toString(),
-  _ => value,
-};
-
-Object? _comparable(Map<String, dynamic> definition) =>
-    _weaklyTyped(_withoutName(_withoutDialer(definition)));
-
-List<Object?>? _identityOf(Map<String, dynamic> definition) {
-  final proxy = CustomProxy(id: 0, definition: definition);
-  final server = proxy.server;
-  if (server == null || server.isEmpty || proxy.credentials.isEmpty) {
-    return null;
-  }
-  return [
-    proxy.name,
-    proxy.type,
-    server,
-    proxy.port,
-    for (final credential in proxy.credentials)
-      proxy.valueOf(credential)?.toString(),
-  ];
-}
-
-/// Proxies and groups share one namespace in mihomo, and in a custom profile
-/// that namespace takes in the app's proxies, so a group is moved off an app
-/// proxy's name as a proxy is, and a proxy off other profiles' [groupNames].
-({
-  Map<String, String> names,
-  List<String> importedGroupNames,
-  List<Map<String, dynamic>> added,
-  Map<String, String> dialers,
-})
-_importProxies(
-  List<Map<String, dynamic>> proxies, {
-  required List<Map<String, Object?>> groups,
-  required List<Map<String, dynamic>> existing,
-  required Set<String> groupNames,
-}) {
-  const equality = DeepCollectionEquality();
-  final held = LinkedHashMap<Object?, String>(
-    equals: equality.equals,
-    hashCode: equality.hash,
-  );
-  final identities = HashSet<List<Object?>>(
-    equals: equality.equals,
-    hashCode: equality.hash,
-  );
-  for (final definition in existing) {
-    final name = _nameOf(definition);
-    if (name.isNotEmpty) {
-      held.putIfAbsent(_comparable(definition), () => name);
-      if (_identityOf(definition) case final identity?) {
-        identities.add(identity);
-      }
-    }
-  }
-  final existingNames = {for (final item in existing) _nameOf(item)};
-  final kept = {
-    for (final proxy in proxies)
-      if (!existingNames.contains(_nameOf(proxy)) &&
-          !groupNames.contains(_nameOf(proxy)))
-        _nameOf(proxy),
-    for (final group in groups)
-      if (!existingNames.contains(_nameOf(group))) _nameOf(group),
-  };
-  final taken = {
-    ...reservedCustomProxyNames,
-    ...existingNames,
-    ...groupNames,
-    ...kept,
-  };
-  final used = <String>{};
-  String freeName(String name) =>
-      kept.contains(name) && used.add(name) ? name : freeProxyName(name, taken);
-  final names = <String, String>{};
-  final proxyNames = <String>[];
-  final added = <Map<String, dynamic>>[];
-  for (final proxy in proxies) {
-    final name = _nameOf(proxy);
-    final definition = _withoutDialer(proxy);
-    final String imported;
-    if (held[_comparable(definition)] case final same?) {
-      imported = same;
-    } else if (identities.contains(_identityOf(definition))) {
-      imported = name;
-    } else {
-      imported = reservedCustomProxyNames.contains(name)
-          ? freeProxyName(name, taken)
-          : freeName(name);
-      added.add({...definition, 'name': imported});
-    }
-    names.putIfAbsent(name, () => imported);
-    proxyNames.add(imported);
-  }
-  final importedGroupNames = <String>[];
-  for (final group in groups) {
-    final imported = freeName(_nameOf(group));
-    names.putIfAbsent(_nameOf(group), () => imported);
-    importedGroupNames.add(imported);
-  }
-  final dialers = {
-    for (final (index, proxy) in proxies.indexed)
-      if (proxy['dialer-proxy']?.toString() case final dialer?
-          when dialer.isNotEmpty)
-        proxyNames[index]: names[dialer] ?? dialer,
-  };
-  return (
-    names: names,
-    importedGroupNames: importedGroupNames,
-    added: added,
-    dialers: dialers,
-  );
-}
-
-List<String> _renamedList(Object? value, Map<String, String> names) => {
-  for (final item in _listOf(value)) names[item.toString()] ?? item.toString(),
-}.toList();
-
-ProxyGroup _importGroup(
-  Map<String, Object?> group, {
-  required String name,
-  required Map<String, String> names,
-  required Map<String, String> use,
-}) {
-  final json = _stringified({
-    // A custom profile has no include-all-providers, so include-all keeps
-    // only its proxies.
-    for (final MapEntry(:key, :value) in group.entries)
-      if (key != 'include-all' && key != 'include-all-providers') key: value,
-    if (group['include-all'] == true) 'include-all-proxies': true,
-    'id': 0,
-    'name': name,
-    if (group.containsKey('proxies'))
-      'proxies': _renamedList(group['proxies'], names),
-    if (group.containsKey('use')) 'use': _renamedList(group['use'], use),
-    if (group.containsKey('use-position'))
-      'use-position': usePositionOf(group['use-position'], use),
-    if (group['default-selected'] case final Object selected)
-      'default-selected': names[selected.toString()] ?? selected.toString(),
-  }, proxyGroupTextKeys);
+ProxyGroup _decodeGroup(Map<String, Object?> jsonMap) {
   final imported = _decodeEntry(
-    _nameOf(group),
-    () => ProxyGroup.fromJson(json),
+    jsonMap['name']?.toString() ?? '',
+    () => ProxyGroup.fromJson(jsonMap),
   );
   return imported.copyWith(usePosition: imported.effectiveUsePosition);
 }
 
-Rule _importRule(
-  String value, {
-  required Map<String, String> names,
-  required Map<String, String> ruleSets,
-}) {
-  final type = value.split(',').first.trim().toUpperCase();
-  if (!RuleAction.values.any((action) => action.value == type)) {
-    throw CustomImportException(CustomImportIssue.ruleType, item: value);
-  }
-  final rule = Rule.parse(value, id: 0).renamedRuleSets(ruleSets);
-  return rule.copyWith(ruleTarget: names[rule.ruleTarget] ?? rule.ruleTarget);
-}
-
-/// Leaves out what [keys] cannot hold, which the override decoders refuse.
-Map<String, Object?> _knownKeys<K extends OverrideKey>(
-  Map<String, Object?> section,
-  List<K> keys, {
-  String Function(String field)? normalizeField,
-}) {
-  final paths = {for (final key in keys) key.path};
-  final parents = {for (final key in keys) ?key.parent};
-  final known = <String, Object?>{};
-  for (final MapEntry(:key, :value) in section.entries) {
-    if (!parents.contains(key)) {
-      if (paths.contains(key)) {
-        known[key] = value;
-      }
-    } else if (value is Map) {
-      known[key] = {
-        for (final MapEntry(key: field, :value) in value.entries)
-          if (paths.contains('$key.${normalizeField?.call('$field') ?? field}'))
-            '$field': value,
-      };
-    }
-  }
-  return known;
-}
-
-ProfileOverrides _importOverrides(
-  Map<String, Object?> document, {
-  required Map<String, String> names,
-  required Map<String, String> ruleSets,
-  required Map<String, ProxyProviderOptions> proxyProviders,
-}) {
+ProfileOverrides _decodeOverrides(Map<String, Object?> decoded) {
+  final rawOptions =
+      decoded['proxyProviderOptions'] as Map<Object?, Object?>? ?? const {};
+  final proxyProviders = <String, ProxyProviderOptions>{
+    for (final entry in rawOptions.entries)
+      if (entry.value is Map)
+        entry.key.toString(): _decodeEntry(
+          entry.key.toString(),
+          () => ProxyProviderOptions.fromJson(
+            Map<String, Object?>.from(entry.value! as Map),
+          ),
+        ),
+  };
   var overrides = ProfileOverrides(proxyProviders: proxyProviders);
-  if (_mapOf(document['dns']) case final dns?) {
-    final known = _knownKeys(dns, DnsOverrideKey.values);
+  final dnsMap = decoded['dnsOverride'] as Map<Object?, Object?>?;
+  if (dnsMap != null && dnsMap.isNotEmpty) {
     final result = _decodeEntry(
       'DNS',
-      () => overrides.dns.applyOverrideYaml(yaml.encode(known)),
+      () => overrides.dns.applyOverrideYaml(yaml.encode(dnsMap)),
     );
     overrides = overrides.copyWith(
       dns: result.dns,
       dnsOverrideKeys: result.keys,
     );
   }
-  if (_mapOf(document['ntp']) case final ntp?) {
-    final known = _knownKeys(ntp, NtpOverrideKey.values);
+  final ntpMap = decoded['ntpOverride'] as Map<Object?, Object?>?;
+  if (ntpMap != null && ntpMap.isNotEmpty) {
     final result = _decodeEntry(
       'NTP',
-      () => overrides.ntp.applyOverrideYaml(yaml.encode(known)),
+      () => overrides.ntp.applyOverrideYaml(yaml.encode(ntpMap)),
     );
     overrides = overrides.copyWith(
       ntp: result.ntp,
       ntpOverrideKeys: result.keys,
     );
   }
-  if (_mapOf(document['sniffer']) case final sniffer?) {
-    final known = _knownKeys(
-      sniffer,
-      SnifferOverrideKey.values,
-      normalizeField: (field) => field.toUpperCase(),
-    );
+  final snifferMap = decoded['snifferOverride'] as Map<Object?, Object?>?;
+  if (snifferMap != null && snifferMap.isNotEmpty) {
     final result = _decodeEntry(
       'Sniffer',
-      () => overrides.sniffer.applyOverrideYaml(yaml.encode(known)),
+      () => overrides.sniffer.applyOverrideYaml(yaml.encode(snifferMap)),
     );
     overrides = overrides.copyWith(
       sniffer: result.sniffer,
       snifferOverrideKeys: result.keys,
     );
   }
-  if (_mapOf(document['tun']) case final tun?) {
-    final known = _knownKeys(tun, TunOverrideKey.values);
+  final tunMap = decoded['tunOverride'] as Map<Object?, Object?>?;
+  if (tunMap != null && tunMap.isNotEmpty) {
+    final known = Map<String, Object?>.from(tunMap);
     overrides = overrides.copyWith(
       tun: _decodeEntry('TUN', () => ProfileTun.fromJson(known)),
       tunOverrideKeys: {
@@ -526,11 +237,19 @@ ProfileOverrides _importOverrides(
       },
     );
   }
-  Map<String, String> changed(Map<String, String> names) => {
-    for (final MapEntry(:key, :value) in names.entries)
-      if (key != value) key: value,
+  final renamedNames = <String, String>{
+    for (final entry
+        in (decoded['renamedNames'] as Map<Object?, Object?>? ?? const {})
+            .entries)
+      entry.key.toString(): entry.value.toString(),
+  };
+  final renamedRuleSets = <String, String>{
+    for (final entry
+        in (decoded['renamedRuleSets'] as Map<Object?, Object?>? ?? const {})
+            .entries)
+      entry.key.toString(): entry.value.toString(),
   };
   return overrides
-      .renamedProxies(changed(names))
-      .renamedRuleSets(changed(ruleSets));
+      .renamedProxies(renamedNames)
+      .renamedRuleSets(renamedRuleSets);
 }

@@ -1,16 +1,15 @@
 import 'dart:convert';
 
+import 'package:fl_clash/common/yaml_writer.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:rust_api/rust_api.dart';
 
-const _bytesPerMiB = 1048576;
 const _maxRateMbPerSec = 100000;
 const _maxWindowMb = 4096;
 const _maxStreams = 1000000;
 const _maxCwnd = 1000000;
 const _maxKeepAliveMillis = 86400000;
-const _derivedChainPrefix = '__fc_chain__';
 
 const udpOverrideProtocols = <String>{
   'ss',
@@ -42,9 +41,6 @@ const smuxOverrideExcludedProtocols = <String>{
 };
 
 const smuxProtocolOptions = <String>['smux', 'yamux', 'h2mux'];
-
-final _decimalPattern = RegExp(r'^\d+(?:\.\d+)?$');
-final _integerPattern = RegExp(r'^\d+$');
 
 enum ProtocolParamValueKind {
   rateMbPerSec,
@@ -231,150 +227,36 @@ List<ProtocolParamFieldSpec> fieldsForProtocol(ProtocolParamType protocol) =>
 String normalizeProtocolYamlKey(String raw) =>
     raw.trim().toLowerCase().replaceAll('_', '-');
 
-String _formatTenths(BigInt tenths) {
-  final whole = tenths ~/ BigInt.from(10);
-  final fraction = (tenths % BigInt.from(10)).toInt();
-  return fraction == 0 ? '$whole' : '$whole.$fraction';
-}
-
-bool _isAllZeroDecimal(String trimmed) {
-  for (var i = 0; i < trimmed.length; i++) {
-    final code = trimmed.codeUnitAt(i);
-    if (code != 0x30 && code != 0x2E) {
-      return false;
-    }
-  }
-  return true;
-}
-
 ProtocolParamParseResult parseProtocolParamField(
   ProtocolParamFieldSpec spec,
   String raw,
 ) {
-  final trimmed = raw.trim();
-  if (trimmed.isEmpty) {
-    return const ProtocolParamParseResult();
-  }
-  if (trimmed.startsWith('-')) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.negativeNotAllowed,
-    );
-  }
-  return switch (spec.kind) {
-    ProtocolParamValueKind.rateMbPerSec => _parseRateMbPerSec(spec, trimmed),
-    ProtocolParamValueKind.windowMb => _parseWindowMb(spec, trimmed),
-    ProtocolParamValueKind.positiveInt ||
-    ProtocolParamValueKind.nonNegativeInt => _parseInteger(spec, trimmed),
-  };
-}
-
-BigInt? _parseRoundedTenths(String trimmed) {
-  if (!_decimalPattern.hasMatch(trimmed)) {
-    return null;
-  }
-  final dotIndex = trimmed.indexOf('.');
-  if (dotIndex == -1) {
-    return BigInt.parse(trimmed) * BigInt.from(10);
-  }
-  final whole = BigInt.parse(trimmed.substring(0, dotIndex));
-  final frac = trimmed.substring(dotIndex + 1);
-  final firstDigit = frac.isNotEmpty ? int.parse(frac[0]) : 0;
-  final secondDigit = frac.length >= 2 ? int.parse(frac[1]) : 0;
-  return whole * BigInt.from(10) +
-      BigInt.from(firstDigit) +
-      (secondDigit >= 5 ? BigInt.one : BigInt.zero);
-}
-
-ProtocolParamParseResult _parseRateMbPerSec(
-  ProtocolParamFieldSpec spec,
-  String trimmed,
-) {
-  final tenths = _parseRoundedTenths(trimmed);
-  if (tenths == null) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.invalidNumber,
-    );
-  }
-  if (_isAllZeroDecimal(trimmed)) {
-    return const ProtocolParamParseResult();
-  }
-  if (tenths == BigInt.zero) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.tooSmallRoundedToZero,
-    );
-  }
-  if (tenths > BigInt.from(spec.maxValue) * BigInt.from(10)) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.outOfRange,
-    );
-  }
-  final mbps = (tenths * BigInt.from(8) + BigInt.from(5)) ~/ BigInt.from(10);
+  final protocol = _protocolForSpec(spec);
+  final encoded = parseProtocolParamFieldJsonSync(
+    protocol: protocol.yamlValue,
+    fieldKey: spec.key,
+    raw: raw,
+  );
+  final map = json.decode(encoded) as Map<String, Object?>;
+  final rawErr = map['error'] as String?;
+  final rawNum = map['numericValue'];
   return ProtocolParamParseResult(
-    normalizedInput: _formatTenths(tenths),
-    yamlValue: '$mbps Mbps',
-    numericValue: mbps,
+    normalizedInput: map['normalizedInput'] as String?,
+    yamlValue: map['yamlValue'] as String?,
+    numericValue: rawNum == null ? null : BigInt.parse(rawNum.toString()),
+    error: rawErr == null
+        ? null
+        : ProtocolParamInputError.values.byName(rawErr),
   );
 }
 
-ProtocolParamParseResult _parseWindowMb(
-  ProtocolParamFieldSpec spec,
-  String trimmed,
-) {
-  final tenths = _parseRoundedTenths(trimmed);
-  if (tenths == null) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.invalidNumber,
-    );
+ProtocolParamType _protocolForSpec(ProtocolParamFieldSpec spec) {
+  for (final entry in protocolParamFieldSpecs.entries) {
+    if (entry.value.any((item) => item.key == spec.key)) {
+      return entry.key;
+    }
   }
-  if (_isAllZeroDecimal(trimmed)) {
-    return const ProtocolParamParseResult();
-  }
-  if (tenths == BigInt.zero) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.tooSmallRoundedToZero,
-    );
-  }
-  if (tenths > BigInt.from(spec.maxValue) * BigInt.from(10)) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.outOfRange,
-    );
-  }
-  final bytes =
-      (tenths * BigInt.from(_bytesPerMiB) + BigInt.from(5)) ~/ BigInt.from(10);
-  return ProtocolParamParseResult(
-    normalizedInput: _formatTenths(tenths),
-    yamlValue: '$bytes',
-    numericValue: bytes,
-  );
-}
-
-ProtocolParamParseResult _parseInteger(
-  ProtocolParamFieldSpec spec,
-  String trimmed,
-) {
-  if (!_integerPattern.hasMatch(trimmed)) {
-    final isDecimal = _decimalPattern.hasMatch(trimmed);
-    return ProtocolParamParseResult(
-      error: isDecimal
-          ? ProtocolParamInputError.integerOnly
-          : ProtocolParamInputError.invalidNumber,
-    );
-  }
-  final value = BigInt.parse(trimmed);
-  // Intentional: blank and 0 both leave the field omitted and untouched.
-  if (value == BigInt.zero) {
-    return const ProtocolParamParseResult();
-  }
-  if (value > BigInt.from(spec.maxValue)) {
-    return const ProtocolParamParseResult(
-      error: ProtocolParamInputError.outOfRange,
-    );
-  }
-  return ProtocolParamParseResult(
-    normalizedInput: '$value',
-    yamlValue: '$value',
-    numericValue: value,
-  );
+  return ProtocolParamType.hysteria;
 }
 
 ({
@@ -385,53 +267,25 @@ validateProtocolParamInputs(
   ProtocolParamType protocol,
   Map<String, String> rawInputs,
 ) {
-  final normalized = <String, String>{};
-  final parsedNumeric = <String, BigInt>{};
-  final errors = <String, ProtocolParamInputError>{};
-  for (final spec in fieldsForProtocol(protocol)) {
-    final result = parseProtocolParamField(spec, rawInputs[spec.key] ?? '');
-    if (result.error != null) {
-      errors[spec.key] = result.error!;
-      continue;
-    }
-    if (result.normalizedInput != null) {
-      normalized[spec.key] = result.normalizedInput!;
-    }
-    if (result.numericValue != null) {
-      parsedNumeric[spec.key] = result.numericValue!;
-    }
-  }
-  if (protocol == ProtocolParamType.hysteria2) {
-    _validateWindowPair(
-      errors,
-      parsedNumeric,
-      initialKey: 'initial-stream-receive-window',
-      maxKey: 'max-stream-receive-window',
-    );
-    _validateWindowPair(
-      errors,
-      parsedNumeric,
-      initialKey: 'initial-connection-receive-window',
-      maxKey: 'max-connection-receive-window',
-    );
-  }
-  return (normalizedValues: normalized, fieldErrors: errors);
-}
-
-void _validateWindowPair(
-  Map<String, ProtocolParamInputError> errors,
-  Map<String, BigInt> parsedNumeric, {
-  required String initialKey,
-  required String maxKey,
-}) {
-  if (errors.containsKey(initialKey) || errors.containsKey(maxKey)) {
-    return;
-  }
-  final initial = parsedNumeric[initialKey];
-  final max = parsedNumeric[maxKey];
-  if (initial != null && max != null && initial > max) {
-    errors[initialKey] = ProtocolParamInputError.initialExceedsMax;
-  }
+  final encoded = validateProtocolParamInputsJsonSync(
+    protocol: protocol.yamlValue,
+    rawInputsJson: json.encode(rawInputs),
+  );
+  final map = json.decode(encoded) as Map<String, Object?>;
+  final normRaw = map['normalizedValues'] as Map<Object?, Object?>? ?? const {};
+  final errRaw = map['fieldErrors'] as Map<Object?, Object?>? ?? const {};
+  return (
+    normalizedValues: {
+      for (final entry in normRaw.entries)
+        entry.key.toString(): entry.value.toString(),
+    },
+    fieldErrors: {
+      for (final entry in errRaw.entries)
+        entry.key.toString(): ProtocolParamInputError.values.byName(
+          entry.value.toString(),
+        ),
+    },
+  );
 }
 
 OutboundOverride normalizeOutboundOverride(OutboundOverride override) {
@@ -497,51 +351,6 @@ Map<String, String> buildProtocolYamlEntries(ProtocolParamOverride rule) {
   return entries;
 }
 
-Map<String, Object> _buildProtocolTypedEntries(ProtocolParamOverride rule) {
-  final entries = <String, Object>{};
-  for (final spec in fieldsForProtocol(rule.protocol)) {
-    final raw = rule.values[spec.key];
-    if (raw == null || raw.trim().isEmpty) {
-      continue;
-    }
-    final result = parseProtocolParamField(spec, raw);
-    if (!result.isValid || result.yamlValue == null) {
-      continue;
-    }
-    entries[spec.key] = spec.kind == ProtocolParamValueKind.rateMbPerSec
-        ? result.yamlValue!
-        : result.numericValue!.toInt();
-  }
-  switch (rule.protocol) {
-    case ProtocolParamType.hysteria:
-      entries['fast-open'] = rule.fastOpen;
-    case ProtocolParamType.hysteria2:
-      break;
-    case ProtocolParamType.shadowquic:
-      entries['zero-rtt'] = rule.zeroRtt;
-      entries['disable-mtu-discovery'] = rule.disableMtuDiscovery;
-  }
-  return entries;
-}
-
-Map<String, int> _buildHysteriaSpeedMbps(ProtocolParamOverride rule) {
-  final result = <String, int>{};
-  for (final key in const ['up', 'down']) {
-    final spec = fieldsForProtocol(
-      rule.protocol,
-    ).firstWhere((item) => item.key == key);
-    final raw = rule.values[key];
-    if (raw == null || raw.trim().isEmpty) {
-      continue;
-    }
-    final parsed = parseProtocolParamField(spec, raw);
-    if (parsed.isValid && parsed.numericValue != null) {
-      result[key] = parsed.numericValue!.toInt();
-    }
-  }
-  return result;
-}
-
 int countActiveProtocolParamItems(ProtocolParamOverride rule) {
   var count = 0;
   for (final spec in fieldsForProtocol(rule.protocol)) {
@@ -560,106 +369,26 @@ int countActiveProtocolParamItems(ProtocolParamOverride rule) {
 }
 
 List<String> buildProtocolOverrideExprs(List<ProtocolParamOverride> overrides) {
-  final exprs = <String>[];
-  for (final rule in overrides) {
-    final typed = _buildProtocolTypedEntries(rule);
-    if (typed.isEmpty) {
-      continue;
-    }
-    final proto = rule.protocol.yamlValue;
-    final match = '((.type // "") | tostring | downcase) == "$proto"';
-    for (final MapEntry(:key, :value) in typed.entries) {
-      final literal = _encodeOverrideExprLiteral(value);
-      final snake = key.replaceAll('-', '_');
-      if (snake != key) {
-        exprs.add(
-          '(select($match and has("$snake")) | .["$snake"]) = $literal',
-        );
-      }
-      exprs.add('(select($match) | .["$key"]) = $literal');
-    }
-    if (rule.protocol == ProtocolParamType.hysteria) {
-      final speeds = _buildHysteriaSpeedMbps(rule);
-      for (final key in const ['up', 'down']) {
-        final mbps = speeds[key];
-        if (mbps == null) {
-          continue;
-        }
-        final speedKey = '$key-speed';
-        final speedSnake = '${key}_speed';
-        exprs.add(
-          '(select($match and has("$speedSnake")) | .["$speedSnake"]) = $mbps',
-        );
-        exprs.add(
-          '(select($match and has("$speedKey")) | .["$speedKey"]) = $mbps',
-        );
-      }
-    }
+  if (overrides.isEmpty) {
+    return const [];
   }
-  return exprs;
+  return buildAllNodeOverrideExprs(protocolOverrides: overrides);
 }
 
 List<String> buildOutboundOverrideExprs(OutboundOverride outbound) {
-  final normalized = normalizeOutboundOverride(outbound);
-  final exprs = <String>[];
-  const typeExpr = '((.type // "") | tostring | downcase)';
-
-  if (normalized.udp != null) {
-    final match = udpOverrideProtocols
-        .map((proto) => '$typeExpr == "$proto"')
-        .join(' or ');
-    final literal = _encodeOverrideExprLiteral(normalized.udp!);
-    exprs.add('(select($match) | .["udp"]) = $literal');
-  }
-
-  if (normalized.udpOverTcp != null) {
-    final match = udpOverTcpOverrideProtocols
-        .map((proto) => '$typeExpr == "$proto"')
-        .join(' or ');
-    final literal = _encodeOverrideExprLiteral(normalized.udpOverTcp!);
-    exprs.add(
-      '(select(($match) and has("udp_over_tcp")) | .["udp_over_tcp"]) = $literal',
-    );
-    exprs.add('(select($match) | .["udp-over-tcp"]) = $literal');
-  }
-
-  final smuxMap = buildSmuxOverrideMap(normalized.smux);
-  if (smuxMap != null) {
-    final exclusions = smuxOverrideExcludedProtocols
-        .map((proto) => '$typeExpr != "$proto"')
-        .join(' and ');
-    final match = '$typeExpr != "" and $exclusions';
-    for (final MapEntry(:key, :value) in smuxMap.entries) {
-      final literal = _encodeOverrideExprLiteral(value);
-      final snake = key.replaceAll('-', '_');
-      if (snake != key) {
-        exprs.add(
-          '(select(($match) and ((.smux // {}) | has("$snake"))) | .smux.$snake) = $literal',
-        );
-      }
-      exprs.add('(select($match) | .smux.$key) = $literal');
-    }
-  }
-
-  return exprs;
+  return buildAllNodeOverrideExprs(outboundOverride: outbound);
 }
 
 List<String> buildAllNodeOverrideExprs({
   List<ProtocolParamOverride> protocolOverrides = const [],
   OutboundOverride outboundOverride = const OutboundOverride(),
 }) {
-  return [
-    ...buildProtocolOverrideExprs(protocolOverrides),
-    ...buildOutboundOverrideExprs(outboundOverride),
-  ];
-}
-
-String _encodeOverrideExprLiteral(Object value) {
-  return switch (value) {
-    final String s => json.encode(s),
-    final bool b => b ? 'true' : 'false',
-    _ => '$value',
-  };
+  return buildAllNodeOverrideExprsJsonSync(
+    protocolOverridesJson: json.encode([
+      for (final item in protocolOverrides) item.toJson(),
+    ]),
+    outboundOverrideJson: json.encode(outboundOverride.toJson()),
+  );
 }
 
 Map<String, dynamic> applyNodeOverridesToProvidersMap(
@@ -736,240 +465,26 @@ NodeOverrideApplyResult applyNodeOverridesToConfig(
   List<ProtocolParamOverride> protocolOverrides = const [],
   OutboundOverride outboundOverride = const OutboundOverride(),
 }) {
-  final normalizedOutbound = normalizeOutboundOverride(outboundOverride);
-  final protocolEntriesByType = <String, Map<String, Object>>{};
-  final hysteriaSpeedByType = <String, Map<String, int>>{};
-  for (final rule in protocolOverrides) {
-    final typed = _buildProtocolTypedEntries(rule);
-    if (typed.isEmpty) {
-      continue;
-    }
-    final key = rule.protocol.yamlValue;
-    protocolEntriesByType[key] = typed;
-    if (rule.protocol == ProtocolParamType.hysteria) {
-      hysteriaSpeedByType[key] = _buildHysteriaSpeedMbps(rule);
-    }
-  }
-  final smuxMap = buildSmuxOverrideMap(normalizedOutbound.smux);
-  final hasAnyOverride =
-      protocolEntriesByType.isNotEmpty || normalizedOutbound.isActive;
-  if (!hasAnyOverride || rawConfig.isEmpty) {
+  if (rawConfig.isEmpty ||
+      (protocolOverrides.isEmpty && !outboundOverride.isActive)) {
     return (config: rawConfig, matched: 0, modified: 0);
   }
-
-  final nextConfig = Map<String, dynamic>.from(rawConfig);
-  var matched = 0;
-  var modified = 0;
-
-  final proxiesKey = _findMapKeyNormalized(nextConfig, 'proxies');
-  if (proxiesKey != null && nextConfig[proxiesKey] is List) {
-    final res = _applyNodeOverridesToProxyList(
-      nextConfig[proxiesKey] as List,
-      protocolEntriesByType: protocolEntriesByType,
-      hysteriaSpeedByType: hysteriaSpeedByType,
-      outbound: normalizedOutbound,
-      smuxMap: smuxMap,
-    );
-    nextConfig[proxiesKey] = res.proxies;
-    matched += res.matched;
-    modified += res.modified;
-  }
-
-  final providersKey = _findMapKeyNormalized(nextConfig, 'proxy-providers');
-  final rawProviders = providersKey == null ? null : nextConfig[providersKey];
-  if (providersKey != null && rawProviders is Map && rawProviders.isNotEmpty) {
-    final patchedProviders = <String, dynamic>{};
-    for (final entry in rawProviders.entries) {
-      final name = entry.key.toString();
-      final value = entry.value;
-      if (value is! Map) {
-        patchedProviders[name] = value;
-        continue;
-      }
-      final nextProvider = _toStringKeyMap(value);
-      final typeKey = _findMapKeyNormalized(nextProvider, 'type');
-      final type = typeKey == null
-          ? ''
-          : nextProvider[typeKey]?.toString().trim().toLowerCase() ?? '';
-      if (type == 'inline') {
-        final payloadKey = _findMapKeyNormalized(nextProvider, 'payload');
-        if (payloadKey != null && nextProvider[payloadKey] is List) {
-          final res = _applyNodeOverridesToProxyList(
-            nextProvider[payloadKey] as List,
-            protocolEntriesByType: protocolEntriesByType,
-            hysteriaSpeedByType: hysteriaSpeedByType,
-            outbound: normalizedOutbound,
-            smuxMap: smuxMap,
-          );
-          nextProvider[payloadKey] = res.proxies;
-          matched += res.matched;
-          modified += res.modified;
-        }
-      }
-      patchedProviders[name] = nextProvider;
-    }
-    nextConfig[providersKey] = applyNodeOverridesToProvidersMap(
-      patchedProviders,
-      protocolOverrides: protocolOverrides,
-      outboundOverride: normalizedOutbound,
-    );
-  }
-
-  return (config: nextConfig, matched: matched, modified: modified);
-}
-
-({List<dynamic> proxies, int matched, int modified})
-_applyNodeOverridesToProxyList(
-  List<dynamic> rawProxies, {
-  required Map<String, Map<String, Object>> protocolEntriesByType,
-  required Map<String, Map<String, int>> hysteriaSpeedByType,
-  required OutboundOverride outbound,
-  required Map<String, Object>? smuxMap,
-}) {
-  var matched = 0;
-  var modified = 0;
-  final nextProxies = <dynamic>[];
-  for (final item in rawProxies) {
-    if (item is! Map) {
-      nextProxies.add(item);
-      continue;
-    }
-    final map = _toStringKeyMap(item);
-    final nameKey = _findMapKeyNormalized(map, 'name');
-    final rawName = nameKey == null ? null : map[nameKey];
-    if (rawName is String && rawName.trim().startsWith(_derivedChainPrefix)) {
-      nextProxies.add(map);
-      continue;
-    }
-    final typeKey = _findMapKeyNormalized(map, 'type');
-    final rawType = typeKey == null ? null : map[typeKey];
-    final type = rawType?.toString().trim().toLowerCase() ?? '';
-    if (type.isEmpty) {
-      nextProxies.add(map);
-      continue;
-    }
-
-    final scalarDesired = <String, Object>{};
-    final protocolEntries = protocolEntriesByType[type];
-    if (protocolEntries != null) {
-      scalarDesired.addAll(protocolEntries);
-      if (type == ProtocolParamType.hysteria.yamlValue) {
-        final speeds = hysteriaSpeedByType[type];
-        if (speeds != null) {
-          if (speeds['up'] != null &&
-              _findMapKeyNormalized(map, 'up-speed') != null) {
-            scalarDesired['up-speed'] = speeds['up']!;
-          }
-          if (speeds['down'] != null &&
-              _findMapKeyNormalized(map, 'down-speed') != null) {
-            scalarDesired['down-speed'] = speeds['down']!;
-          }
-        }
-      }
-    }
-    if (outbound.udp != null && udpOverrideProtocols.contains(type)) {
-      scalarDesired['udp'] = outbound.udp!;
-    }
-    if (outbound.udpOverTcp != null &&
-        udpOverTcpOverrideProtocols.contains(type)) {
-      scalarDesired['udp-over-tcp'] = outbound.udpOverTcp!;
-    }
-    final applySmux =
-        smuxMap != null && !smuxOverrideExcludedProtocols.contains(type);
-
-    if (scalarDesired.isEmpty && !applySmux) {
-      nextProxies.add(map);
-      continue;
-    }
-    matched++;
-    final applied = _applyDesiredToMap(
-      map,
-      scalars: scalarDesired,
-      smux: applySmux ? smuxMap : null,
-    );
-    if (applied.changed) {
-      modified++;
-    }
-    nextProxies.add(applied.map);
-  }
-  return (proxies: nextProxies, matched: matched, modified: modified);
-}
-
-({Map<String, dynamic> map, bool changed}) _applyDesiredToMap(
-  Map<String, dynamic> source, {
-  required Map<String, Object> scalars,
-  required Map<String, Object>? smux,
-}) {
-  final next = Map<String, dynamic>.from(source);
-  var changed = false;
-  for (final MapEntry(:key, :value) in scalars.entries) {
-    final matchingKeys = [
-      for (final existingKey in next.keys)
-        if (normalizeProtocolYamlKey(existingKey) == key) existingKey,
-    ];
-    if (matchingKeys.isEmpty) {
-      next[key] = value;
-      changed = true;
-      continue;
-    }
-    for (final existingKey in matchingKeys) {
-      if (next[existingKey] != value) {
-        next[existingKey] = value;
-        changed = true;
-      }
-    }
-  }
-  if (smux != null) {
-    final matchingSmuxKeys = [
-      for (final existingKey in next.keys)
-        if (normalizeProtocolYamlKey(existingKey) == 'smux') existingKey,
-    ];
-    if (matchingSmuxKeys.isEmpty) {
-      next['smux'] = Map<String, dynamic>.from(smux);
-      changed = true;
-    } else {
-      for (final existingKey in matchingSmuxKeys) {
-        final existing = next[existingKey];
-        if (existing is Map) {
-          final merged = _shallowMergeMap(_toStringKeyMap(existing), smux);
-          if (merged.changed) {
-            next[existingKey] = merged.map;
-            changed = true;
-          }
-        } else {
-          next[existingKey] = Map<String, dynamic>.from(smux);
-          changed = true;
-        }
-      }
-    }
-  }
-  return (map: next, changed: changed);
-}
-
-({Map<String, dynamic> map, bool changed}) _shallowMergeMap(
-  Map<String, dynamic> existing,
-  Map<String, Object> desired,
-) {
-  final next = Map<String, dynamic>.from(existing);
-  var changed = false;
-  for (final MapEntry(:key, :value) in desired.entries) {
-    final matchingKeys = [
-      for (final existingKey in next.keys)
-        if (normalizeProtocolYamlKey(existingKey) == key) existingKey,
-    ];
-    if (matchingKeys.isEmpty) {
-      next[key] = value;
-      changed = true;
-      continue;
-    }
-    for (final existingKey in matchingKeys) {
-      if (next[existingKey] != value) {
-        next[existingKey] = value;
-        changed = true;
-      }
-    }
-  }
-  return (map: next, changed: changed);
+  final encoded = applyNodeOverridesJsonSync(
+    rawConfigJson: json.encode(toYamlJsonValue(rawConfig)),
+    protocolOverridesJson: json.encode([
+      for (final item in protocolOverrides) item.toJson(),
+    ]),
+    outboundOverrideJson: json.encode(outboundOverride.toJson()),
+  );
+  final map = json.decode(encoded) as Map<String, Object?>;
+  final config = Map<String, dynamic>.from(
+    map['config'] as Map<Object?, Object?>? ?? const {},
+  );
+  return (
+    config: config,
+    matched: (map['matched'] as num?)?.toInt() ?? 0,
+    modified: (map['modified'] as num?)?.toInt() ?? 0,
+  );
 }
 
 Map<String, dynamic> _toStringKeyMap(Map<dynamic, dynamic> raw) {
@@ -1013,132 +528,28 @@ String? _findMapKeyNormalized(Map<dynamic, dynamic> map, String canonical) {
 OutboundOverrideTargetCounts countOutboundOverrideTargets(
   Map<String, dynamic> rawConfig,
 ) {
-  var udp = 0;
-  var udpOverTcp = 0;
-  var smux = 0;
-  void scan(dynamic rawProxies) {
-    if (rawProxies is! List) {
-      return;
-    }
-    for (final entry in rawProxies) {
-      if (entry is! Map) {
-        continue;
-      }
-      final nameKey = _findMapKeyNormalized(entry, 'name');
-      final name = nameKey == null ? null : entry[nameKey];
-      if (name is String && name.trim().startsWith(_derivedChainPrefix)) {
-        continue;
-      }
-      final typeKey = _findMapKeyNormalized(entry, 'type');
-      final rawType = typeKey == null ? null : entry[typeKey];
-      if (rawType is! String) {
-        continue;
-      }
-      final type = rawType.trim().toLowerCase();
-      if (type.isEmpty) {
-        continue;
-      }
-      if (udpOverrideProtocols.contains(type)) {
-        udp++;
-      }
-      if (udpOverTcpOverrideProtocols.contains(type)) {
-        udpOverTcp++;
-      }
-      if (!smuxOverrideExcludedProtocols.contains(type)) {
-        smux++;
-      }
-    }
-  }
-
-  final proxiesKey = _findMapKeyNormalized(rawConfig, 'proxies');
-  if (proxiesKey != null) {
-    scan(rawConfig[proxiesKey]);
-  }
-  final providersKey = _findMapKeyNormalized(rawConfig, 'proxy-providers');
-  final rawProviders = providersKey == null ? null : rawConfig[providersKey];
-  if (rawProviders is Map) {
-    for (final value in rawProviders.values) {
-      if (value is! Map) {
-        continue;
-      }
-      final typeKey = _findMapKeyNormalized(value, 'type');
-      final providerType = typeKey == null
-          ? ''
-          : value[typeKey]?.toString().trim().toLowerCase() ?? '';
-      if (providerType == 'inline') {
-        final payloadKey = _findMapKeyNormalized(value, 'payload');
-        if (payloadKey != null) {
-          scan(value[payloadKey]);
-        }
-      }
-    }
-  }
-  return (udp: udp, udpOverTcp: udpOverTcp, smux: smux);
-}
-
-void _countProxyList(
-  dynamic rawProxies,
-  Map<String, ProtocolParamType> byYaml,
-  Map<ProtocolParamType, int> counts,
-) {
-  if (rawProxies is! List) {
-    return;
-  }
-  for (final entry in rawProxies) {
-    if (entry is! Map) {
-      continue;
-    }
-    final nameKey = _findMapKeyNormalized(entry, 'name');
-    final name = nameKey == null ? null : entry[nameKey];
-    if (name is String && name.trim().startsWith(_derivedChainPrefix)) {
-      continue;
-    }
-    final typeKey = _findMapKeyNormalized(entry, 'type');
-    final rawType = typeKey == null ? null : entry[typeKey];
-    if (rawType is! String) {
-      continue;
-    }
-    final protocol = byYaml[rawType.trim().toLowerCase()];
-    if (protocol != null) {
-      counts[protocol] = (counts[protocol] ?? 0) + 1;
-    }
-  }
+  final encoded = countOutboundOverrideTargetsJsonSync(
+    rawConfigJson: json.encode(toYamlJsonValue(rawConfig)),
+  );
+  final map = json.decode(encoded) as Map<String, Object?>;
+  return (
+    udp: (map['udp'] as num?)?.toInt() ?? 0,
+    udpOverTcp: (map['udpOverTcp'] as num?)?.toInt() ?? 0,
+    smux: (map['smux'] as num?)?.toInt() ?? 0,
+  );
 }
 
 Map<ProtocolParamType, int> countProxiesByProtocol(
   Map<String, dynamic> rawConfig,
 ) {
-  final counts = <ProtocolParamType, int>{
-    for (final protocol in ProtocolParamType.values) protocol: 0,
-  };
-  final byYaml = {
+  final encoded = countProxiesByProtocolJsonSync(
+    rawConfigJson: json.encode(toYamlJsonValue(rawConfig)),
+  );
+  final map = json.decode(encoded) as Map<String, Object?>;
+  return {
     for (final protocol in ProtocolParamType.values)
-      protocol.yamlValue: protocol,
+      protocol: (map[protocol.yamlValue] as num?)?.toInt() ?? 0,
   };
-  final proxiesKey = _findMapKeyNormalized(rawConfig, 'proxies');
-  if (proxiesKey != null) {
-    _countProxyList(rawConfig[proxiesKey], byYaml, counts);
-  }
-  final providersKey = _findMapKeyNormalized(rawConfig, 'proxy-providers');
-  final rawProviders = providersKey == null ? null : rawConfig[providersKey];
-  if (rawProviders is Map) {
-    for (final value in rawProviders.values) {
-      if (value is! Map) {
-        continue;
-      }
-      final typeKey = _findMapKeyNormalized(value, 'type');
-      final providerType = typeKey == null
-          ? ''
-          : value[typeKey]?.toString().trim().toLowerCase() ?? '';
-      if (providerType == 'inline') {
-        final payloadKey = _findMapKeyNormalized(value, 'payload');
-        if (payloadKey != null) {
-          _countProxyList(value[payloadKey], byYaml, counts);
-        }
-      }
-    }
-  }
-  return counts;
 }
 
 Future<ProviderCacheCountResult> countProxiesInProviderCachesTask(

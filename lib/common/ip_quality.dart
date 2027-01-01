@@ -57,18 +57,32 @@ Future<IpQuality> _lookupViaRust(
   required Duration timeout,
   required Duration hedge,
 }) async {
+  if (cancelSignal.isCancelled) {
+    throw const HttpClientException(kind: HttpErrorKind.cancelled);
+  }
   final state = request.syncRoutedState(Uri.parse('https://ident.me/json'));
-  final raw = await Future.any<String>([
-    request.rustHub.lookupIpQualityJson(
-      ip: ip,
-      routed: state.routed,
-      timeoutMs: BigInt.from(timeout.inMilliseconds),
-      hedgeMs: BigInt.from(hedge.inMilliseconds),
-    ),
-    cancelSignal.whenCancelled.then<String>(
-      (_) => throw const HttpClientException(kind: HttpErrorKind.cancelled),
-    ),
-  ]);
+  final hub = request.rustHub;
+  final requestId = hub.nextRequestId();
+  final detach = cancelSignal.addListener(() {
+    hub.cancelRequest(requestId: requestId);
+  });
+  final String raw;
+  try {
+    raw = await Future.any<String>([
+      hub.lookupIpQualityCancellableJson(
+        ip: ip,
+        routed: state.routed,
+        timeoutMs: BigInt.from(timeout.inMilliseconds),
+        hedgeMs: BigInt.from(hedge.inMilliseconds),
+        requestId: requestId,
+      ),
+      cancelSignal.whenCancelled.then<String>(
+        (_) => throw const HttpClientException(kind: HttpErrorKind.cancelled),
+      ),
+    ]);
+  } finally {
+    detach();
+  }
   final decoded = json.decode(raw) as Map<String, dynamic>;
   if (decoded['kind'] == 'ok') {
     final result = Map<String, dynamic>.from(decoded['result'] as Map);

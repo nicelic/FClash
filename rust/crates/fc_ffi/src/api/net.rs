@@ -95,12 +95,101 @@ pub fn normalize_region_code_sync(raw: Option<String>) -> Option<String> {
 }
 
 #[frb(sync)]
+pub fn normalize_outbound_public_ip_sync(raw: String) -> Option<String> {
+    fc_net::service_probe::normalize_outbound_public_ip(&raw)
+}
+
+#[frb(sync)]
+pub fn canonical_public_ip_key_sync(raw: String) -> Option<String> {
+    fc_net::service_probe::canonical_outbound_ip_key(&raw)
+}
+
+#[frb(sync)]
+pub fn parse_outbound_ip_snapshot_json_sync(url: String, body: String) -> Option<String> {
+    let snap = fc_net::service_probe::parse_outbound_ip_snapshot(&url, &body)?;
+    serde_json::to_string(&snap).ok()
+}
+
+#[frb(sync)]
+pub fn parse_node_probe_result_json_sync(
+    url: String,
+    body: String,
+    family: String,
+) -> Option<String> {
+    let res = fc_net::service_probe::parse_node_probe_result(&url, &body, &family)?;
+    serde_json::to_string(&res).ok()
+}
+
+#[frb(sync)]
+pub fn matches_ip_family_sync(ip: String, family: String) -> bool {
+    fc_net::service_probe::matches_ip_family(&ip, &family)
+}
+
+#[derive(Clone, Debug)]
+pub struct RustHttpResponse {
+    pub status: u16,
+    pub reason: String,
+    pub headers_json: String,
+    pub body: Vec<u8>,
+}
+
+#[derive(Clone, Debug)]
+pub struct RustWebDavReply {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
+
+#[frb(opaque)]
+pub struct WebDavClientBridge {
+    client: std::sync::Arc<fc_net::webdav::WebDavClient>,
+    hub: std::sync::Arc<fc_net::http_hub::HttpClientHub>,
+}
+
+impl WebDavClientBridge {
+    #[frb(sync)]
+    pub fn create(
+        hub: &HttpHubBridge,
+        base_uri: String,
+        user: String,
+        password: String,
+        routed: bool,
+        insecure: bool,
+    ) -> Result<Self, String> {
+        let client =
+            fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
+                .map_err(|e| e.to_string())?;
+        Ok(Self {
+            client: std::sync::Arc::new(client),
+            hub: std::sync::Arc::clone(&hub.hub),
+        })
+    }
+
+    pub fn execute(
+        &self,
+        method: String,
+        path: String,
+        body: Option<Vec<u8>>,
+    ) -> Result<RustWebDavReply, String> {
+        let rt = fc_net::http_hub::global_runtime().map_err(|e| e.message)?;
+        let client = std::sync::Arc::clone(&self.client);
+        let hub = std::sync::Arc::clone(&self.hub);
+        let reply = rt
+            .block_on(async move { client.execute(&hub, &method, &path, body).await })
+            .map_err(|e| e.to_string())?;
+        Ok(RustWebDavReply {
+            status: reply.status,
+            body: reply.body,
+        })
+    }
+}
+
+#[frb(sync)]
 pub fn merge_node_ips_sync(
     existing: Vec<String>,
     incoming: Vec<String>,
     max_ips: usize,
 ) -> Vec<String> {
-    fc_net::ip_info::merge_node_ips(&existing, &incoming, max_ips)
+    fc_net::service_probe::merge_node_ips(&existing, &incoming, max_ips)
 }
 
 #[frb(sync)]
@@ -182,6 +271,41 @@ impl HttpHubBridge {
         self.hub.set_user_agent(&user_agent).map_err(|e| e.message)
     }
 
+    #[frb(sync)]
+    pub fn next_request_id(&self) -> u64 {
+        self.hub.next_request_id()
+    }
+
+    #[frb(sync)]
+    pub fn cancel_request(&self, request_id: u64) -> bool {
+        self.hub.cancel_request(request_id)
+    }
+
+    pub fn request_bytes(
+        &self,
+        spec_json: String,
+        body: Option<Vec<u8>>,
+        request_id: Option<u64>,
+    ) -> Result<RustHttpResponse, String> {
+        let mut spec: fc_net::http_hub::HttpRequestSpec =
+            serde_json::from_str(&spec_json).map_err(|e| e.to_string())?;
+        if body.is_some() {
+            spec.body = body;
+        }
+        let rt = fc_net::http_hub::global_runtime().map_err(|e| e.message)?;
+        let hub = std::sync::Arc::clone(&self.hub);
+        let resp = rt
+            .block_on(async move { hub.send_with_cancel(&spec, request_id).await })
+            .map_err(|e| e.to_string())?;
+        let headers_json = serde_json::to_string(&resp.headers).map_err(|e| e.to_string())?;
+        Ok(RustHttpResponse {
+            status: resp.status,
+            reason: resp.reason,
+            headers_json,
+            body: resp.body,
+        })
+    }
+
     pub fn request_json(&self, spec_json: String) -> Result<String, String> {
         let spec: fc_net::http_hub::HttpRequestSpec =
             serde_json::from_str(&spec_json).map_err(|e| e.to_string())?;
@@ -223,6 +347,35 @@ impl HttpHubBridge {
         serde_json::to_string(&value).map_err(|e| e.to_string())
     }
 
+    pub fn lookup_ip_quality_cancellable_json(
+        &self,
+        ip: String,
+        routed: bool,
+        timeout_ms: u64,
+        hedge_ms: u64,
+        request_id: Option<u64>,
+    ) -> Result<String, String> {
+        let rt = fc_net::http_hub::global_runtime().map_err(|e| e.message)?;
+        let hub = std::sync::Arc::clone(&self.hub);
+        let outcome = rt.block_on(async move {
+            let cancel_pair = request_id.map(|id| hub.register_cancel(id));
+            let (_guard, rx) = match cancel_pair {
+                Some((g, r)) => (Some(g), Some(r)),
+                None => (None, None),
+            };
+            fc_net::ip_quality::lookup_ip_quality_cancellable(
+                std::sync::Arc::clone(&hub),
+                &ip,
+                routed,
+                std::time::Duration::from_millis(timeout_ms),
+                std::time::Duration::from_millis(hedge_ms),
+                rx,
+            )
+            .await
+        });
+        serde_json::to_string(&outcome).map_err(|e| e.to_string())
+    }
+
     pub fn lookup_ip_quality_json(
         &self,
         ip: String,
@@ -262,24 +415,10 @@ impl HttpHubBridge {
             let dav =
                 fc_net::webdav::WebDavClient::new(&base_uri, user, password, routed, insecure)
                     .map_err(|e| e.to_string())?;
-            match method.to_ascii_uppercase().as_str() {
-                "OPTIONS" => {
-                    dav.options(&hub, &path).await.map_err(|e| e.to_string())?;
-                    Ok(Vec::new())
-                }
-                "MKCOL" => {
-                    dav.mkcol(&hub, &path).await.map_err(|e| e.to_string())?;
-                    Ok(Vec::new())
-                }
-                "PUT" => {
-                    dav.put(&hub, &path, body.unwrap_or_default())
-                        .await
-                        .map_err(|e| e.to_string())?;
-                    Ok(Vec::new())
-                }
-                "GET" => dav.get(&hub, &path).await.map_err(|e| e.to_string()),
-                other => Err(format!("unsupported WebDAV method: {other}")),
-            }
+            dav.execute(&hub, &method, &path, body)
+                .await
+                .map(|r| r.body)
+                .map_err(|e| e.to_string())
         })
     }
 }

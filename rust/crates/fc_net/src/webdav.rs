@@ -7,11 +7,20 @@ use reqwest::header::{
 };
 use reqwest::{Method, Url};
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 use tokio::sync::Mutex;
 
 const MAX_REDIRECTS: usize = 5;
 const WEBDAV_TIMEOUT: Duration = Duration::from_secs(60);
+static CNONCE_FALLBACK_COUNTER: AtomicU64 = AtomicU64::new(1);
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct WebDavReply {
+    pub status: u16,
+    pub body: Vec<u8>,
+}
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -44,7 +53,14 @@ fn md5_hex(data: &[u8]) -> String {
 
 fn random_cnonce() -> String {
     let mut bytes = [0u8; 8];
-    let _ = getrandom::getrandom(&mut bytes);
+    if getrandom::getrandom(&mut bytes).is_err() {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as u64)
+            .unwrap_or(0);
+        let seq = CNONCE_FALLBACK_COUNTER.fetch_add(1, Ordering::Relaxed);
+        bytes = (nanos ^ seq.rotate_left(17)).to_le_bytes();
+    }
     let mut out = String::with_capacity(16);
     const HEX: &[u8; 16] = b"0123456789abcdef";
     for byte in bytes {
@@ -260,16 +276,13 @@ impl WebDavClient {
         Ok(out)
     }
 
-    pub async fn options(&self, hub: &HttpClientHub, path: &str) -> Result<(), BackendError> {
-        self.send(hub, "OPTIONS", path, true, None, &[200, 204])
-            .await?;
-        Ok(())
+    pub async fn options(&self, hub: &HttpClientHub, path: &str) -> Result<WebDavReply, BackendError> {
+        self.send(hub, "OPTIONS", path, true, None, &[200, 204]).await
     }
 
-    pub async fn mkcol(&self, hub: &HttpClientHub, path: &str) -> Result<(), BackendError> {
+    pub async fn mkcol(&self, hub: &HttpClientHub, path: &str) -> Result<WebDavReply, BackendError> {
         self.send(hub, "MKCOL", path, true, None, &[200, 201, 204, 405])
-            .await?;
-        Ok(())
+            .await
     }
 
     pub async fn put(
@@ -277,14 +290,31 @@ impl WebDavClient {
         hub: &HttpClientHub,
         path: &str,
         bytes: Vec<u8>,
-    ) -> Result<(), BackendError> {
+    ) -> Result<WebDavReply, BackendError> {
         self.send(hub, "PUT", path, false, Some(bytes), &[200, 201, 204])
-            .await?;
-        Ok(())
+            .await
     }
 
-    pub async fn get(&self, hub: &HttpClientHub, path: &str) -> Result<Vec<u8>, BackendError> {
+    pub async fn get(&self, hub: &HttpClientHub, path: &str) -> Result<WebDavReply, BackendError> {
         self.send(hub, "GET", path, false, None, &[200]).await
+    }
+
+    pub async fn execute(
+        &self,
+        hub: &HttpClientHub,
+        method_str: &str,
+        path: &str,
+        body: Option<Vec<u8>>,
+    ) -> Result<WebDavReply, BackendError> {
+        match method_str.to_ascii_uppercase().as_str() {
+            "OPTIONS" => self.options(hub, path).await,
+            "MKCOL" => self.mkcol(hub, path).await,
+            "PUT" => self.put(hub, path, body.unwrap_or_default()).await,
+            "GET" => self.get(hub, path).await,
+            other => Err(BackendError::invalid_argument(format!(
+                "unsupported WebDAV method: {other}"
+            ))),
+        }
     }
 
     async fn send(
@@ -295,7 +325,7 @@ impl WebDavClient {
         collection: bool,
         body: Option<Vec<u8>>,
         accept: &[u16],
-    ) -> Result<Vec<u8>, BackendError> {
+    ) -> Result<WebDavReply, BackendError> {
         let method = Method::from_bytes(method_str.as_bytes())
             .map_err(|err| BackendError::invalid_argument(format!("invalid DAV method: {err}")))?;
         let origin = self.resolve(path, collection)?;
@@ -331,7 +361,10 @@ impl WebDavClient {
             let code = status.as_u16();
             if accept.contains(&code) {
                 let bytes = resp.bytes().await.map_err(map_reqwest_error)?;
-                return Ok(bytes.to_vec());
+                return Ok(WebDavReply {
+                    status: code,
+                    body: bytes.to_vec(),
+                });
             }
             if code == 401 && !retried_auth && self.adopt_challenge(resp.headers()).await {
                 retried_auth = true;

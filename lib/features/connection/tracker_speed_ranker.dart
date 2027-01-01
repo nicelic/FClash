@@ -121,22 +121,36 @@ class TrackerSpeedRanker {
           : info.copyWith(uploadSpeed: 0, downloadSpeed: 0);
       _infoById[info.id] = normalized;
     }
-    final payload = json.encode({
-      'epoch': delta.epoch,
-      'full': false,
-      'elapsedUs': delta.elapsedUs,
-      'added': [for (final item in delta.added) _encodeItem(item)],
-      'updates': [
-        for (final upd in delta.updates)
-          {'id': upd.id, 'upload': upd.upload, 'download': upd.download},
-      ],
-      'closed': delta.closed,
-    });
-    final rustChanged = _handle.applyDeltaJson(
-      payload,
-      nowUs: now.microsecondsSinceEpoch,
-      rebaseline: rebaseline,
-    );
+    final bool rustChanged;
+    if (delta.added.isEmpty && !rebaseline) {
+      rustChanged = _handle.applyCounterDeltaBinary(
+        epoch: delta.epoch,
+        elapsedUs: delta.elapsedUs,
+        updates: [
+          for (final upd in delta.updates)
+            (id: upd.id, upload: upd.upload, download: upd.download),
+        ],
+        closed: delta.closed,
+        nowUs: now.microsecondsSinceEpoch,
+      );
+    } else {
+      final payload = json.encode({
+        'epoch': delta.epoch,
+        'full': false,
+        'elapsedUs': delta.elapsedUs,
+        'added': [for (final item in delta.added) _encodeItem(item)],
+        'updates': [
+          for (final upd in delta.updates)
+            {'id': upd.id, 'upload': upd.upload, 'download': upd.download},
+        ],
+        'closed': delta.closed,
+      });
+      rustChanged = _handle.applyDeltaJson(
+        payload,
+        nowUs: now.microsecondsSinceEpoch,
+        rebaseline: rebaseline,
+      );
+    }
     if (!rustChanged && _lastSortOrder == sortOrder && _lastList != null) {
       return ConnectionRankUpdate(trackerInfos: _lastList!, changed: false);
     }

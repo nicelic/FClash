@@ -128,12 +128,6 @@ impl ConcordStreamEngine {
         resync: bool,
     ) -> ConcordBatchResult {
         let mut newly_opened_ids = Vec::new();
-        let prev_totals: Option<HashMap<String, (i64, i64)>> = resync.then(|| {
-            self.connections
-                .iter()
-                .map(|(k, v)| (k.clone(), (v.upload, v.download)))
-                .collect()
-        });
         if resync {
             self.connections.clear();
             self.pending_added_ids.clear();
@@ -168,8 +162,8 @@ impl ConcordStreamEngine {
                         .and_then(|v| v.as_i64().or_else(|| v.as_f64().map(|n| n as i64)))
                         .unwrap_or(0);
                     let failure = obj.get("failure").cloned();
-                    let had_prev = self.connections.contains_key(&id);
-                    let _ = prev_totals.as_ref().and_then(|m| m.get(&id));
+                    let prev_entry = self.connections.get(&id).map(|e| (e.upload, e.download));
+                    let had_prev = prev_entry.is_some();
                     self.connections.insert(
                         id.clone(),
                         ConcordConnectionRecord {

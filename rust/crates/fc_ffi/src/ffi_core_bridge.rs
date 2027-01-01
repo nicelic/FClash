@@ -110,7 +110,7 @@ pub unsafe extern "C" fn flclash_live_conn_apply_delta_handle(
         }
         let store = &mut *handle.cast::<ConnectionStore>();
         let bytes = std::slice::from_raw_parts(ptr, len);
-        if bytes.len() >= 8 && bytes[0] == 0xF1 && bytes[1] == 1 && bytes[2] == 4 {
+        if bytes.len() >= 8 && bytes[0] == 0xF1 && bytes[1] == 1 && (bytes[2] == 4 || bytes[2] == 7) {
             return i32::from(store.apply_binary_frame(bytes, now_us).unwrap_or(false));
         }
         let Ok(delta) = serde_json::from_slice::<ConnectionsDelta>(bytes) else {
@@ -121,7 +121,7 @@ pub unsafe extern "C" fn flclash_live_conn_apply_delta_handle(
 }
 
 #[no_mangle]
-pub unsafe extern "C" fn flclash_live_conn_rank_counters_handle(
+pub unsafe extern "C" fn flclash_live_conn_rank_counters_bin_handle(
     handle: *mut c_void,
     sort_code: u8,
 ) -> FfiSlice {
@@ -130,8 +130,7 @@ pub unsafe extern "C" fn flclash_live_conn_rank_counters_handle(
             return FfiSlice::empty();
         }
         let store = &mut *handle.cast::<ConnectionStore>();
-        serde_json::to_vec(&store.query_ranked_counters(sort_from_code(sort_code)))
-            .map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec)
+        FfiSlice::from_vec(store.query_ranked_counters_bin(sort_from_code(sort_code)))
     })
 }
 
@@ -360,10 +359,13 @@ mod tests {
             );
             assert_eq!(applied, 1);
             assert_eq!(flclash_live_conn_is_empty_handle(handle), 0);
-            let slice = flclash_live_conn_rank_counters_handle(handle, 0);
+            let slice = flclash_live_conn_rank_counters_bin_handle(handle, 0);
             let bytes = std::slice::from_raw_parts(slice.ptr, slice.len);
-            let json: serde_json::Value = serde_json::from_slice(bytes).unwrap();
-            assert_eq!(json["items"][0]["id"], "b");
+            assert_eq!(bytes[0], 1);
+            let count = u32::from_le_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]);
+            assert_eq!(count, 2);
+            let id_len = u32::from_le_bytes([bytes[5], bytes[6], bytes[7], bytes[8]]) as usize;
+            assert_eq!(&bytes[9..9 + id_len], b"b");
             crate::ffi_common::flclash_buf_free(slice.ptr, slice.len, slice.cap);
             flclash_live_conn_clear_handle(handle);
             assert_eq!(flclash_live_conn_is_empty_handle(handle), 1);

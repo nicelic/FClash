@@ -4,10 +4,13 @@ use fc_types::BackendError;
 use reqwest::header::{HeaderMap, HeaderName, HeaderValue, AUTHORIZATION, LOCATION, USER_AGENT};
 use reqwest::{redirect::Policy, Client, Method, Proxy, Url};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::error::Error as _;
 use std::str::FromStr;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
+use tokio::sync::oneshot;
 
 pub const DEFAULT_DOWNLOAD_TIMEOUT: Duration = Duration::from_secs(60);
 pub const DEFAULT_CONNECT_TIMEOUT: Duration = Duration::from_secs(8);
@@ -129,10 +132,32 @@ struct ClientSet {
     routed_insecure_no_redirect: ArcSwap<Client>,
 }
 
+#[derive(Default)]
+struct CancelRegistry {
+    in_flight: HashMap<u64, oneshot::Sender<()>>,
+    early_cancelled: HashSet<u64>,
+}
+
 pub struct HttpClientHub {
     clients: ClientSet,
     proxy: Mutex<Option<ProxyConfig>>,
     user_agent: ArcSwap<String>,
+    next_request_id: AtomicU64,
+    cancels: Mutex<CancelRegistry>,
+}
+
+struct CancelGuard<'a> {
+    hub: &'a HttpClientHub,
+    id: u64,
+}
+
+impl Drop for CancelGuard<'_> {
+    fn drop(&mut self) {
+        if let Ok(mut reg) = self.hub.cancels.lock() {
+            reg.in_flight.remove(&self.id);
+            reg.early_cancelled.remove(&self.id);
+        }
+    }
 }
 
 impl HttpClientHub {
@@ -203,10 +228,47 @@ impl HttpClientHub {
             clients,
             proxy: Mutex::new(None),
             user_agent: ArcSwap::from_pointee(ua),
+            next_request_id: AtomicU64::new(1),
+            cancels: Mutex::new(CancelRegistry::default()),
         })
     }
 
+    pub fn next_request_id(&self) -> u64 {
+        self.next_request_id.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub fn cancel_request(&self, request_id: u64) -> bool {
+        if let Ok(mut reg) = self.cancels.lock() {
+            if let Some(tx) = reg.in_flight.remove(&request_id) {
+                let _ = tx.send(());
+                return true;
+            }
+            if reg.early_cancelled.len() >= 1024 {
+                reg.early_cancelled.clear();
+            }
+            reg.early_cancelled.insert(request_id);
+        }
+        false
+    }
+
+    pub fn register_cancel(&self, request_id: u64) -> (CancelGuard<'_>, oneshot::Receiver<()>) {
+        let (tx, rx) = oneshot::channel();
+        if let Ok(mut reg) = self.cancels.lock() {
+            if reg.early_cancelled.remove(&request_id) {
+                let _ = tx.send(());
+            } else {
+                reg.in_flight.insert(request_id, tx);
+            }
+        }
+        (CancelGuard { hub: self, id: request_id }, rx)
+    }
+
     pub fn update_proxy(&self, proxy: Option<ProxyConfig>) -> Result<(), BackendError> {
+        if let Ok(guard) = self.proxy.lock() {
+            if *guard == proxy {
+                return Ok(());
+            }
+        }
         let ua = self.user_agent.load_full();
         let r = build_client(proxy.as_ref(), false, true, DEFAULT_CONNECT_TIMEOUT, &ua)?;
         let r_nr = build_client(proxy.as_ref(), false, false, DEFAULT_CONNECT_TIMEOUT, &ua)?;
@@ -230,6 +292,9 @@ impl HttpClientHub {
         } else {
             user_agent.trim()
         };
+        if self.user_agent.load().as_str() == ua {
+            return Ok(());
+        }
         let proxy = self.proxy.lock().ok().and_then(|g| g.clone());
         let d = build_client(None, false, true, DEFAULT_CONNECT_TIMEOUT, ua)?;
         let d_nr = build_client(None, false, false, DEFAULT_CONNECT_TIMEOUT, ua)?;
@@ -269,9 +334,32 @@ impl HttpClientHub {
     }
 
     pub async fn send(&self, spec: &HttpRequestSpec) -> Result<HttpResponseData, BackendError> {
+        self.send_with_cancel(spec, None).await
+    }
+
+    pub async fn send_with_cancel(
+        &self,
+        spec: &HttpRequestSpec,
+        request_id: Option<u64>,
+    ) -> Result<HttpResponseData, BackendError> {
         let method = Method::from_bytes(spec.method.trim().as_bytes())
             .map_err(|err| BackendError::invalid_argument(format!("invalid HTTP method: {err}")))?;
-        let client = self.client(spec.routed, spec.insecure, spec.follow_redirects);
+        let client = if let Some(connect_ms) = spec
+            .connect_timeout_ms
+            .filter(|ms| *ms != DEFAULT_CONNECT_TIMEOUT.as_millis() as u64)
+        {
+            let ua = self.user_agent.load_full();
+            let proxy = self.proxy.lock().ok().and_then(|g| g.clone());
+            Arc::new(build_client(
+                if spec.routed { proxy.as_ref() } else { None },
+                spec.insecure,
+                spec.follow_redirects,
+                Duration::from_millis(connect_ms),
+                &ua,
+            )?)
+        } else {
+            self.client(spec.routed, spec.insecure, spec.follow_redirects)
+        };
         let mut header_map = HeaderMap::new();
         for (k, v) in &spec.headers {
             let name = HeaderName::from_str(k.trim()).map_err(|err| {
@@ -289,25 +377,37 @@ impl HttpClientHub {
         if let Some(body) = &spec.body {
             builder = builder.body(body.clone());
         }
-        let resp = builder.send().await.map_err(map_reqwest_error)?;
-        let status = resp.status();
-        let reason = status.canonical_reason().unwrap_or("").to_string();
-        let mut headers: BTreeMap<String, Vec<String>> = BTreeMap::new();
-        for (name, val) in resp.headers() {
-            if let Ok(text) = val.to_str() {
-                headers
-                    .entry(name.as_str().to_ascii_lowercase())
-                    .or_default()
-                    .push(text.to_string());
+        let cancel_pair = request_id.map(|id| self.register_cancel(id));
+        let fut = async move {
+            let resp = builder.send().await.map_err(map_reqwest_error)?;
+            let status = resp.status();
+            let reason = status.canonical_reason().unwrap_or("").to_string();
+            let mut headers: BTreeMap<String, Vec<String>> = BTreeMap::new();
+            for (name, val) in resp.headers() {
+                if let Ok(text) = val.to_str() {
+                    headers
+                        .entry(name.as_str().to_ascii_lowercase())
+                        .or_default()
+                        .push(text.to_string());
+                }
             }
+            let body = resp.bytes().await.map_err(map_reqwest_error)?.to_vec();
+            Ok(HttpResponseData {
+                status: status.as_u16(),
+                reason,
+                headers,
+                body,
+            })
+        };
+        if let Some((_guard, rx)) = cancel_pair {
+            tokio::select! {
+                biased;
+                _ = rx => Err(BackendError::new("http_cancelled", "request cancelled")),
+                res = fut => res,
+            }
+        } else {
+            fut.await
         }
-        let body = resp.bytes().await.map_err(map_reqwest_error)?.to_vec();
-        Ok(HttpResponseData {
-            status: status.as_u16(),
-            reason,
-            headers,
-            body,
-        })
     }
 
     pub async fn download_bytes(
@@ -390,7 +490,28 @@ impl HttpClientHub {
 
 pub fn map_reqwest_error(err: reqwest::Error) -> BackendError {
     if err.is_timeout() {
-        BackendError::new("http_timeout", err.to_string())
+        return BackendError::new("http_timeout", err.to_string());
+    }
+    let mut chain = err.to_string().to_ascii_lowercase();
+    let mut cursor = err.source();
+    while let Some(source) = cursor {
+        chain.push(' ');
+        chain.push_str(&source.to_string().to_ascii_lowercase());
+        cursor = source.source();
+    }
+    if chain.contains("failed to lookup")
+        || chain.contains("dns error")
+        || chain.contains("name or service not known")
+        || chain.contains("no such host")
+        || chain.contains("temporary failure in name resolution")
+    {
+        BackendError::new("http_host_lookup", err.to_string())
+    } else if chain.contains("certificate")
+        || chain.contains("tls")
+        || chain.contains("ssl")
+        || chain.contains("handshake")
+    {
+        BackendError::new("http_tls", err.to_string())
     } else if err.is_connect() {
         BackendError::new("http_connect_error", err.to_string())
     } else {
@@ -549,5 +670,15 @@ mod tests {
         ensure_tls_provider();
         let hub = HttpClientHub::new(None).unwrap();
         let _client = hub.client(false, false, true);
+        let id = hub.next_request_id();
+        assert!(id >= 1);
+        let (_guard, mut rx) = hub.register_cancel(id);
+        assert!(hub.cancel_request(id));
+        assert!(rx.try_recv().is_ok());
+        assert!(!hub.cancel_request(id));
+        let early_id = hub.next_request_id();
+        assert!(!hub.cancel_request(early_id));
+        let (_early_guard, mut early_rx) = hub.register_cancel(early_id);
+        assert!(early_rx.try_recv().is_ok());
     }
 }

@@ -247,7 +247,11 @@ impl ConnectionStore {
     }
 
     pub fn apply_binary_frame(&mut self, frame: &[u8], now_us: i64) -> Option<bool> {
-        let delta = decode_binary_conn_delta(frame)?;
+        let delta = if frame.len() >= 3 && frame[2] == 7 {
+            decode_binary_counter_delta(frame)?
+        } else {
+            decode_binary_conn_delta(frame)?
+        };
         Some(self.apply_delta(delta, now_us, false))
     }
 
@@ -351,6 +355,37 @@ impl ConnectionStore {
             })
             .collect();
         RankedCountersResult { changed, items }
+    }
+
+    /// Encodes `[u8 changed, u32 le count, (u32 le id_len, id_utf8, i64 le u, d, us, ds)*]`.
+    pub fn query_ranked_counters_bin(&mut self, sort: SortOrder) -> Vec<u8> {
+        let changed = self.ensure_sorted(sort);
+        let Some((_, _, ordered)) = &self.sorted_cache else {
+            return Vec::new();
+        };
+        let mut out = Vec::with_capacity(5 + ordered.len() * 64);
+        out.push(u8::from(changed));
+        let count_pos = out.len();
+        out.extend_from_slice(&0u32.to_le_bytes());
+        let mut written = 0u32;
+        for id in ordered {
+            let Some(e) = self.entries.get(id) else {
+                continue;
+            };
+            let id_bytes = e.item.id.as_bytes();
+            let Ok(id_len) = u32::try_from(id_bytes.len()) else {
+                continue;
+            };
+            out.extend_from_slice(&id_len.to_le_bytes());
+            out.extend_from_slice(id_bytes);
+            out.extend_from_slice(&e.upload.to_le_bytes());
+            out.extend_from_slice(&e.download.to_le_bytes());
+            out.extend_from_slice(&e.upload_speed.to_le_bytes());
+            out.extend_from_slice(&e.download_speed.to_le_bytes());
+            written = written.saturating_add(1);
+        }
+        out[count_pos..count_pos + 4].copy_from_slice(&written.to_le_bytes());
+        out
     }
 
     fn ensure_sorted(&mut self, sort: SortOrder) -> bool {
@@ -546,6 +581,60 @@ pub fn decode_binary_conn_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
     })
 }
 
+/// Decodes `[0xF1, 1, 7, 0..0, u64 le epoch, u64 le elapsed_us, u32 le updates, (u32 le id_len, id, i64 le u, d)*, u32 le closed, (u32 le id_len, id)*]`.
+pub fn decode_binary_counter_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
+    if frame.len() < 8 + 8 + 8 + 4
+        || frame[0] != BIN_FRAME_MAGIC
+        || frame[1] != BIN_FRAME_VERSION
+        || frame[2] != 7
+    {
+        return None;
+    }
+    let mut pos = 8usize;
+    let epoch = read_u64(frame, &mut pos)?;
+    let elapsed_us = read_u64(frame, &mut pos)? as i64;
+    let updates_count = read_u32(frame, &mut pos)? as usize;
+    let mut updates = Vec::with_capacity(updates_count.min(4096));
+    for _ in 0..updates_count {
+        let id_len = read_u32(frame, &mut pos)? as usize;
+        if pos.checked_add(id_len)?.checked_add(16)? > frame.len() {
+            return None;
+        }
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
+        pos += id_len;
+        let upload = read_u64(frame, &mut pos)? as i64;
+        let download = read_u64(frame, &mut pos)? as i64;
+        updates.push(CounterDelta {
+            id,
+            upload,
+            download,
+        });
+    }
+    let closed_count = read_u32(frame, &mut pos)? as usize;
+    let mut closed = Vec::with_capacity(closed_count.min(4096));
+    for _ in 0..closed_count {
+        let id_len = read_u32(frame, &mut pos)? as usize;
+        if pos.checked_add(id_len)? > frame.len() {
+            return None;
+        }
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
+        pos += id_len;
+        closed.push(id);
+    }
+    Some(ConnectionsDelta {
+        epoch,
+        full: false,
+        elapsed_us,
+        added: Vec::new(),
+        updates,
+        closed,
+    })
+}
+
 fn read_u8(buf: &[u8], pos: &mut usize) -> Option<u8> {
     let val = *buf.get(*pos)?;
     *pos += 1;
@@ -643,5 +732,55 @@ mod tests {
         let idle = store.query(SortOrder::SpeedDesc, "", 0, 10);
         assert_eq!(idle.items[0].upload_speed, 0);
         assert_eq!(idle.items[0].download_speed, 0);
+    }
+
+    #[test]
+    fn decodes_binary_counter_delta_and_encodes_ranked_bin() {
+        let mut store = ConnectionStore::default();
+        store.apply_delta(
+            ConnectionsDelta {
+                epoch: 7,
+                full: true,
+                elapsed_us: 0,
+                added: vec![
+                    make_item("a", 100, 200, "2026-01-01T00:00:01Z"),
+                    make_item("b", 10, 20, "2026-01-01T00:00:02Z"),
+                ],
+                updates: vec![],
+                closed: vec![],
+            },
+            1_000_000,
+            false,
+        );
+        let mut frame = vec![BIN_FRAME_MAGIC, BIN_FRAME_VERSION, 7, 0, 0, 0, 0, 0];
+        frame.extend_from_slice(&7u64.to_le_bytes());
+        frame.extend_from_slice(&1_000_000i64.to_le_bytes());
+        frame.extend_from_slice(&1u32.to_le_bytes());
+        frame.extend_from_slice(&1u32.to_le_bytes());
+        frame.extend_from_slice(b"a");
+        frame.extend_from_slice(&1100i64.to_le_bytes());
+        frame.extend_from_slice(&2200i64.to_le_bytes());
+        frame.extend_from_slice(&1u32.to_le_bytes());
+        frame.extend_from_slice(&1u32.to_le_bytes());
+        frame.extend_from_slice(b"b");
+
+        let decoded = decode_binary_counter_delta(&frame).unwrap();
+        assert_eq!(decoded.epoch, 7);
+        assert_eq!(decoded.updates.len(), 1);
+        assert_eq!(decoded.closed, vec!["b".to_string()]);
+        assert!(store.apply_binary_frame(&frame, 2_000_000).unwrap());
+
+        let bin = store.query_ranked_counters_bin(SortOrder::SpeedDesc);
+        assert_eq!(bin[0], 1);
+        let count = u32::from_le_bytes([bin[1], bin[2], bin[3], bin[4]]);
+        assert_eq!(count, 1);
+        let id_len = u32::from_le_bytes([bin[5], bin[6], bin[7], bin[8]]) as usize;
+        assert_eq!(&bin[9..9 + id_len], b"a");
+        let num_off = 9 + id_len;
+        let up = i64::from_le_bytes(bin[num_off..num_off + 8].try_into().unwrap());
+        let dn = i64::from_le_bytes(bin[num_off + 8..num_off + 16].try_into().unwrap());
+        let us = i64::from_le_bytes(bin[num_off + 16..num_off + 24].try_into().unwrap());
+        let ds = i64::from_le_bytes(bin[num_off + 24..num_off + 32].try_into().unwrap());
+        assert_eq!((up, dn, us, ds), (1100, 2200, 1000, 2000));
     }
 }

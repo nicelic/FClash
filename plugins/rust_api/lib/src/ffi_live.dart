@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:typed_data';
 
 import 'ffi_common.dart';
 
@@ -85,28 +86,108 @@ final class RustLiveConnHandle implements ffi.Finalizable {
     );
   }
 
+  bool applyCounterDeltaBinary({
+    required int epoch,
+    required int elapsedUs,
+    required List<({String id, int upload, int download})> updates,
+    required List<String> closed,
+    required int nowUs,
+    bool rebaseline = false,
+  }) {
+    final encodedUpdates = <(Uint8List, int, int)>[
+      for (final u in updates) (utf8.encode(u.id), u.upload, u.download),
+    ];
+    final encodedClosed = <Uint8List>[
+      for (final id in closed) utf8.encode(id),
+    ];
+    var totalLen = 8 + 8 + 8 + 4 + 4;
+    for (final (idBytes, _, _) in encodedUpdates) {
+      totalLen += 4 + idBytes.length + 16;
+    }
+    for (final idBytes in encodedClosed) {
+      totalLen += 4 + idBytes.length;
+    }
+    final buf = Uint8List(totalLen);
+    final bd = ByteData.sublistView(buf);
+    buf[0] = 0xF1;
+    buf[1] = 1;
+    buf[2] = 7;
+    var offset = 8;
+    bd.setUint64(offset, epoch, Endian.little);
+    offset += 8;
+    bd.setInt64(offset, elapsedUs, Endian.little);
+    offset += 8;
+    bd.setUint32(offset, encodedUpdates.length, Endian.little);
+    offset += 4;
+    for (final (idBytes, up, down) in encodedUpdates) {
+      bd.setUint32(offset, idBytes.length, Endian.little);
+      offset += 4;
+      buf.setRange(offset, offset + idBytes.length, idBytes);
+      offset += idBytes.length;
+      bd.setInt64(offset, up, Endian.little);
+      offset += 8;
+      bd.setInt64(offset, down, Endian.little);
+      offset += 8;
+    }
+    bd.setUint32(offset, encodedClosed.length, Endian.little);
+    offset += 4;
+    for (final idBytes in encodedClosed) {
+      bd.setUint32(offset, idBytes.length, Endian.little);
+      offset += 4;
+      buf.setRange(offset, offset + idBytes.length, idBytes);
+      offset += idBytes.length;
+    }
+    return _ffi._buf.withBytes(
+      buf,
+      (ptr, len) =>
+          _ffi._connApplyHandle(_ptr, ptr, len, nowUs, rebaseline ? 1 : 0) != 0,
+    );
+  }
+
   ({bool changed, List<RustRankedCounter> items}) queryRankedCounters(
     int sortCode,
   ) {
-    final text = _ffi._buf.takeUtf8(_ffi._connRankHandle(_ptr, sortCode));
-    if (text.isEmpty) {
+    final bytes = _ffi._buf.takeBytes(_ffi._connRankBinHandle(_ptr, sortCode));
+    if (bytes.length < 5) {
       return const (changed: false, items: []);
     }
-    final decoded = json.decode(text) as Map<String, Object?>;
-    final rawItems = decoded['items'];
-    final items = <RustRankedCounter>[
-      if (rawItems is List)
-        for (final entry in rawItems)
-          if (entry is Map)
-            RustRankedCounter(
-              id: entry['id'] as String? ?? '',
-              upload: (entry['u'] as num?)?.toInt() ?? 0,
-              download: (entry['d'] as num?)?.toInt() ?? 0,
-              uploadSpeed: (entry['us'] as num?)?.toInt() ?? 0,
-              downloadSpeed: (entry['ds'] as num?)?.toInt() ?? 0,
-            ),
-    ];
-    return (changed: decoded['changed'] == true, items: items);
+    final bd = ByteData.sublistView(bytes);
+    final changed = bytes[0] != 0;
+    final count = bd.getUint32(1, Endian.little);
+    var offset = 5;
+    final items = <RustRankedCounter>[];
+    for (var i = 0; i < count; i++) {
+      if (offset + 4 > bytes.length) {
+        break;
+      }
+      final idLen = bd.getUint32(offset, Endian.little);
+      offset += 4;
+      if (offset + idLen + 32 > bytes.length) {
+        break;
+      }
+      final id = utf8.decode(
+        Uint8List.sublistView(bytes, offset, offset + idLen),
+      );
+      offset += idLen;
+      final upload = bd.getInt64(offset, Endian.little);
+      offset += 8;
+      final download = bd.getInt64(offset, Endian.little);
+      offset += 8;
+      final uploadSpeed = bd.getInt64(offset, Endian.little);
+      offset += 8;
+      final downloadSpeed = bd.getInt64(offset, Endian.little);
+      offset += 8;
+      items.add(
+        RustRankedCounter(
+          id: id,
+          upload: upload,
+          download: download,
+          uploadSpeed: uploadSpeed,
+          downloadSpeed: downloadSpeed,
+        ),
+      );
+    }
+    return (changed: changed, items: items);
   }
 }
 
@@ -115,7 +196,7 @@ final class RustLiveFfi {
   final _UnarySliceDart _parseLog;
   final _ConnNewDart _connNew;
   final _ConnApplyHandleDart _connApplyHandle;
-  final _ConnRankHandleDart _connRankHandle;
+  final _ConnRankHandleDart _connRankBinHandle;
   final _ConnVoidHandleDart _connClearHandle;
   final _ConnIsEmptyHandleDart _connIsEmptyHandle;
   final ffi.NativeFinalizer _connFinalizer;
@@ -132,9 +213,9 @@ final class RustLiveFfi {
           .lookupFunction<_ConnApplyHandleNative, _ConnApplyHandleDart>(
             'flclash_live_conn_apply_delta_handle',
           ),
-      _connRankHandle = lib
+      _connRankBinHandle = lib
           .lookupFunction<_ConnRankHandleNative, _ConnRankHandleDart>(
-            'flclash_live_conn_rank_counters_handle',
+            'flclash_live_conn_rank_counters_bin_handle',
           ),
       _connClearHandle = lib
           .lookupFunction<_ConnVoidHandleNative, _ConnVoidHandleDart>(

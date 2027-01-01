@@ -1,9 +1,10 @@
 use fc_config::{
     app_access_control::{
         build_app_access_control_rules, extract_process_basename, is_private_direct_rule,
-        normalize_process_key, process_key_for_rule_matching, select_matching_connection_ids,
-        AppAccessBuildRequest, AppAccessCloseTarget, AppAccessControlConfig, AppAccessMatchType,
-        ConnectionProcessRef,
+        list_usable_proxy_fallback_candidates, normalize_process_key,
+        process_key_for_rule_matching, resolve_proxy_fallback_group,
+        select_matching_connection_ids, AppAccessBuildRequest, AppAccessCloseTarget,
+        AppAccessControlConfig, AppAccessMatchType, ConnectionProcessRef,
     },
     common::{
         escape_regex_pattern, fnv1a_hex, is_reserved_or_derived_proxy_chain_name,
@@ -21,10 +22,10 @@ use fc_config::{
     },
     proxy_chain::{
         apply_proxy_chains_with_metadata, can_set_proxy_chain_hop_counts,
-        estimate_proxy_chain_derived_proxy_count, find_proxy_chain_name_conflicts,
-        format_proxy_chain_display_name, is_valid_proxy_chain_expected_status,
-        is_valid_proxy_chain_test_url, normalize_config_names, reconcile_proxy_chains,
-        validate_proxy_chain_fields, ProxyChain,
+        compute_proxy_chain_derived_names, estimate_proxy_chain_derived_proxy_count,
+        find_proxy_chain_name_conflicts, format_proxy_chain_display_name,
+        is_valid_proxy_chain_expected_status, is_valid_proxy_chain_test_url,
+        normalize_config_names, reconcile_proxy_chains, validate_proxy_chain_fields, ProxyChain,
     },
     rule_fields::parse_raw_rule_fields,
 };
@@ -137,6 +138,36 @@ pub fn process_key_for_rule_matching_sync(
 }
 
 #[frb(sync)]
+pub fn list_usable_proxy_fallback_candidates_json_sync(
+    proxy_group_defs_json: String,
+    proxy_names: Vec<String>,
+) -> Result<Vec<String>, String> {
+    let groups: Vec<Map<String, Value>> =
+        serde_json::from_str(&proxy_group_defs_json).map_err(|e| e.to_string())?;
+    Ok(list_usable_proxy_fallback_candidates(&groups, &proxy_names))
+}
+
+#[frb(sync)]
+pub fn resolve_proxy_fallback_group_json_sync(
+    proxy_group_defs_json: String,
+    proxy_names: Vec<String>,
+    rules: Vec<String>,
+    manual_group: Option<String>,
+    override_match_target: Option<String>,
+) -> Result<String, String> {
+    let groups: Vec<Map<String, Value>> =
+        serde_json::from_str(&proxy_group_defs_json).map_err(|e| e.to_string())?;
+    let res = resolve_proxy_fallback_group(
+        &groups,
+        &proxy_names,
+        &rules,
+        manual_group.as_deref(),
+        override_match_target.as_deref(),
+    );
+    serde_json::to_string(&res).map_err(|e| e.to_string())
+}
+
+#[frb(sync)]
 pub fn select_matching_connection_ids_json_sync(
     connections_json: String,
     targets_json: String,
@@ -184,6 +215,14 @@ pub fn find_proxy_chain_conflicts_json_sync(
         .map_err(|e| e.to_string())
 }
 
+#[frb(sync)]
+pub fn apply_proxy_chains_json_sync(
+    raw_config_json: String,
+    chains_json: String,
+) -> Result<String, String> {
+    apply_proxy_chains_json(raw_config_json, chains_json)
+}
+
 #[frb]
 pub fn apply_proxy_chains_json(
     raw_config_json: String,
@@ -193,6 +232,23 @@ pub fn apply_proxy_chains_json(
     let chains: Vec<ProxyChain> = serde_json::from_str(&chains_json).map_err(|e| e.to_string())?;
     serde_json::to_string(&apply_proxy_chains_with_metadata(&cfg, &chains))
         .map_err(|e| e.to_string())
+}
+
+#[frb(sync)]
+pub fn reconcile_proxy_chains_json_sync(
+    chains_json: String,
+    available_proxy_names: Vec<String>,
+    available_group_names: Vec<String>,
+    raw_config_json: Option<String>,
+    allow_tiny_replace: bool,
+) -> Result<String, String> {
+    reconcile_proxy_chains_json(
+        chains_json,
+        available_proxy_names,
+        available_group_names,
+        raw_config_json,
+        allow_tiny_replace,
+    )
 }
 
 #[frb]
@@ -260,6 +316,19 @@ pub fn build_all_node_override_exprs_json_sync(
     Ok(build_all_node_override_exprs(&protos, &outbound))
 }
 
+#[frb(sync)]
+pub fn apply_node_overrides_json_sync(
+    raw_config_json: String,
+    protocol_overrides_json: String,
+    outbound_override_json: String,
+) -> Result<String, String> {
+    apply_node_overrides_json(
+        raw_config_json,
+        protocol_overrides_json,
+        outbound_override_json,
+    )
+}
+
 #[frb]
 pub fn apply_node_overrides_json(
     raw_config_json: String,
@@ -307,7 +376,32 @@ pub fn apply_direct_ip_version_json_sync(
     serde_json::to_string(&apply_direct_ip_version(cfg, version)).map_err(|e| e.to_string())
 }
 
+#[frb(sync)]
+#[allow(clippy::too_many_arguments)]
+pub fn build_app_access_rules_json_sync(
+    config_json: String,
+    platform_key: String,
+    effective_rules: Vec<String>,
+    existing_sub_rules_json: String,
+    proxy_group_defs_json: String,
+    proxy_names: Vec<String>,
+    manual_group: Option<String>,
+    override_match_target: Option<String>,
+) -> Result<String, String> {
+    build_app_access_rules_json(
+        config_json,
+        platform_key,
+        effective_rules,
+        existing_sub_rules_json,
+        proxy_group_defs_json,
+        proxy_names,
+        manual_group,
+        override_match_target,
+    )
+}
+
 #[frb]
+#[allow(clippy::too_many_arguments)]
 pub fn build_app_access_rules_json(
     config_json: String,
     platform_key: String,
@@ -344,6 +438,14 @@ pub fn make_real_profile_json(request_json: String) -> Result<String, String> {
     serde_json::to_string(&make_real_profile(&req)).map_err(|e| e.to_string())
 }
 
+#[frb(sync)]
+pub fn read_custom_profile_import_json_sync(
+    yaml_bytes: Vec<u8>,
+    app_state_json: String,
+) -> Result<String, String> {
+    read_custom_profile_import_json(yaml_bytes, app_state_json)
+}
+
 #[frb]
 pub fn read_custom_profile_import_json(
     yaml_bytes: Vec<u8>,
@@ -354,4 +456,16 @@ pub fn read_custom_profile_import_json(
     let res = read_custom_profile_import(&yaml_bytes, &app)
         .map_err(|err| serde_json::to_string(&err).unwrap_or_else(|_| err.detail))?;
     serde_json::to_string(&res).map_err(|e| e.to_string())
+}
+
+#[frb(sync)]
+pub fn compute_proxy_chain_derived_names_json_sync(
+    chain_json: String,
+    raw_config_json: String,
+) -> Result<Vec<String>, String> {
+    let chain: ProxyChain = serde_json::from_str(&chain_json).map_err(|e| e.to_string())?;
+    let raw_cfg: Value = serde_json::from_str(&raw_config_json).map_err(|e| e.to_string())?;
+    Ok(compute_proxy_chain_derived_names(&chain, &raw_cfg)
+        .into_iter()
+        .collect())
 }
