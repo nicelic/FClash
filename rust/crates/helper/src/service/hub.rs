@@ -3,8 +3,12 @@ use crate::service::http::{
     STATUS_CONFLICT, STATUS_FORBIDDEN, STATUS_INTERNAL_SERVER_ERROR, STATUS_LENGTH_REQUIRED,
     STATUS_METHOD_NOT_ALLOWED, STATUS_NOT_FOUND, STATUS_OK, STATUS_PAYLOAD_TOO_LARGE,
 };
+use fc_types::helper_rpc::{
+    CoreKernel, ErrorDetails, ErrorResponse, PingParams, StartParams, StartResponse, StopParams,
+    StopResponse,
+};
 use once_cell::sync::Lazy;
-use serde::{Deserialize, Serialize};
+use serde::Serialize;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::fs::{File, OpenOptions};
@@ -63,71 +67,6 @@ pub(super) const MAX_REQUEST_BODY_BYTES: u64 = 4096;
 const CORE_EXIT_TIMEOUT: Duration = Duration::from_millis(1500);
 const CORE_GRACEFUL_EXIT_TIMEOUT: Duration = Duration::from_millis(3000);
 const CORE_EXIT_POLL_INTERVAL: Duration = Duration::from_millis(20);
-
-#[derive(Debug, Default, Deserialize, Serialize, Clone, Copy, PartialEq, Eq)]
-#[serde(rename_all = "lowercase")]
-pub enum CoreKernel {
-    #[default]
-    Mihomo,
-    Concord,
-}
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct StartParams {
-    pub address: String,
-    #[serde(rename = "sessionId")]
-    pub session_id: String,
-    #[serde(default)]
-    pub kernel: CoreKernel,
-    #[serde(default)]
-    pub token: Option<String>,
-}
-
-#[derive(Debug, Deserialize, Serialize, Clone)]
-#[serde(deny_unknown_fields)]
-pub struct StopParams {
-    #[serde(rename = "sessionId")]
-    pub session_id: String,
-}
-
-#[derive(Debug, Deserialize)]
-#[serde(deny_unknown_fields)]
-struct PingParams {
-    kernel: CoreKernel,
-    #[serde(rename = "coreSha256")]
-    core_sha256: String,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct StartResponse {
-    session_id: String,
-    pid: u32,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct StopResponse {
-    session_id: String,
-    stopped: bool,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    reason: Option<&'static str>,
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct ErrorDetails {
-    os_error: i32,
-}
-
-#[derive(Serialize)]
-struct ErrorResponse {
-    code: &'static str,
-    message: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    details: Option<ErrorDetails>,
-}
 
 struct ManagedCore {
     session_id: String,
@@ -516,7 +455,7 @@ fn json_response<T: Serialize>(value: &T, status: u16) -> HttpResponse {
 fn error_response(code: &'static str, message: impl Into<String>, status: u16) -> HttpResponse {
     json_response(
         &ErrorResponse {
-            code,
+            code: code.to_string(),
             message: message.into(),
             details: None,
         },
@@ -529,7 +468,7 @@ fn error_response(code: &'static str, message: impl Into<String>, status: u16) -
 fn launch_failure_response(error: &Error) -> HttpResponse {
     json_response(
         &ErrorResponse {
-            code: "processLaunchFailed",
+            code: "processLaunchFailed".to_string(),
             message: error.to_string(),
             details: error
                 .raw_os_error()
@@ -659,7 +598,7 @@ fn stop_core(stop_params: StopParams) -> HttpResponse {
             &StopResponse {
                 session_id: stop_params.session_id,
                 stopped: false,
-                reason: Some("notRunning"),
+                reason: Some("notRunning".to_string()),
             },
             STATUS_OK,
         ),
@@ -667,7 +606,7 @@ fn stop_core(stop_params: StopParams) -> HttpResponse {
             &StopResponse {
                 session_id: stop_params.session_id,
                 stopped: false,
-                reason: Some("sessionMismatch"),
+                reason: Some("sessionMismatch".to_string()),
             },
             STATUS_CONFLICT,
         ),

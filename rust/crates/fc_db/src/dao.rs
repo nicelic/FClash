@@ -1037,6 +1037,648 @@ impl AppDatabase {
             kv_settings: self.kv_get_all()?,
         })
     }
+
+    pub fn delete_clash_provider(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM clash_providers WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn delete_icon_set(&self, id: i64) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM icon_sets WHERE id = ?1", params![id])?;
+            Ok(())
+        })
+    }
+
+    pub fn list_profile_ids(&self) -> Result<Vec<i64>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT id FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
+            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+        })
+    }
+
+    pub fn list_custom_profile_ids(&self) -> Result<Vec<i64>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare(
+                "SELECT id FROM profiles WHERE type = 'custom' ORDER BY \"order\" ASC NULLS LAST, id ASC",
+            )?;
+            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+        })
+    }
+
+    pub fn list_script_ids(&self) -> Result<Vec<i64>, BackendError> {
+        self.with_conn(|conn| {
+            let mut stmt = conn.prepare("SELECT id FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
+            stmt.query_map([], |r| r.get::<_, i64>(0))?.collect()
+        })
+    }
+
+    pub fn reorder_profiles(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.reorder_int_column("profiles", ids)
+    }
+
+    pub fn reorder_scripts(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.reorder_int_column("scripts", ids)
+    }
+
+    pub fn reorder_clash_providers(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.reorder_int_column("clash_providers", ids)
+    }
+
+    pub fn reorder_icon_sets(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.reorder_int_column("icon_sets", ids)
+    }
+
+    fn reorder_int_column(&self, table: &str, ids: &[i64]) -> Result<(), BackendError> {
+        let sql = format!("UPDATE {table} SET \"order\" = ?1 WHERE id = ?2");
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(&sql)?;
+                for (index, id) in ids.iter().enumerate() {
+                    stmt.execute(params![index as i64, id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_rules_batch(&self, rows: &[RuleRow]) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO rules (
+                       id, profile_id, rule_action, content, rule_target,
+                       rule_provider, sub_rule, no_resolve, src, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+                     ON CONFLICT(id) DO UPDATE SET
+                       profile_id = excluded.profile_id,
+                       rule_action = excluded.rule_action,
+                       content = excluded.content,
+                       rule_target = excluded.rule_target,
+                       rule_provider = excluded.rule_provider,
+                       sub_rule = excluded.sub_rule,
+                       no_resolve = excluded.no_resolve,
+                       src = excluded.src,
+                       \"order\" = excluded.\"order\"",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.profile_id,
+                        row.rule_action,
+                        row.content,
+                        row.rule_target,
+                        row.rule_provider,
+                        row.sub_rule,
+                        i64::from(row.no_resolve),
+                        i64::from(row.src),
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_rules_for_profile(
+        &self,
+        profile_id: Option<i64>,
+        rows: &[RuleRow],
+    ) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            match profile_id {
+                Some(pid) => {
+                    tx.execute("DELETE FROM rules WHERE profile_id = ?1", params![pid])?;
+                }
+                None => {
+                    tx.execute("DELETE FROM rules WHERE profile_id IS NULL", [])?;
+                }
+            }
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO rules (
+                       id, profile_id, rule_action, content, rule_target,
+                       rule_provider, sub_rule, no_resolve, src, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.profile_id,
+                        row.rule_action,
+                        row.content,
+                        row.rule_target,
+                        row.rule_provider,
+                        row.sub_rule,
+                        i64::from(row.no_resolve),
+                        i64::from(row.src),
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn del_rules(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.delete_ids("rules", ids)
+    }
+
+    pub fn del_proxy_groups(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.delete_ids("proxy_groups", ids)
+    }
+
+    pub fn del_custom_proxies(&self, ids: &[i64]) -> Result<(), BackendError> {
+        self.delete_ids("custom_proxies", ids)
+    }
+
+    fn delete_ids(&self, table: &str, ids: &[i64]) -> Result<(), BackendError> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        let sql = format!("DELETE FROM {table} WHERE id = ?1");
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(&sql)?;
+                for id in ids {
+                    stmt.execute(params![id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn update_rule_orders(&self, entries: &[(i64, Option<String>)]) -> Result<(), BackendError> {
+        self.update_str_orders("rules", entries)
+    }
+
+    pub fn update_proxy_group_orders(
+        &self,
+        entries: &[(i64, Option<String>)],
+    ) -> Result<(), BackendError> {
+        self.update_str_orders("proxy_groups", entries)
+    }
+
+    pub fn update_custom_proxy_orders(
+        &self,
+        entries: &[(i64, Option<String>)],
+    ) -> Result<(), BackendError> {
+        self.update_str_orders("custom_proxies", entries)
+    }
+
+    fn update_str_orders(
+        &self,
+        table: &str,
+        entries: &[(i64, Option<String>)],
+    ) -> Result<(), BackendError> {
+        if entries.is_empty() {
+            return Ok(());
+        }
+        let sql = format!("UPDATE {table} SET \"order\" = ?1 WHERE id = ?2");
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(&sql)?;
+                for (id, order) in entries {
+                    stmt.execute(params![order, id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn rename_rule_target(&self, old_name: &str, new_name: &str) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE rules SET rule_target = ?1 WHERE rule_target = ?2",
+                params![new_name, old_name],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn rename_rule_provider(&self, old_name: &str, new_name: &str) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE rules SET rule_provider = ?1 WHERE rule_provider = ?2",
+                params![new_name, old_name],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn rename_proxy_dialer_target(
+        &self,
+        old_name: &str,
+        new_name: &str,
+    ) -> Result<(), BackendError> {
+        self.with_conn(|conn| {
+            conn.execute(
+                "UPDATE proxy_dialers SET target = ?1 WHERE target = ?2",
+                params![new_name, old_name],
+            )?;
+            Ok(())
+        })
+    }
+
+    pub fn rename_proxy_group_use(
+        &self,
+        old_name: &str,
+        new_name: &str,
+    ) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            let updates: Vec<(i64, String)> = {
+                let mut stmt = tx.prepare("SELECT id, use FROM proxy_groups WHERE use IS NOT NULL")?;
+                let rows = stmt.query_map([], |r| {
+                    Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+                })?;
+                let mut changed = Vec::new();
+                for row in rows {
+                    let (id, raw) = row?;
+                    let Ok(mut list) = serde_json::from_str::<Vec<String>>(&raw) else {
+                        continue;
+                    };
+                    let mut touched = false;
+                    for item in &mut list {
+                        if item == old_name {
+                            *item = new_name.to_string();
+                            touched = true;
+                        }
+                    }
+                    if touched {
+                        if let Ok(encoded) = serde_json::to_string(&list) {
+                            changed.push((id, encoded));
+                        }
+                    }
+                }
+                changed
+            };
+            {
+                let mut stmt = tx.prepare("UPDATE proxy_groups SET use = ?1 WHERE id = ?2")?;
+                for (id, encoded) in updates {
+                    stmt.execute(params![encoded, id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_proxy_groups_for_profile(
+        &self,
+        profile_id: i64,
+        rows: &[ProxyGroupRow],
+    ) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM proxy_groups WHERE profile_id = ?1",
+                params![profile_id],
+            )?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO proxy_groups (
+                       id, profile_id, name, type, proxies, use, definition, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.profile_id,
+                        row.name,
+                        row.kind,
+                        row.proxies,
+                        row.use_providers,
+                        row.definition,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_custom_proxies_batch(&self, rows: &[CustomProxyRow]) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO custom_proxies (id, definition, \"order\", empty_options)
+                     VALUES (?1, ?2, ?3, ?4)
+                     ON CONFLICT(id) DO UPDATE SET
+                       definition = excluded.definition,
+                       \"order\" = excluded.\"order\",
+                       empty_options = excluded.empty_options",
+                )?;
+                for row in rows {
+                    stmt.execute(params![row.id, row.definition, row.order, row.empty_options])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_all_custom_proxies(&self, rows: &[CustomProxyRow]) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM custom_proxies", [])?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO custom_proxies (id, definition, \"order\", empty_options)
+                     VALUES (?1, ?2, ?3, ?4)",
+                )?;
+                for row in rows {
+                    stmt.execute(params![row.id, row.definition, row.order, row.empty_options])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_proxy_dialers_for_profile(
+        &self,
+        profile_id: i64,
+        rows: &[ProxyDialerRow],
+    ) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM proxy_dialers WHERE profile_id = ?1",
+                params![profile_id],
+            )?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO proxy_dialers (profile_id, proxy_id, target)
+                     VALUES (?1, ?2, ?3)",
+                )?;
+                for row in rows {
+                    stmt.execute(params![row.profile_id, row.proxy_id, row.target])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_proxy_chains_for_profile(
+        &self,
+        profile_id: i64,
+        rows: &[ProxyChainRow],
+    ) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute(
+                "DELETE FROM proxy_chains WHERE profile_id = ?1",
+                params![profile_id],
+            )?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO proxy_chains (
+                       id, profile_id, name, relay_nodes, extra_relay_hops,
+                       landing_nodes, strategy, test_url, interval, timeout,
+                       max_failed_times, lazy, tolerance, expected_status, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.profile_id,
+                        row.name,
+                        row.relay_nodes,
+                        row.extra_relay_hops,
+                        row.landing_nodes,
+                        row.strategy,
+                        row.test_url,
+                        row.interval,
+                        row.timeout,
+                        row.max_failed_times,
+                        i64::from(row.lazy),
+                        row.tolerance,
+                        row.expected_status,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn replace_all_data(&self, snapshot: &DatabaseSnapshot, now_ms: i64) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            for table in [
+                "disabled_rules",
+                "proxy_dialers",
+                "proxy_chains",
+                "protocol_param_overrides",
+                "proxy_groups",
+                "rules",
+                "custom_proxies",
+                "clash_providers",
+                "icon_sets",
+                "scripts",
+                "profiles",
+                "kv_settings",
+            ] {
+                tx.execute(&format!("DELETE FROM {table}"), [])?;
+            }
+            for row in &snapshot.profiles {
+                tx.execute(
+                    "INSERT INTO profiles (
+                       id, type, label, current_group_name, url, age_secret_key,
+                       last_update_date, extend_type, script_id, match_target,
+                       proxy_fallback_group, auto_update_duration_millis, subscription_info,
+                       auto_update, selected_map, unfold_set, \"order\", overrides,
+                       proxy_chain_defaults, group_members
+                     ) VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20)",
+                    params![
+                        row.id,
+                        row.kind,
+                        row.label,
+                        row.current_group_name,
+                        row.url,
+                        row.age_secret_key,
+                        row.last_update_date,
+                        row.extend_type,
+                        row.script_id,
+                        row.match_target,
+                        row.proxy_fallback_group,
+                        row.auto_update_duration_millis,
+                        row.subscription_info,
+                        i64::from(row.auto_update),
+                        row.selected_map,
+                        row.unfold_set,
+                        row.order,
+                        row.overrides,
+                        row.proxy_chain_defaults,
+                        row.group_members
+                    ],
+                )?;
+            }
+            for row in &snapshot.scripts {
+                tx.execute(
+                    "INSERT INTO scripts (id, label, last_update_time, url, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5)",
+                    params![row.id, row.label, row.last_update_time, row.url, row.order],
+                )?;
+            }
+            for row in &snapshot.icon_sets {
+                tx.execute(
+                    "INSERT INTO icon_sets (id, name, url, icons, last_update_time, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    params![
+                        row.id,
+                        row.name,
+                        row.url,
+                        row.icons,
+                        row.last_update_time,
+                        row.order
+                    ],
+                )?;
+            }
+            for row in &snapshot.clash_providers {
+                tx.execute(
+                    "INSERT INTO clash_providers (id, kind, label, url, behavior, format, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+                    params![
+                        row.id,
+                        row.kind,
+                        row.label,
+                        row.url,
+                        row.behavior,
+                        row.format,
+                        row.order
+                    ],
+                )?;
+            }
+            for row in &snapshot.custom_proxies {
+                tx.execute(
+                    "INSERT INTO custom_proxies (id, definition, \"order\", empty_options)
+                     VALUES (?1, ?2, ?3, ?4)",
+                    params![row.id, row.definition, row.order, row.empty_options],
+                )?;
+            }
+            for row in &snapshot.rules {
+                tx.execute(
+                    "INSERT INTO rules (
+                       id, profile_id, rule_action, content, rule_target,
+                       rule_provider, sub_rule, no_resolve, src, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
+                    params![
+                        row.id,
+                        row.profile_id,
+                        row.rule_action,
+                        row.content,
+                        row.rule_target,
+                        row.rule_provider,
+                        row.sub_rule,
+                        i64::from(row.no_resolve),
+                        i64::from(row.src),
+                        row.order
+                    ],
+                )?;
+            }
+            for row in &snapshot.disabled_rules {
+                tx.execute(
+                    "INSERT INTO disabled_rules (profile_id, rule_id) VALUES (?1, ?2)",
+                    params![row.profile_id, row.rule_id],
+                )?;
+            }
+            for row in &snapshot.proxy_groups {
+                tx.execute(
+                    "INSERT INTO proxy_groups (
+                       id, profile_id, name, type, proxies, use, definition, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        row.id,
+                        row.profile_id,
+                        row.name,
+                        row.kind,
+                        row.proxies,
+                        row.use_providers,
+                        row.definition,
+                        row.order
+                    ],
+                )?;
+            }
+            for row in &snapshot.proxy_dialers {
+                tx.execute(
+                    "INSERT INTO proxy_dialers (profile_id, proxy_id, target)
+                     VALUES (?1, ?2, ?3)",
+                    params![row.profile_id, row.proxy_id, row.target],
+                )?;
+            }
+            for row in &snapshot.proxy_chains {
+                tx.execute(
+                    "INSERT INTO proxy_chains (
+                       id, profile_id, name, relay_nodes, extra_relay_hops,
+                       landing_nodes, strategy, test_url, interval, timeout,
+                       max_failed_times, lazy, tolerance, expected_status, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)",
+                    params![
+                        row.id,
+                        row.profile_id,
+                        row.name,
+                        row.relay_nodes,
+                        row.extra_relay_hops,
+                        row.landing_nodes,
+                        row.strategy,
+                        row.test_url,
+                        row.interval,
+                        row.timeout,
+                        row.max_failed_times,
+                        i64::from(row.lazy),
+                        row.tolerance,
+                        row.expected_status,
+                        row.order
+                    ],
+                )?;
+            }
+            for row in &snapshot.protocol_param_overrides {
+                tx.execute(
+                    "INSERT INTO protocol_param_overrides (
+                       id, profile_id, protocol, \"values\", fast_open,
+                       zero_rtt, disable_mtu_discovery, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+                    params![
+                        row.id,
+                        row.profile_id,
+                        row.protocol,
+                        row.values,
+                        i64::from(row.fast_open),
+                        i64::from(row.zero_rtt),
+                        i64::from(row.disable_mtu_discovery),
+                        row.order
+                    ],
+                )?;
+            }
+            for (key, value_json) in &snapshot.kv_settings {
+                tx.execute(
+                    "INSERT INTO kv_settings (key, value_json, updated_at_ms)
+                     VALUES (?1, ?2, ?3)",
+                    params![key, value_json, now_ms],
+                )?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

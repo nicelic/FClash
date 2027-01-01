@@ -109,6 +109,61 @@ impl AppDatabase {
         })
     }
 
+    pub fn kv_clear_prefix(&self, prefix: &str) -> Result<(), BackendError> {
+        let pattern = format!("{prefix}%");
+        self.with_conn(|conn| {
+            conn.execute("DELETE FROM kv_settings WHERE key LIKE ?1", params![pattern])?;
+            Ok(())
+        })
+    }
+
+    pub fn vacuum_into(&self, dest: &Path) -> Result<(), BackendError> {
+        if let Some(parent) = dest.parent() {
+            if !parent.as_os_str().is_empty() {
+                std::fs::create_dir_all(parent)
+                    .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+            }
+        }
+        if dest.exists() {
+            std::fs::remove_file(dest)
+                .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+        }
+        let dest_str = dest
+            .to_str()
+            .ok_or_else(|| BackendError::invalid_argument("backup snapshot path is not UTF-8"))?;
+        self.with_conn(|conn| {
+            conn.execute("VACUUM INTO ?1", params![dest_str])?;
+            Ok(())
+        })
+    }
+
+    pub fn clear_all_tables(&self) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            for table in [
+                "disabled_rules",
+                "proxy_dialers",
+                "proxy_chains",
+                "protocol_param_overrides",
+                "proxy_groups",
+                "rules",
+                "custom_proxies",
+                "clash_providers",
+                "icon_sets",
+                "icon_records",
+                "scripts",
+                "profiles",
+                "kv_settings",
+                "auto_update_state",
+                "seen_processes",
+            ] {
+                tx.execute(&format!("DELETE FROM {table}"), [])?;
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
     pub fn kv_get_all(&self) -> Result<BTreeMap<String, String>, BackendError> {
         self.with_conn(|conn| {
             let mut stmt =

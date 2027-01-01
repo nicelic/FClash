@@ -94,6 +94,11 @@ impl SealedIpBridge {
     }
 
     #[frb(sync)]
+    pub fn same_snapshot(&self, other: &SealedIpBridge) -> bool {
+        self.inner.same_snapshot(&other.inner)
+    }
+
+    #[frb(sync)]
     pub fn same_ip_as(&self, ip: String) -> bool {
         self.inner.same_ip_as(&ip)
     }

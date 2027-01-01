@@ -3,11 +3,13 @@
     deny(clippy::unwrap_used, clippy::expect_used, clippy::panic)
 )]
 
+pub mod backup;
 pub mod dao;
 pub mod files;
 pub mod schema;
 pub mod store;
 
+pub use backup::{read_backup_zip, write_backup_zip, BackupArchiveEntry, BackupRestorePayload};
 pub use dao::{
     ClashProviderRow, CustomProxyRow, DatabaseSnapshot, DisabledRuleRow, IconSetRow, ProfileRow,
     ProtocolParamOverrideRow, ProxyChainRow, ProxyDialerRow, ProxyGroupRow, RuleRow, ScriptRow,

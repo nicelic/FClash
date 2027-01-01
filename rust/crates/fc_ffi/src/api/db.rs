@@ -1,7 +1,8 @@
 use fc_db::{
-    read_sqlite_user_version, shake_orphan_files, AppDatabase, AutoUpdateRecord, ClashProviderRow,
-    CustomProxyRow, IconSetRow, ProfileRow, ProtocolParamOverrideRow, ProxyChainRow, ProxyGroupRow,
-    RuleRow, ScriptRow, SeenProcessRow, ShakeOrphanFilesRequest, SCHEMA_VERSION,
+    read_backup_zip, read_sqlite_user_version, shake_orphan_files, write_backup_zip, AppDatabase,
+    AutoUpdateRecord, ClashProviderRow, CustomProxyRow, DatabaseSnapshot, IconSetRow, ProfileRow,
+    ProtocolParamOverrideRow, ProxyChainRow, ProxyDialerRow, ProxyGroupRow, RuleRow, ScriptRow,
+    SeenProcessRow, ShakeOrphanFilesRequest, SCHEMA_VERSION,
 };
 use flutter_rust_bridge::frb;
 use std::path::Path;
@@ -280,6 +281,216 @@ impl AppDbBridge {
         let snap = self.db.export_snapshot().map_err(|e| e.message)?;
         serde_json::to_string(&snap).map_err(|e| e.to_string())
     }
+
+    pub fn kv_clear_prefix(&self, prefix: String) -> Result<(), String> {
+        self.db.kv_clear_prefix(&prefix).map_err(|e| e.message)
+    }
+
+    pub fn clear_all_tables(&self) -> Result<(), String> {
+        self.db.clear_all_tables().map_err(|e| e.message)
+    }
+
+    pub fn replace_all_data_json(&self, snapshot_json: String, now_ms: i64) -> Result<(), String> {
+        let snap: DatabaseSnapshot =
+            serde_json::from_str(&snapshot_json).map_err(|e| e.to_string())?;
+        self.db.replace_all_data(&snap, now_ms).map_err(|e| e.message)
+    }
+
+    pub fn write_backup_zip_file(
+        &self,
+        archive_path: String,
+        config_json: String,
+        home_dir: String,
+        entries: Vec<String>,
+    ) -> Result<(), String> {
+        write_backup_zip(
+            &self.db,
+            Path::new(&archive_path),
+            &config_json,
+            Path::new(&home_dir),
+            &entries,
+        )
+        .map_err(|e| e.to_string())
+    }
+
+    pub fn delete_clash_provider(&self, id: i64) -> Result<(), String> {
+        self.db.delete_clash_provider(id).map_err(|e| e.message)
+    }
+
+    pub fn delete_icon_set(&self, id: i64) -> Result<(), String> {
+        self.db.delete_icon_set(id).map_err(|e| e.message)
+    }
+
+    pub fn list_profile_ids(&self) -> Result<Vec<i64>, String> {
+        self.db.list_profile_ids().map_err(|e| e.message)
+    }
+
+    pub fn list_custom_profile_ids(&self) -> Result<Vec<i64>, String> {
+        self.db.list_custom_profile_ids().map_err(|e| e.message)
+    }
+
+    pub fn list_script_ids(&self) -> Result<Vec<i64>, String> {
+        self.db.list_script_ids().map_err(|e| e.message)
+    }
+
+    pub fn list_disabled_rule_ids(&self, profile_id: i64) -> Result<Vec<i64>, String> {
+        let ids = self
+            .db
+            .list_disabled_rule_ids(profile_id)
+            .map_err(|e| e.message)?;
+        Ok(ids.into_iter().collect())
+    }
+
+    pub fn reorder_profiles(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.reorder_profiles(&ids).map_err(|e| e.message)
+    }
+
+    pub fn reorder_scripts(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.reorder_scripts(&ids).map_err(|e| e.message)
+    }
+
+    pub fn reorder_clash_providers(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.reorder_clash_providers(&ids).map_err(|e| e.message)
+    }
+
+    pub fn reorder_icon_sets(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.reorder_icon_sets(&ids).map_err(|e| e.message)
+    }
+
+    pub fn upsert_rules_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<RuleRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.upsert_rules_batch(&rows).map_err(|e| e.message)
+    }
+
+    pub fn set_rules_for_profile_json(
+        &self,
+        profile_id: Option<i64>,
+        rows_json: String,
+    ) -> Result<(), String> {
+        let rows: Vec<RuleRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .set_rules_for_profile(profile_id, &rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn del_rules(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.del_rules(&ids).map_err(|e| e.message)
+    }
+
+    pub fn update_rule_orders_json(&self, entries_json: String) -> Result<(), String> {
+        let entries: Vec<(i64, Option<String>)> =
+            serde_json::from_str(&entries_json).map_err(|e| e.to_string())?;
+        self.db.update_rule_orders(&entries).map_err(|e| e.message)
+    }
+
+    pub fn rename_rule_target(&self, old_name: String, new_name: String) -> Result<(), String> {
+        self.db
+            .rename_rule_target(&old_name, &new_name)
+            .map_err(|e| e.message)
+    }
+
+    pub fn rename_rule_provider(&self, old_name: String, new_name: String) -> Result<(), String> {
+        self.db
+            .rename_rule_provider(&old_name, &new_name)
+            .map_err(|e| e.message)
+    }
+
+    pub fn set_proxy_groups_for_profile_json(
+        &self,
+        profile_id: i64,
+        rows_json: String,
+    ) -> Result<(), String> {
+        let rows: Vec<ProxyGroupRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .set_proxy_groups_for_profile(profile_id, &rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn del_proxy_groups(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.del_proxy_groups(&ids).map_err(|e| e.message)
+    }
+
+    pub fn update_proxy_group_orders_json(&self, entries_json: String) -> Result<(), String> {
+        let entries: Vec<(i64, Option<String>)> =
+            serde_json::from_str(&entries_json).map_err(|e| e.to_string())?;
+        self.db
+            .update_proxy_group_orders(&entries)
+            .map_err(|e| e.message)
+    }
+
+    pub fn rename_proxy_group_use(&self, old_name: String, new_name: String) -> Result<(), String> {
+        self.db
+            .rename_proxy_group_use(&old_name, &new_name)
+            .map_err(|e| e.message)
+    }
+
+    pub fn upsert_custom_proxies_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<CustomProxyRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .upsert_custom_proxies_batch(&rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn set_all_custom_proxies_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<CustomProxyRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.set_all_custom_proxies(&rows).map_err(|e| e.message)
+    }
+
+    pub fn del_custom_proxies(&self, ids: Vec<i64>) -> Result<(), String> {
+        self.db.del_custom_proxies(&ids).map_err(|e| e.message)
+    }
+
+    pub fn update_custom_proxy_orders_json(&self, entries_json: String) -> Result<(), String> {
+        let entries: Vec<(i64, Option<String>)> =
+            serde_json::from_str(&entries_json).map_err(|e| e.to_string())?;
+        self.db
+            .update_custom_proxy_orders(&entries)
+            .map_err(|e| e.message)
+    }
+
+    pub fn set_proxy_dialers_for_profile_json(
+        &self,
+        profile_id: i64,
+        rows_json: String,
+    ) -> Result<(), String> {
+        let rows: Vec<ProxyDialerRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .set_proxy_dialers_for_profile(profile_id, &rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn rename_proxy_dialer_target(
+        &self,
+        old_name: String,
+        new_name: String,
+    ) -> Result<(), String> {
+        self.db
+            .rename_proxy_dialer_target(&old_name, &new_name)
+            .map_err(|e| e.message)
+    }
+
+    pub fn set_proxy_chains_for_profile_json(
+        &self,
+        profile_id: i64,
+        rows_json: String,
+    ) -> Result<(), String> {
+        let rows: Vec<ProxyChainRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .set_proxy_chains_for_profile(profile_id, &rows)
+            .map_err(|e| e.message)
+    }
+}
+
+#[frb]
+pub fn read_backup_zip_json(archive_path: String, staging_dir: String) -> Result<String, String> {
+    let payload = read_backup_zip(Path::new(&archive_path), Path::new(&staging_dir))
+        .map_err(|e| e.to_string())?;
+    serde_json::to_string(&payload).map_err(|e| e.to_string())
 }
 
 #[frb(sync)]

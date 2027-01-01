@@ -152,6 +152,14 @@ impl SealedOutboundIp {
         self.ip_digest
     }
 
+    pub fn snapshot_digest(&self) -> (u32, u32) {
+        self.snapshot_digest
+    }
+
+    pub fn same_snapshot(&self, other: &Self) -> bool {
+        self.snapshot_digest == other.snapshot_digest
+    }
+
     pub fn same_ip_as(&self, ip: &str) -> bool {
         self.ip_digest == ip_digest_of(ip)
     }

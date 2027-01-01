@@ -17,10 +17,20 @@ on:
         required: false
         default: false
         type: boolean
+      run_android_rust_smoke:
+        description: 'Cross-compile fc_ffi for Android arm64 (NDK r30) to verify native crates'
+        required: false
+        default: false
+        type: boolean
   workflow_call:
     inputs:
       run_heavy_tests:
         description: 'Run Android JVM unit tests and Windows helper service tests'
+        required: false
+        default: false
+        type: boolean
+      run_android_rust_smoke:
+        description: 'Cross-compile fc_ffi for Android arm64 (NDK r30) to verify native crates'
         required: false
         default: false
         type: boolean
@@ -451,3 +461,50 @@ jobs:
 
       - name: Run Windows service tests
         run: cargo test --manifest-path rust/Cargo.toml -p helper --features windows-service
+
+  rust-android-smoke:
+    name: Rust Android NDK r30 smoke (arm64)
+    if: (github.event_name == 'workflow_dispatch' || github.event_name == 'workflow_call') && inputs.run_android_rust_smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          toolchain: '1.99.0'
+          targets: aarch64-linux-android
+
+      - name: Setup Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          key: ci-rust-android-arm64
+          workspaces: rust
+
+      - name: Setup NDK
+        uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: ${{ env.NDK_VERSION }}
+          link-to-sdk: false
+
+      - name: Build fc_ffi for aarch64-linux-android
+        env:
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+        run: |
+          set -euo pipefail
+          llvm_dir="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64"
+          cc="$(find "${llvm_dir}/bin" -maxdepth 1 -type f -name 'aarch64-linux-android24-clang' | head -n 1)"
+          if [[ -z "${cc}" ]]; then
+            cc="$(find "${llvm_dir}/bin" -maxdepth 1 -type f -name 'aarch64-linux-android*-clang' | sort -V | head -n 1)"
+          fi
+          test -n "${cc}"
+          triple="$(basename "${cc}" -clang)"
+          export LIBCLANG_PATH="${llvm_dir}/lib"
+          export CC_aarch64_linux_android="${cc}"
+          export AR_aarch64_linux_android="${llvm_dir}/bin/llvm-ar"
+          export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${cc}"
+          export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=${triple} --sysroot=${llvm_dir}/sysroot -I${llvm_dir}/sysroot/usr/include/aarch64-linux-android"
+          cargo build --manifest-path rust/Cargo.toml -p fc_ffi --target aarch64-linux-android --lib --release
