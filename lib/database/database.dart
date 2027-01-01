@@ -344,16 +344,16 @@ class Database {
     return {for (final e in raw.entries) e.key: e.value.toString()};
   });
 
-  Future<List<Map<String, dynamic>>> seenProcessesListAll() =>
-      runSerial(() async {
-        final bridge = await _bridge;
-        final raw =
-            json.decode(await bridge.seenProcessesListAllJson()) as List;
-        return [
-          for (final item in raw)
-            if (item is Map) Map<String, dynamic>.from(item),
-        ];
-      });
+  Future<List<Map<String, dynamic>>> seenProcessesListAll() {
+    return runSerial(() async {
+      final bridge = await _bridge;
+      final raw = json.decode(await bridge.seenProcessesListAllJson()) as List;
+      return [
+        for (final item in raw)
+          if (item is Map) Map<String, dynamic>.from(item),
+      ];
+    });
+  }
 
   Future<void> seenProcessesReplaceAll(
     List<Map<String, dynamic>> items, {
@@ -399,21 +399,23 @@ class Database {
     List<ProxyChain> proxyChains = const [],
     List<ProtocolParamOverride> protocolParamOverrides = const [],
     bool isOverride = false,
-  }) => runSerial(
-    () => _restoreInner(
-      profiles,
-      scripts,
-      rules,
-      disabledRules,
-      proxyGroups,
-      clashProviders: clashProviders,
-      customProxies: customProxies,
-      proxyDialers: proxyDialers,
-      proxyChains: proxyChains,
-      protocolParamOverrides: protocolParamOverrides,
-      isOverride: isOverride,
-    ),
-  );
+  }) {
+    return runSerial(
+      () => _restoreInner(
+        profiles,
+        scripts,
+        rules,
+        disabledRules,
+        proxyGroups,
+        clashProviders: clashProviders,
+        customProxies: customProxies,
+        proxyDialers: proxyDialers,
+        proxyChains: proxyChains,
+        protocolParamOverrides: protocolParamOverrides,
+        isOverride: isOverride,
+      ),
+    );
+  }
 
   Future<void> _restoreInner(
     List<Profile> profiles,
