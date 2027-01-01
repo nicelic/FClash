@@ -70,25 +70,17 @@ class Request {
     final auth = read(
       networkSettingProvider.select((state) => state.authentication),
     );
-    String? username;
-    String? password;
-    if (auth.credentials.isNotEmpty) {
-      final raw = auth.credentials.first;
-      final sep = raw.indexOf(':');
-      if (sep >= 0) {
-        username = raw.substring(0, sep);
-        password = raw.substring(sep + 1);
-      } else {
-        username = raw;
-      }
-    }
+    final username = auth.enable && auth.username.isNotEmpty
+        ? auth.username
+        : null;
+    final password = username != null ? auth.password : null;
     final signature = '$mixedPort|${username ?? ''}|${password ?? ''}';
     if (_lastProxySignature != signature) {
       _lastProxySignature = signature;
       rust.updateProxy({
         'url': 'http://localhost:$mixedPort',
-        if (username != null) 'username': username,
-        if (password != null) 'password': password,
+        'username': ?username,
+        'password': ?password,
       });
     }
     return (routed: true, insecure: !checkCertificate, ua: ua);
