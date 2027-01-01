@@ -76,33 +76,36 @@ void main() {
     await memory.close();
   });
 
-  test('clearAppData resets Android native kernel selection only on Android', () async {
-    db.database = db.Database.memory();
-    var calls = 0;
-    await clearAppData(
-      isAndroid: false,
-      resetAndroidKernel: () async {
-        calls++;
-        return true;
-      },
-    );
-    expect(calls, 0);
+  test(
+    'clearAppData resets Android native kernel selection only on Android',
+    () async {
+      db.database = db.Database.memory();
+      var calls = 0;
+      await clearAppData(
+        isAndroid: false,
+        resetAndroidKernel: () async {
+          calls++;
+          return true;
+        },
+      );
+      expect(calls, 0);
 
-    await clearAppData(
-      isAndroid: true,
-      resetAndroidKernel: () async {
-        calls++;
-        return true;
-      },
-    );
-    expect(calls, 1);
-
-    await expectLater(
-      clearAppData(
+      await clearAppData(
         isAndroid: true,
-        resetAndroidKernel: () async => throw StateError('channel down'),
-      ),
-      completes,
-    );
-  });
+        resetAndroidKernel: () async {
+          calls++;
+          return true;
+        },
+      );
+      expect(calls, 1);
+
+      await expectLater(
+        clearAppData(
+          isAndroid: true,
+          resetAndroidKernel: () async => throw StateError('channel down'),
+        ),
+        completes,
+      );
+    },
+  );
 }

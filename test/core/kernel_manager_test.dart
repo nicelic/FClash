@@ -202,24 +202,27 @@ void main() {
     expect(applyContainer.read(coreStatusProvider), CoreStatus.connected);
   });
 
-  test('reverts selection without restarting when start is superseded', () async {
-    when(() => mock.start()).thenAnswer((_) async => superseded);
-    final container = createContainer(_FakeSetupAction(const [true]));
-    String? errorMessage;
+  test(
+    'reverts selection without restarting when start is superseded',
+    () async {
+      when(() => mock.start()).thenAnswer((_) async => superseded);
+      final container = createContainer(_FakeSetupAction(const [true]));
+      String? errorMessage;
 
-    await switchKernel(
-      container,
-      KernelKind.concord,
-      selectBackend: (_) {},
-      resetBackend: (_) {},
-      onSuccess: (_) => fail('unexpected success'),
-      onError: (msg) => errorMessage = msg,
-    );
+      await switchKernel(
+        container,
+        KernelKind.concord,
+        selectBackend: (_) {},
+        resetBackend: (_) {},
+        onSuccess: (_) => fail('unexpected success'),
+        onError: (msg) => errorMessage = msg,
+      );
 
-    expect(errorMessage, contains('superseded'));
-    expect(container.read(activeKernelProvider), KernelKind.mihomo);
-    expect(await preferences.getActiveKernel(), KernelKind.mihomo);
-    expect(container.read(coreStatusProvider), CoreStatus.disconnected);
-    verify(() => mock.start()).called(1);
-  });
+      expect(errorMessage, contains('superseded'));
+      expect(container.read(activeKernelProvider), KernelKind.mihomo);
+      expect(await preferences.getActiveKernel(), KernelKind.mihomo);
+      expect(container.read(coreStatusProvider), CoreStatus.disconnected);
+      verify(() => mock.start()).called(1);
+    },
+  );
 }

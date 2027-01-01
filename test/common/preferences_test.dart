@@ -298,29 +298,35 @@ void main() {
       );
     });
 
-    test('android reads only native KernelSelector and ignores SQLite', () async {
-      await db.database.kvSet(
-        activeKernelPrefsKey,
-        json.encode(KernelKind.mihomo.id),
-      );
-      preferences.isAndroidOverride = () => true;
-      preferences.androidKernelReader = () async => KernelKind.concord;
+    test(
+      'android reads only native KernelSelector and ignores SQLite',
+      () async {
+        await db.database.kvSet(
+          activeKernelPrefsKey,
+          json.encode(KernelKind.mihomo.id),
+        );
+        preferences.isAndroidOverride = () => true;
+        preferences.androidKernelReader = () async => KernelKind.concord;
 
-      expect(await preferences.getActiveKernel(), KernelKind.concord);
-      expect(await preferences.setActiveKernel(KernelKind.concord), isFalse);
-      expect(
-        await db.database.kvGet(activeKernelPrefsKey),
-        json.encode(KernelKind.mihomo.id),
-      );
-    });
+        expect(await preferences.getActiveKernel(), KernelKind.concord);
+        expect(await preferences.setActiveKernel(KernelKind.concord), isFalse);
+        expect(
+          await db.database.kvGet(activeKernelPrefsKey),
+          json.encode(KernelKind.mihomo.id),
+        );
+      },
+    );
 
-    test('android falls back to mihomo when native reader fails or returns null', () async {
-      preferences.isAndroidOverride = () => true;
-      preferences.androidKernelReader = () async => null;
-      expect(await preferences.getActiveKernel(), KernelKind.mihomo);
+    test(
+      'android falls back to mihomo when native reader fails or returns null',
+      () async {
+        preferences.isAndroidOverride = () => true;
+        preferences.androidKernelReader = () async => null;
+        expect(await preferences.getActiveKernel(), KernelKind.mihomo);
 
-      preferences.androidKernelReader = () async => throw StateError('boom');
-      expect(await preferences.getActiveKernel(), KernelKind.mihomo);
-    });
+        preferences.androidKernelReader = () async => throw StateError('boom');
+        expect(await preferences.getActiveKernel(), KernelKind.mihomo);
+      },
+    );
   });
 }

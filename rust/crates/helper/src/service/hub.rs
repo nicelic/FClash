@@ -1494,11 +1494,8 @@ mod tests {
         let body: serde_json::Value = serde_json::from_slice(mismatch.body()).unwrap();
         assert_eq!(body["code"], "coreSha256Mismatch");
 
-        let invalid = handle_request(HttpRequest::test(
-            "GET",
-            "/ping?concordSha256=aa&extra=bb",
-        ))
-        .await;
+        let invalid =
+            handle_request(HttpRequest::test("GET", "/ping?concordSha256=aa&extra=bb")).await;
         assert_eq!(invalid.status(), STATUS_BAD_REQUEST);
     }
 
