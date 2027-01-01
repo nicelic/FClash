@@ -1166,6 +1166,11 @@ void main() {
 
     var validateAsRpcError = false;
     channel.handler = (method, params) => switch (method) {
+      'events.watch' => {'sub': 1},
+      'traffic.watch' => {'sub': 2},
+      'connection.watch' => {'sub': 3},
+      'log.watch' => {'sub': 4},
+      'route.watch' => {'sub': 5},
       'config.validate' =>
         validateAsRpcError
             ? throw CoreMethodException(
