@@ -48,21 +48,6 @@ pub struct TrackerItem {
     pub extra: HashMap<String, serde_json::Value>,
 }
 
-#[derive(Debug, Serialize)]
-pub struct RankedCounter {
-    pub id: String,
-    pub u: i64,
-    pub d: i64,
-    pub us: i64,
-    pub ds: i64,
-}
-
-#[derive(Debug, Serialize)]
-pub struct RankedCountersResult {
-    pub changed: bool,
-    pub items: Vec<RankedCounter>,
-}
-
 #[derive(Debug, Clone, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CounterDelta {
@@ -338,23 +323,6 @@ impl ConnectionStore {
             self.version = self.version.wrapping_add(1);
         }
         changed
-    }
-
-    pub fn query_ranked_counters(&mut self, sort: SortOrder) -> RankedCountersResult {
-        let changed = self.ensure_sorted(sort);
-        let ordered = &self.sorted_cache.as_ref().unwrap().2;
-        let items = ordered
-            .iter()
-            .filter_map(|id| self.entries.get(id))
-            .map(|e| RankedCounter {
-                id: e.item.id.clone(),
-                u: e.upload,
-                d: e.download,
-                us: e.upload_speed,
-                ds: e.download_speed,
-            })
-            .collect();
-        RankedCountersResult { changed, items }
     }
 
     /// Encodes `[u8 changed, u32 le count, (u32 le id_len, id_utf8, i64 le u, d, us, ds)*]`.

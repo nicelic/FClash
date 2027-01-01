@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:fl_clash/common/yaml_writer.dart';
 import 'package:fl_clash/enum/enum.dart';

@@ -4,7 +4,6 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:fl_clash/common/common.dart';
-import 'package:fl_clash/common/service_probe.dart';
 import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -64,7 +63,7 @@ List<String> mergeNodeIps(
     mergeNodeIpsSync(
       existing: existing.toList(),
       incoming: incoming.toList(),
-      maxIps: maxIps,
+      maxIps: BigInt.from(maxIps),
     ),
   );
 }

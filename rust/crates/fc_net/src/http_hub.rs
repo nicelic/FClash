@@ -146,7 +146,7 @@ pub struct HttpClientHub {
     cancels: Mutex<CancelRegistry>,
 }
 
-struct CancelGuard<'a> {
+pub struct CancelGuard<'a> {
     hub: &'a HttpClientHub,
     id: u64,
 }
