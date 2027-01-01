@@ -345,6 +345,7 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlDisabledDesc": MessageLookupByLibrary.simpleMessage(
       "应用访问控制已关闭",
     ),
+    "accessControlDisplayFilter": MessageLookupByLibrary.simpleMessage("显示过滤"),
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "未找到匹配的应用",
     ),
@@ -428,6 +429,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "accessControlFilterSystemApps": MessageLookupByLibrary.simpleMessage(
       "过滤系统应用",
+    ),
+    "accessControlFilterTotalTraffic": MessageLookupByLibrary.simpleMessage(
+      "总流量(默认)",
     ),
     "accessControlKeepPrivateDirect": MessageLookupByLibrary.simpleMessage(
       "代理模式下保留局域网直连",

@@ -103,9 +103,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     WidgetsBinding.instance.addObserver(this);
     _trafficStore = ref.read(processTrafficProvider.notifier);
     _seenStore = ref.read(seenProcessesProvider.notifier);
-    unawaited(
-      ref.read(appAccessDisplayFilterProvider.notifier).ensureLoaded(),
-    );
+    unawaited(ref.read(appAccessDisplayFilterProvider.notifier).ensureLoaded());
   }
 
   @override
@@ -719,9 +717,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   }
 
   void _handleSelectDisplayFilter(AppAccessDisplayFilter filter) {
-    unawaited(
-      ref.read(appAccessDisplayFilterProvider.notifier).select(filter),
-    );
+    unawaited(ref.read(appAccessDisplayFilterProvider.notifier).select(filter));
   }
 
   String _displayFilterLabel(

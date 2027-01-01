@@ -391,6 +391,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlDisabledDesc": MessageLookupByLibrary.simpleMessage(
       "App access control is disabled",
     ),
+    "accessControlDisplayFilter": MessageLookupByLibrary.simpleMessage(
+      "Display filter",
+    ),
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "No matching apps found",
     ),
@@ -479,6 +482,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "accessControlFilterSystemApps": MessageLookupByLibrary.simpleMessage(
       "Hide system apps",
+    ),
+    "accessControlFilterTotalTraffic": MessageLookupByLibrary.simpleMessage(
+      "Total traffic (default)",
     ),
     "accessControlKeepPrivateDirect": MessageLookupByLibrary.simpleMessage(
       "Keep LAN & loopback direct in Proxy mode",

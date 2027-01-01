@@ -220,10 +220,7 @@ void main() {
         AppAccessDisplayFilter.all.matches(AppAccessAction.direct),
         isTrue,
       );
-      expect(
-        AppAccessDisplayFilter.all.matches(AppAccessAction.proxy),
-        isTrue,
-      );
+      expect(AppAccessDisplayFilter.all.matches(AppAccessAction.proxy), isTrue);
       expect(
         AppAccessDisplayFilter.all.matches(AppAccessAction.reject),
         isTrue,

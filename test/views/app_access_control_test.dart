@@ -72,8 +72,8 @@ class _TestAppAccessDisplayFilterStore extends AppAccessDisplayFilterStore {
   final _FakeDisplayFilterStorage storage;
 
   @override
-  Future<({AppAccessDisplayFilter filter, bool needsRepair})>
-  readPersisted() => storage.read();
+  Future<({AppAccessDisplayFilter filter, bool needsRepair})> readPersisted() =>
+      storage.read();
 
   @override
   Future<bool> writePersisted(AppAccessDisplayFilter filter) =>
@@ -218,10 +218,8 @@ void main() {
     matching: find.byGlyph(AppGlyphs.check),
   );
 
-  Finder listText(String label) => find.descendant(
-    of: find.byType(ListView),
-    matching: find.text(label),
-  );
+  Finder listText(String label) =>
+      find.descendant(of: find.byType(ListView), matching: find.text(label));
 
   Future<void> selectDisplayFilter(WidgetTester tester, String label) async {
     await openBarMenu(tester);

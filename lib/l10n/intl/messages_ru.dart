@@ -397,6 +397,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlDisabledDesc": MessageLookupByLibrary.simpleMessage(
       "Контроль доступа приложений отключён",
     ),
+    "accessControlDisplayFilter": MessageLookupByLibrary.simpleMessage(
+      "Фильтр отображения",
+    ),
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "Подходящие приложения не найдены",
     ),
@@ -487,6 +490,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "accessControlFilterSystemApps": MessageLookupByLibrary.simpleMessage(
       "Скрыть системные приложения",
+    ),
+    "accessControlFilterTotalTraffic": MessageLookupByLibrary.simpleMessage(
+      "Общий трафик (по умолчанию)",
     ),
     "accessControlKeepPrivateDirect": MessageLookupByLibrary.simpleMessage(
       "Оставлять LAN напрямую в режиме прокси",

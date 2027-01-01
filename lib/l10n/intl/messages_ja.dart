@@ -357,6 +357,9 @@ class MessageLookup extends MessageLookupByLibrary {
     "accessControlDisabledDesc": MessageLookupByLibrary.simpleMessage(
       "アプリアクセス制御は無効です",
     ),
+    "accessControlDisplayFilter": MessageLookupByLibrary.simpleMessage(
+      "表示フィルター",
+    ),
     "accessControlEmptyAndroid": MessageLookupByLibrary.simpleMessage(
       "一致するアプリがありません",
     ),
@@ -440,6 +443,9 @@ class MessageLookup extends MessageLookupByLibrary {
     ),
     "accessControlFilterSystemApps": MessageLookupByLibrary.simpleMessage(
       "システムアプリを除外",
+    ),
+    "accessControlFilterTotalTraffic": MessageLookupByLibrary.simpleMessage(
+      "総トラフィック(デフォルト)",
     ),
     "accessControlKeepPrivateDirect": MessageLookupByLibrary.simpleMessage(
       "プロキシ時にLANを直結維持",

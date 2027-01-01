@@ -10379,6 +10379,26 @@ class AppLocalizations {
     );
   }
 
+  /// `Display filter`
+  String get accessControlDisplayFilter {
+    return Intl.message(
+      'Display filter',
+      name: 'accessControlDisplayFilter',
+      desc: '',
+      args: [],
+    );
+  }
+
+  /// `Total traffic (default)`
+  String get accessControlFilterTotalTraffic {
+    return Intl.message(
+      'Total traffic (default)',
+      name: 'accessControlFilterTotalTraffic',
+      desc: '',
+      args: [],
+    );
+  }
+
   /// `No captured apps yet. Enable VPN and Find process, and route traffic through this app.`
   String get accessControlEmptyAndroidFindProcess {
     return Intl.message(
