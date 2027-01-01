@@ -1193,6 +1193,8 @@
   "accessControlSource": "列表来源",
   "accessControlSourceFindProcess": "查找进程",
   "accessControlSourceAppList": "授权应用列表",
+  "accessControlDisplayFilter": "显示过滤",
+  "accessControlFilterTotalTraffic": "总流量(默认)",
   "accessControlEmptyAndroidFindProcess": "暂无已捕获应用。请开启 VPN 和查找进程，并让流量经过本软件。",
   "switchKernelTitle": "切换内核",
   "switchKernelConfirmDesktop": "确定要从 {current} 切换到 {target} 吗？切换时将先断开当前代理连接、停止并退出旧内核进程，再启动新内核。",

@@ -1193,6 +1193,8 @@
   "accessControlSource": "リスト取得元",
   "accessControlSourceFindProcess": "プロセス検出",
   "accessControlSourceAppList": "許可済みアプリ一覧",
+  "accessControlDisplayFilter": "表示フィルター",
+  "accessControlFilterTotalTraffic": "総トラフィック(デフォルト)",
   "accessControlEmptyAndroidFindProcess": "まだ検出されたアプリがありません。VPN とプロセス検出を有効にし、このアプリ経由で通信してください。",
   "switchKernelTitle": "カーネルの切り替え",
   "switchKernelConfirmDesktop": "{current} から {target} に切り替えますか？現在のプロキシ接続を切断し、旧カーネルプロセスを停止・終了してから新カーネルを起動します。",

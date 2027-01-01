@@ -4,6 +4,7 @@ import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/constant.dart';
 import 'package:fl_clash/common/preferences.dart';
 import 'package:fl_clash/database/database.dart' as db;
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -149,6 +150,135 @@ void main() {
       await db.database.kvSet(bootRecordKey, 'not json');
 
       expect(await preferences.getBootRecord(), isNull);
+    });
+  });
+
+  group('app access display filter', () {
+    test('defaults to all without requesting repair when missing', () async {
+      final result = await preferences.readAppAccessDisplayFilter();
+
+      expect(result.filter, AppAccessDisplayFilter.all);
+      expect(result.needsRepair, isFalse);
+    });
+
+    test('round-trips every value by overwriting one scalar key', () async {
+      for (final filter in AppAccessDisplayFilter.values) {
+        final saved = await preferences.setAppAccessDisplayFilter(filter);
+        expect(saved, isTrue);
+        expect(
+          await db.database.kvGet(appAccessDisplayFilterKey),
+          json.encode(filter.id),
+        );
+
+        final result = await preferences.readAppAccessDisplayFilter();
+        expect(result.filter, filter);
+        expect(result.needsRepair, isFalse);
+      }
+
+      final reset = await preferences.setAppAccessDisplayFilter(
+        AppAccessDisplayFilter.all,
+      );
+      expect(reset, isTrue);
+      expect(
+        await db.database.kvGet(appAccessDisplayFilterKey),
+        json.encode(AppAccessDisplayFilter.all.id),
+      );
+    });
+
+    test('flags empty and corrupt values for repair to all', () async {
+      const invalidRawValues = [
+        '',
+        '   ',
+        '{broken',
+        'direct',
+        'null',
+        '123',
+        'true',
+        '[]',
+        '{}',
+        '""',
+        '"DIRECT"',
+        '" direct "',
+        '"direct,proxy"',
+        '"unknown"',
+        '\uFFFD\u0000乱码',
+        '"乱码"',
+      ];
+
+      for (final raw in invalidRawValues) {
+        await db.database.kvSet(appAccessDisplayFilterKey, raw);
+        final result = await preferences.readAppAccessDisplayFilter();
+
+        expect(result.filter, AppAccessDisplayFilter.all, reason: 'raw=$raw');
+        expect(result.needsRepair, isTrue, reason: 'raw=$raw');
+      }
+    });
+
+    test('matches only the selected access action', () {
+      expect(AppAccessDisplayFilter.all.matches(null), isTrue);
+      expect(
+        AppAccessDisplayFilter.all.matches(AppAccessAction.direct),
+        isTrue,
+      );
+      expect(
+        AppAccessDisplayFilter.all.matches(AppAccessAction.proxy),
+        isTrue,
+      );
+      expect(
+        AppAccessDisplayFilter.all.matches(AppAccessAction.reject),
+        isTrue,
+      );
+
+      expect(AppAccessDisplayFilter.defaultAction.matches(null), isTrue);
+      expect(
+        AppAccessDisplayFilter.defaultAction.matches(AppAccessAction.direct),
+        isFalse,
+      );
+      expect(
+        AppAccessDisplayFilter.direct.matches(AppAccessAction.direct),
+        isTrue,
+      );
+      expect(AppAccessDisplayFilter.direct.matches(null), isFalse);
+      expect(
+        AppAccessDisplayFilter.proxy.matches(AppAccessAction.proxy),
+        isTrue,
+      );
+      expect(
+        AppAccessDisplayFilter.reject.matches(AppAccessAction.reject),
+        isTrue,
+      );
+      expect(
+        AppAccessDisplayFilter.reject.matches(AppAccessAction.proxy),
+        isFalse,
+      );
+    });
+
+    test('tryParse accepts only exact enum ids', () {
+      expect(
+        AppAccessDisplayFilter.tryParse('all'),
+        AppAccessDisplayFilter.all,
+      );
+      expect(
+        AppAccessDisplayFilter.tryParse('defaultAction'),
+        AppAccessDisplayFilter.defaultAction,
+      );
+      expect(
+        AppAccessDisplayFilter.tryParse('direct'),
+        AppAccessDisplayFilter.direct,
+      );
+      expect(
+        AppAccessDisplayFilter.tryParse('proxy'),
+        AppAccessDisplayFilter.proxy,
+      );
+      expect(
+        AppAccessDisplayFilter.tryParse('reject'),
+        AppAccessDisplayFilter.reject,
+      );
+      expect(AppAccessDisplayFilter.tryParse(null), isNull);
+      expect(AppAccessDisplayFilter.tryParse(123), isNull);
+      expect(AppAccessDisplayFilter.tryParse(''), isNull);
+      expect(AppAccessDisplayFilter.tryParse('DIRECT'), isNull);
+      expect(AppAccessDisplayFilter.tryParse('all,direct'), isNull);
     });
   });
 }

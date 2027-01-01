@@ -103,6 +103,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     WidgetsBinding.instance.addObserver(this);
     _trafficStore = ref.read(processTrafficProvider.notifier);
     _seenStore = ref.read(seenProcessesProvider.notifier);
+    unawaited(
+      ref.read(appAccessDisplayFilterProvider.notifier).ensureLoaded(),
+    );
   }
 
   @override
@@ -715,7 +718,30 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     );
   }
 
-  List<_AccessEntry> _buildEntries(AppAccessControlConfig config) {
+  void _handleSelectDisplayFilter(AppAccessDisplayFilter filter) {
+    unawaited(
+      ref.read(appAccessDisplayFilterProvider.notifier).select(filter),
+    );
+  }
+
+  String _displayFilterLabel(
+    AppLocalizations appLocalizations,
+    AppAccessDisplayFilter filter,
+  ) {
+    return switch (filter) {
+      AppAccessDisplayFilter.all =>
+        appLocalizations.accessControlFilterTotalTraffic,
+      AppAccessDisplayFilter.defaultAction => appLocalizations.defaultText,
+      AppAccessDisplayFilter.direct => appLocalizations.direct,
+      AppAccessDisplayFilter.proxy => appLocalizations.proxies,
+      AppAccessDisplayFilter.reject => appLocalizations.accessControlReject,
+    };
+  }
+
+  List<_AccessEntry> _buildEntries(
+    AppAccessControlConfig config,
+    AppAccessDisplayFilter displayFilter,
+  ) {
     final isAndroidAppListMode =
         _isAndroid &&
         config.androidSourceMode == AndroidAccessControlSource.appList;
@@ -834,13 +860,16 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     }
 
     final query = _searchQuery.trim().toLowerCase();
-    final filtered = query.isEmpty
+    final hasActionFilter = displayFilter != AppAccessDisplayFilter.all;
+    final filtered = query.isEmpty && !hasActionFilter
         ? entries
         : [
             for (final entry in entries)
-              if (entry.displayName.toLowerCase().contains(query) ||
-                  entry.subtitle.toLowerCase().contains(query) ||
-                  entry.processName.toLowerCase().contains(query))
+              if (displayFilter.matches(entry.action) &&
+                  (query.isEmpty ||
+                      entry.displayName.toLowerCase().contains(query) ||
+                      entry.subtitle.toLowerCase().contains(query) ||
+                      entry.processName.toLowerCase().contains(query)))
                 entry,
           ];
 
@@ -883,6 +912,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   List<CommonPopupMenuItem> _buildMenuItems(
     BuildContext context,
     AppAccessControlConfig config,
+    AppAccessDisplayFilter displayFilter,
   ) {
     final appLocalizations = context.appLocalizations;
     final isAndroidAppListMode =
@@ -933,6 +963,18 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
             ),
           ],
         ),
+      CommonPopupMenuItem(
+        glyph: AppGlyphs.filter,
+        label: appLocalizations.accessControlDisplayFilter,
+        subItems: [
+          for (final filter in AppAccessDisplayFilter.values)
+            CommonPopupMenuItem(
+              label: _displayFilterLabel(appLocalizations, filter),
+              checked: displayFilter == filter,
+              onPressed: () => _handleSelectDisplayFilter(filter),
+            ),
+        ],
+      ),
       CommonPopupMenuItem(
         glyph: AppGlyphs.sliders,
         label: appLocalizations.accessControlKeepPrivateDirect,
@@ -1258,6 +1300,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     final config = ref.watch(appAccessControlSettingProvider);
+    final displayFilter = ref.watch(appAccessDisplayFilterProvider);
     final isAndroidAppListMode =
         _isAndroid &&
         config.androidSourceMode == AndroidAccessControlSource.appList;
@@ -1267,7 +1310,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         !_installedAppsPermissionGranted;
     final profileId = ref.watch(currentProfileIdProvider);
     final fallbackInfo = _resolveProfileFallback(profileId);
-    final entries = _buildEntries(config);
+    final entries = _buildEntries(config, displayFilter);
     return CommonScaffold(
       isLoading: isAndroidAppListMode && _loadingAndroidApps,
       title: appLocalizations.accessControl,
@@ -1280,7 +1323,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
             onPressed: _handlePickExecutable,
           ),
       ],
-      menuItems: _buildMenuItems(context, config),
+      menuItems: _buildMenuItems(context, config, displayFilter),
       body: AppBarClearance(
         child: Column(
           children: [

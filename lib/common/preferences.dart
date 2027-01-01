@@ -212,6 +212,52 @@ class Preferences {
     }
   }
 
+  AppAccessDisplayFilter? _decodeAppAccessDisplayFilter(String raw) {
+    if (raw.isEmpty) {
+      return null;
+    }
+    try {
+      final decoded = json.decode(raw);
+      return AppAccessDisplayFilter.tryParse(decoded);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<({AppAccessDisplayFilter filter, bool needsRepair})>
+  readAppAccessDisplayFilter() async {
+    try {
+      final raw = await database.kvGet(appAccessDisplayFilterKey);
+      if (raw == null) {
+        return (filter: AppAccessDisplayFilter.all, needsRepair: false);
+      }
+      final parsed = _decodeAppAccessDisplayFilter(raw);
+      if (parsed != null) {
+        return (filter: parsed, needsRepair: false);
+      }
+      return (filter: AppAccessDisplayFilter.all, needsRepair: true);
+    } catch (e) {
+      commonPrint.log(
+        'readAppAccessDisplayFilter error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return (filter: AppAccessDisplayFilter.all, needsRepair: false);
+    }
+  }
+
+  Future<bool> setAppAccessDisplayFilter(AppAccessDisplayFilter filter) async {
+    try {
+      await database.kvSet(appAccessDisplayFilterKey, json.encode(filter.id));
+      return true;
+    } catch (e) {
+      commonPrint.log(
+        'setAppAccessDisplayFilter error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
+  }
+
   Future<void> clearPreferences() async {
     try {
       await database.kvClearPrefix('');

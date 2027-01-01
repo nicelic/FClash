@@ -141,6 +141,7 @@ const configKey = 'config';
 const systemDnsRecordKey = 'system_dns_record';
 const bootRecordKey = 'boot_record';
 const autoUpdateStateKey = 'auto_update_state';
+const appAccessDisplayFilterKey = 'app_access_display_filter';
 const defaultSystemDnsFallback = '223.5.5.5';
 const double dialogCommonWidth = 300;
 const repository = 'nicelic/FClash';

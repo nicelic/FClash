@@ -1193,6 +1193,8 @@
   "accessControlSource": "Источник списка",
   "accessControlSourceFindProcess": "Поиск процесса",
   "accessControlSourceAppList": "Список приложений",
+  "accessControlDisplayFilter": "Фильтр отображения",
+  "accessControlFilterTotalTraffic": "Общий трафик (по умолчанию)",
   "accessControlEmptyAndroidFindProcess": "Пока нет захваченных приложений. Включите VPN и поиск процесса и направьте трафик через это приложение.",
   "switchKernelTitle": "Смена ядра",
   "switchKernelConfirmDesktop": "Переключиться с {current} на {target}? Текущие прокси-соединения будут разорваны, старый процесс ядра будет полностью остановлен, после чего запустится новое ядро.",

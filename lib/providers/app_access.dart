@@ -522,6 +522,69 @@ class AppAccessFallbackStatusStore
   }
 }
 
+final appAccessDisplayFilterProvider =
+    NotifierProvider<AppAccessDisplayFilterStore, AppAccessDisplayFilter>(
+      AppAccessDisplayFilterStore.new,
+    );
+
+class AppAccessDisplayFilterStore extends Notifier<AppAccessDisplayFilter> {
+  var _loaded = false;
+  var _loading = false;
+  var _userSelected = false;
+
+  @override
+  AppAccessDisplayFilter build() {
+    _loaded = false;
+    _loading = false;
+    _userSelected = false;
+    return AppAccessDisplayFilter.all;
+  }
+
+  Future<({AppAccessDisplayFilter filter, bool needsRepair})>
+  readPersisted() async {
+    if (!AppPath.isInitialized) {
+      return (filter: AppAccessDisplayFilter.all, needsRepair: false);
+    }
+    return preferences.readAppAccessDisplayFilter();
+  }
+
+  Future<bool> writePersisted(AppAccessDisplayFilter filter) async {
+    if (!AppPath.isInitialized) {
+      return false;
+    }
+    return preferences.setAppAccessDisplayFilter(filter);
+  }
+
+  Future<void> ensureLoaded() async {
+    if (_loaded || _loading) {
+      return;
+    }
+    _loading = true;
+    try {
+      final result = await readPersisted();
+      _loaded = true;
+      if (!ref.mounted || _userSelected) {
+        return;
+      }
+      state = result.filter;
+      if (result.needsRepair) {
+        await writePersisted(AppAccessDisplayFilter.all);
+      }
+    } finally {
+      _loading = false;
+    }
+  }
+
+  Future<void> select(AppAccessDisplayFilter next) async {
+    _userSelected = true;
+    _loaded = true;
+    if (state != next) {
+      state = next;
+    }
+    await writePersisted(next);
+  }
+}
+
 class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     with WidgetsBindingObserver {
   final _dbStore = _SeenProcessesDbStore();

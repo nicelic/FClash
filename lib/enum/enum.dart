@@ -224,6 +224,36 @@ enum AndroidAccessControlSource { findProcess, appList }
 
 enum AppAccessAction { direct, proxy, reject }
 
+enum AppAccessDisplayFilter {
+  all,
+  defaultAction,
+  direct,
+  proxy,
+  reject;
+
+  String get id => name;
+
+  static AppAccessDisplayFilter? tryParse(Object? raw) {
+    if (raw is! String) {
+      return null;
+    }
+    for (final value in values) {
+      if (value.name == raw) {
+        return value;
+      }
+    }
+    return null;
+  }
+
+  bool matches(AppAccessAction? action) => switch (this) {
+    AppAccessDisplayFilter.all => true,
+    AppAccessDisplayFilter.defaultAction => action == null,
+    AppAccessDisplayFilter.direct => action == AppAccessAction.direct,
+    AppAccessDisplayFilter.proxy => action == AppAccessAction.proxy,
+    AppAccessDisplayFilter.reject => action == AppAccessAction.reject,
+  };
+}
+
 enum AppAccessMatchType { processPath, processName }
 
 enum ProxyFallbackSource { manual, auto, autoReplaced, none }

@@ -1193,6 +1193,8 @@
   "accessControlSource": "List source",
   "accessControlSourceFindProcess": "Find process",
   "accessControlSourceAppList": "Authorized app list",
+  "accessControlDisplayFilter": "Display filter",
+  "accessControlFilterTotalTraffic": "Total traffic (default)",
   "accessControlEmptyAndroidFindProcess": "No captured apps yet. Enable VPN and Find process, and route traffic through this app.",
   "switchKernelTitle": "Switch kernel",
   "switchKernelConfirmDesktop": "Switch from {current} to {target}? Active proxy connections will be disconnected, the old kernel process will stop completely, and the new kernel will start.",
