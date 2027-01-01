@@ -46,7 +46,8 @@ Future<void> switchKernel(
       return;
     }
 
-    if (container.read(isStartProvider)) {
+    final wasRunning = container.read(isStartProvider);
+    if (wasRunning) {
       await container.read(setupActionProvider.notifier).setRunning(false);
     }
     coreController.stopLog();
@@ -67,7 +68,13 @@ Future<void> switchKernel(
     final version = container.read(versionProvider);
     final saved = await preferences.setActiveKernel(target);
     if (!saved) {
-      await _restoreDesktopKernel(container, current, version, switchBackend);
+      await _restoreDesktopKernel(
+        container,
+        current,
+        version,
+        switchBackend,
+        restoreRunning: wasRunning,
+      );
       throw StateError('Failed to persist kernel selection');
     }
     switchBackend(target);
@@ -87,7 +94,9 @@ Future<void> switchKernel(
       }
       container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
       final setupAction = container.read(setupActionProvider.notifier);
-      final applied = await setupAction.applyProfile(force: true);
+      final applied = wasRunning
+          ? await setupAction.setRunning(true, initialize: true)
+          : await setupAction.applyProfile(force: true);
       if (!applied) {
         final detail = setupAction.lastApplyError;
         throw StateError(
@@ -116,6 +125,7 @@ Future<void> switchKernel(
         current,
         version,
         switchBackend,
+        restoreRunning: wasRunning,
       );
       final suffix = restored
           ? ' (rolled back to ${current.displayLabel})'
@@ -168,8 +178,9 @@ Future<bool> _restoreDesktopKernel(
   ProviderContainer container,
   KernelKind previous,
   int version,
-  void Function(KernelKind kind) switchBackend,
-) async {
+  void Function(KernelKind kind) switchBackend, {
+  bool restoreRunning = false,
+}) async {
   switchBackend(previous);
   container.read(activeKernelProvider.notifier).setActive(previous);
   globalState.lastConfigMd5 = null;
@@ -199,10 +210,11 @@ Future<bool> _restoreDesktopKernel(
       return false;
     }
     container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-    await container
-        .read(setupActionProvider.notifier)
-        .applyProfile(force: true);
-    return true;
+    final setupAction = container.read(setupActionProvider.notifier);
+    if (restoreRunning) {
+      return await setupAction.setRunning(true, initialize: true);
+    }
+    return await setupAction.applyProfile(force: true);
   } catch (error) {
     commonPrint.log(
       'Failed to restore previous kernel ${previous.id}: $error',

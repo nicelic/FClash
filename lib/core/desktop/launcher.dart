@@ -53,21 +53,49 @@ final class DirectCoreLauncher implements CoreProcessLauncher {
   }
 }
 
-final class DirectCoreLease implements CoreProcessLease {
+final class DirectCoreLease implements GracefulCoreProcessLease {
   @override
   final String sessionId;
 
   final Process _process;
   Future<CoreProcessStopResult>? _stopOperation;
+  bool _exited = false;
 
   DirectCoreLease({required this.sessionId, required Process process})
-    : _process = process;
+    : _process = process {
+    unawaited(
+      _process.exitCode.then<void>(
+        (_) => _exited = true,
+        onError: (_) {},
+      ),
+    );
+  }
 
   @override
   CoreProcessOwner get owner => CoreProcessOwner.direct;
 
   @override
   int get pid => _process.pid;
+
+  @override
+  bool get prefersTransportDisconnectBeforeStop => true;
+
+  @override
+  bool get releaseLeaseAfterExit => false;
+
+  @override
+  Future<bool> waitForExit(Duration timeout) async {
+    if (_exited) {
+      return true;
+    }
+    try {
+      await _process.exitCode.timeout(timeout);
+      _exited = true;
+      return true;
+    } on TimeoutException {
+      return _exited;
+    }
+  }
 
   @override
   Future<CoreProcessStopResult> stop(Duration timeout) {
@@ -86,12 +114,19 @@ final class DirectCoreLease implements CoreProcessLease {
   }
 
   Future<CoreProcessStopResult> _stop(Duration timeout) async {
+    if (_exited) {
+      return const CoreProcessStopResult(stopped: true, exitConfirmed: true);
+    }
     final stopped = _process.kill();
+    if (_exited) {
+      return CoreProcessStopResult(stopped: stopped, exitConfirmed: true);
+    }
     try {
       await _process.exitCode.timeout(timeout);
+      _exited = true;
       return CoreProcessStopResult(stopped: stopped, exitConfirmed: true);
     } on TimeoutException {
-      return CoreProcessStopResult(stopped: stopped, exitConfirmed: false);
+      return CoreProcessStopResult(stopped: stopped, exitConfirmed: _exited);
     }
   }
 }

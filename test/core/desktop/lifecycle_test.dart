@@ -727,6 +727,210 @@ void main() {
       await lifecycle.close();
     },
   );
+
+  test(
+    'graceful direct lease disconnects transport and exits without stop',
+    () async {
+      final transports = <FakeDesktopCoreTransport>[];
+      final lease = _FakeGracefulLease(
+        owner: CoreProcessOwner.direct,
+        pid: 42,
+        releaseLeaseAfterExit: false,
+      );
+      final launcher = _StaticGracefulLauncher(lease);
+      final lifecycle = DesktopCoreLifecycle(
+        transportFactory: () {
+          final transport = FakeDesktopCoreTransport(
+            address: 'test-address-${transports.length + 1}',
+          );
+          transports.add(transport);
+          return transport;
+        },
+        launcherResolver: MutableLauncherResolver(launcher),
+        sessionIdFactory: () => _sessionId,
+        verifyPeerPid: true,
+        timeouts: const DesktopCoreTimeouts(
+          ready: Duration(seconds: 1),
+          connection: Duration(seconds: 1),
+          disconnection: Duration(seconds: 1),
+        ),
+      );
+      final crashes = <DesktopCoreFailure>[];
+      final sub = lifecycle.crashEvents.listen(crashes.add);
+      final start = lifecycle.start();
+      transports.single.ready();
+      await launcher.started;
+      transports.single.connect(pid: 42, generation: 1);
+      await start;
+
+      final stop = lifecycle.stop();
+      await lease.waitStarted;
+      expect(transports.first.closeCount, 1);
+      expect(transports, hasLength(2));
+      lease.exitGate.complete(true);
+      await stop;
+
+      expect(lease.stopCount, 0);
+      expect(crashes, isEmpty);
+      expect(lifecycle.state, isA<DesktopCoreIdle>());
+      await sub.cancel();
+      await lifecycle.close();
+    },
+  );
+
+  test(
+    'graceful helper lease releases Helper after EOF exit',
+    () async {
+      final transports = <FakeDesktopCoreTransport>[];
+      final lease = _FakeGracefulLease(
+        owner: CoreProcessOwner.helper,
+        pid: 42,
+        releaseLeaseAfterExit: true,
+      );
+      final launcher = _StaticGracefulLauncher(lease);
+      final lifecycle = DesktopCoreLifecycle(
+        transportFactory: () {
+          final transport = FakeDesktopCoreTransport(
+            address: 'test-address-${transports.length + 1}',
+          );
+          transports.add(transport);
+          return transport;
+        },
+        launcherResolver: MutableLauncherResolver(launcher),
+        sessionIdFactory: () => _sessionId,
+        verifyPeerPid: true,
+        timeouts: const DesktopCoreTimeouts(
+          ready: Duration(seconds: 1),
+          connection: Duration(seconds: 1),
+          disconnection: Duration(seconds: 1),
+        ),
+      );
+      final start = lifecycle.start();
+      transports.single.ready();
+      await launcher.started;
+      transports.single.connect(pid: 42, generation: 1);
+      await start;
+
+      final stop = lifecycle.stop();
+      await lease.waitStarted;
+      expect(transports.first.closeCount, 1);
+      lease.exitGate.complete(true);
+      await stop;
+
+      expect(lease.stopCount, 1);
+      expect(lifecycle.state, isA<DesktopCoreIdle>());
+      await lifecycle.close();
+    },
+  );
+
+  test(
+    'graceful lease falls back to stop when waitForExit times out',
+    () async {
+      final transports = <FakeDesktopCoreTransport>[];
+      final lease = _FakeGracefulLease(
+        owner: CoreProcessOwner.direct,
+        pid: 42,
+        releaseLeaseAfterExit: false,
+      );
+      final launcher = _StaticGracefulLauncher(lease);
+      final lifecycle = DesktopCoreLifecycle(
+        transportFactory: () {
+          final transport = FakeDesktopCoreTransport(
+            address: 'test-address-${transports.length + 1}',
+          );
+          transports.add(transport);
+          return transport;
+        },
+        launcherResolver: MutableLauncherResolver(launcher),
+        sessionIdFactory: () => _sessionId,
+        verifyPeerPid: true,
+        timeouts: const DesktopCoreTimeouts(
+          ready: Duration(seconds: 1),
+          connection: Duration(seconds: 1),
+          disconnection: Duration(seconds: 1),
+        ),
+      );
+      final start = lifecycle.start();
+      transports.single.ready();
+      await launcher.started;
+      transports.single.connect(pid: 42, generation: 1);
+      await start;
+
+      final stop = lifecycle.stop();
+      await lease.waitStarted;
+      lease.exitGate.complete(false);
+      await stop;
+
+      expect(lease.stopCount, 1);
+      expect(transports.first.closeCount, 1);
+      expect(transports, hasLength(2));
+      expect(lifecycle.state, isA<DesktopCoreIdle>());
+      await lifecycle.close();
+    },
+  );
+}
+
+final class _FakeGracefulLease implements GracefulCoreProcessLease {
+  @override
+  final String sessionId = _sessionId;
+
+  @override
+  final CoreProcessOwner owner;
+
+  @override
+  final int pid;
+
+  @override
+  final bool releaseLeaseAfterExit;
+
+  final Completer<void> _waitStarted = Completer<void>();
+  final Completer<bool> exitGate = Completer<bool>();
+  int stopCount = 0;
+
+  _FakeGracefulLease({
+    required this.owner,
+    required this.pid,
+    required this.releaseLeaseAfterExit,
+  });
+
+  Future<void> get waitStarted => _waitStarted.future;
+
+  @override
+  bool get prefersTransportDisconnectBeforeStop => true;
+
+  @override
+  Future<bool> waitForExit(Duration timeout) {
+    if (!_waitStarted.isCompleted) {
+      _waitStarted.complete();
+    }
+    return exitGate.future;
+  }
+
+  @override
+  Future<CoreProcessStopResult> stop(Duration timeout) async {
+    stopCount++;
+    return const CoreProcessStopResult(stopped: true, exitConfirmed: true);
+  }
+}
+
+final class _StaticGracefulLauncher implements CoreProcessLauncher {
+  final _FakeGracefulLease lease;
+  final Completer<void> _started = Completer<void>();
+
+  _StaticGracefulLauncher(this.lease);
+
+  Future<void> get started => _started.future;
+
+  @override
+  Future<CoreProcessLease> start({
+    required String sessionId,
+    required String address,
+  }) async {
+    if (!_started.isCompleted) {
+      _started.complete();
+    }
+    return lease;
+  }
 }
 
 Matcher _hasCode(String code) {

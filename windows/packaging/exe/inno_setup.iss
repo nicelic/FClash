@@ -21,16 +21,20 @@ ArchitecturesInstallIn64BitMode={{ARCH}}
 [Code]
 procedure KillProcesses;
 var
-  Processes: TArrayOfString;
-  i: Integer;
+  AppDir: String;
+  PowerShellPath: String;
+  Script: String;
   ResultCode: Integer;
 begin
-  Processes := ['FlClash.exe', 'FlClashCore.exe', 'concord.exe', 'FlClashHelperService.exe'];
-
-  for i := 0 to GetArrayLength(Processes)-1 do
+  AppDir := AddBackslash(ExpandConstant('{app}'));
+  StringChangeEx(AppDir, '''', '''''', True);
+  PowerShellPath := ExpandConstant('{sys}\WindowsPowerShell\v1.0\powershell.exe');
+  if not FileExists(PowerShellPath) then
   begin
-    Exec('taskkill', '/f /im ' + Processes[i], '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    PowerShellPath := 'powershell.exe';
   end;
+  Script := '-NoProfile -NonInteractive -Command "Get-Process -Name FlClash,FlClashCore,concord,FlClashHelperService -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith(''' + AppDir + ''', [System.StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force"';
+  Exec(PowerShellPath, Script, '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
 end;
 
 procedure UnregisterHelperService;
@@ -45,7 +49,7 @@ begin
   end;
 end;
 
-procedure ClearStaleProxy;
+procedure ClearStaleProxy(AsOriginalUser: Boolean);
 var
   AppPath: String;
   ResultCode: Integer;
@@ -53,7 +57,14 @@ begin
   AppPath := ExpandConstant('{app}\\{{EXECUTABLE_NAME}}');
   if FileExists(AppPath) then
   begin
-    Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    if AsOriginalUser then
+    begin
+      ExecAsOriginalUser(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end
+    else
+    begin
+      Exec(AppPath, '--clear-stale-proxy', '', SW_HIDE, ewWaitUntilTerminated, ResultCode);
+    end;
   end;
 end;
 
@@ -97,7 +108,7 @@ procedure CurStepChanged(CurStep: TSetupStep);
 begin
   if CurStep = ssPostInstall then
   begin
-    ClearStaleProxy;
+    ClearStaleProxy(True);
   end;
 end;
 
@@ -105,7 +116,7 @@ function InitializeUninstall(): Boolean;
 begin
   UnregisterHelperService;
   KillProcesses;
-  ClearStaleProxy;
+  ClearStaleProxy(False);
   Result := True;
 end;
 

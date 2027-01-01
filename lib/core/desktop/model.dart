@@ -61,6 +61,14 @@ abstract interface class CoreProcessLease {
   Future<CoreProcessStopResult> stop(Duration timeout);
 }
 
+abstract interface class GracefulCoreProcessLease implements CoreProcessLease {
+  bool get prefersTransportDisconnectBeforeStop;
+
+  bool get releaseLeaseAfterExit;
+
+  Future<bool> waitForExit(Duration timeout);
+}
+
 final class DesktopCoreSession {
   final String sessionId;
   final CoreProcessLease lease;

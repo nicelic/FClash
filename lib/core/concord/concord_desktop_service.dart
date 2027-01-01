@@ -184,6 +184,9 @@ final class ConcordDirectLauncher implements CoreProcessLauncher {
       await process.stdin.flush();
       await process.stdin.close();
     } catch (_) {
+      try {
+        await process.stdin.close();
+      } catch (_) {}
       process.kill();
       try {
         await process.exitCode.timeout(const Duration(seconds: 2));
@@ -280,6 +283,12 @@ final class ConcordDesktopService extends ConcordCoreAdapter {
         directLauncher: directLauncher,
         helperLauncher: helperLauncher,
         helperReady: () => helperClient.readiness(kernel: KernelKind.concord),
+        onReadinessFallback: (readiness) {
+          if (readiness == HelperReadiness.manifestMissing) {
+            notifyHelperFallback();
+          }
+        },
+        onStartFallback: (_) => notifyHelperFallback(),
       ),
       verifyPeerPid: system.isWindows,
     );

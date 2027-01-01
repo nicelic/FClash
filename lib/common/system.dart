@@ -202,6 +202,10 @@ class System {
       'list,search,add_file,add_subdirectory,delete,delete_child,'
       'file_inherit,directory_inherit';
 
+  static final _requiredAclPermissionSet = _inheritedAclPermissions
+      .split(',')
+      .toSet();
+
   @visibleForTesting
   static List<String> aclArguments(String homeDirPath, String userName) {
     return [
@@ -210,6 +214,29 @@ class System {
       'user:$userName allow $_inheritedAclPermissions',
       homeDirPath,
     ];
+  }
+
+  @visibleForTesting
+  static bool hasHomeDirAcl(String lsLedOutput, String userName) {
+    final principal = 'user:$userName';
+    for (final rawLine in lsLedOutput.split('\n')) {
+      final tokens = rawLine.trim().split(_statWhitespacePattern);
+      if (tokens.length < 4) {
+        continue;
+      }
+      if (!tokens[0].endsWith(':') || tokens[1] != principal) {
+        continue;
+      }
+      final actionIndex = tokens[2] == 'inherited' ? 3 : 2;
+      if (actionIndex + 1 >= tokens.length || tokens[actionIndex] != 'allow') {
+        continue;
+      }
+      final permissions = tokens[actionIndex + 1].split(',').toSet();
+      if (_requiredAclPermissionSet.every(permissions.contains)) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> grantHomeDirAccess(String homeDirPath) async {
@@ -226,6 +253,26 @@ class System {
       } catch (_) {}
     }
     if (userName == null || userName.isEmpty) {
+      return;
+    }
+    try {
+      final inspect = await runProcess('ls', ['-led', homeDirPath]);
+      if (inspect.exitCode == 0 &&
+          hasHomeDirAcl(inspect.stdout.toString(), userName)) {
+        return;
+      }
+      if (inspect.exitCode != 0) {
+        commonPrint.log(
+          'ls -led exited with ${inspect.exitCode}: ${inspect.stderr.toString().trim()}',
+          logLevel: LogLevel.warning,
+        );
+        return;
+      }
+    } catch (error) {
+      commonPrint.log(
+        'ls -led failed: ${compactError(error)}',
+        logLevel: LogLevel.warning,
+      );
       return;
     }
     try {
@@ -339,6 +386,16 @@ class System {
 }
 
 final system = System();
+
+void notifyHelperFallback() {
+  if (rootNavigatorKey.currentContext == null) {
+    return;
+  }
+  dialogs.showNotifier(
+    currentAppLocalizations.helperCorruptTip,
+    level: MessageLevel.warning,
+  );
+}
 
 class Windows {
   static Windows? _instance;

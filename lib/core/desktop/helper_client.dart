@@ -633,11 +633,18 @@ final class HelperLauncher implements CoreProcessLauncher {
   }
 }
 
+typedef HelperStartFallbackCallback = void Function(HelperException error);
+
 final class FallbackCoreLauncher implements CoreProcessLauncher {
   final CoreProcessLauncher primary;
   final CoreProcessLauncher fallback;
+  final HelperStartFallbackCallback? onFallback;
 
-  const FallbackCoreLauncher({required this.primary, required this.fallback});
+  const FallbackCoreLauncher({
+    required this.primary,
+    required this.fallback,
+    this.onFallback,
+  });
 
   @override
   Future<CoreProcessLease> start({
@@ -653,24 +660,31 @@ final class FallbackCoreLauncher implements CoreProcessLauncher {
         'falling back to direct Core',
         logLevel: LogLevel.warning,
       );
+      onFallback?.call(error);
       return fallback.start(sessionId: sessionId, address: address);
     }
   }
 }
 
 typedef HelperReadinessProbe = Future<HelperReadiness> Function();
+typedef HelperReadinessFallbackCallback =
+    void Function(HelperReadiness readiness);
 
 final class HelperLauncherResolver implements DesktopCoreLauncherResolver {
   final bool hasHelper;
   final CoreProcessLauncher directLauncher;
   final CoreProcessLauncher helperLauncher;
   final HelperReadinessProbe helperReady;
+  final HelperReadinessFallbackCallback? onReadinessFallback;
+  final HelperStartFallbackCallback? onStartFallback;
 
   const HelperLauncherResolver({
     required this.hasHelper,
     required this.directLauncher,
     required this.helperLauncher,
     required this.helperReady,
+    this.onReadinessFallback,
+    this.onStartFallback,
   });
 
   @override
@@ -681,17 +695,21 @@ final class HelperLauncherResolver implements DesktopCoreLauncherResolver {
       return FallbackCoreLauncher(
         primary: helperLauncher,
         fallback: directLauncher,
+        onFallback: onStartFallback,
       );
     }
     commonPrint.log(
       'Helper service is ${readiness.name}; falling back to direct Core',
       logLevel: LogLevel.warning,
     );
+    onReadinessFallback?.call(readiness);
     return directLauncher;
   }
 }
 
-final class HelperCoreLease implements CoreProcessLease {
+final class HelperCoreLease implements GracefulCoreProcessLease {
+  static const _exitPollInterval = Duration(milliseconds: 100);
+
   @override
   final String sessionId;
 
@@ -700,6 +718,7 @@ final class HelperCoreLease implements CoreProcessLease {
 
   final HelperClient _client;
   final ProcessLivenessProbe _livenessProbe;
+  final bool _gracefulDisconnect;
   Future<CoreProcessStopResult>? _stopOperation;
 
   HelperCoreLease({
@@ -707,11 +726,36 @@ final class HelperCoreLease implements CoreProcessLease {
     required this.pid,
     required HelperClient client,
     ProcessLivenessProbe livenessProbe = isProcessAlive,
+    bool? gracefulDisconnect,
   }) : _client = client,
-       _livenessProbe = livenessProbe;
+       _livenessProbe = livenessProbe,
+       _gracefulDisconnect = gracefulDisconnect ?? Platform.isWindows;
 
   @override
   CoreProcessOwner get owner => CoreProcessOwner.helper;
+
+  @override
+  bool get prefersTransportDisconnectBeforeStop => _gracefulDisconnect;
+
+  @override
+  bool get releaseLeaseAfterExit => true;
+
+  @override
+  Future<bool> waitForExit(Duration timeout) async {
+    if (!await _livenessProbe(pid)) {
+      return true;
+    }
+    final stopwatch = Stopwatch()..start();
+    while (stopwatch.elapsed < timeout) {
+      final remaining = timeout - stopwatch.elapsed;
+      final step = remaining < _exitPollInterval ? remaining : _exitPollInterval;
+      await Future<void>.delayed(step);
+      if (!await _livenessProbe(pid)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
   @override
   Future<CoreProcessStopResult> stop(Duration timeout) {

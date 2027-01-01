@@ -208,6 +208,29 @@ void main() {
     });
   });
 
+  group('hasHomeDirAcl', () {
+    test('recognizes matching user ACE with required permissions', () {
+      const output =
+          'drwxr-xr-x+ 5 alice staff 160 Jan 1 00:00 Support\n'
+          ' 0: user:alice allow list,search,add_file,add_subdirectory,delete,delete_child,file_inherit,directory_inherit\n';
+
+      expect(System.hasHomeDirAcl(output, 'alice'), isTrue);
+      expect(System.hasHomeDirAcl(output, 'bob'), isFalse);
+    });
+
+    test('recognizes inherited allow ACE and rejects incomplete sets', () {
+      const inherited =
+          ' 0: user:alice inherited allow list,search,add_file,add_subdirectory,delete,delete_child,file_inherit,directory_inherit\n';
+      const incomplete = ' 0: user:alice allow list,search\n';
+      const denied =
+          ' 0: user:alice deny list,search,add_file,add_subdirectory,delete,delete_child,file_inherit,directory_inherit\n';
+
+      expect(System.hasHomeDirAcl(inherited, 'alice'), isTrue);
+      expect(System.hasHomeDirAcl(incomplete, 'alice'), isFalse);
+      expect(System.hasHomeDirAcl(denied, 'alice'), isFalse);
+    });
+  });
+
   group('grantHomeDirAccess', () {
     test('only touches the filesystem on macOS', () async {
       await system.grantHomeDirAccess('/Users/a/Support');
@@ -217,6 +240,26 @@ void main() {
         processes.ran('chmod'),
         system.isMacOS && userName != null && userName.isNotEmpty,
       );
+    });
+
+    test('skips chmod when required ACL already exists on macOS', () async {
+      final userName = Platform.environment['USER'] ?? 'alice';
+      processes.stub(
+        'ls -led',
+        ' 0: user:$userName allow list,search,add_file,add_subdirectory,delete,delete_child,file_inherit,directory_inherit\n',
+      );
+
+      await system.grantHomeDirAccess('/Users/a/Support');
+
+      expect(processes.ran('chmod'), isFalse);
+    });
+
+    test('skips chmod when ls -led fails', () async {
+      processes.stub('ls -led', '', exitCode: 1);
+
+      await system.grantHomeDirAccess('/Users/a/Support');
+
+      expect(processes.ran('chmod'), isFalse);
     });
 
     test('survives a chmod that cannot apply an ACL', () async {

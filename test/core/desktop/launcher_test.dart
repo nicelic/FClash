@@ -79,6 +79,64 @@ void main() {
     expect(firstResult.exitConfirmed, isFalse);
     expect(secondResult.exitConfirmed, isTrue);
   });
+
+  test('direct lease confirms graceful exit without calling kill', () async {
+    final exitCode = Completer<int>();
+    final process = _FakeProcess(pid: 42, exitCode: exitCode.future);
+    final launcher = DirectCoreLauncher(
+      startProcess: (_, _, {workingDirectory}) async => process,
+      corePath: 'FlClashCore',
+    );
+    final lease =
+        await launcher.start(
+              sessionId: '0123456789abcdef0123456789abcdef',
+              address: 'test-address',
+            )
+            as DirectCoreLease;
+
+    expect(lease.prefersTransportDisconnectBeforeStop, isTrue);
+    expect(lease.releaseLeaseAfterExit, isFalse);
+    expect(await lease.waitForExit(Duration.zero), isFalse);
+    exitCode.complete(0);
+    expect(await lease.waitForExit(const Duration(seconds: 1)), isTrue);
+    expect(process.killed, isFalse);
+    final stopResult = await lease.stop(const Duration(seconds: 1));
+    expect(
+      stopResult,
+      const CoreProcessStopResult(stopped: true, exitConfirmed: true),
+    );
+    expect(process.killed, isFalse);
+  });
+
+  test(
+    'direct lease still confirms exit when kill returns false on EPERM',
+    () async {
+      final exitCode = Completer<int>();
+      final process = _FakeProcess(
+        pid: 42,
+        exitCode: exitCode.future,
+        killResult: false,
+      );
+      final launcher = DirectCoreLauncher(
+        startProcess: (_, _, {workingDirectory}) async => process,
+        corePath: 'FlClashCore',
+      );
+      final lease = await launcher.start(
+        sessionId: '0123456789abcdef0123456789abcdef',
+        address: 'test-address',
+      );
+
+      final unconfirmed = await lease.stop(Duration.zero);
+      expect(unconfirmed.stopped, isFalse);
+      expect(unconfirmed.exitConfirmed, isFalse);
+
+      final stopFuture = lease.stop(const Duration(seconds: 1));
+      exitCode.complete(0);
+      final confirmed = await stopFuture;
+      expect(confirmed.stopped, isFalse);
+      expect(confirmed.exitConfirmed, isTrue);
+    },
+  );
 }
 
 class _FakeProcess implements Process {
@@ -94,14 +152,19 @@ class _FakeProcess implements Process {
   @override
   final Stream<List<int>> stderr = const Stream.empty();
 
+  final bool killResult;
   bool killed = false;
 
-  _FakeProcess({required this.pid, required this.exitCode});
+  _FakeProcess({
+    required this.pid,
+    required this.exitCode,
+    this.killResult = true,
+  });
 
   @override
   bool kill([ProcessSignal signal = ProcessSignal.sigterm]) {
     killed = true;
-    return true;
+    return killResult;
   }
 
   @override

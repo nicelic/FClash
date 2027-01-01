@@ -600,6 +600,8 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
     }
   }
 
+  static const _gracefulExitTimeout = Duration(seconds: 4);
+
   Future<void> _stopSession(
     DesktopCoreSession session,
     int revision, {
@@ -607,8 +609,53 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
   }) async {
     _publish(DesktopCoreStopping(revision: revision, session: session));
     final disconnected = _disconnectFor(session);
+    var transportReplaced = false;
     try {
-      final stopResult = await session.lease.stop(timeouts.disconnection);
+      var stopTimeout = timeouts.disconnection;
+      final lease = session.lease;
+      if (lease is GracefulCoreProcessLease &&
+          lease.prefersTransportDisconnectBeforeStop) {
+        final stopwatch = Stopwatch()..start();
+        if (_transport.state == DesktopTransportState.connected ||
+            _transport.state == DesktopTransportState.ready) {
+          if (_terminalRequested) {
+            await _transport.close();
+          } else {
+            await _transport.replace(transportFactory(), emitFailure: false);
+            transportReplaced = true;
+          }
+        }
+        final maxGrace = stopTimeout > const Duration(seconds: 2)
+            ? stopTimeout - const Duration(seconds: 1)
+            : stopTimeout ~/ 2;
+        final grace = maxGrace < _gracefulExitTimeout
+            ? maxGrace
+            : _gracefulExitTimeout;
+        final exitedGracefully = await lease.waitForExit(grace);
+        final elapsed = stopwatch.elapsed;
+        stopTimeout = stopTimeout > elapsed
+            ? stopTimeout - elapsed
+            : Duration.zero;
+        if (exitedGracefully) {
+          if (lease.releaseLeaseAfterExit) {
+            final releaseTimeout = stopTimeout > Duration.zero
+                ? stopTimeout
+                : timeouts.disconnection;
+            final releaseResult = await lease.stop(releaseTimeout);
+            if (!releaseResult.exitConfirmed && !allowUnconfirmedExit) {
+              throw _failure(
+                code: 'process_exit_unconfirmed',
+                phase: DesktopCorePhase.stopping,
+                revision: revision,
+                session: session,
+              );
+            }
+          }
+          _clearSession(session);
+          return;
+        }
+      }
+      final stopResult = await lease.stop(stopTimeout);
       if (!stopResult.exitConfirmed) {
         if (!allowUnconfirmedExit) {
           throw _failure(
@@ -621,13 +668,13 @@ final class DesktopCoreLifecycle implements DesktopCoreLifecycleController {
         _clearSession(session);
         return;
       }
-      if (!disconnected.isCompleted) {
+      if (!transportReplaced && !disconnected.isCompleted) {
         await Future.any<void>([
           disconnected.future,
           Future<void>.delayed(Duration.zero),
         ]);
       }
-      if (!disconnected.isCompleted) {
+      if (!transportReplaced && !disconnected.isCompleted) {
         _clearSession(session);
         if (!_terminalRequested) {
           await _transport.replace(transportFactory());

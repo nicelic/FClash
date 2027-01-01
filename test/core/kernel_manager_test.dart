@@ -20,6 +20,7 @@ class _FakeSetupAction extends SetupAction {
   _FakeSetupAction(this._results);
 
   final List<bool> _results;
+  final List<({bool running, bool initialize})> runningCalls = [];
   int calls = 0;
 
   @override
@@ -38,6 +39,7 @@ class _FakeSetupAction extends SetupAction {
 
   @override
   Future<bool> setRunning(bool running, {bool initialize = false}) async {
+    runningCalls.add((running: running, initialize: initialize));
     return true;
   }
 }
@@ -105,13 +107,17 @@ void main() {
     await db.database.close();
   });
 
-  ProviderContainer createContainer(_FakeSetupAction setupAction) {
+  ProviderContainer createContainer(
+    _FakeSetupAction setupAction, {
+    bool isRunning = false,
+  }) {
     final container = ProviderContainer(
       overrides: [
         activeKernelProvider.overrideWith(
           () => ActiveKernelNotifier(KernelKind.mihomo),
         ),
         setupActionProvider.overrideWith(() => setupAction),
+        if (isRunning) isStartProvider.overrideWithValue(true),
       ],
     );
     addTearDown(container.dispose);
@@ -224,6 +230,60 @@ void main() {
       expect(await preferences.getActiveKernel(), KernelKind.mihomo);
       expect(container.read(coreStatusProvider), CoreStatus.disconnected);
       verify(() => mock.start()).called(1);
+    },
+  );
+
+  test(
+    'restores running state after successful switch and after rollback',
+    () async {
+      when(() => mock.start()).thenAnswer((_) async => applied);
+      when(() => mock.init(any())).thenAnswer((_) async => true);
+
+      final successSetup = _FakeSetupAction(const [true]);
+      final successContainer = createContainer(successSetup, isRunning: true);
+      String? switchedTo;
+
+      await switchKernel(
+        successContainer,
+        KernelKind.concord,
+        selectBackend: (_) {},
+        resetBackend: (_) {},
+        onSuccess: (msg) => switchedTo = msg,
+        onError: (msg) => fail('unexpected error: $msg'),
+      );
+
+      expect(switchedTo, KernelKind.concord.displayLabel);
+      expect(successSetup.runningCalls, [
+        (running: false, initialize: false),
+        (running: true, initialize: true),
+      ]);
+
+      var startCalls = 0;
+      when(() => mock.start()).thenAnswer((_) async {
+        startCalls++;
+        if (startCalls == 1) {
+          throw StateError('spawn failed');
+        }
+        return applied;
+      });
+      final rollbackSetup = _FakeSetupAction(const [true]);
+      final rollbackContainer = createContainer(rollbackSetup, isRunning: true);
+      String? errorMessage;
+
+      await switchKernel(
+        rollbackContainer,
+        KernelKind.concord,
+        selectBackend: (_) {},
+        resetBackend: (_) {},
+        onSuccess: (_) => fail('unexpected success'),
+        onError: (msg) => errorMessage = msg,
+      );
+
+      expect(errorMessage, contains('rolled back'));
+      expect(rollbackSetup.runningCalls, [
+        (running: false, initialize: false),
+        (running: true, initialize: true),
+      ]);
     },
   );
 }

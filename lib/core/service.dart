@@ -54,6 +54,12 @@ class CoreService extends CoreHandlerInterface implements ProxiesGroupsFetcher {
         directLauncher: directLauncher,
         helperLauncher: HelperLauncher(helperClient),
         helperReady: () => helperClient.readiness(),
+        onReadinessFallback: (readiness) {
+          if (readiness == HelperReadiness.manifestMissing) {
+            notifyHelperFallback();
+          }
+        },
+        onStartFallback: (_) => notifyHelperFallback(),
       ),
       verifyPeerPid: system.isWindows,
     );

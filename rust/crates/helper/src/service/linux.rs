@@ -297,7 +297,7 @@ fn run_service() -> Result<()> {
 }
 
 fn bind_helper_socket() -> Result<UnixListener> {
-    if Path::new(SOCKET_PATH).exists() {
+    if fs::symlink_metadata(SOCKET_PATH).is_ok() {
         fs::remove_file(SOCKET_PATH).with_context(|| format!("remove stale {SOCKET_PATH}"))?;
     }
     let listener =

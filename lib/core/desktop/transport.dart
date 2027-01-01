@@ -125,12 +125,15 @@ final class DesktopCoreTransportBinding
   @override
   Stream<Uint8List> get frames => _frameController.stream;
 
-  Future<void> replace(DesktopCoreTransport next) async {
+  Future<void> replace(
+    DesktopCoreTransport next, {
+    bool emitFailure = true,
+  }) async {
     if (_closeOperation != null) {
       throw StateError('IPC transport binding is closed');
     }
     final previous = _transport;
-    if (previous.state == DesktopTransportState.connected) {
+    if (emitFailure && previous.state == DesktopTransportState.connected) {
       _eventController.add(
         TransportFailed(
           StateError('Connected IPC transport was replaced'),
