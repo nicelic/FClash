@@ -365,6 +365,7 @@ void main() {
       notifier
         ..put(profile(1, label: 'One', order: 0))
         ..put(profile(2, label: 'Two', order: 1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('profiles');
 
@@ -425,7 +426,9 @@ void main() {
 
       landing.complete();
       await write;
-      await pumpEventQueue();
+      for (var i = 0; i < 40 && read().isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
 
       expect(read().map((item) => item.label), ['Direct']);
     });
@@ -546,6 +549,7 @@ void main() {
       'putAll puts the batch ahead of existing rules in its order',
       () async {
         notifier.put(const Rule(id: 1, content: 'existing'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         notifier.putAll(const [
@@ -553,6 +557,7 @@ void main() {
           Rule(id: 3, content: 'third'),
         ]);
         expect(read().map((item) => item.id), [2, 3, 1], reason: 'optimistic');
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         final rows = await testDatabase.rulesDao.queryGlobalRules().get();
@@ -562,11 +567,14 @@ void main() {
 
     test('delAll removes every listed rule', () async {
       notifier.put(const Rule(id: 1, content: 'first'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(const Rule(id: 2, content: 'second'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.delAll([1, 2]);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read(), isEmpty);
@@ -575,6 +583,7 @@ void main() {
 
     test('delAll restores the previous list when the write fails', () async {
       notifier.put(const Rule(id: 1, content: 'first'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('rules');
 

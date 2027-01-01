@@ -181,7 +181,9 @@ void main() {
     await ruleSetIn(profileId, 'Ad block', id: 30);
 
     await action().putProvider(rules);
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(setup.forced, [false]);
   });
@@ -190,7 +192,9 @@ void main() {
     await ruleSetIn(profileId, 'Ad block', id: 30);
 
     await action().putProvider(rules, content: 'payload: []'.codeUnits);
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(setup.forced, [true]);
   });
@@ -202,7 +206,9 @@ void main() {
       rules.copyWith(label: 'Renamed'),
       previous: rules,
     );
-    await pumpEventQueue();
+    for (var i = 0; i < 40 && setup.applies == 0; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+    }
 
     expect(setup.applies, 1);
   });
@@ -274,6 +280,8 @@ void main() {
       rules.copyWith(label: 'Renamed'),
       previous: rules,
     );
+    await container.read(clashProvidersProvider.notifier).waitForIdle();
+    await container.read(profilesProvider.notifier).waitForIdle();
     await pumpEventQueue();
 
     expect(await ruleSetOf(profileId), 'Renamed');
