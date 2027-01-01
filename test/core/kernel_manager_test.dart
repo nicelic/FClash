@@ -75,9 +75,13 @@ void main() {
     AppPath.temporaryDirectory = () async => homeDir;
     AppPath.cacheDirectory = () async => homeDir;
     AppPath.downloadDirectory = () async => homeDir;
+    mock = _MockCoreHandlerInterface();
+    CoreController.resetInstance();
+    CoreController.test(mock);
   });
 
   tearDownAll(() {
+    CoreController.resetInstance();
     AppPath.supportDirectory = prevSupport;
     AppPath.temporaryDirectory = prevTemp;
     AppPath.cacheDirectory = prevCache;
@@ -89,9 +93,7 @@ void main() {
 
   setUp(() {
     db.database = db.Database.memory();
-    mock = _MockCoreHandlerInterface();
-    CoreController.resetInstance();
-    CoreController.test(mock);
+    reset(mock);
     KernelSelection.setActive(KernelKind.mihomo);
     when(() => mock.stopLog()).thenReturn(null);
     when(() => mock.stop()).thenAnswer((_) async => applied);
@@ -99,7 +101,6 @@ void main() {
   });
 
   tearDown(() async {
-    CoreController.resetInstance();
     KernelSelection.setActive(KernelKind.mihomo);
     await db.database.close();
   });
