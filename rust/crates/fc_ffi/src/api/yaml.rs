@@ -37,3 +37,8 @@ pub fn write_yaml_with_md5_json_sync(
     serde_json::to_string(&serde_json::json!({ "yaml": yaml, "md5": md5 }))
         .map_err(|e| e.to_string())
 }
+
+#[frb(sync)]
+pub fn clash_schema_json_sync() -> String {
+    fc_yaml::CLASH_SCHEMA_JSON.to_owned()
+}

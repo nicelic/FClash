@@ -141,22 +141,29 @@ class DbTable<T> {
 
 class Database {
   Database([AppDbBridge? bridge])
-    : _bridgeFuture = bridge != null ? Future.value(bridge) : _openDefault();
+    : _openError = null,
+      _bridgeFuture = bridge != null ? Future.value(bridge) : _openDefault();
 
-  Database.memory() : _bridgeFuture = Future.value(AppDbBridge.openInMemory());
+  Database.memory()
+    : _openError = null,
+      _bridgeFuture = Future.value(AppDbBridge.openInMemory());
 
   @visibleForTesting
-  Database.failing(Object error)
-    : _bridgeFuture = Future<AppDbBridge>.error(error) {
-    unawaited(_bridgeFuture.catchError((_) => AppDbBridge.openInMemory()));
-  }
+  Database.failing(Object error) : _openError = error, _bridgeFuture = null;
 
-  final Future<AppDbBridge> _bridgeFuture;
+  final Object? _openError;
+  final Future<AppDbBridge>? _bridgeFuture;
   final _serialQueue = SerialQueue(reentrant: true);
+  bool _closing = false;
   bool _closed = false;
+  Future<void>? _closeFuture;
 
-  Future<T> runSerial<T>(Future<T> Function() action) =>
-      _serialQueue.run(action);
+  Future<T> runSerial<T>(Future<T> Function() action) {
+    if ((_closed || _closing) && !_serialQueue.isInside) {
+      return Future<T>.error(StateError('Database is closed'));
+    }
+    return _serialQueue.run(action);
+  }
 
   @visibleForTesting
   final Set<String> brokenTables = {};
@@ -190,7 +197,10 @@ class Database {
     if (_closed) {
       throw StateError('Database is closed');
     }
-    return _bridgeFuture;
+    if (_openError case final error?) {
+      throw error;
+    }
+    return _bridgeFuture!;
   }
 
   void _emit(StreamController<void> controller) {
@@ -273,7 +283,16 @@ class Database {
     });
   }
 
-  Future<void> close() async {
+  Future<void> close() => _closeFuture ??= _closeInner();
+
+  Future<void> _closeInner() async {
+    if (_closed) {
+      return;
+    }
+    _closing = true;
+    if (!_serialQueue.isInside) {
+      await _serialQueue.waitForIdle();
+    }
     if (_closed) {
       return;
     }
@@ -289,8 +308,11 @@ class Database {
     await _protocolOverridesChanged.close();
     await _iconSetsChanged.close();
     try {
-      final bridge = await _bridgeFuture;
-      await bridge.close();
+      final bridgeFuture = _bridgeFuture;
+      if (bridgeFuture != null) {
+        final bridge = await bridgeFuture;
+        await bridge.close();
+      }
     } catch (_) {}
   }
 

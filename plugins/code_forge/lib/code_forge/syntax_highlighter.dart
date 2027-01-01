@@ -1,6 +1,5 @@
 import 'dart:ui' as ui;
 
-import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:re_highlight/languages/javascript.dart';
 import 'package:re_highlight/languages/yaml.dart';
@@ -264,9 +263,14 @@ class SyntaxHighlighter {
       }
       return;
     }
-    final spans = await compute(_grammar.highlightAll, pending);
-    for (final (index, text) in pending.indexed) {
-      _remember(text, spans[index]);
+    var budget = 0;
+    for (final text in pending) {
+      if (budget >= _maxInlineBatchChars) {
+        await Future<void>.delayed(Duration.zero);
+        budget = 0;
+      }
+      _remember(text, _grammar.highlight(text));
+      budget += text.length;
     }
   }
 
@@ -299,8 +303,4 @@ class _Grammar {
       return TextSpan(text: lineText, style: base);
     }
   }
-
-  List<TextSpan?> highlightAll(List<String> lines) => [
-    for (final line in lines) highlight(line),
-  ];
 }

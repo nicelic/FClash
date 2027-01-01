@@ -182,15 +182,37 @@ impl ConcordStreamBridge {
     }
 
     #[frb(sync)]
+    pub fn snapshot_json(&self) -> Result<String, String> {
+        let guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
+        serde_json::to_string(&guard.snapshot()).map_err(|e| e.to_string())
+    }
+
+    #[frb(sync)]
+    pub fn connections_json(&self) -> Result<String, String> {
+        let guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
+        serde_json::to_string(&guard.connections()).map_err(|e| e.to_string())
+    }
+
+    #[frb(sync)]
     pub fn apply_connection_batch_json(
         &self,
         items_json: String,
         resync: bool,
+        now_millis: i64,
+        windows_ci: bool,
+        is_android: bool,
     ) -> Result<String, String> {
         let items: Vec<serde_json::Value> =
             serde_json::from_str(&items_json).map_err(|e| e.to_string())?;
-        let mut guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
-        let res = guard.apply_connection_batch(&items, resync);
+        let res = {
+            let mut guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
+            guard.apply_connection_batch(&items, resync, now_millis, windows_ci, is_android)
+        };
+        if let Some(stats) = &res.stats_delta {
+            if let Ok(encoded) = serde_json::to_vec(stats) {
+                crate::ffi_core_bridge::ingest_stats_payload_json(&encoded);
+            }
+        }
         serde_json::to_string(&res).map_err(|e| e.to_string())
     }
 
@@ -200,9 +222,10 @@ impl ConcordStreamBridge {
         request_epoch: u64,
         full: bool,
         release: bool,
+        now_us: i64,
     ) -> Result<String, String> {
         let mut guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
-        let delta = guard.build_delta(request_epoch, full, release);
+        let delta = guard.build_delta(request_epoch, full, release, now_us);
         serde_json::to_string(&delta).map_err(|e| e.to_string())
     }
 }

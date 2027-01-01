@@ -1,9 +1,11 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:rust_api/editor.dart';
+import 'package:rust_api/rust_api.dart' show isRustLibInitialized;
 
-// [Clipboard] codes JSON on the UI isolate, tens of ms per megabyte.
 const _inlineLimit = 1 << 16;
 const _codec = JSONMethodCodec();
 
@@ -45,7 +47,7 @@ Future<void> _write(Future<void>? after, String text) async {
   if (text.length < _inlineLimit) {
     return Clipboard.setData(ClipboardData(text: text));
   }
-  _decodeReply(await _send(await compute(_encodeSetData, text)));
+  _decodeReply(await _send(_encodeSetData(text)));
 }
 
 Future<String?> getClipboardText() async {
@@ -56,9 +58,10 @@ Future<String?> getClipboardText() async {
       const MethodCall('Clipboard.getData', Clipboard.kTextPlain),
     ),
   );
-  final result = reply != null && reply.lengthInBytes >= _inlineLimit
-      ? await compute(_decodeReply, reply)
-      : _decodeReply(reply);
+  if (reply != null && reply.lengthInBytes >= _inlineLimit) {
+    return _decodeTextReplyFast(reply);
+  }
+  final result = _decodeReply(reply);
   return (result as Map?)?['text'] as String?;
 }
 
@@ -67,9 +70,40 @@ Future<ByteData?> _send(ByteData message) async {
   return await channel.binaryMessenger.send(channel.name, message);
 }
 
-ByteData _encodeSetData(String text) => _codec.encodeMethodCall(
-  MethodCall('Clipboard.setData', <String, dynamic>{'text': text}),
-);
+ByteData _encodeSetData(String text) {
+  if (isRustLibInitialized) {
+    final encoded = clipboardEncodeSetDataSync(text: text);
+    return ByteData.sublistView(encoded);
+  }
+  return _codec.encodeMethodCall(
+    MethodCall('Clipboard.setData', <String, dynamic>{'text': text}),
+  );
+}
+
+String? _decodeTextReplyFast(ByteData reply) {
+  if (!isRustLibInitialized) {
+    return (_decodeReply(reply) as Map?)?['text'] as String?;
+  }
+  final bytes = reply.buffer.asUint8List(
+    reply.offsetInBytes,
+    reply.lengthInBytes,
+  );
+  final result = clipboardDecodeTextReplySync(bytes: bytes);
+  final kind = result.errorKind;
+  if (kind == null) {
+    return result.text;
+  }
+  final payload = result.errorPayload ?? 'Invalid envelope';
+  if (kind == 'platform') {
+    final raw = json.decode(payload) as Map;
+    throw PlatformException(
+      code: raw['code']?.toString() ?? '',
+      message: raw['message']?.toString(),
+      details: raw['details'],
+    );
+  }
+  throw FormatException('Invalid envelope: $payload');
+}
 
 Object? _decodeReply(ByteData? reply) {
   if (reply == null) {

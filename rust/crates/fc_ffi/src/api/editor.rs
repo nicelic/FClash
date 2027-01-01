@@ -101,3 +101,60 @@ pub fn guides_compute_viewport(
 pub fn words_extract(rope: &RopeBridge) -> Vec<String> {
     editor::extract_words(&rope.buffer.snapshot())
 }
+
+#[frb(sync)]
+pub fn clipboard_encode_set_data_sync(text: String) -> Result<Vec<u8>, String> {
+    let payload = serde_json::json!({
+        "method": "Clipboard.setData",
+        "args": { "text": text },
+    });
+    serde_json::to_vec(&payload).map_err(|e| e.to_string())
+}
+
+#[derive(Clone, Debug)]
+pub struct ClipboardDecodeResult {
+    pub text: Option<String>,
+    pub error_kind: Option<String>,
+    pub error_payload: Option<String>,
+}
+
+#[frb(sync)]
+pub fn clipboard_decode_text_reply_sync(bytes: Vec<u8>) -> ClipboardDecodeResult {
+    let format_err = |msg: String| ClipboardDecodeResult {
+        text: None,
+        error_kind: Some("format".to_string()),
+        error_payload: Some(msg),
+    };
+    let value: serde_json::Value = match serde_json::from_slice(&bytes) {
+        Ok(value) => value,
+        Err(err) => return format_err(err.to_string()),
+    };
+    let Some(arr) = value.as_array() else {
+        return format_err("Invalid envelope".to_string());
+    };
+    if arr.len() == 1 {
+        let text = arr[0]
+            .as_object()
+            .and_then(|m| m.get("text"))
+            .and_then(|v| v.as_str())
+            .map(ToString::to_string);
+        return ClipboardDecodeResult {
+            text,
+            error_kind: None,
+            error_payload: None,
+        };
+    }
+    if arr.len() == 3 && arr[0].is_string() && (arr[1].is_null() || arr[1].is_string()) {
+        let err_json = serde_json::json!({
+            "code": arr[0],
+            "message": arr[1],
+            "details": arr[2],
+        });
+        return ClipboardDecodeResult {
+            text: None,
+            error_kind: Some("platform".to_string()),
+            error_payload: Some(err_json.to_string()),
+        };
+    }
+    format_err("Invalid envelope".to_string())
+}

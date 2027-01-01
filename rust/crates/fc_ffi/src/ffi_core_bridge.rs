@@ -35,11 +35,8 @@ struct StatsDeltaPayload {
     endpoints: Vec<endpoints::EndpointDelta>,
 }
 
-fn ingest_stats_frame(frame: &[u8]) {
-    if frame.len() <= 8 {
-        return;
-    }
-    let Ok(payload) = serde_json::from_slice::<StatsDeltaPayload>(&frame[8..]) else {
+pub fn ingest_stats_payload_json(bytes: &[u8]) {
+    let Ok(payload) = serde_json::from_slice::<StatsDeltaPayload>(bytes) else {
         return;
     };
     if payload.traffic.is_empty() && payload.endpoints.is_empty() {
@@ -61,6 +58,13 @@ fn ingest_stats_frame(frame: &[u8]) {
             let _ = endpoints::ingest(&db, &payload.endpoints, payload.windows_ci);
         }
     });
+}
+
+fn ingest_stats_frame(frame: &[u8]) {
+    if frame.len() <= 8 {
+        return;
+    }
+    ingest_stats_payload_json(&frame[8..]);
 }
 
 /// Called synchronously by Go's Android stats hook; borrows `ptr` only for this call.

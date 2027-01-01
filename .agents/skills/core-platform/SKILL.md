@@ -7,7 +7,7 @@ description: Use when changing FlClash Core integration, lifecycle/process owner
 
 ## When To Use
 
-Use this for changes touching `lib/core/`, `lib/manager/`, `core/`, `services/helper/`, Android app/service modules,
+Use this for changes touching `lib/core/`, `lib/manager/`, `core/`, `rust/crates/helper/`, Android app/service modules,
 build hooks, system proxy, tray, VPN, TUN, or platform-specific desktop/mobile behavior.
 
 ## Read First
@@ -32,7 +32,7 @@ Every behavior here has one authoritative owner, and a change lands there:
 - Desktop composition: `lib/core/service.dart`; lifecycle/process ownership: `lib/core/desktop/lifecycle.dart`.
 - Desktop IPC/RPC: `lib/core/desktop/transport.dart` and `lib/core/desktop/rpc_client.dart`.
 - Desktop launch ownership: `lib/core/desktop/launcher.dart`; Windows and Linux Helper HTTP contract:
-  `lib/core/desktop/helper_client.dart` and `services/helper/`.
+  `lib/core/desktop/helper_client.dart` and `rust/crates/helper/`.
 - Flutter orchestration: `lib/providers/actions/core.dart` and `system.dart`; application exit:
   `SystemExitCoordinator`; UI/event observation: `lib/manager/`.
 

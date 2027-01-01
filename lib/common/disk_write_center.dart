@@ -66,6 +66,16 @@ class SerialQueue {
     _jobs.removeFirst()();
   }
 
+  bool get isInside {
+    if (!reentrant) {
+      return false;
+    }
+    final token = Zone.current[_zoneKey];
+    return token is _SerialToken &&
+        identical(token.queue, this) &&
+        token.active;
+  }
+
   Future<void> waitForIdle() {
     if (!_running) {
       return Future.value();
