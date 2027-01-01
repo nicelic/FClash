@@ -173,7 +173,10 @@ mod tests {
     fn closed_terminal_rejects_new_intents() {
         let mut arb = LifecycleArbitrator::new();
         let d1 = arb.submit(LifecycleTarget::Closed);
-        assert_eq!(arb.complete(d1.revision, true), LifecycleDisposition::Applied);
+        assert_eq!(
+            arb.complete(d1.revision, true),
+            LifecycleDisposition::Applied
+        );
         let d2 = arb.submit(LifecycleTarget::Running);
         assert_eq!(d2.disposition, LifecycleDisposition::Closed);
         assert_eq!(arb.snapshot().phase, DesktopCorePhase::Closed);

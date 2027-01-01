@@ -27,6 +27,7 @@
 
 // Section: imports
 
+use crate::api::core_control::*;
 use crate::api::db::*;
 use crate::api::editor::*;
 use crate::api::net::*;
@@ -43,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -344118020;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 1582222426;
 
 // Section: executor
 
@@ -3037,6 +3038,61 @@ fn wire__crate__api__db__AppDbBridge_seen_processes_list_all_json_impl(
         },
     )
 }
+fn wire__crate__api__db__AppDbBridge_seen_processes_replace_all_json_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "AppDbBridge_seen_processes_replace_all_json",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AppDbBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_items_json = <String>::sse_decode(&mut deserializer);
+            let api_max_entries = <i64>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let mut api_that_guard = None;
+                    let decode_indices_ =
+                        flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                            flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                                &api_that, 0, false,
+                            ),
+                        ]);
+                    for i in decode_indices_ {
+                        match i {
+                            0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                            _ => unreachable!(),
+                        }
+                    }
+                    let api_that_guard = api_that_guard.unwrap();
+                    let output_ok = crate::api::db::AppDbBridge::seen_processes_replace_all_json(
+                        &*api_that_guard,
+                        api_items_json,
+                        api_max_entries,
+                    )?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__db__AppDbBridge_seen_processes_upsert_batch_json_impl(
     port_: flutter_rust_bridge::for_generated::MessagePort,
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
@@ -4414,6 +4470,288 @@ fn wire__crate__api__security__ConcordResponderBridge_is_complete_impl(
         },
     )
 }
+fn wire__crate__api__core_control__ConcordStreamBridge_apply_connection_batch_json_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_apply_connection_batch_json",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_items_json = <String>::sse_decode(&mut deserializer);
+            let api_resync = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    crate::api::core_control::ConcordStreamBridge::apply_connection_batch_json(
+                        &*api_that_guard,
+                        api_items_json,
+                        api_resync,
+                    )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__ConcordStreamBridge_apply_traffic_batch_json_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_apply_traffic_batch_json",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_items_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    crate::api::core_control::ConcordStreamBridge::apply_traffic_batch_json(
+                        &*api_that_guard,
+                        api_items_json,
+                    )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__ConcordStreamBridge_build_delta_json_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_build_delta_json",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_request_epoch = <u64>::sse_decode(&mut deserializer);
+            let api_full = <bool>::sse_decode(&mut deserializer);
+            let api_release = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = crate::api::core_control::ConcordStreamBridge::build_delta_json(
+                    &*api_that_guard,
+                    api_request_epoch,
+                    api_full,
+                    api_release,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__ConcordStreamBridge_create_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_create",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::core_control::ConcordStreamBridge::create())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__ConcordStreamBridge_reset_all_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_reset_all",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    crate::api::core_control::ConcordStreamBridge::reset_all(&*api_that_guard)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__ConcordStreamBridge_reset_traffic_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "ConcordStreamBridge_reset_traffic",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok =
+                    crate::api::core_control::ConcordStreamBridge::reset_traffic(&*api_that_guard)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__net__HttpHubBridge_create_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -4833,6 +5171,186 @@ fn wire__crate__api__net__HttpHubBridge_webdav_request_bytes_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__core_control__LifecycleArbitratorBridge_complete_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LifecycleArbitratorBridge_complete",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_revision = <u64>::sse_decode(&mut deserializer);
+            let api_succeeded = <bool>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = crate::api::core_control::LifecycleArbitratorBridge::complete(
+                    &*api_that_guard,
+                    api_revision,
+                    api_succeeded,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__LifecycleArbitratorBridge_create_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LifecycleArbitratorBridge_create",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::core_control::LifecycleArbitratorBridge::create())?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__LifecycleArbitratorBridge_snapshot_json_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LifecycleArbitratorBridge_snapshot_json",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+            >>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = crate::api::core_control::LifecycleArbitratorBridge::snapshot_json(
+                    &*api_that_guard,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__LifecycleArbitratorBridge_submit_json_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "LifecycleArbitratorBridge_submit_json",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_that = <RustOpaqueMoi<
+                flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+            >>::sse_decode(&mut deserializer);
+            let api_target = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let mut api_that_guard = None;
+                let decode_indices_ =
+                    flutter_rust_bridge::for_generated::lockable_compute_decode_order(vec![
+                        flutter_rust_bridge::for_generated::LockableOrderInfo::new(
+                            &api_that, 0, false,
+                        ),
+                    ]);
+                for i in decode_indices_ {
+                    match i {
+                        0 => api_that_guard = Some(api_that.lockable_decode_sync_ref()),
+                        _ => unreachable!(),
+                    }
+                }
+                let api_that_guard = api_that_guard.unwrap();
+                let output_ok = crate::api::core_control::LifecycleArbitratorBridge::submit_json(
+                    &*api_that_guard,
+                    api_target,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -5793,6 +6311,75 @@ fn wire__crate__api__config__build_app_access_rules_json_impl(
         },
     )
 }
+fn wire__crate__api__core_control__build_helper_start_payload_json_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "build_helper_start_payload_json_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_address = <String>::sse_decode(&mut deserializer);
+            let api_session_id = <String>::sse_decode(&mut deserializer);
+            let api_kernel = <String>::sse_decode(&mut deserializer);
+            let api_token = <Option<String>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::core_control::build_helper_start_payload_json_sync(
+                    api_address,
+                    api_session_id,
+                    api_kernel,
+                    api_token,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__build_helper_stop_payload_json_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "build_helper_stop_payload_json_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_session_id = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok =
+                    crate::api::core_control::build_helper_stop_payload_json_sync(api_session_id)?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__config__can_set_chain_hop_counts_sync_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -6317,6 +6904,38 @@ fn wire__crate__api__script__evaluate_script_impl(
         },
     )
 }
+fn wire__crate__api__core_control__extract_os_error_from_message_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "extract_os_error_from_message_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_message = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::core_control::extract_os_error_from_message_sync(api_message),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__config__extract_process_basename_sync_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -6760,6 +7379,77 @@ fn wire__crate__api__net__is_lan_interface_sync_impl(
         },
     )
 }
+fn wire__crate__api__core_control__is_policy_blocked_launch_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "is_policy_blocked_launch_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_helper_code = <Option<String>>::sse_decode(&mut deserializer);
+            let api_message = <String>::sse_decode(&mut deserializer);
+            let api_details_os_error = <Option<i32>>::sse_decode(&mut deserializer);
+            let api_process_exit_code = <Option<i32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::core_control::is_policy_blocked_launch_sync(
+                        api_helper_code,
+                        api_message,
+                        api_details_os_error,
+                        api_process_exit_code,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__is_pre_spawn_helper_error_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "is_pre_spawn_helper_error_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_code = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok = Ok::<_, ()>(
+                    crate::api::core_control::is_pre_spawn_helper_error_sync(api_code),
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__config__is_private_direct_rule_sync_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -7007,6 +7697,37 @@ fn wire__crate__api__security__is_valid_concord_token_sync_impl(
             transform_result_sse::<_, ()>((move || {
                 let output_ok =
                     Ok::<_, ()>(crate::api::security::is_valid_concord_token_sync(api_token))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__is_valid_hex_128_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "is_valid_hex_128_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_value = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::core_control::is_valid_hex_128_sync(api_value))?;
                 std::result::Result::Ok(output_ok)
             })())
         },
@@ -7934,6 +8655,45 @@ fn wire__crate__api__net__record_auto_update_success_json_impl(
         },
     )
 }
+fn wire__crate__api__core_control__resolve_launch_os_error_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "resolve_launch_os_error_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_helper_code = <Option<String>>::sse_decode(&mut deserializer);
+            let api_message = <String>::sse_decode(&mut deserializer);
+            let api_details_os_error = <Option<i32>>::sse_decode(&mut deserializer);
+            let api_process_exit_code = <Option<i32>>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, ()>((move || {
+                let output_ok =
+                    Ok::<_, ()>(crate::api::core_control::resolve_launch_os_error_sync(
+                        api_helper_code,
+                        api_message,
+                        api_details_os_error,
+                        api_process_exit_code,
+                    ))?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
 fn wire__crate__api__config__select_matching_connection_ids_json_sync_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -8031,6 +8791,74 @@ fn wire__crate__api__db__shake_orphan_files_json_impl(
                     std::result::Result::Ok(output_ok)
                 })())
             }
+        },
+    )
+}
+fn wire__crate__api__core_control__validate_helper_start_response_json_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_helper_start_response_json_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_expected_session_id = <String>::sse_decode(&mut deserializer);
+            let api_body_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::core_control::validate_helper_start_response_json_sync(
+                    api_expected_session_id,
+                    api_body_json,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
+        },
+    )
+}
+fn wire__crate__api__core_control__validate_helper_stop_response_json_sync_impl(
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) -> flutter_rust_bridge::for_generated::WireSyncRust2DartSse {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_sync::<flutter_rust_bridge::for_generated::SseCodec, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "validate_helper_stop_response_json_sync",
+            port: None,
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Sync,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_expected_session_id = <String>::sse_decode(&mut deserializer);
+            let api_body_json = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            transform_result_sse::<_, String>((move || {
+                let output_ok = crate::api::core_control::validate_helper_stop_response_json_sync(
+                    api_expected_session_id,
+                    api_body_json,
+                )?;
+                std::result::Result::Ok(output_ok)
+            })())
         },
     )
 }
@@ -8232,7 +9060,13 @@ flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordResponderBridge>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>
+);
+flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
+    flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>
 );
 flutter_rust_bridge::frb_generated_moi_arc_impl_value!(
     flutter_rust_bridge::for_generated::RustAutoOpaqueInner<RopeBridge>
@@ -8271,11 +9105,31 @@ impl SseDecode for ConcordResponderBridge {
     }
 }
 
+impl SseDecode for ConcordStreamBridge {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
 impl SseDecode for HttpHubBridge {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
         let mut inner = <RustOpaqueMoi<
             flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>,
+        >>::sse_decode(deserializer);
+        return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
+    }
+}
+
+impl SseDecode for LifecycleArbitratorBridge {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
         >>::sse_decode(deserializer);
         return flutter_rust_bridge::for_generated::rust_auto_opaque_decode_owned(inner);
     }
@@ -8324,7 +9178,29 @@ impl SseDecode
 }
 
 impl SseDecode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
+        let mut inner = <usize>::sse_decode(deserializer);
+        return decode_rust_opaque_moi(inner);
+    }
+}
+
+impl SseDecode
+    for RustOpaqueMoi<
+        flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+    >
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_decode(deserializer: &mut flutter_rust_bridge::for_generated::SseDeserializer) -> Self {
@@ -8937,217 +9813,223 @@ fn pde_ffi_dispatcher_primary_impl(
             rust_vec_len,
             data_len,
         ),
-        60 => wire__crate__api__db__AppDbBridge_seen_processes_upsert_batch_json_impl(
+        60 => wire__crate__api__db__AppDbBridge_seen_processes_replace_all_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        61 => wire__crate__api__db__AppDbBridge_set_all_custom_proxies_json_impl(
+        61 => wire__crate__api__db__AppDbBridge_seen_processes_upsert_batch_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        62 => wire__crate__api__db__AppDbBridge_set_proxy_chains_for_profile_json_impl(
+        62 => wire__crate__api__db__AppDbBridge_set_all_custom_proxies_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        63 => wire__crate__api__db__AppDbBridge_set_proxy_dialer_impl(
+        63 => wire__crate__api__db__AppDbBridge_set_proxy_chains_for_profile_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        64 => wire__crate__api__db__AppDbBridge_set_proxy_dialers_for_profile_json_impl(
+        64 => wire__crate__api__db__AppDbBridge_set_proxy_dialer_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        65 => wire__crate__api__db__AppDbBridge_set_proxy_groups_for_profile_json_impl(
+        65 => wire__crate__api__db__AppDbBridge_set_proxy_dialers_for_profile_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        66 => wire__crate__api__db__AppDbBridge_set_rule_disabled_impl(
+        66 => wire__crate__api__db__AppDbBridge_set_proxy_groups_for_profile_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        67 => wire__crate__api__db__AppDbBridge_set_rules_for_profile_json_impl(
+        67 => wire__crate__api__db__AppDbBridge_set_rule_disabled_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        68 => wire__crate__api__db__AppDbBridge_update_custom_proxy_orders_json_impl(
+        68 => wire__crate__api__db__AppDbBridge_set_rules_for_profile_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        69 => wire__crate__api__db__AppDbBridge_update_proxy_group_orders_json_impl(
+        69 => wire__crate__api__db__AppDbBridge_update_custom_proxy_orders_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        70 => wire__crate__api__db__AppDbBridge_update_rule_orders_json_impl(
+        70 => wire__crate__api__db__AppDbBridge_update_proxy_group_orders_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        71 => wire__crate__api__db__AppDbBridge_upsert_clash_provider_json_impl(
+        71 => wire__crate__api__db__AppDbBridge_update_rule_orders_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        72 => wire__crate__api__db__AppDbBridge_upsert_custom_proxies_batch_json_impl(
+        72 => wire__crate__api__db__AppDbBridge_upsert_clash_provider_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        73 => wire__crate__api__db__AppDbBridge_upsert_custom_proxy_json_impl(
+        73 => wire__crate__api__db__AppDbBridge_upsert_custom_proxies_batch_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        74 => wire__crate__api__db__AppDbBridge_upsert_icon_set_json_impl(
+        74 => wire__crate__api__db__AppDbBridge_upsert_custom_proxy_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        75 => wire__crate__api__db__AppDbBridge_upsert_profile_json_impl(
+        75 => wire__crate__api__db__AppDbBridge_upsert_icon_set_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        76 => wire__crate__api__db__AppDbBridge_upsert_protocol_param_override_json_impl(
+        76 => wire__crate__api__db__AppDbBridge_upsert_profile_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        77 => wire__crate__api__db__AppDbBridge_upsert_proxy_chain_json_impl(
+        77 => wire__crate__api__db__AppDbBridge_upsert_protocol_param_override_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        78 => wire__crate__api__db__AppDbBridge_upsert_proxy_group_json_impl(
+        78 => wire__crate__api__db__AppDbBridge_upsert_proxy_chain_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        79 => wire__crate__api__db__AppDbBridge_upsert_rule_json_impl(
+        79 => wire__crate__api__db__AppDbBridge_upsert_proxy_group_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        80 => wire__crate__api__db__AppDbBridge_upsert_rules_batch_json_impl(
+        80 => wire__crate__api__db__AppDbBridge_upsert_rule_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        81 => wire__crate__api__db__AppDbBridge_upsert_script_json_impl(
+        81 => wire__crate__api__db__AppDbBridge_upsert_rules_batch_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        82 => wire__crate__api__db__AppDbBridge_write_backup_zip_file_impl(
+        82 => wire__crate__api__db__AppDbBridge_upsert_script_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        87 => wire__crate__api__net__HttpHubBridge_download_bytes_impl(
+        83 => wire__crate__api__db__AppDbBridge_write_backup_zip_file_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        88 => wire__crate__api__net__HttpHubBridge_fetch_latest_github_release_json_impl(
+        94 => wire__crate__api__net__HttpHubBridge_download_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        89 => wire__crate__api__net__HttpHubBridge_lookup_ip_quality_json_impl(
+        95 => wire__crate__api__net__HttpHubBridge_fetch_latest_github_release_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        90 => wire__crate__api__net__HttpHubBridge_request_json_impl(
+        96 => wire__crate__api__net__HttpHubBridge_lookup_ip_quality_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        93 => wire__crate__api__net__HttpHubBridge_webdav_request_bytes_impl(
+        97 => wire__crate__api__net__HttpHubBridge_request_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        111 => wire__crate__api__config__apply_node_overrides_json_impl(
+        100 => wire__crate__api__net__HttpHubBridge_webdav_request_bytes_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        112 => wire__crate__api__config__apply_proxy_chains_json_impl(
+        122 => wire__crate__api__config__apply_node_overrides_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        114 => wire__crate__api__config__build_app_access_rules_json_impl(
+        123 => wire__crate__api__config__apply_proxy_chains_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        130 => wire__crate__api__script__evaluate_script_impl(port, ptr, rust_vec_len, data_len),
-        134 => wire__crate__api__editor__folds_compute_all_impl(port, ptr, rust_vec_len, data_len),
-        139 => wire__crate__api__hotkey__hot_key_events_impl(port, ptr, rust_vec_len, data_len),
-        140 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
-        154 => {
+        125 => wire__crate__api__config__build_app_access_rules_json_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        143 => wire__crate__api__script__evaluate_script_impl(port, ptr, rust_vec_len, data_len),
+        148 => wire__crate__api__editor__folds_compute_all_impl(port, ptr, rust_vec_len, data_len),
+        153 => wire__crate__api__hotkey__hot_key_events_impl(port, ptr, rust_vec_len, data_len),
+        154 => wire__crate__api__init__init_app_impl(port, ptr, rust_vec_len, data_len),
+        171 => {
             wire__crate__api__config__make_real_profile_json_impl(port, ptr, rust_vec_len, data_len)
         }
-        173 => wire__crate__api__db__read_backup_zip_json_impl(port, ptr, rust_vec_len, data_len),
-        174 => wire__crate__api__config__read_custom_profile_import_json_impl(
+        190 => wire__crate__api__db__read_backup_zip_json_impl(port, ptr, rust_vec_len, data_len),
+        191 => wire__crate__api__config__read_custom_profile_import_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        176 => wire__crate__api__config__reconcile_proxy_chains_json_impl(
+        193 => wire__crate__api__config__reconcile_proxy_chains_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        180 => wire__crate__api__hotkey__set_hot_keys_impl(port, ptr, rust_vec_len, data_len),
-        181 => {
+        198 => wire__crate__api__hotkey__set_hot_keys_impl(port, ptr, rust_vec_len, data_len),
+        199 => {
             wire__crate__api__db__shake_orphan_files_json_impl(port, ptr, rust_vec_len, data_len)
         }
-        184 => wire__crate__api__editor__words_extract_impl(port, ptr, rust_vec_len, data_len),
+        204 => wire__crate__api__editor__words_extract_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -9184,267 +10066,360 @@ fn pde_ffi_dispatcher_sync_impl(
         44 => wire__crate__api__db__AppDbBridge_open_impl(ptr, rust_vec_len, data_len),
         45 => wire__crate__api__db__AppDbBridge_open_in_memory_impl(ptr, rust_vec_len, data_len),
         58 => wire__crate__api__db__AppDbBridge_schema_version_impl(ptr, rust_vec_len, data_len),
-        83 => wire__crate__api__security__ConcordResponderBridge_create_impl(
+        84 => wire__crate__api__security__ConcordResponderBridge_create_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        84 => wire__crate__api__security__ConcordResponderBridge_handle_frame_impl(
+        85 => wire__crate__api__security__ConcordResponderBridge_handle_frame_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        85 => wire__crate__api__security__ConcordResponderBridge_is_complete_impl(
+        86 => wire__crate__api__security__ConcordResponderBridge_is_complete_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        86 => wire__crate__api__net__HttpHubBridge_create_impl(ptr, rust_vec_len, data_len),
-        91 => wire__crate__api__net__HttpHubBridge_set_user_agent_impl(ptr, rust_vec_len, data_len),
-        92 => {
+        87 => wire__crate__api__core_control__ConcordStreamBridge_apply_connection_batch_json_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        88 => wire__crate__api__core_control__ConcordStreamBridge_apply_traffic_batch_json_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        89 => wire__crate__api__core_control__ConcordStreamBridge_build_delta_json_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        90 => wire__crate__api__core_control__ConcordStreamBridge_create_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        91 => wire__crate__api__core_control__ConcordStreamBridge_reset_all_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        92 => wire__crate__api__core_control__ConcordStreamBridge_reset_traffic_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        93 => wire__crate__api__net__HttpHubBridge_create_impl(ptr, rust_vec_len, data_len),
+        98 => wire__crate__api__net__HttpHubBridge_set_user_agent_impl(ptr, rust_vec_len, data_len),
+        99 => {
             wire__crate__api__net__HttpHubBridge_update_proxy_json_impl(ptr, rust_vec_len, data_len)
         }
-        94 => wire__crate__api__editor__RopeBridge_cached_lines_range_impl(
+        101 => wire__crate__api__core_control__LifecycleArbitratorBridge_complete_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        95 => wire__crate__api__editor__RopeBridge_char_to_line_impl(ptr, rust_vec_len, data_len),
-        96 => wire__crate__api__editor__RopeBridge_create_impl(ptr, rust_vec_len, data_len),
-        97 => wire__crate__api__editor__RopeBridge_get_text_impl(ptr, rust_vec_len, data_len),
-        98 => wire__crate__api__editor__RopeBridge_insert_impl(ptr, rust_vec_len, data_len),
-        99 => wire__crate__api__editor__RopeBridge_len_chars_impl(ptr, rust_vec_len, data_len),
-        100 => wire__crate__api__editor__RopeBridge_len_lines_impl(ptr, rust_vec_len, data_len),
-        101 => wire__crate__api__editor__RopeBridge_line_impl(ptr, rust_vec_len, data_len),
-        102 => wire__crate__api__editor__RopeBridge_line_to_char_impl(ptr, rust_vec_len, data_len),
-        103 => wire__crate__api__editor__RopeBridge_remove_impl(ptr, rust_vec_len, data_len),
-        104 => wire__crate__api__editor__RopeBridge_slice_impl(ptr, rust_vec_len, data_len),
-        105 => {
+        102 => wire__crate__api__core_control__LifecycleArbitratorBridge_create_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        103 => wire__crate__api__core_control__LifecycleArbitratorBridge_snapshot_json_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        104 => wire__crate__api__core_control__LifecycleArbitratorBridge_submit_json_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        105 => wire__crate__api__editor__RopeBridge_cached_lines_range_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        106 => wire__crate__api__editor__RopeBridge_char_to_line_impl(ptr, rust_vec_len, data_len),
+        107 => wire__crate__api__editor__RopeBridge_create_impl(ptr, rust_vec_len, data_len),
+        108 => wire__crate__api__editor__RopeBridge_get_text_impl(ptr, rust_vec_len, data_len),
+        109 => wire__crate__api__editor__RopeBridge_insert_impl(ptr, rust_vec_len, data_len),
+        110 => wire__crate__api__editor__RopeBridge_len_chars_impl(ptr, rust_vec_len, data_len),
+        111 => wire__crate__api__editor__RopeBridge_len_lines_impl(ptr, rust_vec_len, data_len),
+        112 => wire__crate__api__editor__RopeBridge_line_impl(ptr, rust_vec_len, data_len),
+        113 => wire__crate__api__editor__RopeBridge_line_to_char_impl(ptr, rust_vec_len, data_len),
+        114 => wire__crate__api__editor__RopeBridge_remove_impl(ptr, rust_vec_len, data_len),
+        115 => wire__crate__api__editor__RopeBridge_slice_impl(ptr, rust_vec_len, data_len),
+        116 => {
             wire__crate__api__security__SealedIpBridge_ip_digest_impl(ptr, rust_vec_len, data_len)
         }
-        106 => {
+        117 => {
             wire__crate__api__security__SealedIpBridge_open_json_impl(ptr, rust_vec_len, data_len)
         }
-        107 => {
+        118 => {
             wire__crate__api__security__SealedIpBridge_same_ip_as_impl(ptr, rust_vec_len, data_len)
         }
-        108 => wire__crate__api__security__SealedIpBridge_same_snapshot_impl(
+        119 => wire__crate__api__security__SealedIpBridge_same_snapshot_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        109 => {
+        120 => {
             wire__crate__api__security__SealedIpBridge_seal_json_impl(ptr, rust_vec_len, data_len)
         }
-        110 => wire__crate__api__config__apply_direct_ip_version_json_sync_impl(
+        121 => wire__crate__api__config__apply_direct_ip_version_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        113 => wire__crate__api__config__build_all_node_override_exprs_json_sync_impl(
+        124 => wire__crate__api__config__build_all_node_override_exprs_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        115 => wire__crate__api__config__can_set_chain_hop_counts_sync_impl(
+        126 => wire__crate__api__core_control__build_helper_start_payload_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        116 => {
+        127 => wire__crate__api__core_control__build_helper_stop_payload_json_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        128 => wire__crate__api__config__can_set_chain_hop_counts_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        129 => {
             wire__crate__api__net__clamp_auto_update_wakeup_secs_impl(ptr, rust_vec_len, data_len)
         }
-        117 => wire__crate__api__net__classify_ip_sync_impl(ptr, rust_vec_len, data_len),
-        118 => wire__crate__api__net__compute_auto_update_retry_backoff_secs_impl(
+        130 => wire__crate__api__net__classify_ip_sync_impl(ptr, rust_vec_len, data_len),
+        131 => wire__crate__api__net__compute_auto_update_retry_backoff_secs_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        119 => {
+        132 => {
             wire__crate__api__security__compute_concord_proof_sync_impl(ptr, rust_vec_len, data_len)
         }
-        120 => wire__crate__api__net__compute_next_auto_update_delay_secs_impl(
+        133 => wire__crate__api__net__compute_next_auto_update_delay_secs_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        121 => {
+        134 => {
             wire__crate__api__security__constant_time_equals_sync_impl(ptr, rust_vec_len, data_len)
         }
-        122 => wire__crate__api__config__count_outbound_override_targets_json_sync_impl(
+        135 => wire__crate__api__config__count_outbound_override_targets_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        123 => wire__crate__api__config__count_proxies_by_protocol_json_sync_impl(
+        136 => wire__crate__api__config__count_proxies_by_protocol_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        124 => wire__crate__api__db__db_schema_version_sync_impl(ptr, rust_vec_len, data_len),
-        125 => wire__crate__api__core_proto__decode_binary_traffic_pair_json_sync_impl(
+        137 => wire__crate__api__db__db_schema_version_sync_impl(ptr, rust_vec_len, data_len),
+        138 => wire__crate__api__core_proto__decode_binary_traffic_pair_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        126 => wire__crate__api__net__download_target_json_sync_impl(ptr, rust_vec_len, data_len),
-        127 => wire__crate__api__core_proto__encode_binary_control_frame_sync_impl(
+        139 => wire__crate__api__net__download_target_json_sync_impl(ptr, rust_vec_len, data_len),
+        140 => wire__crate__api__core_proto__encode_binary_control_frame_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        128 => {
+        141 => {
             wire__crate__api__config__escape_regex_pattern_sync_impl(ptr, rust_vec_len, data_len)
         }
-        129 => wire__crate__api__config__estimate_chain_derived_count_sync_impl(
+        142 => wire__crate__api__config__estimate_chain_derived_count_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        131 => wire__crate__api__config__extract_process_basename_sync_impl(
+        144 => wire__crate__api__core_control__extract_os_error_from_message_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        132 => wire__crate__api__config__find_proxy_chain_conflicts_json_sync_impl(
+        145 => wire__crate__api__config__extract_process_basename_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        133 => wire__crate__api__config__fnv1a_hex_sync_impl(ptr, rust_vec_len, data_len),
-        135 => {
+        146 => wire__crate__api__config__find_proxy_chain_conflicts_json_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        147 => wire__crate__api__config__fnv1a_hex_sync_impl(ptr, rust_vec_len, data_len),
+        149 => {
             wire__crate__api__editor__folds_find_matching_bracket_impl(ptr, rust_vec_len, data_len)
         }
-        136 => wire__crate__api__config__format_chain_display_name_sync_impl(
+        150 => wire__crate__api__config__format_chain_display_name_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        137 => wire__crate__api__security__generate_concord_token_sync_impl(
+        151 => wire__crate__api__security__generate_concord_token_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        138 => wire__crate__api__editor__guides_compute_viewport_impl(ptr, rust_vec_len, data_len),
-        141 => wire__crate__api__security__ip_digest_of_sync_impl(ptr, rust_vec_len, data_len),
-        142 => wire__crate__api__net__is_lan_interface_sync_impl(ptr, rust_vec_len, data_len),
-        143 => {
+        152 => wire__crate__api__editor__guides_compute_viewport_impl(ptr, rust_vec_len, data_len),
+        155 => wire__crate__api__security__ip_digest_of_sync_impl(ptr, rust_vec_len, data_len),
+        156 => wire__crate__api__net__is_lan_interface_sync_impl(ptr, rust_vec_len, data_len),
+        157 => wire__crate__api__core_control__is_policy_blocked_launch_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        158 => wire__crate__api__core_control__is_pre_spawn_helper_error_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        159 => {
             wire__crate__api__config__is_private_direct_rule_sync_impl(ptr, rust_vec_len, data_len)
         }
-        144 => {
+        160 => {
             wire__crate__api__net__is_private_or_reserved_ip_sync_impl(ptr, rust_vec_len, data_len)
         }
-        145 => wire__crate__api__config__is_reserved_or_derived_chain_name_sync_impl(
+        161 => wire__crate__api__config__is_reserved_or_derived_chain_name_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        146 => wire__crate__api__net__is_self_tun_interface_sync_impl(ptr, rust_vec_len, data_len),
-        147 => wire__crate__api__net__is_tun_ip_sync_impl(ptr, rust_vec_len, data_len),
-        148 => wire__crate__api__config__is_valid_chain_expected_status_sync_impl(
+        162 => wire__crate__api__net__is_self_tun_interface_sync_impl(ptr, rust_vec_len, data_len),
+        163 => wire__crate__api__net__is_tun_ip_sync_impl(ptr, rust_vec_len, data_len),
+        164 => wire__crate__api__config__is_valid_chain_expected_status_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        149 => {
+        165 => {
             wire__crate__api__config__is_valid_chain_test_url_sync_impl(ptr, rust_vec_len, data_len)
         }
-        150 => wire__crate__api__security__is_valid_concord_token_sync_impl(
+        166 => wire__crate__api__security__is_valid_concord_token_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        151 => wire__crate__api__net__is_virtual_interface_sync_impl(ptr, rust_vec_len, data_len),
-        152 => wire__crate__api__net__is_wifi_interface_name_sync_impl(ptr, rust_vec_len, data_len),
-        153 => wire__crate__api__core_proto__looks_like_rpc_response_sync_impl(
+        167 => {
+            wire__crate__api__core_control__is_valid_hex_128_sync_impl(ptr, rust_vec_len, data_len)
+        }
+        168 => wire__crate__api__net__is_virtual_interface_sync_impl(ptr, rust_vec_len, data_len),
+        169 => wire__crate__api__net__is_wifi_interface_name_sync_impl(ptr, rust_vec_len, data_len),
+        170 => wire__crate__api__core_proto__looks_like_rpc_response_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        155 => wire__crate__api__config__md5_hex_sync_impl(ptr, rust_vec_len, data_len),
-        156 => {
+        172 => wire__crate__api__config__md5_hex_sync_impl(ptr, rust_vec_len, data_len),
+        173 => {
             wire__crate__api__config__merge_exclude_filter_sync_impl(ptr, rust_vec_len, data_len)
         }
-        157 => wire__crate__api__net__merge_node_ips_sync_impl(ptr, rust_vec_len, data_len),
-        158 => wire__crate__api__config__normalize_config_names_json_sync_impl(
+        174 => wire__crate__api__net__merge_node_ips_sync_impl(ptr, rust_vec_len, data_len),
+        175 => wire__crate__api__config__normalize_config_names_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        159 => wire__crate__api__net__normalize_country_code_sync_impl(ptr, rust_vec_len, data_len),
-        160 => wire__crate__api__net__normalize_ip_input_sync_impl(ptr, rust_vec_len, data_len),
-        161 => {
+        176 => wire__crate__api__net__normalize_country_code_sync_impl(ptr, rust_vec_len, data_len),
+        177 => wire__crate__api__net__normalize_ip_input_sync_impl(ptr, rust_vec_len, data_len),
+        178 => {
             wire__crate__api__config__normalize_process_key_sync_impl(ptr, rust_vec_len, data_len)
         }
-        162 => wire__crate__api__net__normalize_public_ip_sync_impl(ptr, rust_vec_len, data_len),
-        163 => wire__crate__api__net__normalize_region_code_sync_impl(ptr, rust_vec_len, data_len),
-        164 => wire__crate__api__net__parse_content_disposition_filename_sync_impl(
+        179 => wire__crate__api__net__normalize_public_ip_sync_impl(ptr, rust_vec_len, data_len),
+        180 => wire__crate__api__net__normalize_region_code_sync_impl(ptr, rust_vec_len, data_len),
+        181 => wire__crate__api__net__parse_content_disposition_filename_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        165 => wire__crate__api__net__parse_linux_default_routes_json_sync_impl(
+        182 => wire__crate__api__net__parse_linux_default_routes_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        166 => wire__crate__api__net__parse_macos_default_routes_json_sync_impl(
+        183 => wire__crate__api__net__parse_macos_default_routes_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        167 => wire__crate__api__config__parse_protocol_param_field_json_sync_impl(
+        184 => wire__crate__api__config__parse_protocol_param_field_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        168 => wire__crate__api__config__parse_raw_rule_fields_json_sync_impl(
+        185 => wire__crate__api__config__parse_raw_rule_fields_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        169 => {
+        186 => {
             wire__crate__api__yaml__parse_yaml_scalar_json_sync_impl(ptr, rust_vec_len, data_len)
         }
-        170 => wire__crate__api__yaml__parse_yaml_to_json_sync_impl(ptr, rust_vec_len, data_len),
-        171 => wire__crate__api__core_proto__peek_rpc_response_id_sync_impl(
+        187 => wire__crate__api__yaml__parse_yaml_to_json_sync_impl(ptr, rust_vec_len, data_len),
+        188 => wire__crate__api__core_proto__peek_rpc_response_id_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        172 => wire__crate__api__config__process_key_for_rule_matching_sync_impl(
+        189 => wire__crate__api__config__process_key_for_rule_matching_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        175 => wire__crate__api__db__read_sqlite_user_version_bytes_sync_impl(
+        192 => wire__crate__api__db__read_sqlite_user_version_bytes_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        177 => {
+        194 => {
             wire__crate__api__net__record_auto_update_failure_json_impl(ptr, rust_vec_len, data_len)
         }
-        178 => {
+        195 => {
             wire__crate__api__net__record_auto_update_success_json_impl(ptr, rust_vec_len, data_len)
         }
-        179 => wire__crate__api__config__select_matching_connection_ids_json_sync_impl(
+        196 => wire__crate__api__core_control__resolve_launch_os_error_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        182 => wire__crate__api__config__validate_protocol_param_inputs_json_sync_impl(
+        197 => wire__crate__api__config__select_matching_connection_ids_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        183 => wire__crate__api__config__validate_proxy_chain_json_sync_impl(
+        200 => wire__crate__api__core_control__validate_helper_start_response_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        185 => wire__crate__api__yaml__write_yaml_from_json_sync_impl(ptr, rust_vec_len, data_len),
-        186 => {
+        201 => wire__crate__api__core_control__validate_helper_stop_response_json_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        202 => wire__crate__api__config__validate_protocol_param_inputs_json_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        203 => wire__crate__api__config__validate_proxy_chain_json_sync_impl(
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        205 => wire__crate__api__yaml__write_yaml_from_json_sync_impl(ptr, rust_vec_len, data_len),
+        206 => {
             wire__crate__api__yaml__write_yaml_with_md5_json_sync_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),
@@ -9489,6 +10464,24 @@ impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<ConcordResponderBridge>>
 }
 
 // Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<ConcordStreamBridge> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<ConcordStreamBridge>
+{
+}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<ConcordStreamBridge>> for ConcordStreamBridge {
+    fn into_into_dart(self) -> FrbWrapper<ConcordStreamBridge> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
 impl flutter_rust_bridge::IntoDart for FrbWrapper<HttpHubBridge> {
     fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
         flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
@@ -9499,6 +10492,26 @@ impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive for FrbWrapper<
 
 impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<HttpHubBridge>> for HttpHubBridge {
     fn into_into_dart(self) -> FrbWrapper<HttpHubBridge> {
+        self.into()
+    }
+}
+
+// Codec=Dco (DartCObject based), see doc to use other codecs
+impl flutter_rust_bridge::IntoDart for FrbWrapper<LifecycleArbitratorBridge> {
+    fn into_dart(self) -> flutter_rust_bridge::for_generated::DartAbi {
+        flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self.0)
+            .into_dart()
+    }
+}
+impl flutter_rust_bridge::for_generated::IntoDartExceptPrimitive
+    for FrbWrapper<LifecycleArbitratorBridge>
+{
+}
+
+impl flutter_rust_bridge::IntoIntoDart<FrbWrapper<LifecycleArbitratorBridge>>
+    for LifecycleArbitratorBridge
+{
+    fn into_into_dart(self) -> FrbWrapper<LifecycleArbitratorBridge> {
         self.into()
     }
 }
@@ -9672,10 +10685,29 @@ impl SseEncode for ConcordResponderBridge {
     }
 }
 
+impl SseEncode for ConcordStreamBridge {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
 impl SseEncode for HttpHubBridge {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
         <RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>>::sse_encode(flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self), serializer);
+    }
+}
+
+impl SseEncode for LifecycleArbitratorBridge {
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        <RustOpaqueMoi<
+            flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+        >>::sse_encode(
+            flutter_rust_bridge::for_generated::rust_auto_opaque_encode::<_, MoiArc<_>>(self),
+            serializer,
+        );
     }
 }
 
@@ -9718,7 +10750,31 @@ impl SseEncode
 }
 
 impl SseEncode
+    for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
     for RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>
+{
+    // Codec=Sse (Serialization based), see doc to use other codecs
+    fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
+        let (ptr, size) = self.sse_encode_raw();
+        <usize>::sse_encode(ptr, serializer);
+        <i32>::sse_encode(size, serializer);
+    }
+}
+
+impl SseEncode
+    for RustOpaqueMoi<
+        flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>,
+    >
 {
     // Codec=Sse (Serialization based), see doc to use other codecs
     fn sse_encode(self, serializer: &mut flutter_rust_bridge::for_generated::SseSerializer) {
@@ -10034,6 +11090,7 @@ mod io {
     // Section: imports
 
     use super::*;
+    use crate::api::core_control::*;
     use crate::api::db::*;
     use crate::api::editor::*;
     use crate::api::net::*;
@@ -10077,6 +11134,20 @@ mod io {
     }
 
     #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_rust_api_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordStreamBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_rust_api_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordStreamBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
     pub extern "C" fn frbgen_rust_api_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpHubBridge(
         ptr: *const std::ffi::c_void,
     ) {
@@ -10088,6 +11159,20 @@ mod io {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>::decrement_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_rust_api_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLifecycleArbitratorBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>::increment_strong_count(ptr as _);
+    }
+
+    #[unsafe(no_mangle)]
+    pub extern "C" fn frbgen_rust_api_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLifecycleArbitratorBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>::decrement_strong_count(ptr as _);
     }
 
     #[unsafe(no_mangle)]
@@ -10130,6 +11215,7 @@ mod web {
     // Section: imports
 
     use super::*;
+    use crate::api::core_control::*;
     use crate::api::db::*;
     use crate::api::editor::*;
     use crate::api::net::*;
@@ -10175,6 +11261,20 @@ mod web {
     }
 
     #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordStreamBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerConcordStreamBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<ConcordStreamBridge>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
     pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpHubBridge(
         ptr: *const std::ffi::c_void,
     ) {
@@ -10186,6 +11286,20 @@ mod web {
         ptr: *const std::ffi::c_void,
     ) {
         MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<HttpHubBridge>>::decrement_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLifecycleArbitratorBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>::increment_strong_count(ptr as _);
+    }
+
+    #[wasm_bindgen]
+    pub fn rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLifecycleArbitratorBridge(
+        ptr: *const std::ffi::c_void,
+    ) {
+        MoiArc::<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<LifecycleArbitratorBridge>>::decrement_strong_count(ptr as _);
     }
 
     #[wasm_bindgen]

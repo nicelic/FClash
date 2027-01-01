@@ -56,8 +56,12 @@ pub fn validate_start_response(
     expected_session_id: &str,
     body_json: &str,
 ) -> Result<StartResponse, BackendError> {
-    let parsed: StartResponse = serde_json::from_str(body_json)
-        .map_err(|_| BackendError::new("invalidResponse", "Helper returned an invalid start response"))?;
+    let parsed: StartResponse = serde_json::from_str(body_json).map_err(|_| {
+        BackendError::new(
+            "invalidResponse",
+            "Helper returned an invalid start response",
+        )
+    })?;
     if parsed.session_id != expected_session_id || parsed.pid == 0 {
         return Err(BackendError::new(
             "invalidResponse",
@@ -71,8 +75,12 @@ pub fn validate_stop_response(
     expected_session_id: &str,
     body_json: &str,
 ) -> Result<StopResponse, BackendError> {
-    let parsed: StopResponse = serde_json::from_str(body_json)
-        .map_err(|_| BackendError::new("invalidResponse", "Helper returned an invalid stop response"))?;
+    let parsed: StopResponse = serde_json::from_str(body_json).map_err(|_| {
+        BackendError::new(
+            "invalidResponse",
+            "Helper returned an invalid stop response",
+        )
+    })?;
     let valid_reason = if parsed.stopped {
         parsed.reason.is_none()
     } else {
@@ -106,16 +114,19 @@ mod tests {
     fn validates_start_and_stop_responses() {
         let start = validate_start_response(SID, &format!(r#"{{"sessionId":"{SID}","pid":42}}"#));
         assert_eq!(start.unwrap().pid, 42);
-        assert!(validate_start_response(SID, &format!(r#"{{"sessionId":"{SID}","pid":0}}"#)).is_err());
+        assert!(
+            validate_start_response(SID, &format!(r#"{{"sessionId":"{SID}","pid":0}}"#)).is_err()
+        );
 
         let stopped = validate_stop_response(
             SID,
             &format!(r#"{{"sessionId":"{SID}","stopped":false,"reason":"notRunning"}}"#),
         );
         assert!(!stopped.unwrap().stopped);
-        assert!(
-            validate_stop_response(SID, &format!(r#"{{"sessionId":"{SID}","stopped":true,"reason":"notRunning"}}"#))
-                .is_err()
-        );
+        assert!(validate_stop_response(
+            SID,
+            &format!(r#"{{"sessionId":"{SID}","stopped":true,"reason":"notRunning"}}"#)
+        )
+        .is_err());
     }
 }

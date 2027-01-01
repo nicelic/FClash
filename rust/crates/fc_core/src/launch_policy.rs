@@ -70,7 +70,10 @@ mod tests {
 
     #[test]
     fn parses_os_error_without_regex() {
-        assert_eq!(extract_os_error_from_message("boom (os error 577)"), Some(577));
+        assert_eq!(
+            extract_os_error_from_message("boom (os error 577)"),
+            Some(577)
+        );
         assert_eq!(extract_os_error_from_message("os error "), None);
         assert_eq!(extract_os_error_from_message("no code"), None);
     }

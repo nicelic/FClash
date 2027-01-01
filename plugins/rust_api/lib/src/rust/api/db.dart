@@ -177,6 +177,11 @@ abstract class AppDbBridge implements RustOpaqueInterface {
 
   Future<String> seenProcessesListAllJson();
 
+  Future<void> seenProcessesReplaceAllJson({
+    required String itemsJson,
+    required PlatformInt64 maxEntries,
+  });
+
   Future<void> seenProcessesUpsertBatchJson({
     required String itemsJson,
     required PlatformInt64 maxEntries,

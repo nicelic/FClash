@@ -84,8 +84,8 @@ pub fn validate_helper_start_response_json_sync(
     expected_session_id: String,
     body_json: String,
 ) -> Result<String, String> {
-    let parsed = validate_start_response(&expected_session_id, &body_json)
-        .map_err(|e| e.to_string())?;
+    let parsed =
+        validate_start_response(&expected_session_id, &body_json).map_err(|e| e.to_string())?;
     serde_json::to_string(&parsed).map_err(|e| e.to_string())
 }
 
@@ -94,8 +94,8 @@ pub fn validate_helper_stop_response_json_sync(
     expected_session_id: String,
     body_json: String,
 ) -> Result<String, String> {
-    let parsed = validate_stop_response(&expected_session_id, &body_json)
-        .map_err(|e| e.to_string())?;
+    let parsed =
+        validate_stop_response(&expected_session_id, &body_json).map_err(|e| e.to_string())?;
     serde_json::to_string(&parsed).map_err(|e| e.to_string())
 }
 
