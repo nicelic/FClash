@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
 import 'package:collection/collection.dart';
 import 'package:fl_clash/common/common.dart';
@@ -501,7 +500,6 @@ class Database {
     if (brokenTables.contains('profiles')) {
       throw Exception('Table profiles is unavailable');
     }
-    final bridge = await _bridge;
     await bridge.replaceAllDataJson(
       snapshotJson: json.encode(payload),
       nowMs: DateTime.now().millisecondsSinceEpoch,
@@ -530,14 +528,16 @@ class ProfilesDao {
   DbSelectable<int> ids() {
     return DbSelectable<int>(() async {
       final bridge = await _db._bridge;
-      return (await bridge.listProfileIds()).toList();
+      return (await bridge.listProfileIds()).map((id) => id.toInt()).toList();
     }, _db._profilesChanged.stream);
   }
 
   DbSelectable<int> customIds() {
     return DbSelectable<int>(() async {
       final bridge = await _db._bridge;
-      return (await bridge.listCustomProfileIds()).toList();
+      return (await bridge.listCustomProfileIds())
+          .map((id) => id.toInt())
+          .toList();
     }, _db._profilesChanged.stream);
   }
 
@@ -607,7 +607,7 @@ class ScriptsDao {
   DbSelectable<int> ids() {
     return DbSelectable<int>(() async {
       final bridge = await _db._bridge;
-      return (await bridge.listScriptIds()).toList();
+      return (await bridge.listScriptIds()).map((id) => id.toInt()).toList();
     }, _db._scriptsChanged.stream);
   }
 
@@ -653,7 +653,9 @@ class RulesDao {
   DbSelectable<int> queryDisabledRuleIds(int profileId) {
     return DbSelectable<int>(() async {
       final bridge = await _db._bridge;
-      return (await bridge.listDisabledRuleIds(profileId: profileId)).toList();
+      return (await bridge.listDisabledRuleIds(
+        profileId: profileId,
+      )).map((id) => id.toInt()).toList();
     }, _db._rulesChanged.stream);
   }
 
@@ -781,7 +783,8 @@ class RulesDao {
     final bridge = await _db._bridge;
     final profileIds = await bridge.listProfileIds();
     final result = <int, Set<String>>{};
-    for (final pid in profileIds) {
+    for (final rawPid in profileIds) {
+      final pid = rawPid.toInt();
       final rules = await queryProfileRules(pid).get();
       for (final rule in rules) {
         final target = rule.ruleTarget;
@@ -830,7 +833,8 @@ class RulesDao {
     final bridge = await _db._bridge;
     final customIds = await bridge.listCustomProfileIds();
     final result = <int>{};
-    for (final pid in customIds) {
+    for (final rawPid in customIds) {
+      final pid = rawPid.toInt();
       final rules = await queryProfileRules(pid).get();
       if (rules.any((rule) => rule.ruleSets.contains(provider))) {
         result.add(pid);
@@ -927,7 +931,7 @@ class ProxyGroupsDao {
     final bridge = await _db._bridge;
     return (await bridge.proxyGroupsProfileIdsUsing(
       provider: provider,
-    )).toSet();
+    )).map((id) => id.toInt()).toSet();
   }
 
   Future<void> renameUse(

@@ -280,7 +280,7 @@ mod tests {
             script_id: None,
             match_target: None,
             proxy_fallback_group: None,
-            auto_update_duration_millis: 3600_000,
+            auto_update_duration_millis: 3_600_000,
             subscription_info: None,
             auto_update: true,
             selected_map: "{}".to_string(),

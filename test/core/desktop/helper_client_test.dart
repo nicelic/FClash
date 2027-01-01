@@ -3,8 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:fl_clash/core/desktop/model.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -224,10 +224,7 @@ void main() {
         }
         stopRequests++;
         if (stopRequests == 1) {
-          throw DioException(
-            requestOptions: options,
-            type: DioExceptionType.connectionError,
-          );
+          throw const HttpClientException(kind: HttpErrorKind.connection);
         }
         return _jsonResponse({
           'sessionId': _sessionId,
@@ -270,10 +267,7 @@ void main() {
             return _jsonResponse({'sessionId': _sessionId, 'pid': 6456});
           }
           stopRequests++;
-          throw DioException(
-            requestOptions: options,
-            type: DioExceptionType.connectionError,
-          );
+          throw const HttpClientException(kind: HttpErrorKind.connection);
         }),
       );
       final launcher = HelperLauncher(
@@ -338,15 +332,12 @@ void main() {
   test(
     'Helper launcher compensates an uncertain start with exact stop',
     () async {
-      final requests = <RequestOptions>[];
+      final requests = <_TestRequest>[];
       final client = _client(
         _ResponseAdapter((options) {
           requests.add(options);
           if (options.path.endsWith('/start')) {
-            throw DioException(
-              requestOptions: options,
-              type: DioExceptionType.connectionError,
-            );
+            throw const HttpClientException(kind: HttpErrorKind.connection);
           }
           return _jsonResponse({
             'sessionId': _sessionId,
@@ -373,12 +364,12 @@ void main() {
   test('ping requires protocol 6 and the expected Helper path', () async {
     final adapter = _ResponseAdapter((options) {
       expect(options.queryParameters, {'coreSha256': _coreSha256});
-      return ResponseBody.fromString(
+      return _textResponse(
         r'C:\Program Files\FlClash\FlClashHelperService.exe',
         200,
         headers: {
           helperProtocolVersionHeader: [helperProtocolVersion],
-          Headers.contentTypeHeader: ['text/plain'],
+          'content-type': ['text/plain'],
         },
       );
     });
@@ -394,10 +385,8 @@ void main() {
   test('connection refusal reports a not-ready Helper', () async {
     final client = _client(
       _ResponseAdapter(
-        (options) => throw DioException(
-          requestOptions: options,
-          type: DioExceptionType.connectionError,
-        ),
+        (options) =>
+            throw const HttpClientException(kind: HttpErrorKind.connection),
       ),
     );
 
@@ -407,12 +396,12 @@ void main() {
   test('ping rejects a Helper with the wrong protocol', () async {
     final client = _client(
       _ResponseAdapter(
-        (_) => ResponseBody.fromString(
+        (_) => _textResponse(
           r'C:\Helper.exe',
           HttpStatus.ok,
           headers: {
             helperProtocolVersionHeader: ['5'],
-            Headers.contentTypeHeader: ['text/plain'],
+            'content-type': ['text/plain'],
           },
         ),
       ),
@@ -424,12 +413,12 @@ void main() {
   test('ping rejects a Helper at the wrong path', () async {
     final client = _client(
       _ResponseAdapter(
-        (_) => ResponseBody.fromString(
+        (_) => _textResponse(
           r'C:\OtherHelper.exe',
           HttpStatus.ok,
           headers: {
             helperProtocolVersionHeader: [helperProtocolVersion],
-            Headers.contentTypeHeader: ['text/plain'],
+            'content-type': ['text/plain'],
           },
         ),
       ),
@@ -459,12 +448,12 @@ void main() {
     () async {
       final client = _client(
         _ResponseAdapter(
-          (_) => ResponseBody.fromString(
+          (_) => _textResponse(
             'Core executable not found',
             HttpStatus.conflict,
             headers: {
               helperProtocolVersionHeader: [helperProtocolVersion],
-              Headers.contentTypeHeader: ['text/plain'],
+              'content-type': ['text/plain'],
             },
           ),
         ),
@@ -479,12 +468,12 @@ void main() {
     () async {
       final client = _client(
         _ResponseAdapter(
-          (_) => ResponseBody.fromString(
+          (_) => _textResponse(
             'unrecognized conflict body',
             HttpStatus.conflict,
             headers: {
               helperProtocolVersionHeader: ['5'],
-              Headers.contentTypeHeader: ['text/plain'],
+              'content-type': ['text/plain'],
             },
           ),
         ),
@@ -508,12 +497,12 @@ void main() {
     var reads = 0;
     final client = _client(
       _ResponseAdapter(
-        (_) => ResponseBody.fromString(
+        (_) => _textResponse(
           r'C:\Helper.exe',
           HttpStatus.ok,
           headers: {
             helperProtocolVersionHeader: [helperProtocolVersion],
-            Headers.contentTypeHeader: ['text/plain'],
+            'content-type': ['text/plain'],
           },
         ),
       ),
@@ -532,12 +521,12 @@ void main() {
     var reads = 0;
     final client = _client(
       _ResponseAdapter(
-        (_) => ResponseBody.fromString(
+        (_) => _textResponse(
           r'C:\Helper.exe',
           HttpStatus.ok,
           headers: {
             helperProtocolVersionHeader: [helperProtocolVersion],
-            Headers.contentTypeHeader: ['text/plain'],
+            'content-type': ['text/plain'],
           },
         ),
       ),
@@ -568,7 +557,7 @@ void main() {
   test('an HTTP Helper response reports notReady', () async {
     final client = _client(
       _ResponseAdapter(
-        (_) => ResponseBody.fromString('broken helper', HttpStatus.badGateway),
+        (_) => _textResponse('broken helper', HttpStatus.badGateway),
       ),
     );
 
@@ -721,11 +710,11 @@ void main() {
       final adapter = _ResponseAdapter((options) {
         expect(options.path, endsWith('/ping'));
         expect(options.queryParameters, {'concordSha256': concordSha});
-        return ResponseBody.fromString(
+        return _textResponse(
           r'C:\Helper.exe',
           200,
           headers: {
-            Headers.contentTypeHeader: ['text/plain'],
+            'content-type': ['text/plain'],
             helperProtocolVersionHeader: [helperProtocolVersion],
           },
         );
@@ -807,9 +796,8 @@ HelperClient _client(
   Future<String> Function()? readConcordSha256,
   Future<String> Function()? readConcordTsnetSha256,
 }) {
-  final dio = Dio()..httpClientAdapter = adapter;
   return HelperClient(
-    dio: dio,
+    transport: adapter,
     expectedHelperPath: expectedHelperPath ?? () => r'C:\Helper.exe',
     readCoreSha256: readCoreSha256 ?? () async => _coreSha256,
     readConcordSha256: readConcordSha256 ?? () async => _coreSha256,
@@ -817,32 +805,52 @@ HelperClient _client(
   );
 }
 
-ResponseBody _jsonResponse(Map<String, Object?> body, {int statusCode = 200}) {
-  return ResponseBody.fromString(
+HttpResponse<Uint8List> _textResponse(
+  String body,
+  int statusCode, {
+  Map<String, List<String>> headers = const {},
+}) {
+  return HttpResponse<Uint8List>(
+    statusCode: statusCode,
+    headers: HttpHeadersMap(headers),
+    data: Uint8List.fromList(utf8.encode(body)),
+  );
+}
+
+HttpResponse<Uint8List> _jsonResponse(
+  Map<String, Object?> body, {
+  int statusCode = 200,
+}) {
+  return _textResponse(
     jsonEncode(body),
     statusCode,
-    headers: {
-      Headers.contentTypeHeader: ['application/json'],
+    headers: const {
+      'content-type': ['application/json'],
     },
   );
 }
 
-final class _ResponseAdapter implements HttpClientAdapter {
-  final ResponseBody Function(RequestOptions options) response;
+final class _TestRequest {
+  const _TestRequest(this._raw);
+
+  final HttpRequestOptions _raw;
+
+  String get path => _raw.uri.path;
+  Map<String, String> get queryParameters => _raw.uri.queryParameters;
+  Duration? get receiveTimeout => _raw.timeout;
+  Object? get data =>
+      _raw.body == null ? null : jsonDecode(utf8.decode(_raw.body!));
+}
+
+final class _ResponseAdapter implements HttpTransport {
+  final HttpResponse<Uint8List> Function(_TestRequest options) response;
   int requestCount = 0;
 
   _ResponseAdapter(this.response);
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
     requestCount++;
-    return response(options);
+    return response(_TestRequest(options));
   }
-
-  @override
-  void close({bool force = false}) {}
 }

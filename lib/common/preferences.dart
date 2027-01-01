@@ -48,7 +48,7 @@ class Preferences {
     final encoded = json.encode(shareState);
     await database.kvSet('sharedState', encoded);
     if (Platform.isAndroid) {
-      await service?.syncState(encoded);
+      await service?.syncState(shareState);
     }
   }
 

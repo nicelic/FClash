@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:dio/dio.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/common/ip_quality.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -19,13 +18,13 @@ final _ipQualityKeepAlive = BoundedKeepAliveCache<String>(100);
 
 @Riverpod(retry: _noRetry)
 Future<IpQuality> ipQuality(Ref ref, String ip) async {
-  final cancelToken = CancelToken();
-  ref.onDispose(cancelToken.cancel);
+  final cancelSignal = CancelSignal();
+  ref.onDispose(cancelSignal.cancel);
   try {
     final quality = await lookupIpQuality(
-      request.dio,
+      request.injectedTransport,
       ip,
-      cancelToken: cancelToken,
+      cancelSignal: cancelSignal,
     );
     if (!ref.mounted) {
       return quality;

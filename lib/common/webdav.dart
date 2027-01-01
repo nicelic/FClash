@@ -2,7 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
+import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/string.dart';
 
 final class DAVException implements Exception {
@@ -29,28 +30,26 @@ final class DAVException implements Exception {
   }
 }
 
-/// Requests go through `Dio`, so they inherit the app-wide HttpOverrides: the
-/// user's proxy selection and the TLS certificate setting apply here too.
+/// Delegates to Rust `fc_net::webdav` (reqwest + rustls aws-lc-rs) in
+/// production and accepts an injected [HttpTransport] in unit tests.
 class DAVTransport {
   DAVTransport({
     required String uri,
     required this.user,
     required this.password,
-    Dio? dio,
+    HttpTransport? transport,
   }) : _base = Uri.parse(uri.trim()),
-       _dio = dio ?? Dio() {
-    _dio.options
-      ..connectTimeout = const Duration(seconds: 8)
-      ..sendTimeout = const Duration(seconds: 60)
-      ..receiveTimeout = const Duration(seconds: 60);
-  }
+       _injectedTransport = transport;
 
   static const _maxRedirects = 5;
+  static const _timeout = Duration(seconds: 60);
+  static const _connectTimeout = Duration(seconds: 8);
+  static final _statusCodePattern = RegExp(r'webdav_status_(\d{3})');
 
   final String user;
   final String password;
   final Uri _base;
-  final Dio _dio;
+  final HttpTransport? _injectedTransport;
 
   _DigestChallenge? _digest;
   int _digestNonceCount = 0;
@@ -89,47 +88,79 @@ class DAVTransport {
       path,
       body: bytes,
       headers: {
-        Headers.contentTypeHeader: 'application/octet-stream',
-        Headers.contentLengthHeader: bytes.length,
+        'content-type': 'application/octet-stream',
+        'content-length': '${bytes.length}',
       },
       accept: const {200, 201, 204},
     );
   }
 
   Future<Uint8List> get(String path) async {
-    final response = await _send(
-      'GET',
-      path,
-      responseType: ResponseType.bytes,
-      accept: const {200},
-    );
-    final data = response.data;
-    return data is List<int> ? Uint8List.fromList(data) : Uint8List(0);
+    final response = await _send('GET', path, accept: const {200});
+    return response.data ?? Uint8List(0);
   }
 
-  Future<Response<dynamic>> _send(
+  Future<HttpResponse<Uint8List>> _send(
     String method,
     String path, {
     bool collection = false,
     List<int>? body,
-    Map<String, dynamic> headers = const {},
-    ResponseType responseType = ResponseType.plain,
+    Map<String, String> headers = const {},
     required Set<int> accept,
   }) async {
+    final injected = _injectedTransport;
+    if (injected == null) {
+      final state = request.syncRoutedState(_base);
+      try {
+        final bytes = await request.rustHub.webdavRequestBytes(
+          baseUri: _base.toString(),
+          user: user,
+          password: password,
+          routed: state.routed,
+          insecure: state.insecure,
+          method: method,
+          path: path,
+          body: body == null
+              ? null
+              : (body is Uint8List ? body : Uint8List.fromList(body)),
+        );
+        return HttpResponse<Uint8List>(
+          statusCode: 200,
+          headers: HttpHeadersMap(),
+          data: bytes,
+        );
+      } catch (error) {
+        final text = error.toString();
+        final match = _statusCodePattern.firstMatch(text);
+        final statusCode = match == null ? null : int.tryParse(match.group(1)!);
+        throw DAVException(
+          method: method,
+          path: path,
+          statusCode: statusCode,
+          reasonPhrase: text,
+        );
+      }
+    }
     final origin = resolve(path, collection: collection);
     var uri = origin;
     var retriedAuth = false;
+    final payload = body == null
+        ? null
+        : (body is Uint8List ? body : Uint8List.fromList(body));
     for (var redirects = 0; ; redirects++) {
-      final response = await _request(
-        method,
-        uri,
-        origin: origin,
-        body: body,
-        headers: headers,
-        responseType: responseType,
+      final response = await injected.send(
+        HttpRequestOptions(
+          method: method,
+          uri: uri,
+          headers: {...headers, ..._authorization(method, uri, origin)},
+          body: payload,
+          timeout: _timeout,
+          connectTimeout: _connectTimeout,
+          followRedirects: false,
+        ),
       );
       final status = response.statusCode;
-      if (status != null && accept.contains(status)) {
+      if (accept.contains(status)) {
         return response;
       }
       if (status == 401 && !retriedAuth && _adoptChallenge(response)) {
@@ -145,36 +176,12 @@ class DAVTransport {
         method: method,
         path: path,
         statusCode: status,
-        reasonPhrase: response.statusMessage,
+        reasonPhrase: response.reasonPhrase,
       );
     }
   }
 
-  Future<Response<dynamic>> _request(
-    String method,
-    Uri uri, {
-    required Uri origin,
-    List<int>? body,
-    required Map<String, dynamic> headers,
-    required ResponseType responseType,
-  }) {
-    return _dio.requestUri<dynamic>(
-      uri,
-      data: body,
-      options: Options(
-        method: method,
-        headers: {...headers, ..._authorization(method, uri, origin)},
-        responseType: responseType,
-        // Redirects are followed by hand so that a PUT stays a PUT, and every
-        // status reaches the caller instead of becoming a DioException.
-        followRedirects: false,
-        maxRedirects: 0,
-        validateStatus: (_) => true,
-      ),
-    );
-  }
-
-  Uri? _redirectTarget(Response<dynamic> response) {
+  Uri? _redirectTarget(HttpResponse<Uint8List> response) {
     const redirects = {301, 302, 303, 307, 308};
     if (!redirects.contains(response.statusCode)) {
       return null;
@@ -186,9 +193,8 @@ class DAVTransport {
     return Uri.tryParse(location);
   }
 
-  bool _adoptChallenge(Response<dynamic> response) {
-    // Basic and Digest may each arrive as their own www-authenticate line.
-    final headerValues = response.headers[Headers.wwwAuthenticateHeader];
+  bool _adoptChallenge(HttpResponse<Uint8List> response) {
+    final headerValues = response.headers['www-authenticate'];
     if (headerValues == null) {
       return false;
     }
@@ -212,8 +218,7 @@ class DAVTransport {
     return uri.scheme == 'https' ? 443 : 80;
   }
 
-  Map<String, dynamic> _authorization(String method, Uri uri, Uri origin) {
-    // Never forward credentials to a redirect target on another origin.
+  Map<String, String> _authorization(String method, Uri uri, Uri origin) {
     if (!_sameOrigin(uri, origin)) {
       return const {};
     }
@@ -265,8 +270,6 @@ class _DigestChallenge {
     final nonce = values['nonce'];
     if (nonce == null) return null;
     final algorithm = values['algorithm'];
-    // Only MD5 is implemented; anything else would produce a wrong response
-    // hash, and Basic at least has a chance of being accepted.
     if (algorithm != null && algorithm.toUpperCase() != 'MD5') {
       return null;
     }

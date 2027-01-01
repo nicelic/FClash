@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
 
@@ -103,42 +104,10 @@ const _ifOperStatusConnected = 4;
 const _ifOperStatusOperational = 5;
 const _routeCommandTimeout = Duration(seconds: 2);
 
-final _virtualTunPattern = RegExp(
-  r'^(u?tun\d+|wintun\d*)$',
-  caseSensitive: false,
-);
-
-final _virtualInterfacePattern = RegExp(
-  r'^(vethernet|vmnet\d*|vboxnet\d*|docker\d*|veth|br-|virbr\d*|'
-  r'tailscale\d*|zerotier|zt[a-z0-9]+|wg\d*|tap(\d+|-|$)|ppp\d*|'
-  r'dummy\d*|awdl\d*|llw\d*|bridge\d*|anpi\d*|gif\d*|stf\d*|xhc\d*|'
-  r'p2p\d*|ap\d*)|'
-  r'(vmware|virtualbox|hamachi|radmin|bluetooth|蓝牙|'
-  r'本地连接\*|local area connection\*)',
-  caseSensitive: false,
-);
-
-final _lanInterfacePattern = RegExp(
-  r'^(wlan|wi-fi|ethernet|以太网|eth\d*|en\d+|enp|eno|ens|wl|'
-  r'本地连接( \d+)?$|local area connection( \d+)?$)',
-  caseSensitive: false,
-);
-
-final _linuxDevPattern = RegExp(r'\bdev\s+(\S+)');
-final _linuxViaPattern = RegExp(r'\bvia\s+(\S+)');
-final _linuxMetricPattern = RegExp(r'\bmetric\s+(\d+)');
 final _whitespacePattern = RegExp(r'\s+');
 
 bool isSelfTunInterface(String name, {String device = ''}) {
-  final normalized = name.trim().toLowerCase();
-  if (normalized.isEmpty) {
-    return false;
-  }
-  final targetDevice = device.trim().toLowerCase();
-  return (targetDevice.isNotEmpty && normalized == targetDevice) ||
-      normalized == 'flclash' ||
-      normalized == 'meta' ||
-      _virtualTunPattern.hasMatch(normalized);
+  return isSelfTunInterfaceSync(name: name, device: device);
 }
 
 Future<List<NetworkInterface>> listAvailableNetworkInterfaces({
@@ -159,17 +128,7 @@ Future<List<NetworkInterface>> listAvailableNetworkInterfaces({
 }
 
 extension NetworkInterfaceExt on NetworkInterface {
-  bool get isWifi {
-    final nameLowCase = name.toLowerCase();
-    if (nameLowCase.contains('wlan') ||
-        nameLowCase.contains('wi-fi') ||
-        nameLowCase == 'en0' ||
-        nameLowCase == 'eth0') {
-      return true;
-    }
-
-    return false;
-  }
+  bool get isWifi => isWifiInterfaceNameSync(name: name);
 
   bool get includesIPv4 {
     return addresses.any((addr) => addr.isIPv4);
@@ -303,7 +262,7 @@ String selectLocalIpAddress(
       address: bestAddress.address,
       transportRank: iface.transportRank,
       routeRank: hasRoute ? 0 : 1,
-      virtualRank: _virtualInterfacePattern.hasMatch(iface.name) ? 1 : 0,
+      virtualRank: isVirtualInterfaceSync(name: iface.name) ? 1 : 0,
       routeMetric: route?.metric ?? 0,
       hopRank: route?.nextHop != null ? 0 : 1,
       validatedRank: iface.validated ? 0 : 1,
@@ -636,63 +595,26 @@ String? _parseProcRouteIPv4(String hex) {
 
 @visibleForTesting
 List<DefaultRouteCandidate> parseLinuxDefaultRoutes(String output) {
-  final routes = <DefaultRouteCandidate>[];
-  for (final line in output.split('\n')) {
-    final trimmed = line.trim();
-    if (!trimmed.startsWith('default ')) {
-      continue;
-    }
-    final device = _linuxDevPattern.firstMatch(trimmed)?.group(1);
-    if (device == null || device.isEmpty) {
-      continue;
-    }
-    final rawHop = _linuxViaPattern.firstMatch(trimmed)?.group(1);
-    final nextHop = rawHop != null && _parseIPv4(rawHop) != null
-        ? rawHop
-        : null;
-    final metricText = _linuxMetricPattern.firstMatch(trimmed)?.group(1);
-    final metric = metricText == null ? 0 : int.parse(metricText);
-    routes.add(
-      DefaultRouteCandidate(
-        interfaceName: device,
-        metric: metric,
-        nextHop: nextHop,
-      ),
-    );
-  }
-  return routes;
+  return _decodeDefaultRoutes(parseLinuxDefaultRoutesJsonSync(output: output));
 }
 
 @visibleForTesting
 List<DefaultRouteCandidate> parseMacOsDefaultRoutes(String output) {
-  final routes = <DefaultRouteCandidate>[];
-  var order = 0;
-  for (final line in output.split('\n')) {
-    final trimmed = line.trim();
-    if (!trimmed.startsWith('default')) {
-      continue;
-    }
-    final cols = trimmed.split(_whitespacePattern);
-    if (cols.length < 4 || cols[0] != 'default') {
-      continue;
-    }
-    final nextHop = _parseIPv4(cols[1]) != null ? cols[1] : null;
-    final flags = cols[2];
-    final device = cols[3];
-    if (device.isEmpty) {
-      continue;
-    }
-    // Interface-scoped routes carry I and lose to global defaults.
-    final metric = (flags.contains('I') ? 1000 : 0) + order++;
-    routes.add(
-      DefaultRouteCandidate(
-        interfaceName: device,
-        metric: metric,
-        nextHop: nextHop,
-      ),
-    );
-  }
-  return routes;
+  return _decodeDefaultRoutes(parseMacosDefaultRoutesJsonSync(output: output));
+}
+
+List<DefaultRouteCandidate> _decodeDefaultRoutes(String raw) {
+  final list = json.decode(raw) as List<dynamic>;
+  return [
+    for (final item in list)
+      if (item is Map)
+        DefaultRouteCandidate(
+          metric: (item['metric'] as num?)?.toInt() ?? 0,
+          interfaceIndex: (item['interfaceIndex'] as num?)?.toInt(),
+          interfaceName: item['interfaceName'] as String?,
+          nextHop: item['nextHop'] as String?,
+        ),
+  ];
 }
 
 Map<String, bool> _readLinuxOperStates(Iterable<String> names) {

@@ -109,7 +109,7 @@ void main() {
     tester,
   ) async {
     await pumpAndroidManager(tester);
-    expect(store.getString('sharedState'), isNull);
+    expect(await testDatabase.kvGet('sharedState'), isNull);
 
     container.read(appSettingProvider.notifier).value = const AppSettingProps(
       testUrl: 'http://shared.test',
@@ -118,7 +118,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
-    final raw = store.getString('sharedState');
+    final raw = await testDatabase.kvGet('sharedState');
     expect(raw, isNotNull);
     final restored = SharedState.fromJson(
       json.decode(raw!) as Map<String, Object?>,
@@ -139,7 +139,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
 
-    expect(store.getString('sharedState'), isNull);
+    expect(await testDatabase.kvGet('sharedState'), isNull);
 
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -45,16 +45,14 @@ Map<String, String> _bindgenEnvironment(BuildInput input) {
     );
   }
   final env = <String, String>{'LIBCLANG_PATH': libclangPath};
-  final target = _androidBindgenArgs(input, compiler, llvmRoot);
-  if (target != null) {
-    env[target.key] = target.value;
-  }
+  final targetEnv = _androidTargetEnv(input, compiler, llvmRoot);
+  env.addAll(targetEnv);
   return env;
 }
 
 // NDK r30 rejects unversioned triples in sys/cdefs.h; forward the versioned
-// clang triple so rquickjs bindgen matches the compiler target.
-MapEntry<String, String>? _androidBindgenArgs(
+// clang triple for rquickjs bindgen and C++/ranlib/NDK root for aws-lc-sys.
+Map<String, String> _androidTargetEnv(
   BuildInput input,
   Uri compiler,
   Directory llvmRoot,
@@ -78,9 +76,10 @@ MapEntry<String, String>? _androidBindgenArgs(
     _ => null,
   };
   if (info == null) {
-    return null;
+    return const {};
   }
-  final compilerPath = File.fromUri(compiler).path;
+  final compilerFile = File.fromUri(compiler);
+  final compilerPath = compilerFile.path;
   final compilerName = compilerPath.split(Platform.pathSeparator).last;
   final match = RegExp(
     r'^([a-z0-9_]+-linux-android(?:eabi)?\d+)-clang(?:\.(?:exe|cmd))?$',
@@ -91,10 +90,19 @@ MapEntry<String, String>? _androidBindgenArgs(
   final sep = Platform.pathSeparator;
   final sysroot = '${llvmRoot.path}${sep}sysroot';
   final archInclude = '$sysroot${sep}usr${sep}include$sep${info.includeDir}';
-  return MapEntry(
-    'BINDGEN_EXTRA_CLANG_ARGS_${info.rustEnv}',
-    '--target=$versionedTriple --sysroot=$sysroot -I$archInclude',
-  );
+  final binDir = compilerFile.parent.path;
+  final ext = Platform.isWindows ? '.cmd' : '';
+  final exeExt = Platform.isWindows ? '.exe' : '';
+  final cxxPath = '$binDir$sep$versionedTriple-clang++$ext';
+  final ranlibPath = '$binDir${sep}llvm-ranlib$exeExt';
+  final ndkRoot = llvmRoot.parent.parent.parent.parent.path;
+  return {
+    'BINDGEN_EXTRA_CLANG_ARGS_${info.rustEnv}':
+        '--target=$versionedTriple --sysroot=$sysroot -I$archInclude',
+    if (File(cxxPath).existsSync()) 'CXX_${info.rustEnv}': cxxPath,
+    if (File(ranlibPath).existsSync()) 'RANLIB_${info.rustEnv}': ranlibPath,
+    if (Directory(ndkRoot).existsSync()) 'ANDROID_NDK_ROOT': ndkRoot,
+  };
 }
 
 bool _isLibclang(FileSystemEntity entity) {

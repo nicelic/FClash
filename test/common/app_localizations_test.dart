@@ -1,8 +1,8 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
 import 'package:fl_clash/common/app_localizations.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/network_error.dart';
 import 'package:fl_clash/common/webdav.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
@@ -20,74 +20,65 @@ void main() {
     appLocalizations = await AppLocalizations.load(const Locale('en'));
   });
 
-  DioException dioError(
-    DioExceptionType type, {
-    int? statusCode,
-    Object? cause,
-  }) {
-    final options = RequestOptions(path: '/');
-    return DioException(
-      requestOptions: options,
-      type: type,
-      error: cause,
-      response: statusCode == null
-          ? null
-          : Response<void>(requestOptions: options, statusCode: statusCode),
-    );
-  }
-
-  group('Dio failures name their cause', () {
-    final cases = <String, (DioException, String Function(AppLocalizations))>{
-      'timeout': (
-        dioError(DioExceptionType.receiveTimeout),
-        (l) => l.networkTimeoutError,
-      ),
-      'host lookup': (
-        dioError(
-          DioExceptionType.connectionError,
-          cause: const SocketException("Failed host lookup: 'sub.example'"),
-        ),
-        (l) => l.networkHostLookupError,
-      ),
-      'refused connection': (
-        dioError(
-          DioExceptionType.connectionError,
-          cause: const SocketException('Connection refused'),
-        ),
-        (l) => l.networkConnectionError,
-      ),
-      'TLS handshake': (
-        dioError(
-          DioExceptionType.unknown,
-          cause: const HandshakeException('CERTIFICATE_VERIFY_FAILED'),
-        ),
-        (l) => l.networkTlsError,
-      ),
-      'bad certificate': (
-        dioError(DioExceptionType.badCertificate),
-        (l) => l.networkTlsError,
-      ),
-      'HTTP 403': (
-        dioError(DioExceptionType.badResponse, statusCode: 403),
-        (l) => l.networkAccessDeniedError(403),
-      ),
-      'HTTP 404': (
-        dioError(DioExceptionType.badResponse, statusCode: 404),
-        (l) => l.networkNotFoundError(404),
-      ),
-      'HTTP 429': (
-        dioError(DioExceptionType.badResponse, statusCode: 429),
-        (l) => l.networkRateLimitedError,
-      ),
-      'HTTP 502': (
-        dioError(DioExceptionType.badResponse, statusCode: 502),
-        (l) => l.networkServerError(502),
-      ),
-      'HTTP 400': (
-        dioError(DioExceptionType.badResponse, statusCode: 400),
-        (l) => l.networkBadResponseError(400),
-      ),
-    };
+  group('HTTP failures name their cause', () {
+    final cases =
+        <String, (HttpClientException, String Function(AppLocalizations))>{
+          'timeout': (
+            const HttpClientException(kind: HttpErrorKind.timeout),
+            (l) => l.networkTimeoutError,
+          ),
+          'host lookup': (
+            const HttpClientException(kind: HttpErrorKind.hostLookup),
+            (l) => l.networkHostLookupError,
+          ),
+          'refused connection': (
+            const HttpClientException(kind: HttpErrorKind.connection),
+            (l) => l.networkConnectionError,
+          ),
+          'TLS handshake': (
+            const HttpClientException(kind: HttpErrorKind.tls),
+            (l) => l.networkTlsError,
+          ),
+          'cancelled': (
+            const HttpClientException(kind: HttpErrorKind.cancelled),
+            (l) => l.networkCancelledError,
+          ),
+          'HTTP 403': (
+            const HttpClientException(
+              kind: HttpErrorKind.badResponse,
+              statusCode: 403,
+            ),
+            (l) => l.networkAccessDeniedError(403),
+          ),
+          'HTTP 404': (
+            const HttpClientException(
+              kind: HttpErrorKind.badResponse,
+              statusCode: 404,
+            ),
+            (l) => l.networkNotFoundError(404),
+          ),
+          'HTTP 429': (
+            const HttpClientException(
+              kind: HttpErrorKind.badResponse,
+              statusCode: 429,
+            ),
+            (l) => l.networkRateLimitedError,
+          ),
+          'HTTP 502': (
+            const HttpClientException(
+              kind: HttpErrorKind.badResponse,
+              statusCode: 502,
+            ),
+            (l) => l.networkServerError(502),
+          ),
+          'HTTP 400': (
+            const HttpClientException(
+              kind: HttpErrorKind.badResponse,
+              statusCode: 400,
+            ),
+            (l) => l.networkBadResponseError(400),
+          ),
+        };
     for (final MapEntry(key: name, value: (error, expected)) in cases.entries) {
       test(name, () {
         expect(
@@ -98,10 +89,9 @@ void main() {
     }
   });
 
-  test('keeps the detail of an unclassified Dio failure', () {
-    final error = DioException(
-      requestOptions: RequestOptions(path: '/'),
-      error: const FormatException('bad body'),
+  test('keeps the detail of an unclassified HTTP failure', () {
+    const error = HttpClientException(
+      kind: HttpErrorKind.unknown,
       message: 'bad body',
     );
     expect(

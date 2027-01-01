@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/form/form.dart';
@@ -31,22 +31,15 @@ import '../helpers/test_app.dart';
 import '../helpers/test_profiles.dart';
 import '../plugins/code_forge/support.dart';
 
-class _PendingAdapter implements HttpClientAdapter {
-  final response = Completer<ResponseBody>();
+class _PendingAdapter implements HttpTransport {
+  final response = Completer<HttpResponse<Uint8List>>();
   int requests = 0;
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) {
     requests++;
     return response.future;
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
 class _TestScripts extends Scripts {
@@ -225,10 +218,10 @@ void main() {
     tester,
   ) async {
     final container = _containerFor(tester);
-    final originalAdapter = request.dio.httpClientAdapter;
-    addTearDown(() => request.dio.httpClientAdapter = originalAdapter);
+    final originalTransport = request.testTransport;
+    addTearDown(() => request.testTransport = originalTransport);
     final adapter = _PendingAdapter();
-    request.dio.httpClientAdapter = adapter;
+    request.testTransport = adapter;
 
     await tester.pumpWidget(
       UncontrolledProviderScope(
@@ -248,12 +241,12 @@ void main() {
     expect(adapter.requests, 1);
 
     adapter.response.complete(
-      ResponseBody.fromString(
-        jsonEncode({'tag_name': 'v0.0.0'}),
-        200,
-        headers: {
-          Headers.contentTypeHeader: [Headers.jsonContentType],
-        },
+      HttpResponse<Uint8List>(
+        statusCode: 200,
+        headers: HttpHeadersMap(const {
+          'content-type': ['application/json'],
+        }),
+        data: Uint8List.fromList(utf8.encode(jsonEncode({'tag_name': 'v0.0.0'}))),
       ),
     );
     await tester.pump();

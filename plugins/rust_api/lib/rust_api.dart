@@ -16,6 +16,8 @@ export 'src/rust/api/net.dart';
 export 'src/rust/api/script.dart';
 export 'src/rust/api/security.dart';
 export 'src/rust/api/yaml.dart';
+export 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show Int64List;
 export 'src/rust/frb_generated.dart' show RustLib;
 
 bool get isRustLibInitialized => RustLib.instance.initialized;

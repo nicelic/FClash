@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/common/service_probe.dart';
@@ -33,8 +33,8 @@ Future<IpDetail> fetchIpDetail(
   String ip, {
   required bool isZh,
   bool force = false,
-  CancelToken? cancelToken,
-  Dio? dio,
+  CancelSignal? cancelSignal,
+  HttpTransport? transport,
   IpCacheStore? cache,
 }) async {
   final store = cache ?? ipCacheStore;
@@ -45,10 +45,9 @@ Future<IpDetail> fetchIpDetail(
     }
   }
   const timeout = Duration(seconds: 5);
-  final client = dio ?? request.dio;
+  final client = transport ?? request.transport;
   final encodedIp = Uri.encodeComponent(ip);
   final langQuery = isZh ? '?lang=zh-CN' : '';
-  // ip-api.com serves HTTPS only on its paid plan.
   final sources = [
     (
       url: 'http://ip-api.com/json/$encodedIp$langQuery',
@@ -66,26 +65,30 @@ Future<IpDetail> fetchIpDetail(
   Exception? lastError;
   for (final source in sources) {
     try {
-      final response = await client.get<Map<String, dynamic>>(
-        source.url,
-        cancelToken: cancelToken,
-        options: Options(
-          responseType: ResponseType.json,
+      final uri = Uri.parse(source.url);
+      final state = request.syncRoutedState(uri);
+      final response = await client.send(
+        HttpRequestOptions(
+          method: 'GET',
+          uri: uri,
+          timeout: timeout,
           connectTimeout: timeout,
-          receiveTimeout: timeout,
-          sendTimeout: timeout,
+          routed: state.routed,
+          insecure: state.insecure,
+          cancelSignal: cancelSignal,
         ),
       );
-      final data = response.data;
-      if (response.statusCode != HttpStatus.ok || data == null) {
+      if (response.statusCode != HttpStatus.ok || response.data == null) {
         lastError = const HttpException('ip detail request failed');
         continue;
       }
+      final text = utf8.decode(response.data!, allowMalformed: true);
+      final data = jsonDecode(text) as Map<String, dynamic>;
       final detail = _parseIpDetail(source.parserKey, data);
       await store.writeDetail(detail, isZh: isZh);
       return detail;
-    } on DioException catch (error) {
-      if (CancelToken.isCancel(error)) {
+    } on HttpClientException catch (error) {
+      if (error.kind == HttpErrorKind.cancelled) {
         rethrow;
       }
       lastError = error;
@@ -115,12 +118,12 @@ final _ipDetailKeepAlive = BoundedKeepAliveCache<IpDetailQuery>(100);
 
 final ipDetailProvider = FutureProvider.autoDispose
     .family<IpDetail, IpDetailQuery>((ref, query) async {
-      final cancelToken = CancelToken();
-      ref.onDispose(cancelToken.cancel);
+      final cancelSignal = CancelSignal();
+      ref.onDispose(cancelSignal.cancel);
       final detail = await fetchIpDetail(
         query.ip,
         isZh: query.isZh,
-        cancelToken: cancelToken,
+        cancelSignal: cancelSignal,
       );
       if (!ref.mounted) {
         return detail;

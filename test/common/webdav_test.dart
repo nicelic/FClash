@@ -1,54 +1,58 @@
+import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/webdav.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _ScriptedAdapter implements HttpClientAdapter {
-  _ScriptedAdapter(this._responses);
+class _ScriptedTransport implements HttpTransport {
+  _ScriptedTransport(this._responses);
 
-  final ResponseBody Function(RequestOptions options) _responses;
-  final List<RequestOptions> requests = [];
+  final HttpResponse<Uint8List> Function(HttpRequestOptions options) _responses;
+  final List<HttpRequestOptions> requests = [];
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
     requests.add(options);
     return _responses(options);
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
-Dio _dioWith(_ScriptedAdapter adapter) => Dio()..httpClientAdapter = adapter;
+HttpResponse<Uint8List> _reply(
+  String body,
+  int statusCode, {
+  Map<String, List<String>> headers = const {},
+}) {
+  return HttpResponse<Uint8List>(
+    statusCode: statusCode,
+    headers: HttpHeadersMap(headers),
+    data: Uint8List.fromList(utf8.encode(body)),
+  );
+}
 
 void main() {
   test(
     'redirect to a different origin drops the Authorization header',
     () async {
       var call = 0;
-      final adapter = _ScriptedAdapter((options) {
+      final adapter = _ScriptedTransport((options) {
         call++;
         if (call == 1) {
-          return ResponseBody.fromString(
+          return _reply(
             '',
             302,
-            headers: {
+            headers: const {
               'location': ['http://other.example/target'],
             },
           );
         }
-        return ResponseBody.fromString('', 204);
+        return _reply('', 204);
       });
       final transport = DAVTransport(
         uri: 'http://origin.example/base',
         user: 'user',
         password: 'pass',
-        dio: _dioWith(adapter),
+        transport: adapter,
       );
 
       await transport.options('probe');
@@ -64,24 +68,24 @@ void main() {
     'redirect within the same origin keeps the Authorization header',
     () async {
       var call = 0;
-      final adapter = _ScriptedAdapter((options) {
+      final adapter = _ScriptedTransport((options) {
         call++;
         if (call == 1) {
-          return ResponseBody.fromString(
+          return _reply(
             '',
             302,
-            headers: {
+            headers: const {
               'location': ['http://origin.example/base/moved'],
             },
           );
         }
-        return ResponseBody.fromString('', 204);
+        return _reply('', 204);
       });
       final transport = DAVTransport(
         uri: 'http://origin.example/base',
         user: 'user',
         password: 'pass',
-        dio: _dioWith(adapter),
+        transport: adapter,
       );
 
       await transport.options('probe');
@@ -95,13 +99,13 @@ void main() {
     'a Digest challenge is found even behind a Basic www-authenticate line',
     () async {
       var call = 0;
-      final adapter = _ScriptedAdapter((options) {
+      final adapter = _ScriptedTransport((options) {
         call++;
         if (call == 1) {
-          return ResponseBody.fromString(
+          return _reply(
             '',
             401,
-            headers: {
+            headers: const {
               'www-authenticate': [
                 'Basic realm="x"',
                 'Digest realm="y", nonce="abc123", qop="auth", opaque="op1"',
@@ -109,19 +113,19 @@ void main() {
             },
           );
         }
-        return ResponseBody.fromString('', 204);
+        return _reply('', 204);
       });
       final transport = DAVTransport(
         uri: 'http://origin.example/base',
         user: 'user',
         password: 'pass',
-        dio: _dioWith(adapter),
+        transport: adapter,
       );
 
       await transport.options('probe');
 
       expect(adapter.requests, hasLength(2));
-      final retryAuth = adapter.requests[1].headers['authorization'] as String;
+      final retryAuth = adapter.requests[1].headers['authorization']!;
       expect(retryAuth, startsWith('Digest '));
       expect(retryAuth, contains('realm="y"'));
     },

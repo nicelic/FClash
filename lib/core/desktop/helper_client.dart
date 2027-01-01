@@ -2,9 +2,10 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
-import 'package:dio/io.dart';
+import 'dart:typed_data';
+
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/print.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:path/path.dart' as p;
@@ -52,7 +53,7 @@ final class HelperException implements Exception {
 }
 
 final class HelperClient {
-  final Dio _dio;
+  final HttpTransport _transport;
   final String Function() _expectedHelperPath;
   final Future<String> Function() _readCoreSha256;
   final Future<String> Function() _readConcordSha256;
@@ -63,13 +64,13 @@ final class HelperClient {
   String? _concordTsnetSha256Cache;
 
   HelperClient({
-    Dio? dio,
+    HttpTransport? transport,
     String Function()? expectedHelperPath,
     Future<String> Function()? readCoreSha256,
     Future<String> Function()? readConcordSha256,
     Future<String> Function()? readConcordTsnetSha256,
     String? baseUrl,
-  }) : _dio = dio ?? _createDio(),
+  }) : _transport = transport ?? _createTransport(),
        _baseUrl = baseUrl == null ? _defaultBaseUrl : (() => baseUrl),
        _expectedHelperPath = expectedHelperPath ?? _defaultHelperPath,
        _readCoreSha256 = readCoreSha256 ?? _readBundledCoreSha256,
@@ -107,26 +108,11 @@ final class HelperClient {
   // The Helper protocol never leaves the machine; never route it through a
   // proxy. Linux carries it over a Unix socket the systemd unit owns, so the
   // authority in the URL is a placeholder the connection factory ignores.
-  static Dio _createDio() {
-    return Dio()
-      ..httpClientAdapter = IOHttpClientAdapter(
-        createHttpClient: () {
-          final client = HttpClient();
-          client.findProxy = (uri) => 'DIRECT';
-          if (Platform.isLinux) {
-            client.connectionFactory = (uri, proxyHost, proxyPort) {
-              return Socket.startConnect(
-                InternetAddress(
-                  helperSocketPath,
-                  type: InternetAddressType.unix,
-                ),
-                0,
-              );
-            };
-          }
-          return client;
-        },
-      );
+  static HttpTransport _createTransport() {
+    if (Platform.isLinux) {
+      return _UnixSocketHttpTransport(helperSocketPath);
+    }
+    return RustHttpTransport();
   }
 
   String get baseUrl => _baseUrl();
@@ -205,12 +191,12 @@ final class HelperClient {
     if (timeout != null && timeout <= Duration.zero) {
       return HelperReadiness.notReady;
     }
-    final cancelToken = CancelToken();
+    final cancelSignal = CancelSignal();
     final timeoutTimer = timeout == null
         ? null
         : Timer(
             timeout,
-            () => cancelToken.cancel('helper ping deadline exceeded'),
+            () => cancelSignal.cancel('helper ping deadline exceeded'),
           );
     try {
       final sha256 = await _readSha256Once(kernel);
@@ -225,11 +211,17 @@ final class HelperClient {
       final queryKey = kernel == KernelKind.concord
           ? 'concordSha256'
           : 'coreSha256';
-      final response = await _dio.get<Object?>(
+      final uri = Uri.parse(
         '$baseUrl/ping',
-        queryParameters: {queryKey: sha256},
-        cancelToken: cancelToken,
-        options: _options(ResponseType.plain, acceptAnyStatus: true),
+      ).replace(queryParameters: {queryKey: sha256});
+      final response = await _transport.send(
+        HttpRequestOptions(
+          method: 'GET',
+          uri: uri,
+          connectTimeout: const Duration(milliseconds: 300),
+          timeout: const Duration(seconds: 2),
+          cancelSignal: cancelSignal,
+        ),
       );
       return response.statusCode == HttpStatus.ok
           ? _readyFromOk(response, logFailure)
@@ -242,10 +234,13 @@ final class HelperClient {
     }
   }
 
-  HelperReadiness _readyFromOk(Response<Object?> response, bool logFailure) {
+  HelperReadiness _readyFromOk(
+    HttpResponse<Uint8List> response,
+    bool logFailure,
+  ) {
     final protocolVersion = response.headers.value(helperProtocolVersionHeader);
-    final helperPath = response.data;
-    if (helperPath is! String) {
+    final helperPath = _textOf(response);
+    if (helperPath == null) {
       _logPingFailure('helper ping returned invalid response', logFailure);
       return HelperReadiness.notReady;
     }
@@ -265,13 +260,13 @@ final class HelperClient {
   }
 
   HelperReadiness _notReadyFromPing(
-    Response<Object?> response,
+    HttpResponse<Uint8List> response,
     bool logFailure,
   ) {
     final statusCode = response.statusCode;
     final protocolVersion = response.headers.value(helperProtocolVersionHeader);
     if (statusCode == HttpStatus.conflict) {
-      final code = _mapFrom(response.data)?['code'];
+      final code = _mapFrom(_textOf(response))?['code'];
       if (code == 'coreSha256Mismatch') {
         _logPingFailure('Helper Core SHA256 mismatch', logFailure);
         return HelperReadiness.notReady;
@@ -336,11 +331,19 @@ final class HelperClient {
         if (kernel != KernelKind.mihomo) 'kernel': kernel.id,
         'token': ?token,
       };
-      final response = await _dio.post<Object?>(
-        '$baseUrl/start',
-        data: body,
-        options: _options(ResponseType.json, receiveTimeout: startTimeout),
+      final response = await _transport.send(
+        HttpRequestOptions(
+          method: 'POST',
+          uri: Uri.parse('$baseUrl/start'),
+          headers: const {'content-type': 'application/json'},
+          body: Uint8List.fromList(utf8.encode(jsonEncode(body))),
+          connectTimeout: const Duration(milliseconds: 300),
+          timeout: startTimeout,
+        ),
       );
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw _mapErrorResponse(response, operation: 'start');
+      }
       final data = _responseMap(response, operation: 'start');
       final returnedSession = data['sessionId'];
       final pid = data['pid'];
@@ -356,8 +359,12 @@ final class HelperClient {
       );
     } on HelperException {
       rethrow;
-    } on DioException catch (error) {
-      throw _mapDioException(error, operation: 'start');
+    } on HttpClientException catch (error) {
+      throw HelperException(
+        code: 'transportError',
+        message: 'Helper start request failed',
+        details: error.toString(),
+      );
     } catch (error) {
       throw HelperException(
         code: 'transportError',
@@ -370,18 +377,20 @@ final class HelperClient {
   Future<HelperStopResponse> stop(String sessionId) async {
     _validateSessionId(sessionId);
     try {
-      final response = await _dio.post<Object?>(
-        '$baseUrl/stop',
-        data: {'sessionId': sessionId},
-        options: _options(ResponseType.json, receiveTimeout: stopTimeout),
+      final response = await _transport.send(
+        HttpRequestOptions(
+          method: 'POST',
+          uri: Uri.parse('$baseUrl/stop'),
+          headers: const {'content-type': 'application/json'},
+          body: Uint8List.fromList(
+            utf8.encode(jsonEncode({'sessionId': sessionId})),
+          ),
+          connectTimeout: const Duration(milliseconds: 300),
+          timeout: stopTimeout,
+        ),
       );
-      return _parseStopResponse(response, sessionId);
-    } on HelperException {
-      rethrow;
-    } on DioException catch (error) {
-      final response = error.response;
-      if (response?.statusCode == HttpStatus.conflict) {
-        final data = _mapFrom(response?.data);
+      if (response.statusCode == HttpStatus.conflict) {
+        final data = _mapFrom(_textOf(response));
         final reason = data?['reason'];
         if (reason is String) {
           throw HelperException(
@@ -391,7 +400,18 @@ final class HelperClient {
           );
         }
       }
-      throw _mapDioException(error, operation: 'stop');
+      if (response.statusCode < 200 || response.statusCode >= 300) {
+        throw _mapErrorResponse(response, operation: 'stop');
+      }
+      return _parseStopResponse(response, sessionId);
+    } on HelperException {
+      rethrow;
+    } on HttpClientException catch (error) {
+      throw HelperException(
+        code: 'transportError',
+        message: 'Helper stop request failed',
+        details: error.toString(),
+      );
     } catch (error) {
       throw HelperException(
         code: 'transportError',
@@ -402,7 +422,7 @@ final class HelperClient {
   }
 
   HelperStopResponse _parseStopResponse(
-    Response<Object?> response,
+    HttpResponse<Uint8List> response,
     String sessionId,
   ) {
     final data = _responseMap(response, operation: 'stop');
@@ -426,32 +446,33 @@ final class HelperClient {
   }
 
   Map<String, Object?> _responseMap(
-    Response<Object?> response, {
+    HttpResponse<Uint8List> response, {
     required String operation,
   }) {
+    final text = _textOf(response);
     if (response.statusCode != HttpStatus.ok) {
       throw HelperException(
         code: 'unexpectedStatus',
         message: 'Helper $operation returned HTTP ${response.statusCode}',
-        details: response.data,
+        details: text,
       );
     }
-    final data = _mapFrom(response.data);
+    final data = _mapFrom(text);
     if (data == null) {
       throw HelperException(
         code: 'invalidResponse',
         message: 'Helper returned an invalid $operation response',
-        details: response.data,
+        details: text,
       );
     }
     return data;
   }
 
-  HelperException _mapDioException(
-    DioException error, {
+  HelperException _mapErrorResponse(
+    HttpResponse<Uint8List> response, {
     required String operation,
   }) {
-    final data = _mapFrom(error.response?.data);
+    final data = _mapFrom(_textOf(response));
     final code = data?['code'];
     final message = data?['message'];
     if (code is String && message is String) {
@@ -462,10 +483,18 @@ final class HelperClient {
       );
     }
     return HelperException(
-      code: 'transportError',
-      message: 'Helper $operation request failed',
-      details: error.toString(),
+      code: 'unexpectedStatus',
+      message: 'Helper $operation returned HTTP ${response.statusCode}',
+      details: _textOf(response),
     );
+  }
+
+  String? _textOf(HttpResponse<Uint8List> response) {
+    final data = response.data;
+    if (data == null) {
+      return null;
+    }
+    return utf8.decode(data, allowMalformed: true);
   }
 
   Map<String, Object?>? _mapFrom(Object? data) {
@@ -493,19 +522,74 @@ final class HelperClient {
     }
   }
 
-  Options _options(
-    ResponseType responseType, {
-    bool acceptAnyStatus = false,
-    Duration receiveTimeout = const Duration(seconds: 2),
-  }) {
-    return Options(
-      responseType: responseType,
-      connectTimeout: const Duration(milliseconds: 300),
-      receiveTimeout: receiveTimeout,
-      // The Helper reports readiness via non-2xx (400, 409, ...), so only
-      // transport errors should surface as DioExceptions.
-      validateStatus: acceptAnyStatus ? (_) => true : null,
-    );
+}
+
+final class _UnixSocketHttpTransport implements HttpTransport {
+  const _UnixSocketHttpTransport(this._socketPath);
+
+  final String _socketPath;
+
+  @override
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
+    final client = HttpClient()
+      ..findProxy = (_) => 'DIRECT'
+      ..connectionTimeout = options.connectTimeout
+      ..connectionFactory = (uri, proxyHost, proxyPort) => Socket.startConnect(
+        InternetAddress(_socketPath, type: InternetAddressType.unix),
+        0,
+      );
+    try {
+      final request = await client.openUrl(options.method, options.uri);
+      options.headers.forEach(request.headers.set);
+      final body = options.body;
+      if (body != null) {
+        request.add(body);
+      }
+      final future = request.close().then((response) async {
+        final builder = BytesBuilder(copy: false);
+        await for (final chunk in response) {
+          builder.add(chunk);
+        }
+        final headers = <String, List<String>>{};
+        response.headers.forEach((name, values) {
+          headers[name] = values;
+        });
+        return HttpResponse<Uint8List>(
+          statusCode: response.statusCode,
+          headers: HttpHeadersMap(headers),
+          data: builder.takeBytes(),
+          reasonPhrase: response.reasonPhrase,
+        );
+      });
+      final timeout = options.timeout;
+      final signal = options.cancelSignal;
+      var work = timeout == null ? future : future.timeout(timeout);
+      if (signal != null) {
+        work = Future.any<HttpResponse<Uint8List>>([
+          work,
+          signal.whenCancelled.then<HttpResponse<Uint8List>>(
+            (_) => throw const HttpClientException(
+              kind: HttpErrorKind.cancelled,
+            ),
+          ),
+        ]);
+      }
+      return await work;
+    } on TimeoutException catch (err) {
+      throw HttpClientException(
+        kind: HttpErrorKind.timeout,
+        detail: err.toString(),
+      );
+    } on HttpClientException {
+      rethrow;
+    } catch (err) {
+      throw HttpClientException(
+        kind: HttpErrorKind.connection,
+        detail: err.toString(),
+      );
+    } finally {
+      client.close(force: true);
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/ip_info_cache.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/providers/bounded_keep_alive.dart';
@@ -230,8 +230,8 @@ T? _enumByName<T extends Enum>(List<T> values, Object? name) {
 Future<IpRiskReport> fetchIpRisk(
   String ip, {
   bool force = false,
-  CancelToken? cancelToken,
-  Dio? dio,
+  CancelSignal? cancelSignal,
+  HttpTransport? transport,
   IpCacheStore? cache,
 }) async {
   final store = cache ?? ipCacheStore;
@@ -246,15 +246,20 @@ Future<IpRiskReport> fetchIpRisk(
     }
   }
   const timeout = Duration(seconds: 10);
-  final client = dio ?? request.dio;
-  final response = await client.get<List<int>>(
+  final uri = Uri.parse(
     'https://scamalytics.com/ip/${Uri.encodeComponent(ip)}',
-    cancelToken: cancelToken,
-    options: Options(
-      responseType: ResponseType.bytes,
+  );
+  final state = request.syncRoutedState(uri);
+  final client = transport ?? request.transport;
+  final response = await client.send(
+    HttpRequestOptions(
+      method: 'GET',
+      uri: uri,
+      timeout: timeout,
       connectTimeout: timeout,
-      receiveTimeout: timeout,
-      sendTimeout: timeout,
+      routed: state.routed,
+      insecure: state.insecure,
+      cancelSignal: cancelSignal,
     ),
   );
   final bytes = response.data;
@@ -275,9 +280,9 @@ final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   ref,
   ip,
 ) async {
-  final cancelToken = CancelToken();
-  ref.onDispose(cancelToken.cancel);
-  final risk = await fetchIpRisk(ip, cancelToken: cancelToken);
+  final cancelSignal = CancelSignal();
+  ref.onDispose(cancelSignal.cancel);
+  final risk = await fetchIpRisk(ip, cancelSignal: cancelSignal);
   if (!ref.mounted) {
     return risk;
   }

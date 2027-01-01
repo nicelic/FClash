@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/ip_quality.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -27,7 +27,7 @@ _Reply _ok(Object body, [Duration delay = Duration.zero]) =>
 _Reply _status(int status) =>
     (status: status, body: null, delay: Duration.zero);
 
-class _Adapter implements HttpClientAdapter {
+class _Adapter implements HttpTransport {
   _Adapter(this.replies);
 
   final Map<String, _Reply> replies;
@@ -35,40 +35,32 @@ class _Adapter implements HttpClientAdapter {
   final cancelled = <String>{};
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) {
     requested.add(options.uri);
     final reply = replies[options.uri.host] ?? _status(503);
-    final completer = Completer<ResponseBody>();
+    final completer = Completer<HttpResponse<Uint8List>>();
     final timer = Timer(reply.delay, () {
+      final text = reply.body == null ? '' : jsonEncode(reply.body);
       completer.complete(
-        ResponseBody.fromString(
-          reply.body == null ? '' : jsonEncode(reply.body),
-          reply.status,
+        HttpResponse<Uint8List>(
+          statusCode: reply.status,
+          headers: HttpHeadersMap(),
+          data: Uint8List.fromList(utf8.encode(text)),
         ),
       );
     });
-    cancelFuture?.then((_) {
+    options.cancelSignal?.whenCancelled.then((_) {
       if (completer.isCompleted) {
         return;
       }
       timer.cancel();
       cancelled.add(options.uri.host);
       completer.completeError(
-        DioException.requestCancelled(
-          requestOptions: options,
-          reason: 'cancelled',
-        ),
+        const HttpClientException(kind: HttpErrorKind.cancelled),
       );
     });
     return completer.future;
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
 ({_Adapter adapter, Future<IpQuality> result}) _lookup(
@@ -77,14 +69,12 @@ class _Adapter implements HttpClientAdapter {
   Duration hedge = const Duration(seconds: 1),
 }) {
   final adapter = _Adapter(replies);
-  final dio = Dio()..httpClientAdapter = adapter;
-  addTearDown(dio.close);
   return (
     adapter: adapter,
     result: lookupIpQuality(
-      dio,
+      adapter,
       _ip,
-      cancelToken: CancelToken(),
+      cancelSignal: CancelSignal(),
       timeout: timeout,
       hedge: hedge,
     ),

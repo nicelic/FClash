@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
+import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 
@@ -25,8 +26,6 @@ class _SourceFailure implements Exception {
 
 typedef _Answer = ({IpQuality quality, bool inferred});
 
-/// A later wave only starts while the earlier ones are still unanswered, so
-/// the sources with the tightest free quotas are asked last and rarely.
 const _waves = [
   [IpQualitySource.identMe, IpQualitySource.ipApiCom, IpQualitySource.ipQuery],
   [IpQualitySource.ipLocate],
@@ -35,21 +34,90 @@ const _waves = [
 ];
 
 Future<IpQuality> lookupIpQuality(
-  Dio dio,
+  HttpTransport? transport,
   String ip, {
-  required CancelToken cancelToken,
+  required CancelSignal cancelSignal,
   Duration timeout = const Duration(seconds: 8),
   Duration hedge = const Duration(seconds: 1),
-}) {
-  return _Lookup(dio, ip, cancelToken, timeout, hedge).run();
+}) async {
+  if (transport == null) {
+    return _lookupViaRust(
+      ip,
+      cancelSignal: cancelSignal,
+      timeout: timeout,
+      hedge: hedge,
+    );
+  }
+  return _Lookup(transport, ip, cancelSignal, timeout, hedge).run();
+}
+
+Future<IpQuality> _lookupViaRust(
+  String ip, {
+  required CancelSignal cancelSignal,
+  required Duration timeout,
+  required Duration hedge,
+}) async {
+  final state = request.syncRoutedState(Uri.parse('https://ident.me/json'));
+  final raw = await Future.any<String>([
+    request.rustHub.lookupIpQualityJson(
+      ip: ip,
+      routed: state.routed,
+      timeoutMs: BigInt.from(timeout.inMilliseconds),
+      hedgeMs: BigInt.from(hedge.inMilliseconds),
+    ),
+    cancelSignal.whenCancelled.then<String>(
+      (_) => throw const HttpClientException(kind: HttpErrorKind.cancelled),
+    ),
+  ]);
+  final decoded = json.decode(raw) as Map<String, dynamic>;
+  if (decoded['kind'] == 'ok') {
+    final result = Map<String, dynamic>.from(decoded['result'] as Map);
+    return IpQuality(
+      ip: result['ip'] as String,
+      source: _enumByName(IpQualitySource.values, result['source']) ??
+          IpQualitySource.identMe,
+      type: _enumByName(IpType.values, result['type']) ?? IpType.residential,
+      organization: result['organization'] as String?,
+      asn: (result['asn'] as num?)?.toInt(),
+      isProxy: result['isProxy'] == true,
+      isVpn: result['isVpn'] == true,
+      isTor: result['isTor'] == true,
+      isAbuser: result['isAbuser'] == true,
+    );
+  }
+  final failuresRaw = decoded['failures'];
+  final failures = <IpQualityFailure>[
+    if (failuresRaw is List)
+      for (final item in failuresRaw)
+        if (item is Map)
+          (
+            source: _enumByName(IpQualitySource.values, item['source']) ??
+                IpQualitySource.identMe,
+            status: _enumByName(IpQualitySourceStatus.values, item['status']) ??
+                IpQualitySourceStatus.failed,
+          ),
+  ];
+  throw IpQualityLookupException(failures);
+}
+
+T? _enumByName<T extends Enum>(List<T> values, Object? raw) {
+  if (raw is! String) {
+    return null;
+  }
+  for (final value in values) {
+    if (value.name == raw) {
+      return value;
+    }
+  }
+  return null;
 }
 
 class _Lookup {
-  _Lookup(this.dio, this.ip, this.cancelToken, this.timeout, this.hedge);
+  _Lookup(this.transport, this.ip, this.cancelSignal, this.timeout, this.hedge);
 
-  final Dio dio;
+  final HttpTransport transport;
   final String ip;
-  final CancelToken cancelToken;
+  final CancelSignal cancelSignal;
   final Duration timeout;
   final Duration hedge;
 
@@ -79,10 +147,10 @@ class _Lookup {
     for (final source in sources) {
       unawaited(
         _query(
-          dio,
+          transport,
           source,
           ip,
-          cancelToken,
+          cancelSignal,
           timeout,
         ).then(_onAnswer, onError: (Object error) => _onError(source, error)),
       );
@@ -104,7 +172,7 @@ class _Lookup {
     }
     _timer?.cancel();
     _completer.complete(answer.quality);
-    cancelToken.cancel();
+    cancelSignal.cancel();
   }
 
   void _onError(IpQualitySource source, Object error) {
@@ -137,19 +205,19 @@ class _Lookup {
 }
 
 Future<_Answer> _query(
-  Dio dio,
+  HttpTransport transport,
   IpQualitySource source,
   String ip,
-  CancelToken cancelToken,
+  CancelSignal cancelSignal,
   Duration timeout,
 ) async {
-  final response = await dio
-      .get<String>(
-        _urlOf(source, ip),
-        cancelToken: cancelToken,
-        options: Options(
-          responseType: ResponseType.plain,
-          validateStatus: (_) => true,
+  final response = await transport
+      .send(
+        HttpRequestOptions(
+          method: 'GET',
+          uri: Uri.parse(_urlOf(source, ip)),
+          timeout: timeout,
+          cancelSignal: cancelSignal,
         ),
       )
       .timeout(timeout);
@@ -159,7 +227,8 @@ Future<_Answer> _query(
   if (response.statusCode != HttpStatus.ok) {
     throw const _SourceFailure(IpQualitySourceStatus.failed);
   }
-  final json = jsonDecode(response.data ?? '') as Map<String, dynamic>;
+  final text = utf8.decode(response.data ?? const [], allowMalformed: true);
+  final json = jsonDecode(text) as Map<String, dynamic>;
   final answer = _parse(source, ip, json);
   if (answer == null) {
     throw const _SourceFailure(IpQualitySourceStatus.noType);
@@ -171,11 +240,7 @@ IpQualitySourceStatus _statusOf(Object error) {
   return switch (error) {
     _SourceFailure(:final status) => status,
     TimeoutException() => IpQualitySourceStatus.timeout,
-    DioException(
-      type: DioExceptionType.connectionTimeout ||
-          DioExceptionType.sendTimeout ||
-          DioExceptionType.receiveTimeout,
-    ) =>
+    HttpClientException(kind: HttpErrorKind.timeout) =>
       IpQualitySourceStatus.timeout,
     _ => IpQualitySourceStatus.failed,
   };
@@ -184,7 +249,6 @@ IpQualitySourceStatus _statusOf(Object error) {
 String _urlOf(IpQualitySource source, String ip) {
   return switch (source) {
     IpQualitySource.identMe => 'https://ident.me/json',
-    // ip-api.com serves HTTPS only on its paid plan.
     IpQualitySource.ipApiCom =>
       'http://ip-api.com/json/$ip?fields=status,isp,org,as,mobile,proxy,hosting',
     IpQualitySource.ipQuery => 'https://api.ipquery.io/$ip?format=json',
@@ -329,8 +393,6 @@ _Answer? _fromIpApiIs(String ip, Map<String, dynamic> json) {
   );
 }
 
-/// An inferred type is the source's silence about hosting and mobile taken
-/// as residential; it only stands in when no source states a type.
 _Answer? _quality(
   String ip,
   IpQualitySource source,

@@ -1,4 +1,4 @@
-import 'package:fl_clash/database/database.dart' hide IconSets;
+import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/providers.dart';

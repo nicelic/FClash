@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/ip_quality.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -12,47 +12,49 @@ import 'package:riverpod/riverpod.dart';
 const _ip = '203.0.113.9';
 const _cooldown = Duration(milliseconds: 200);
 
-class _Adapter implements HttpClientAdapter {
+class _Adapter implements HttpTransport {
   _Adapter({required this.succeed});
 
   final bool succeed;
   int requests = 0;
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
     requests++;
     if (succeed && options.uri.host == 'iplocate.io') {
-      return ResponseBody.fromString(
-        jsonEncode({
-          'asn': {'asn': 'AS64500', 'type': 'isp'},
-        }),
-        200,
+      return HttpResponse<Uint8List>(
+        statusCode: 200,
+        headers: HttpHeadersMap(),
+        data: Uint8List.fromList(
+          utf8.encode(
+            jsonEncode({
+              'asn': {'asn': 'AS64500', 'type': 'isp'},
+            }),
+          ),
+        ),
       );
     }
-    return ResponseBody.fromString('', 503);
+    return HttpResponse<Uint8List>(
+      statusCode: 503,
+      headers: HttpHeadersMap(),
+      data: Uint8List(0),
+    );
   }
-
-  @override
-  void close({bool force = false}) {}
 }
 
 void main() {
-  late HttpClientAdapter originalAdapter;
+  HttpTransport? originalTransport;
 
   setUp(() {
-    originalAdapter = request.dio.httpClientAdapter;
+    originalTransport = request.testTransport;
   });
 
   tearDown(() {
-    request.dio.httpClientAdapter = originalAdapter;
+    request.testTransport = originalTransport;
   });
 
   ProviderContainer build(_Adapter adapter) {
-    request.dio.httpClientAdapter = adapter;
+    request.testTransport = adapter;
     final container = ProviderContainer(
       overrides: [
         ipQualityFailureCooldownProvider.overrideWithValue(_cooldown),

@@ -3,84 +3,89 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:fl_clash/common/constant.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/request.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-class _StalledHttpClient extends Fake implements HttpClient {
+class _StalledTransport implements HttpTransport {
   @override
-  Duration? connectionTimeout;
-
-  @override
-  String Function(Uri url)? findProxy;
-
-  @override
-  Future<HttpClientRequest> openUrl(String method, Uri url) =>
-      Completer<HttpClientRequest>().future;
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) =>
+      Completer<HttpResponse<Uint8List>>().future;
 }
 
-class _HostAdapter implements HttpClientAdapter {
-  _HostAdapter(this.byHost);
+class _HostTransport implements HttpTransport {
+  _HostTransport(this.byHost);
 
-  final Map<String, ResponseBody Function()> byHost;
+  final Map<String, HttpResponse<Uint8List> Function()> byHost;
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async {
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
     return byHost[options.uri.host]!();
   }
+}
 
-  @override
-  void close({bool force = false}) {}
+HttpResponse<Uint8List> _reply(
+  String body,
+  int statusCode, {
+  Map<String, List<String>> headers = const {},
+}) {
+  return HttpResponse<Uint8List>(
+    statusCode: statusCode,
+    headers: HttpHeadersMap(headers),
+    data: Uint8List.fromList(utf8.encode(body)),
+  );
 }
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test('getTextResponseForUrl propagates the typed DioException', () async {
-    // flutter_test's mocked HttpClient answers every request with HTTP 400,
-    // which Dio surfaces as a badResponse DioException.
+  test('getTextResponseForUrl propagates typed HttpClientException', () async {
+    final client = Request(
+      transport: _HostTransport({'127.0.0.1': () => _reply('', 400)}),
+    );
     await expectLater(
-      request.getTextResponseForUrl('http://127.0.0.1/anything'),
+      client.getTextResponseForUrl('http://127.0.0.1/anything'),
       throwsA(
-        isA<DioException>().having(
-          (e) => e.type,
-          'type',
-          DioExceptionType.badResponse,
+        isA<HttpClientException>().having(
+          (e) => e.kind,
+          'kind',
+          HttpErrorKind.badResponse,
         ),
       ),
     );
   });
 
-  test('getFileResponseForUrl propagates the typed DioException', () async {
+  test('getFileResponseForUrl propagates typed HttpClientException', () async {
+    final client = Request(
+      transport: _HostTransport({'127.0.0.1': () => _reply('', 400)}),
+    );
     await expectLater(
-      request.getFileResponseForUrl('http://127.0.0.1/anything'),
+      client.getFileResponseForUrl('http://127.0.0.1/anything'),
       throwsA(
-        isA<DioException>().having(
-          (e) => e.type,
-          'type',
-          DioExceptionType.badResponse,
+        isA<HttpClientException>().having(
+          (e) => e.kind,
+          'kind',
+          HttpErrorKind.badResponse,
         ),
       ),
     );
   });
 
   group('latestRelease', () {
-    Request requestAnswering(Map<String, ResponseBody Function()> byHost) {
-      return Request()..dio.httpClientAdapter = _HostAdapter(byHost);
+    Request requestAnswering(
+      Map<String, HttpResponse<Uint8List> Function()> byHost,
+    ) {
+      return Request(transport: _HostTransport(byHost));
     }
 
     test('reads the release from the API', () async {
       final request = requestAnswering({
-        'api.github.com': () => ResponseBody.fromString(
+        'api.github.com': () => _reply(
           '{"tag_name":"v1.2.3","body":"notes"}',
           200,
-          headers: {
-            Headers.contentTypeHeader: [Headers.jsonContentType],
+          headers: const {
+            'content-type': ['application/json'],
           },
         ),
       });
@@ -95,11 +100,11 @@ void main() {
       'falls back to the release page when the API is rate limited',
       () async {
         final request = requestAnswering({
-          'api.github.com': () => ResponseBody.fromString('{}', 403),
-          'github.com': () => ResponseBody.fromString(
+          'api.github.com': () => _reply('{}', 403),
+          'github.com': () => _reply(
             '',
             302,
-            headers: {
+            headers: const {
               HttpHeaders.locationHeader: [
                 'https://github.com/owner/repo/releases/tag/v1.2.4',
               ],
@@ -113,11 +118,14 @@ void main() {
 
     test('fails instead of answering when neither endpoint does', () async {
       final request = requestAnswering({
-        'api.github.com': () => ResponseBody.fromString('{}', 403),
-        'github.com': () => ResponseBody.fromString('', 503),
+        'api.github.com': () => _reply('{}', 403),
+        'github.com': () => _reply('', 503),
       });
 
-      await expectLater(request.latestRelease(), throwsA(isA<DioException>()));
+      await expectLater(
+        request.latestRelease(),
+        throwsA(isA<HttpClientException>()),
+      );
     });
   });
 
@@ -172,18 +180,17 @@ void main() {
   testWidgets('a stalled download fails at the shared download deadline', (
     tester,
   ) async {
-    late final Future<Response<String>> pending;
-    HttpOverrides.runZoned(() {
-      pending = Request().getTextResponseForUrl('http://127.0.0.1/stalled');
-    }, createHttpClient: (_) => _StalledHttpClient());
+    final pending = Request(
+      transport: _StalledTransport(),
+    ).getTextResponseForUrl('http://127.0.0.1/stalled');
     var settled = false;
     final outcome = expectLater(
       pending.whenComplete(() => settled = true),
       throwsA(
-        isA<DioException>().having(
-          (e) => e.type,
-          'type',
-          DioExceptionType.receiveTimeout,
+        isA<HttpClientException>().having(
+          (e) => e.kind,
+          'kind',
+          HttpErrorKind.timeout,
         ),
       ),
     );

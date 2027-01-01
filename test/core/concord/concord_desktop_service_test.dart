@@ -2,34 +2,31 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/core/concord/concord_desktop_service.dart';
 import 'package:fl_clash/core/desktop/helper_client.dart';
 import 'package:flutter_test/flutter_test.dart';
 
-final class _Adapter implements HttpClientAdapter {
-  final ResponseBody Function(RequestOptions options) handle;
+final class _Adapter implements HttpTransport {
+  final HttpResponse<Uint8List> Function(HttpRequestOptions options) handle;
 
   _Adapter(this.handle);
 
   @override
-  Future<ResponseBody> fetch(
-    RequestOptions options,
-    Stream<Uint8List>? requestStream,
-    Future<void>? cancelFuture,
-  ) async => handle(options);
-
-  @override
-  void close({bool force = false}) {}
+  Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async =>
+      handle(options);
 }
 
-ResponseBody _json(Map<String, Object?> body, {int statusCode = 200}) {
-  return ResponseBody.fromString(
-    jsonEncode(body),
-    statusCode,
-    headers: {
-      Headers.contentTypeHeader: ['application/json'],
-    },
+HttpResponse<Uint8List> _json(
+  Map<String, Object?> body, {
+  int statusCode = 200,
+}) {
+  return HttpResponse<Uint8List>(
+    statusCode: statusCode,
+    headers: HttpHeadersMap(const {
+      'content-type': ['application/json'],
+    }),
+    data: Uint8List.fromList(utf8.encode(jsonEncode(body))),
   );
 }
 
@@ -38,15 +35,18 @@ void main() {
 
   test('ConcordHelperLauncher issues token and returns lease', () async {
     String? issued;
-    final dio = Dio()
-      ..httpClientAdapter = _Adapter((options) {
-        expect(options.path, endsWith('/start'));
-        final body = options.data as Map<String, Object?>;
-        expect(body['kernel'], 'concord');
-        expect(body['token'], issued);
-        return _json({'sessionId': sessionId, 'pid': 4242});
-      });
-    final client = HelperClient(dio: dio, baseUrl: 'http://127.0.0.1:47890');
+    final adapter = _Adapter((options) {
+      expect(options.uri.path, endsWith('/start'));
+      final body =
+          jsonDecode(utf8.decode(options.body!)) as Map<String, Object?>;
+      expect(body['kernel'], 'concord');
+      expect(body['token'], issued);
+      return _json({'sessionId': sessionId, 'pid': 4242});
+    });
+    final client = HelperClient(
+      transport: adapter,
+      baseUrl: 'http://127.0.0.1:47890',
+    );
     final launcher = ConcordHelperLauncher(
       client: client,
       onTokenIssued: (token) => issued = token,
@@ -62,18 +62,20 @@ void main() {
 
   test('ConcordHelperLauncher releases session when start fails', () async {
     final paths = <String>[];
-    final dio = Dio()
-      ..httpClientAdapter = _Adapter((options) {
-        paths.add(options.path);
-        if (options.path.endsWith('/start')) {
-          return _json({
-            'code': 'processLaunchFailed',
-            'message': 'boom',
-          }, statusCode: 500);
-        }
-        return _json({'sessionId': sessionId, 'stopped': true});
-      });
-    final client = HelperClient(dio: dio, baseUrl: 'http://127.0.0.1:47890');
+    final adapter = _Adapter((options) {
+      paths.add(options.uri.path);
+      if (options.uri.path.endsWith('/start')) {
+        return _json({
+          'code': 'processLaunchFailed',
+          'message': 'boom',
+        }, statusCode: 500);
+      }
+      return _json({'sessionId': sessionId, 'stopped': true});
+    });
+    final client = HelperClient(
+      transport: adapter,
+      baseUrl: 'http://127.0.0.1:47890',
+    );
     final launcher = ConcordHelperLauncher(
       client: client,
       onTokenIssued: (_) {},

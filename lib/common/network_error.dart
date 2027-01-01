@@ -1,7 +1,4 @@
-import 'dart:async';
-import 'dart:io';
-
-import 'package:dio/dio.dart';
+import 'package:fl_clash/common/http_types.dart';
 import 'package:fl_clash/common/webdav.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/l10n/l10n.dart';
@@ -38,7 +35,7 @@ String? networkErrorMessage(Object error, AppLocalizations appLocalizations) {
 /// would send the user the wrong way.
 _Failure? _failureOf(Object error) {
   return switch (error) {
-    DioException() => _fromDio(error),
+    HttpClientException() => _fromHttp(error),
     DAVException(:final statusCode?) => _Failure.httpStatus(statusCode),
     DAVException() => const _Failure(_Kind.connection),
     CoreMethodException() => _fromCore(error),
@@ -46,51 +43,22 @@ _Failure? _failureOf(Object error) {
   };
 }
 
-_Failure _fromDio(DioException error) {
-  switch (error.type) {
-    case DioExceptionType.connectionTimeout ||
-        DioExceptionType.sendTimeout ||
-        DioExceptionType.receiveTimeout ||
-        DioExceptionType.transformTimeout:
-      return const _Failure(_Kind.timeout);
-    case DioExceptionType.badCertificate:
-      return const _Failure(_Kind.tls);
-    case DioExceptionType.cancel:
-      return const _Failure(_Kind.cancelled);
-    case DioExceptionType.badResponse:
-      final statusCode = error.response?.statusCode;
-      return statusCode != null
-          ? _Failure.httpStatus(statusCode)
-          : const _Failure(_Kind.unknown);
-    case DioExceptionType.connectionError || DioExceptionType.unknown:
-      return _fromTransport(error.error) ??
-          _Failure(
-            error.type == DioExceptionType.connectionError
-                ? _Kind.connection
-                : _Kind.unknown,
-            detail: _detailOf(error),
-          );
-  }
-}
-
-_Failure? _fromTransport(Object? cause) {
-  return switch (cause) {
-    TlsException() => const _Failure(_Kind.tls),
-    TimeoutException() => const _Failure(_Kind.timeout),
-    SocketException(:final message)
-        when message.startsWith('Failed host lookup') =>
-      const _Failure(_Kind.hostLookup),
-    SocketException() || HttpException() => const _Failure(_Kind.connection),
-    _ => null,
+_Failure _fromHttp(HttpClientException error) {
+  return switch (error.kind) {
+    HttpErrorKind.timeout => const _Failure(_Kind.timeout),
+    HttpErrorKind.hostLookup => const _Failure(_Kind.hostLookup),
+    HttpErrorKind.connection => const _Failure(_Kind.connection),
+    HttpErrorKind.tls => const _Failure(_Kind.tls),
+    HttpErrorKind.cancelled => const _Failure(_Kind.cancelled),
+    HttpErrorKind.badResponse =>
+      error.statusCode != null
+          ? _Failure.httpStatus(error.statusCode!)
+          : _Failure(_Kind.unknown, detail: error.message ?? error.detail),
+    HttpErrorKind.unknown => _Failure(
+      _Kind.unknown,
+      detail: error.message ?? error.detail,
+    ),
   };
-}
-
-String? _detailOf(DioException error) {
-  final message = error.message?.trim();
-  if (message != null && message.isNotEmpty) {
-    return message;
-  }
-  return error.error?.toString();
 }
 
 _Failure? _fromCore(CoreMethodException error) {
