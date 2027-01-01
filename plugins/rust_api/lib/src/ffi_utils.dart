@@ -38,21 +38,6 @@ typedef _DecompressDart =
       ffi.Pointer<ffi.Int32> outOk,
     );
 
-typedef _BackupExtractNative =
-    ffi.Int32 Function(
-      ffi.Pointer<ffi.Uint8> archivePtr,
-      ffi.Size archiveLen,
-      ffi.Pointer<ffi.Uint8> stagingPtr,
-      ffi.Size stagingLen,
-    );
-typedef _BackupExtractDart =
-    int Function(
-      ffi.Pointer<ffi.Uint8> archivePtr,
-      int archiveLen,
-      ffi.Pointer<ffi.Uint8> stagingPtr,
-      int stagingLen,
-    );
-
 typedef _ProcessAliveNative = ffi.Int32 Function(ffi.Int32 pid);
 typedef _ProcessAliveDart = int Function(int pid);
 
@@ -77,7 +62,6 @@ final class RustUtilsFfi {
   final _UnarySliceDart _cidrSubtract;
   final _DecompressDart _decompressUnlabeled;
   final _UnaryBoolDart _backupWrite;
-  final _BackupExtractDart _backupExtract;
   final _UnarySliceDart _parseIpRisk;
   final _ProcessAliveDart _processAlive;
   final _NullarySliceDart _defaultRoutes;
@@ -99,10 +83,6 @@ final class RustUtilsFfi {
       _backupWrite = lib.lookupFunction<_UnaryBoolNative, _UnaryBoolDart>(
         'flclash_backup_write',
       ),
-      _backupExtract = lib
-          .lookupFunction<_BackupExtractNative, _BackupExtractDart>(
-            'flclash_backup_extract',
-          ),
       _parseIpRisk = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_parse_ip_risk',
       ),
@@ -207,17 +187,6 @@ final class RustUtilsFfi {
       ],
     });
     return _buf.withUtf8(payload, (ptr, len) => _backupWrite(ptr, len));
-  }
-
-  int extractBackupZip(String archivePath, String stagingDirPath) {
-    return _buf.withUtf8(
-      archivePath,
-      (archivePtr, archiveLen) => _buf.withUtf8(
-        stagingDirPath,
-        (stagingPtr, stagingLen) =>
-            _backupExtract(archivePtr, archiveLen, stagingPtr, stagingLen),
-      ),
-    );
   }
 
   Map<String, Object?>? parseIpRisk(Uint8List bytes) {

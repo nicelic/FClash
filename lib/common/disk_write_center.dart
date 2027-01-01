@@ -123,6 +123,21 @@ class DiskWriteCenter {
     );
   }
 
+  Future<bool> writeTextIfAbsent(String path, String content) {
+    return _queue.run(() async {
+      try {
+        return await diskWriteTextIfAbsent(path: path, content: content);
+      } on FileSystemException {
+        rethrow;
+      } catch (error, stackTrace) {
+        Error.throwWithStackTrace(
+          FileSystemException(error.toString(), path),
+          stackTrace,
+        );
+      }
+    });
+  }
+
   Future<void> writeTextAtomicWithTemp(
     String path,
     String tempPath,

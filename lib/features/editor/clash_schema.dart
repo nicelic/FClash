@@ -123,9 +123,16 @@ const _scalarByName = {
   'subRule': YamlScalar.subRule,
 };
 
-final _SchemaBundle _bundle = _SchemaBundle.fromJson(
-  json.decode(clashSchemaJsonSync()) as Map<String, dynamic>,
-);
+final _SchemaBundle _bundle = _loadBundle();
+
+_SchemaBundle _loadBundle() {
+  if (!isRustLibInitialized) {
+    throw StateError('RustLib must be initialized before reading clash schema');
+  }
+  return _SchemaBundle.fromJson(
+    json.decode(clashSchemaJsonSync()) as Map<String, dynamic>,
+  );
+}
 
 class _SchemaBundle {
   final Map<String, String> ruleTypes;

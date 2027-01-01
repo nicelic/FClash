@@ -194,7 +194,7 @@ class Database {
   int get schemaVersion => dbSchemaVersionSync();
 
   Future<AppDbBridge> get _bridge async {
-    if (_closed) {
+    if (_closed || (_closing && !_serialQueue.isInside)) {
       throw StateError('Database is closed');
     }
     if (_openError case final error?) {
@@ -283,16 +283,21 @@ class Database {
     });
   }
 
-  Future<void> close() => _closeFuture ??= _closeInner();
+  Future<void> close() {
+    if (_serialQueue.isInside) {
+      return Future<void>.error(
+        StateError('Cannot close Database inside runSerial'),
+      );
+    }
+    return _closeFuture ??= _closeInner();
+  }
 
   Future<void> _closeInner() async {
     if (_closed) {
       return;
     }
     _closing = true;
-    if (!_serialQueue.isInside) {
-      await _serialQueue.waitForIdle();
-    }
+    await _serialQueue.waitForIdle();
     if (_closed) {
       return;
     }
@@ -334,7 +339,7 @@ class Database {
 
   Future<void> kvSet(String key, String valueJson) => runSerial(() async {
     final bridge = await _bridge;
-    bridge.kvSet(
+    await bridge.kvSet(
       key: key,
       valueJson: valueJson,
       nowMs: DateTime.now().millisecondsSinceEpoch,
@@ -343,7 +348,7 @@ class Database {
 
   Future<void> kvRemove(String key) => runSerial(() async {
     final bridge = await _bridge;
-    bridge.kvRemove(key: key);
+    await bridge.kvRemove(key: key);
   });
 
   Future<void> kvClearPrefix(String prefix) => runSerial(() async {
@@ -369,8 +374,20 @@ class Database {
   Future<void> seenProcessesReplaceAll(
     List<Map<String, dynamic>> items, {
     int maxEntries = 65535,
+    String? suppressedKey,
+    String? suppressedJson,
   }) => runSerial(() async {
     final bridge = await _bridge;
+    if (suppressedKey != null) {
+      await bridge.seenProcessesReplaceAllWithSuppressedJson(
+        itemsJson: json.encode(items),
+        maxEntries: maxEntries,
+        suppressedKey: suppressedKey,
+        suppressedJson: suppressedJson,
+        nowMs: DateTime.now().millisecondsSinceEpoch,
+      );
+      return;
+    }
     await bridge.seenProcessesReplaceAllJson(
       itemsJson: json.encode(items),
       maxEntries: maxEntries,
@@ -663,30 +680,27 @@ class ProfilesDao {
   });
 
   Future<void> putAll(Iterable<Profile> profiles) => _db.runSerial(() async {
-    final bridge = await _db._writeBridge('profiles');
-    for (final profile in profiles) {
-      await bridge.upsertProfileJson(
-        rowJson: json.encode(_profileToMap(profile, profile.order)),
-      );
+    final list = profiles.toList();
+    if (list.isEmpty) {
+      return;
     }
+    final bridge = await _db._writeBridge('profiles');
+    await bridge.upsertProfilesBatchJson(
+      rowsJson: json.encode([
+        for (final profile in list) _profileToMap(profile, profile.order),
+      ]),
+    );
     _db._emit(_db._profilesChanged);
   });
 
   Future<void> setAll(Iterable<Profile> profiles) => _db.runSerial(() async {
     final list = profiles.toList();
-    final keepIds = {for (final p in list) p.id};
-    final existingIds = await ids().get();
     final bridge = await _db._writeBridge('profiles');
-    for (final (i, profile) in list.indexed) {
-      await bridge.upsertProfileJson(
-        rowJson: json.encode(_profileToMap(profile, i)),
-      );
-    }
-    for (final id in existingIds) {
-      if (!keepIds.contains(id)) {
-        await bridge.deleteProfile(id: id);
-      }
-    }
+    await bridge.setAllProfilesJson(
+      rowsJson: json.encode([
+        for (final (i, profile) in list.indexed) _profileToMap(profile, i),
+      ]),
+    );
     _db._emitAll();
   });
 }
@@ -731,10 +745,14 @@ class ScriptsDao {
   });
 
   Future<void> putAll(Iterable<Script> scripts) => _db.runSerial(() async {
-    final bridge = await _db._writeBridge('scripts');
-    for (final script in scripts) {
-      await bridge.upsertScriptJson(rowJson: json.encode(_scriptToMap(script)));
+    final list = scripts.toList();
+    if (list.isEmpty) {
+      return;
     }
+    final bridge = await _db._writeBridge('scripts');
+    await bridge.upsertScriptsBatchJson(
+      rowsJson: json.encode([for (final script in list) _scriptToMap(script)]),
+    );
     _db._emit(_db._scriptsChanged);
   });
 
@@ -883,7 +901,7 @@ class RulesDao {
     if (updated.isEmpty) {
       return;
     }
-    final bridge = await _db._bridge;
+    final bridge = await _db._writeBridge('rules');
     await bridge.upsertRulesBatchJson(
       rowsJson: json.encode([
         for (final rule in updated) _ruleToMap(rule, profileId: profileId),
@@ -940,7 +958,7 @@ class RulesDao {
       if (changed.isEmpty) {
         return 0;
       }
-      final bridge = await _db._bridge;
+      final bridge = await _db._writeBridge('rules');
       await bridge.upsertRulesBatchJson(rowsJson: json.encode(changed));
       _db._emit(_db._rulesChanged);
       return changed.length;
@@ -1025,20 +1043,19 @@ class ProxyGroupsDao {
     Iterable<ProxyGroup> groups,
     ProxyGroup Function(ProxyGroup group) rewrite,
   ) => _db.runSerial(() async {
-    var touched = false;
-    final bridge = await _db._bridge;
+    final changed = <Map<String, dynamic>>[];
     for (final group in groups) {
       final next = rewrite(group);
       if (next != group) {
-        await bridge.upsertProxyGroupJson(
-          rowJson: json.encode(_proxyGroupToMap(next)),
-        );
-        touched = true;
+        changed.add(_proxyGroupToMap(next));
       }
     }
-    if (touched) {
-      _db._emit(_db._proxyGroupsChanged);
+    if (changed.isEmpty) {
+      return;
     }
+    final bridge = await _db._writeBridge('proxy_groups');
+    await bridge.upsertProxyGroupsBatchJson(rowsJson: json.encode(changed));
+    _db._emit(_db._proxyGroupsChanged);
   });
 
   DbSelectable<String> names({int? except}) {
@@ -1064,8 +1081,7 @@ class ProxyGroupsDao {
       return Future.value();
     }
     return _db.runSerial(() async {
-      final bridge = await _db._bridge;
-      var touched = false;
+      final changed = <Map<String, dynamic>>[];
       for (final pid in profileIds) {
         final groups = await query(pid).get();
         for (final group in groups) {
@@ -1084,15 +1100,15 @@ class ProxyGroupsDao {
                 }
               : usePos;
           final updated = group.copyWith(use: nextUse, usePosition: nextPos);
-          await bridge.upsertProxyGroupJson(
-            rowJson: json.encode(_proxyGroupToMap(updated, profileId: pid)),
-          );
-          touched = true;
+          changed.add(_proxyGroupToMap(updated, profileId: pid));
         }
       }
-      if (touched) {
-        _db._emit(_db._proxyGroupsChanged);
+      if (changed.isEmpty) {
+        return;
       }
+      final bridge = await _db._writeBridge('proxy_groups');
+      await bridge.upsertProxyGroupsBatchJson(rowsJson: json.encode(changed));
+      _db._emit(_db._proxyGroupsChanged);
     });
   }
 
@@ -1146,12 +1162,16 @@ class ClashProvidersDao {
   });
 
   Future<void> putAll(Iterable<ClashProvider> items) => _db.runSerial(() async {
-    final bridge = await _db._bridge;
-    for (final item in items) {
-      await bridge.upsertClashProviderJson(
-        rowJson: json.encode(_clashProviderToMap(item)),
-      );
+    final list = items.toList();
+    if (list.isEmpty) {
+      return;
     }
+    final bridge = await _db._writeBridge('clash_providers');
+    await bridge.upsertClashProvidersBatchJson(
+      rowsJson: json.encode([
+        for (final item in list) _clashProviderToMap(item),
+      ]),
+    );
     _db._emit(_db._clashProvidersChanged);
   });
 
@@ -1432,7 +1452,7 @@ class IconRecordsDao {
 
   Future<IconRecord?> get(String url) async {
     final bridge = await _db._bridge;
-    final ts = bridge.iconRecordGet(
+    final ts = await bridge.iconRecordGet(
       url: url,
       nowMs: DateTime.now().millisecondsSinceEpoch,
     );
@@ -1441,7 +1461,7 @@ class IconRecordsDao {
 
   Future<void> put(String url) => _db.runSerial(() async {
     final bridge = await _db._bridge;
-    bridge.iconRecordPut(
+    await bridge.iconRecordPut(
       url: url,
       nowMs: DateTime.now().millisecondsSinceEpoch,
       maxCapacity: maxCapacity,
@@ -1450,7 +1470,7 @@ class IconRecordsDao {
 
   Future<void> del(String url) => _db.runSerial(() async {
     final bridge = await _db._bridge;
-    bridge.iconRecordDelete(url: url);
+    await bridge.iconRecordDelete(url: url);
   });
 
   Future<List<IconRecord>> query(String query) async {
@@ -1494,10 +1514,14 @@ class IconSetsDao {
   });
 
   Future<void> putAll(Iterable<IconSet> items) => _db.runSerial(() async {
-    final bridge = await _db._bridge;
-    for (final item in items) {
-      await bridge.upsertIconSetJson(rowJson: json.encode(_iconSetToMap(item)));
+    final list = items.toList();
+    if (list.isEmpty) {
+      return;
     }
+    final bridge = await _db._bridge;
+    await bridge.upsertIconSetsBatchJson(
+      rowsJson: json.encode([for (final item in list) _iconSetToMap(item)]),
+    );
     _db._emit(_db._iconSetsChanged);
   });
 

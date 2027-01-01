@@ -362,7 +362,9 @@ class IpCacheStore {
         completer.complete();
       } catch (error) {
         _persistDirty = true;
-        _pendingPersist = null;
+        if (identical(_pendingPersist, completer.future)) {
+          _pendingPersist = null;
+        }
         debugPrint('IpCacheStore persist failed: $error');
         completer.complete();
       }

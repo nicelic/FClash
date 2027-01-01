@@ -102,8 +102,7 @@ pub fn words_extract(rope: &RopeBridge) -> Vec<String> {
     editor::extract_words(&rope.buffer.snapshot())
 }
 
-#[frb(sync)]
-pub fn clipboard_encode_set_data_sync(text: String) -> Result<Vec<u8>, String> {
+pub fn clipboard_encode_set_data(text: String) -> Result<Vec<u8>, String> {
     let payload = serde_json::json!({
         "method": "Clipboard.setData",
         "args": { "text": text },
@@ -115,15 +114,18 @@ pub fn clipboard_encode_set_data_sync(text: String) -> Result<Vec<u8>, String> {
 pub struct ClipboardDecodeResult {
     pub text: Option<String>,
     pub error_kind: Option<String>,
-    pub error_payload: Option<String>,
+    pub error_code: Option<String>,
+    pub error_message: Option<String>,
+    pub error_details_json: Option<String>,
 }
 
-#[frb(sync)]
-pub fn clipboard_decode_text_reply_sync(bytes: Vec<u8>) -> ClipboardDecodeResult {
+pub fn clipboard_decode_text_reply(bytes: Vec<u8>) -> ClipboardDecodeResult {
     let format_err = |msg: String| ClipboardDecodeResult {
         text: None,
         error_kind: Some("format".to_string()),
-        error_payload: Some(msg),
+        error_code: None,
+        error_message: Some(msg),
+        error_details_json: None,
     };
     let value: serde_json::Value = match serde_json::from_slice(&bytes) {
         Ok(value) => value,
@@ -141,19 +143,23 @@ pub fn clipboard_decode_text_reply_sync(bytes: Vec<u8>) -> ClipboardDecodeResult
         return ClipboardDecodeResult {
             text,
             error_kind: None,
-            error_payload: None,
+            error_code: None,
+            error_message: None,
+            error_details_json: None,
         };
     }
     if arr.len() == 3 && arr[0].is_string() && (arr[1].is_null() || arr[1].is_string()) {
-        let err_json = serde_json::json!({
-            "code": arr[0],
-            "message": arr[1],
-            "details": arr[2],
-        });
+        let details_json = if arr[2].is_null() {
+            None
+        } else {
+            serde_json::to_string(&arr[2]).ok()
+        };
         return ClipboardDecodeResult {
             text: None,
             error_kind: Some("platform".to_string()),
-            error_payload: Some(err_json.to_string()),
+            error_code: arr[0].as_str().map(ToString::to_string),
+            error_message: arr[1].as_str().map(ToString::to_string),
+            error_details_json: details_json,
         };
     }
     format_err("Invalid envelope".to_string())

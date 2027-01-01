@@ -30,6 +30,7 @@ class SyntaxHighlighter {
       : null;
   late final _grammar = _Grammar(language, _resolvedTheme, baseTextStyle);
   Future<void>? _pending;
+  bool _disposed = false;
 
   SyntaxHighlighter({
     required this.language,
@@ -265,8 +266,14 @@ class SyntaxHighlighter {
     }
     var budget = 0;
     for (final text in pending) {
+      if (_disposed) {
+        return;
+      }
       if (budget >= _maxInlineBatchChars) {
         await Future<void>.delayed(Duration.zero);
+        if (_disposed) {
+          return;
+        }
         budget = 0;
       }
       _remember(text, _grammar.highlight(text));
@@ -274,7 +281,10 @@ class SyntaxHighlighter {
     }
   }
 
-  void dispose() => _spans.clear();
+  void dispose() {
+    _disposed = true;
+    _spans.clear();
+  }
 }
 
 Map<String, TextStyle> _resolveTheme(Map<String, TextStyle> theme) => {

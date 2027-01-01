@@ -685,4 +685,23 @@ mod tests {
             engine.apply_connection_batch(&[json!({ "closed": [1] })], false, 7000, false, true);
         assert_eq!(closed.total_connections, 0);
     }
+
+    #[test]
+    fn falls_back_to_sniff_host_when_host_is_empty() {
+        let mut engine = ConcordStreamEngine::new();
+        let batch = vec![json!({
+            "opened": [{
+                "id": "s1",
+                "host": "",
+                "sniffHost": "Sniffed.Example.",
+                "process": "curl",
+                "chains": ["PROXY"]
+            }]
+        })];
+        let res = engine.apply_connection_batch(&batch, false, 1000, false, true);
+        let stats = res.stats_delta.unwrap();
+        assert_eq!(stats.endpoints.len(), 1);
+        assert_eq!(stats.endpoints[0].kind, 2);
+        assert_eq!(stats.endpoints[0].value, "sniffed.example");
+    }
 }

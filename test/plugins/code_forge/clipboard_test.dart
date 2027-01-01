@@ -284,4 +284,44 @@ void main() {
       debugDefaultTargetPlatformOverride = null;
     }
   });
+
+  testWidgets('large clipboard decode handles platform error envelopes', (
+    tester,
+  ) async {
+    final controller = await _pump(tester);
+    final errorBytes = const JSONMethodCodec().encodeErrorEnvelope(
+      code: 'denied',
+      message: 'blocked',
+      details: {'pad': 'x' * 70000},
+    );
+    tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+      SystemChannels.platform.name,
+      (message) async => errorBytes,
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMessageHandler(
+        SystemChannels.platform.name,
+        null,
+      ),
+    );
+
+    await tester.runAsync(controller.paste);
+
+    expect(controller.text, _document);
+  });
+
+  testWidgets('large clipboard copy preserves lone UTF-16 surrogates', (
+    tester,
+  ) async {
+    final clipboard = mockClipboard(tester);
+    final text = '${'a' * 70000}\uD800';
+    final controller = CodeForgeController()..text = text;
+    await pumpEditor(tester, controller);
+    await focusEditor(tester);
+
+    controller.selectAll();
+    await tester.runAsync(controller.copy);
+
+    expect(clipboard.text, text);
+  });
 }

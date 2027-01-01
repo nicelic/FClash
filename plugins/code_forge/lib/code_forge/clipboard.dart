@@ -47,7 +47,7 @@ Future<void> _write(Future<void>? after, String text) async {
   if (text.length < _inlineLimit) {
     return Clipboard.setData(ClipboardData(text: text));
   }
-  _decodeReply(await _send(_encodeSetData(text)));
+  _decodeReply(await _send(await _encodeSetData(text)));
 }
 
 Future<String?> getClipboardText() async {
@@ -70,9 +70,25 @@ Future<ByteData?> _send(ByteData message) async {
   return await channel.binaryMessenger.send(channel.name, message);
 }
 
-ByteData _encodeSetData(String text) {
-  if (isRustLibInitialized) {
-    final encoded = clipboardEncodeSetDataSync(text: text);
+bool _hasLoneSurrogate(String text) {
+  final units = text.codeUnits;
+  for (var i = 0; i < units.length; i++) {
+    final unit = units[i];
+    if (unit >= 0xD800 && unit <= 0xDBFF) {
+      if (i + 1 >= units.length) return true;
+      final next = units[i + 1];
+      if (next < 0xDC00 || next > 0xDFFF) return true;
+      i++;
+    } else if (unit >= 0xDC00 && unit <= 0xDFFF) {
+      return true;
+    }
+  }
+  return false;
+}
+
+Future<ByteData> _encodeSetData(String text) async {
+  if (isRustLibInitialized && !_hasLoneSurrogate(text)) {
+    final encoded = await clipboardEncodeSetData(text: text);
     return ByteData.sublistView(encoded);
   }
   return _codec.encodeMethodCall(
@@ -80,7 +96,7 @@ ByteData _encodeSetData(String text) {
   );
 }
 
-String? _decodeTextReplyFast(ByteData reply) {
+Future<String?> _decodeTextReplyFast(ByteData reply) async {
   if (!isRustLibInitialized) {
     return (_decodeReply(reply) as Map?)?['text'] as String?;
   }
@@ -88,21 +104,22 @@ String? _decodeTextReplyFast(ByteData reply) {
     reply.offsetInBytes,
     reply.lengthInBytes,
   );
-  final result = clipboardDecodeTextReplySync(bytes: bytes);
+  final result = await clipboardDecodeTextReply(bytes: bytes);
   final kind = result.errorKind;
   if (kind == null) {
     return result.text;
   }
-  final payload = result.errorPayload ?? 'Invalid envelope';
   if (kind == 'platform') {
-    final raw = json.decode(payload) as Map;
+    final detailsJson = result.errorDetailsJson;
     throw PlatformException(
-      code: raw['code']?.toString() ?? '',
-      message: raw['message']?.toString(),
-      details: raw['details'],
+      code: result.errorCode ?? '',
+      message: result.errorMessage,
+      details: detailsJson == null ? null : json.decode(detailsJson),
     );
   }
-  throw FormatException('Invalid envelope: $payload');
+  throw FormatException(
+    'Invalid envelope: ${result.errorMessage ?? 'Invalid envelope'}',
+  );
 }
 
 Object? _decodeReply(ByteData? reply) {

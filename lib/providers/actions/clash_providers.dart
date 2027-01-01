@@ -61,22 +61,21 @@ class ClashProvidersAction extends _$ClashProvidersAction {
   Future<ClashProvider> _compile(
     ClashProvider provider, {
     bool download = false,
-  }) async {
-    final providerPath = await provider.path;
-    // Made here, or a Core running as root would create it as its own.
-    await _cacheQueue.run(
-      () => DiskWriteCenter.instance.ensureDir(File(providerPath).parent.path),
-    );
-    final info = await _core.compileRuleSet(
-      provider.fileName,
-      url: download ? provider.url : '',
-    );
-    final next = provider.withInfo(info);
-    if (!next.isCompiled) {
-      final compiledPath = await next.compiledPath;
-      await _cacheQueue.run(() => File(compiledPath).safeDelete());
-    }
-    return next;
+  }) {
+    return _cacheQueue.run(() async {
+      final providerPath = await provider.path;
+      // Made here, or a Core running as root would create it as its own.
+      await DiskWriteCenter.instance.ensureDir(File(providerPath).parent.path);
+      final info = await _core.compileRuleSet(
+        provider.fileName,
+        url: download ? provider.url : '',
+      );
+      final next = provider.withInfo(info);
+      if (!next.isCompiled) {
+        await File(await next.compiledPath).safeDelete();
+      }
+      return next;
+    });
   }
 
   Future<ClashProvider> _compileContent(
@@ -86,22 +85,50 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     return _cacheQueue.run(() async {
       final stagedName = '${provider.fileName}.new';
       final staged = await appPath.getProviderCachePath(stagedName);
+      final compiledBackup = '$staged.mrs.bak';
+      var backedUpCompiled = false;
       try {
         await File(staged).safeWriteAsBytes(content);
         final next = provider.withInfo(await _core.compileRuleSet(stagedName));
+        final targetPath = await next.path;
+        final compiledPath = await next.compiledPath;
         if (next.isCompiled) {
+          if (await File(compiledPath).exists()) {
+            await File(compiledPath).safeCopy(compiledBackup);
+            backedUpCompiled = true;
+          }
           await DiskWriteCenter.instance.renameFile(
             '$staged.mrs',
-            await next.compiledPath,
+            compiledPath,
           );
         } else {
-          await File(await next.compiledPath).safeDelete();
+          await File(compiledPath).safeDelete();
         }
-        await DiskWriteCenter.instance.renameFile(staged, await next.path);
+        try {
+          await DiskWriteCenter.instance.renameFile(staged, targetPath);
+        } catch (_) {
+          if (next.isCompiled) {
+            try {
+              if (backedUpCompiled) {
+                await DiskWriteCenter.instance.renameFile(
+                  compiledBackup,
+                  compiledPath,
+                );
+                backedUpCompiled = false;
+              } else {
+                await File(compiledPath).safeDelete();
+              }
+            } catch (_) {}
+          }
+          rethrow;
+        }
         return next;
       } finally {
         await File(staged).safeDelete();
         await File('$staged.mrs').safeDelete();
+        if (backedUpCompiled) {
+          await File(compiledBackup).safeDelete();
+        }
       }
     });
   }

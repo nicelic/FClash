@@ -221,9 +221,8 @@ extension ProfileExtension on Profile {
   Future<File> _getFile([bool autoCreate = true]) async {
     final path = await appPath.getProfilePath(id.toString());
     final file = File(path);
-    final isExists = await file.exists();
-    if (!isExists && autoCreate) {
-      await DiskWriteCenter.instance.writeTextAtomic(file.path, '');
+    if (autoCreate) {
+      await DiskWriteCenter.instance.writeTextIfAbsent(file.path, '');
     }
     return file;
   }

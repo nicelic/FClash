@@ -1911,6 +1911,347 @@ impl AppDatabase {
             Ok(())
         })
     }
+
+    pub fn upsert_profiles_batch(&self, rows: &[ProfileRow]) -> Result<(), BackendError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO profiles (
+                       id, type, label, current_group_name, url, age_secret_key,
+                       last_update_date, extend_type, script_id, match_target,
+                       proxy_fallback_group, auto_update_duration_millis, subscription_info,
+                       auto_update, selected_map, unfold_set, \"order\", overrides,
+                       proxy_chain_defaults, group_members
+                     ) VALUES (
+                       ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20
+                     ) ON CONFLICT(id) DO UPDATE SET
+                       type = excluded.type,
+                       label = excluded.label,
+                       current_group_name = excluded.current_group_name,
+                       url = excluded.url,
+                       age_secret_key = excluded.age_secret_key,
+                       last_update_date = excluded.last_update_date,
+                       extend_type = excluded.extend_type,
+                       script_id = excluded.script_id,
+                       match_target = excluded.match_target,
+                       proxy_fallback_group = excluded.proxy_fallback_group,
+                       auto_update_duration_millis = excluded.auto_update_duration_millis,
+                       subscription_info = excluded.subscription_info,
+                       auto_update = excluded.auto_update,
+                       selected_map = excluded.selected_map,
+                       unfold_set = excluded.unfold_set,
+                       \"order\" = excluded.\"order\",
+                       overrides = excluded.overrides,
+                       proxy_chain_defaults = excluded.proxy_chain_defaults,
+                       group_members = excluded.group_members",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.kind,
+                        row.label,
+                        row.current_group_name,
+                        row.url,
+                        row.age_secret_key,
+                        row.last_update_date,
+                        row.extend_type,
+                        row.script_id,
+                        row.match_target,
+                        row.proxy_fallback_group,
+                        row.auto_update_duration_millis,
+                        row.subscription_info,
+                        i64::from(row.auto_update),
+                        row.selected_map,
+                        row.unfold_set,
+                        row.order,
+                        row.overrides,
+                        row.proxy_chain_defaults,
+                        row.group_members
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn set_all_profiles(&self, rows: &[ProfileRow]) -> Result<(), BackendError> {
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            let keep: BTreeSet<i64> = rows.iter().map(|r| r.id).collect();
+            let existing: Vec<i64> = {
+                let mut stmt = tx.prepare("SELECT id FROM profiles")?;
+                let iter = stmt.query_map([], |r| r.get::<_, i64>(0))?;
+                let mut ids = Vec::new();
+                for item in iter {
+                    ids.push(item?);
+                }
+                ids
+            };
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO profiles (
+                       id, type, label, current_group_name, url, age_secret_key,
+                       last_update_date, extend_type, script_id, match_target,
+                       proxy_fallback_group, auto_update_duration_millis, subscription_info,
+                       auto_update, selected_map, unfold_set, \"order\", overrides,
+                       proxy_chain_defaults, group_members
+                     ) VALUES (
+                       ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20
+                     ) ON CONFLICT(id) DO UPDATE SET
+                       type = excluded.type,
+                       label = excluded.label,
+                       current_group_name = excluded.current_group_name,
+                       url = excluded.url,
+                       age_secret_key = excluded.age_secret_key,
+                       last_update_date = excluded.last_update_date,
+                       extend_type = excluded.extend_type,
+                       script_id = excluded.script_id,
+                       match_target = excluded.match_target,
+                       proxy_fallback_group = excluded.proxy_fallback_group,
+                       auto_update_duration_millis = excluded.auto_update_duration_millis,
+                       subscription_info = excluded.subscription_info,
+                       auto_update = excluded.auto_update,
+                       selected_map = excluded.selected_map,
+                       unfold_set = excluded.unfold_set,
+                       \"order\" = excluded.\"order\",
+                       overrides = excluded.overrides,
+                       proxy_chain_defaults = excluded.proxy_chain_defaults,
+                       group_members = excluded.group_members",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.kind,
+                        row.label,
+                        row.current_group_name,
+                        row.url,
+                        row.age_secret_key,
+                        row.last_update_date,
+                        row.extend_type,
+                        row.script_id,
+                        row.match_target,
+                        row.proxy_fallback_group,
+                        row.auto_update_duration_millis,
+                        row.subscription_info,
+                        i64::from(row.auto_update),
+                        row.selected_map,
+                        row.unfold_set,
+                        row.order,
+                        row.overrides,
+                        row.proxy_chain_defaults,
+                        row.group_members
+                    ])?;
+                }
+            }
+            for id in existing {
+                if !keep.contains(&id) {
+                    tx.execute("DELETE FROM profiles WHERE id = ?1", params![id])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_scripts_batch(&self, rows: &[ScriptRow]) -> Result<(), BackendError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO scripts (id, label, last_update_time, url, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5)
+                     ON CONFLICT(id) DO UPDATE SET
+                       label = excluded.label,
+                       last_update_time = excluded.last_update_time,
+                       url = excluded.url,
+                       \"order\" = excluded.\"order\"",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.label,
+                        row.last_update_time,
+                        row.url,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_clash_providers_batch(
+        &self,
+        rows: &[ClashProviderRow],
+    ) -> Result<(), BackendError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO clash_providers (id, kind, label, url, behavior, format, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+                     ON CONFLICT(id) DO UPDATE SET
+                       kind = excluded.kind,
+                       label = excluded.label,
+                       url = excluded.url,
+                       behavior = excluded.behavior,
+                       format = excluded.format,
+                       \"order\" = excluded.\"order\"",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.kind,
+                        row.label,
+                        row.url,
+                        row.behavior,
+                        row.format,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_icon_sets_batch(&self, rows: &[IconSetRow]) -> Result<(), BackendError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO icon_sets (id, name, url, icons, last_update_time, \"order\")
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)
+                     ON CONFLICT(id) DO UPDATE SET
+                       name = excluded.name,
+                       url = excluded.url,
+                       icons = excluded.icons,
+                       last_update_time = excluded.last_update_time,
+                       \"order\" = excluded.\"order\"",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.name,
+                        row.url,
+                        row.icons,
+                        row.last_update_time,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn upsert_proxy_groups_batch(&self, rows: &[ProxyGroupRow]) -> Result<(), BackendError> {
+        if rows.is_empty() {
+            return Ok(());
+        }
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO proxy_groups (
+                       id, profile_id, name, type, proxies, use, definition, \"order\"
+                     ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
+                     ON CONFLICT(id) DO UPDATE SET
+                       profile_id = excluded.profile_id,
+                       name = excluded.name,
+                       type = excluded.type,
+                       proxies = excluded.proxies,
+                       use = excluded.use,
+                       definition = excluded.definition,
+                       \"order\" = excluded.\"order\"",
+                )?;
+                for row in rows {
+                    stmt.execute(params![
+                        row.id,
+                        row.profile_id,
+                        row.name,
+                        row.kind,
+                        row.proxies,
+                        row.use_providers,
+                        row.definition,
+                        row.order
+                    ])?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
+
+    pub fn seen_processes_replace_all_with_suppressed(
+        &self,
+        items: &[SeenProcessRow],
+        max_entries: i64,
+        suppressed_key: &str,
+        suppressed_json: Option<&str>,
+        now_ms: i64,
+    ) -> Result<(), BackendError> {
+        let cap = if max_entries <= 0 {
+            SEEN_PROCESSES_MAX_ENTRIES
+        } else {
+            max_entries
+        };
+        self.with_conn_mut(|conn| {
+            let tx = conn.transaction()?;
+            tx.execute("DELETE FROM seen_processes", [])?;
+            {
+                let mut stmt = tx.prepare(
+                    "INSERT INTO seen_processes (process_key, payload_json, last_seen_ms)
+                     VALUES (?1, ?2, ?3)
+                     ON CONFLICT(process_key) DO UPDATE SET
+                       payload_json = excluded.payload_json,
+                       last_seen_ms = excluded.last_seen_ms",
+                )?;
+                for item in items.iter().take(cap as usize) {
+                    stmt.execute(params![
+                        item.process_key,
+                        item.payload_json,
+                        item.last_seen_ms
+                    ])?;
+                }
+            }
+            match suppressed_json {
+                Some(value) => {
+                    tx.execute(
+                        "INSERT INTO kv_settings (key, value_json, updated_at_ms)
+                         VALUES (?1, ?2, ?3)
+                         ON CONFLICT(key) DO UPDATE SET
+                           value_json = excluded.value_json,
+                           updated_at_ms = excluded.updated_at_ms",
+                        params![suppressed_key, value, now_ms],
+                    )?;
+                }
+                None => {
+                    tx.execute(
+                        "DELETE FROM kv_settings WHERE key = ?1",
+                        params![suppressed_key],
+                    )?;
+                }
+            }
+            tx.commit()?;
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]
@@ -2012,5 +2353,44 @@ mod tests {
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].process_key, "c");
         assert_eq!(all[1].process_key, "b");
+    }
+
+    #[test]
+    fn set_all_profiles_and_seen_processes_suppressed_are_atomic() {
+        let db = AppDatabase::open_in_memory().unwrap();
+        db.upsert_profiles_batch(&[sample_profile(1, "One"), sample_profile(2, "Two")])
+            .unwrap();
+        db.set_all_profiles(&[sample_profile(2, "Two Updated"), sample_profile(3, "Three")])
+            .unwrap();
+        let profiles = db.list_profiles().unwrap();
+        let ids: Vec<i64> = profiles.iter().map(|p| p.id).collect();
+        assert_eq!(ids, vec![2, 3]);
+        assert_eq!(profiles[0].label, "Two Updated");
+
+        db.seen_processes_replace_all_with_suppressed(
+            &[SeenProcessRow {
+                process_key: "app".into(),
+                payload_json: "{}".into(),
+                last_seen_ms: 42,
+            }],
+            10,
+            "seen_processes_suppressed",
+            Some(r#"{"cycleStartMillis":1,"totals":{"app":5}}"#),
+            100,
+        )
+        .unwrap();
+        assert_eq!(db.seen_processes_list_all().unwrap().len(), 1);
+        assert!(db.kv_get("seen_processes_suppressed").unwrap().is_some());
+
+        db.seen_processes_replace_all_with_suppressed(
+            &[],
+            10,
+            "seen_processes_suppressed",
+            None,
+            101,
+        )
+        .unwrap();
+        assert!(db.seen_processes_list_all().unwrap().is_empty());
+        assert_eq!(db.kv_get("seen_processes_suppressed").unwrap(), None);
     }
 }

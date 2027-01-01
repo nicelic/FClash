@@ -12,15 +12,19 @@ final class ConcordStreamState {
 
   final ConcordStreamBridge _bridge;
 
-  Map<String, dynamic> _snapshot() =>
-      json.decode(_bridge.snapshotJson()) as Map<String, dynamic>;
+  ConcordStreamView get _view => _bridge.snapshotSync();
 
-  Traffic get currentTraffic => _trafficFromJson(_snapshot()['currentTraffic']);
+  Traffic get currentTraffic {
+    final view = _view;
+    return Traffic(up: view.currentUp, down: view.currentDown);
+  }
 
-  Traffic get totalTraffic => _trafficFromJson(_snapshot()['totalTraffic']);
+  Traffic get totalTraffic {
+    final view = _view;
+    return Traffic(up: view.totalUp, down: view.totalDown);
+  }
 
-  int get connectionCount =>
-      (_snapshot()['connectionCount'] as num?)?.toInt() ?? 0;
+  int get connectionCount => _view.connectionCount;
 
   List<TrackerInfo> get connections {
     final decoded = json.decode(_bridge.connectionsJson()) as List<dynamic>;
@@ -42,7 +46,11 @@ final class ConcordStreamState {
     if (items.isEmpty) {
       return;
     }
-    _bridge.applyTrafficBatchJson(itemsJson: json.encode(items));
+    final last = items.last;
+    if (last is! Map) {
+      return;
+    }
+    _bridge.applyTrafficBatchJson(itemsJson: json.encode([last]));
   }
 
   List<TrackerInfo> applyConnectionBatch(
@@ -104,16 +112,6 @@ final class ConcordStreamState {
           for (final item in closedRaw)
             if (item != null) item.toString(),
       ],
-    );
-  }
-
-  static Traffic _trafficFromJson(Object? raw) {
-    if (raw is! Map) {
-      return const Traffic();
-    }
-    return Traffic(
-      up: (raw['up'] as num?)?.toInt() ?? 0,
-      down: (raw['down'] as num?)?.toInt() ?? 0,
     );
   }
 

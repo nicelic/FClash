@@ -48,4 +48,31 @@ void main() {
     expect(endpointsBakFile.existsSync(), isFalse);
     expect(profilesDir.parent.existsSync(), isFalse);
   });
+
+  test('Database.failing rejects queries and closes cleanly', () async {
+    final failing = db.Database.failing(const FileSystemException('denied'));
+    await expectLater(failing.kvGet('k'), throwsA(isA<FileSystemException>()));
+    await expectLater(
+      failing.runSerial(() async => failing.kvGet('k')),
+      throwsA(isA<FileSystemException>()),
+    );
+    await failing.close();
+    await failing.close();
+    await expectLater(failing.kvGet('k'), throwsA(isA<StateError>()));
+    await expectLater(
+      failing.runSerial(() async {}),
+      throwsA(isA<StateError>()),
+    );
+  });
+
+  test('Database.close rejects reentrant calls inside runSerial', () async {
+    final memory = db.Database.memory();
+    await expectLater(
+      memory.runSerial(() async {
+        await memory.close();
+      }),
+      throwsA(isA<StateError>()),
+    );
+    await memory.close();
+  });
 }

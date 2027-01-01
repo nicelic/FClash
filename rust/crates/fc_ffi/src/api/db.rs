@@ -39,14 +39,12 @@ impl AppDbBridge {
         self.db.kv_get(&key).map_err(|e| e.message)
     }
 
-    #[frb(sync)]
     pub fn kv_set(&self, key: String, value_json: String, now_ms: i64) -> Result<(), String> {
         self.db
             .kv_set(&key, &value_json, now_ms)
             .map_err(|e| e.message)
     }
 
-    #[frb(sync)]
     pub fn kv_remove(&self, key: String) -> Result<(), String> {
         self.db.kv_remove(&key).map_err(|e| e.message)
     }
@@ -68,26 +66,22 @@ impl AppDbBridge {
         }
     }
 
-    #[frb(sync)]
     pub fn auto_update_put_json(&self, record_json: String) -> Result<(), String> {
         let rec: AutoUpdateRecord =
             serde_json::from_str(&record_json).map_err(|e| e.to_string())?;
         self.db.auto_update_put(&rec).map_err(|e| e.message)
     }
 
-    #[frb(sync)]
     pub fn auto_update_remove(&self, entry_key: String) -> Result<(), String> {
         self.db
             .auto_update_remove(&entry_key)
             .map_err(|e| e.message)
     }
 
-    #[frb(sync)]
     pub fn icon_record_get(&self, url: String, now_ms: i64) -> Result<Option<i64>, String> {
         self.db.icon_record_get(&url, now_ms).map_err(|e| e.message)
     }
 
-    #[frb(sync)]
     pub fn icon_record_delete(&self, url: String) -> Result<(), String> {
         self.db.icon_record_delete(&url).map_err(|e| e.message)
     }
@@ -131,7 +125,6 @@ impl AppDbBridge {
         serde_json::to_string(&map).map_err(|e| e.to_string())
     }
 
-    #[frb(sync)]
     pub fn icon_record_put(
         &self,
         url: String,
@@ -551,6 +544,63 @@ impl AppDbBridge {
             .set_proxy_chains_for_profile(profile_id, &rows)
             .map_err(|e| e.message)
     }
+
+    pub fn upsert_profiles_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<ProfileRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.upsert_profiles_batch(&rows).map_err(|e| e.message)
+    }
+
+    pub fn set_all_profiles_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<ProfileRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.set_all_profiles(&rows).map_err(|e| e.message)
+    }
+
+    pub fn upsert_scripts_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<ScriptRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.upsert_scripts_batch(&rows).map_err(|e| e.message)
+    }
+
+    pub fn upsert_clash_providers_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<ClashProviderRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .upsert_clash_providers_batch(&rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn upsert_icon_sets_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<IconSetRow> = serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db.upsert_icon_sets_batch(&rows).map_err(|e| e.message)
+    }
+
+    pub fn upsert_proxy_groups_batch_json(&self, rows_json: String) -> Result<(), String> {
+        let rows: Vec<ProxyGroupRow> =
+            serde_json::from_str(&rows_json).map_err(|e| e.to_string())?;
+        self.db
+            .upsert_proxy_groups_batch(&rows)
+            .map_err(|e| e.message)
+    }
+
+    pub fn seen_processes_replace_all_with_suppressed_json(
+        &self,
+        items_json: String,
+        max_entries: i64,
+        suppressed_key: String,
+        suppressed_json: Option<String>,
+        now_ms: i64,
+    ) -> Result<(), String> {
+        let items: Vec<SeenProcessRow> =
+            serde_json::from_str(&items_json).map_err(|e| e.to_string())?;
+        self.db
+            .seen_processes_replace_all_with_suppressed(
+                &items,
+                max_entries,
+                &suppressed_key,
+                suppressed_json.as_deref(),
+                now_ms,
+            )
+            .map_err(|e| e.message)
+    }
 }
 
 #[frb]
@@ -585,6 +635,11 @@ pub fn disk_write_bytes_atomic(path: String, bytes: Vec<u8>) -> Result<(), Strin
 #[frb]
 pub fn disk_write_text_atomic(path: String, content: String) -> Result<(), String> {
     write_center::write_text_atomic(Path::new(&path), &content).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_write_text_if_absent(path: String, content: String) -> Result<bool, String> {
+    write_center::write_text_if_absent(Path::new(&path), &content).map_err(|e| e.message)
 }
 
 #[frb]

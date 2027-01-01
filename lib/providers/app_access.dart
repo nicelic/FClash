@@ -129,18 +129,14 @@ class _SeenProcessesDbStore {
         await db.database.seenProcessesReplaceAll(
           rows,
           maxEntries: _maxAutoSeenProcesses,
+          suppressedKey: _seenProcessesSuppressedKey,
+          suppressedJson: suppressedCopy.isEmpty
+              ? null
+              : json.encode({
+                  'cycleStartMillis': suppressedCycleStartMillis,
+                  'totals': suppressedCopy,
+                }),
         );
-        if (suppressedCopy.isEmpty) {
-          await db.database.kvRemove(_seenProcessesSuppressedKey);
-        } else {
-          await db.database.kvSet(
-            _seenProcessesSuppressedKey,
-            json.encode({
-              'cycleStartMillis': suppressedCycleStartMillis,
-              'totals': suppressedCopy,
-            }),
-          );
-        }
         completer.complete(true);
       } catch (error) {
         commonPrint.log(

@@ -1,5 +1,7 @@
 use crate::schema::{apply_schema, SCHEMA_VERSION};
-use crate::write_center::{rename_retrying, try_run_write, unique_sibling_temp_path};
+use crate::write_center::{
+    rename_retrying, try_run_write_in, unique_sibling_temp_path, WriteDomain,
+};
 use fc_types::BackendError;
 use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -55,7 +57,7 @@ impl AppDatabase {
     }
 
     pub fn open(path: &Path) -> Result<Self, BackendError> {
-        try_run_write(|| {
+        try_run_write_in(WriteDomain::Sqlite, || {
             if let Some(parent) = path.parent() {
                 if !parent.as_os_str().is_empty() {
                     std::fs::create_dir_all(parent)
@@ -79,7 +81,7 @@ impl AppDatabase {
     /// Drains queued writes through the WriteCenter, then drops writer and
     /// pooled reader handles so Windows can delete the database file immediately.
     pub fn close(&self) -> Result<(), BackendError> {
-        try_run_write(|| {
+        try_run_write_in(WriteDomain::Sqlite, || {
             let mut closed = self
                 .lifecycle
                 .write()
@@ -145,7 +147,7 @@ impl AppDatabase {
     where
         F: FnOnce(&Connection) -> Result<T, rusqlite::Error>,
     {
-        try_run_write(|| {
+        try_run_write_in(WriteDomain::Sqlite, || {
             let closed = self
                 .lifecycle
                 .read()
@@ -168,7 +170,7 @@ impl AppDatabase {
     where
         F: FnOnce(&mut Connection) -> Result<T, rusqlite::Error>,
     {
-        try_run_write(|| {
+        try_run_write_in(WriteDomain::Sqlite, || {
             let closed = self
                 .lifecycle
                 .read()
@@ -231,7 +233,7 @@ impl AppDatabase {
     }
 
     pub fn vacuum_into(&self, dest: &Path) -> Result<(), BackendError> {
-        try_run_write(|| {
+        try_run_write_in(WriteDomain::Sqlite, || {
             if let Some(parent) = dest.parent() {
                 if !parent.as_os_str().is_empty() {
                     std::fs::create_dir_all(parent)

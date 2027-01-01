@@ -192,15 +192,25 @@ class BackupAction extends _$BackupAction {
     final replacedDirPath = join(stagingDirPath, 'replaced');
     final copied = <String, bool>{};
     Future<void> putBack() async {
+      Object? firstError;
+      StackTrace? firstStack;
       for (final MapEntry(key: entry, value: replaced) in copied.entries) {
         final target = BackupEntries.resolve(homeDirPath, entry);
-        if (replaced) {
-          await File(
-            BackupEntries.resolve(replacedDirPath, entry),
-          ).safeCopy(target);
-        } else {
-          await File(target).safeDelete();
+        try {
+          if (replaced) {
+            await File(
+              BackupEntries.resolve(replacedDirPath, entry),
+            ).safeCopy(target);
+          } else {
+            await File(target).safeDelete();
+          }
+        } catch (error, stackTrace) {
+          firstError ??= error;
+          firstStack ??= stackTrace;
         }
+      }
+      if (firstError != null) {
+        Error.throwWithStackTrace(firstError, firstStack!);
       }
     }
 

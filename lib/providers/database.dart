@@ -30,14 +30,20 @@ Future<void> _persistOptimistically<T>(
   T next,
   T Function() read,
   void Function(T value) write,
-  FutureOr<void> Function() action,
-) async {
+  FutureOr<void> Function() action, {
+  bool Function()? isMounted,
+  void Function()? onSupersededFailure,
+}) async {
   write(next);
   try {
     await action();
   } catch (e, s) {
-    if (identical(read(), next)) {
-      write(previous);
+    if (isMounted == null || isMounted()) {
+      if (identical(read(), next)) {
+        write(previous);
+      } else {
+        onSupersededFailure?.call();
+      }
     }
     Error.throwWithStackTrace(e, s);
   }
@@ -262,6 +268,8 @@ class Profiles extends _$Profiles {
         () => state,
         (v) => state = v,
         action,
+        isMounted: () => ref.mounted,
+        onSupersededFailure: _writes.markMissed,
       ),
     );
   }

@@ -11,6 +11,15 @@ use fc_types::helper_rpc::CoreKernel;
 use flutter_rust_bridge::frb;
 use std::sync::Mutex;
 
+#[derive(Clone, Debug)]
+pub struct ConcordStreamView {
+    pub connection_count: i64,
+    pub current_up: i64,
+    pub current_down: i64,
+    pub total_up: i64,
+    pub total_down: i64,
+}
+
 #[frb(sync)]
 pub fn is_policy_blocked_launch_sync(
     helper_code: Option<String>,
@@ -182,9 +191,16 @@ impl ConcordStreamBridge {
     }
 
     #[frb(sync)]
-    pub fn snapshot_json(&self) -> Result<String, String> {
+    pub fn snapshot_sync(&self) -> Result<ConcordStreamView, String> {
         let guard = self.inner.lock().map_err(|_| "lock poisoned".to_string())?;
-        serde_json::to_string(&guard.snapshot()).map_err(|e| e.to_string())
+        let snap = guard.snapshot();
+        Ok(ConcordStreamView {
+            connection_count: snap.connection_count as i64,
+            current_up: snap.current_traffic.up,
+            current_down: snap.current_traffic.down,
+            total_up: snap.total_traffic.up,
+            total_down: snap.total_traffic.down,
+        })
     }
 
     #[frb(sync)]
@@ -209,9 +225,7 @@ impl ConcordStreamBridge {
             guard.apply_connection_batch(&items, resync, now_millis, windows_ci, is_android)
         };
         if let Some(stats) = &res.stats_delta {
-            if let Ok(encoded) = serde_json::to_vec(stats) {
-                crate::ffi_core_bridge::ingest_stats_payload_json(&encoded);
-            }
+            crate::ffi_core_bridge::ingest_stats_delta(stats);
         }
         serde_json::to_string(&res).map_err(|e| e.to_string())
     }

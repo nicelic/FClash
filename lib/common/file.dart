@@ -39,11 +39,7 @@ extension FileExt on File {
   /// Writes route through [DiskWriteCenter] and Rust's WriteCenter so writers
   /// to the same file never overlap or leave partial content on crash.
   Future<void> writeAsStringAtomically(String content) {
-    return DiskWriteCenter.instance.writeTextAtomicWithTemp(
-      path,
-      '$path.$pid.tmp',
-      content,
-    );
+    return DiskWriteCenter.instance.writeTextAtomic(path, content);
   }
 }
 
