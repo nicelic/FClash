@@ -164,6 +164,7 @@ void main() {
       // Profile.normal() leaves the label empty when the download exposed no
       // filename, and optimizeLabel is the only thing that names it.
       notifier.put(profile(42));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read().single.label, '42');
@@ -175,9 +176,11 @@ void main() {
       'put keeps the label when the same profile is written again',
       () async {
         notifier.put(profile(1, label: 'Stable'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         notifier.put(profile(1, label: 'Stable'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         expect(read().single.label, 'Stable');
@@ -194,6 +197,7 @@ void main() {
         for (final id in [2, 3]) {
           notifier.put(custom(id));
         }
+        await notifier.waitForIdle();
         await pumpEventQueue();
         for (final id in [2, 3]) {
           await testDatabase.proxyGroups.put(
@@ -250,6 +254,7 @@ void main() {
     test('a custom profile is never a provider, so its label renames '
         'nothing', () async {
       notifier.put(custom(2));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await testDatabase.proxyGroups.put(
         const ProxyGroup(
@@ -262,6 +267,7 @@ void main() {
       );
 
       notifier.put(custom(2).copyWith(label: 'Renamed'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final group = (await testDatabase.proxyGroupsDao.query(2).get()).single;
@@ -270,6 +276,7 @@ void main() {
 
     test('put restores the previous list when the write fails', () async {
       notifier.put(profile(1, label: 'Kept'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('profiles');
 
@@ -284,6 +291,7 @@ void main() {
 
     test('del awaits the write and rethrows after rolling back', () async {
       notifier.put(profile(1, label: 'Kept'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('profiles');
 
@@ -314,10 +322,12 @@ void main() {
 
     test('updateProfile applies the builder and persists it', () async {
       notifier.put(profile(1, label: 'Before'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.updateProfile(1, (item) => item.copyWith(label: 'After'));
       expect(read().single.label, 'After');
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.profilesDao.query().get();
@@ -348,12 +358,14 @@ void main() {
       notifier
         ..put(profile(1, label: 'One', order: 0))
         ..put(profile(2, label: 'Two', order: 1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.reorder([
         profile(2, label: 'Two', order: 1),
         profile(1, label: 'One', order: 0),
       ]);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.profilesDao.query().get();
@@ -435,13 +447,16 @@ void main() {
 
     test('put appends a new script and replaces an existing one', () async {
       notifier.put(script(1, 'First'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(script(2, 'Second'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read().map((item) => item.label), ['First', 'Second']);
 
       notifier.put(script(1, 'Renamed'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.scriptsDao.query().get();
@@ -479,11 +494,14 @@ void main() {
 
     test('del removes the row and rolls back a failed write', () async {
       notifier.put(script(1, 'First'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(script(2, 'Second'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.del(1);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(read().map((item) => item.id), [2]);
 
@@ -498,11 +516,13 @@ void main() {
     test('put persists the source url and clears it again', () async {
       const url = 'https://example.com/override.js';
       notifier.put(script(1, 'Remote').copyWith(url: url));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect((await testDatabase.scriptsDao.get(1).getSingle()).url, url);
 
       notifier.put(script(1, 'Remote'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect((await testDatabase.scriptsDao.get(1).getSingle()).url, isNull);
@@ -596,12 +616,15 @@ void main() {
 
     test('order moves a rule and rewrites only its order key', () async {
       notifier.put(const Rule(id: 1, content: 'first'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(const Rule(id: 2, content: 'second'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final before = read().map((item) => item.id).toList();
       notifier.order(0, 1);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.rulesDao.queryGlobalRules().get();
@@ -638,12 +661,15 @@ void main() {
 
     test('delAll and order round-trip through the profile rules', () async {
       notifier.put(const Rule(id: 1, content: 'one'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(const Rule(id: 2, content: 'two'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final before = read().map((item) => item.id).toList();
       notifier.order(0, 1);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(
         (await testDatabase.rulesDao.queryProfileRules(profileId).get()).map(
@@ -673,8 +699,10 @@ void main() {
 
     test('setAll replaces the list in the order given', () async {
       notifier.put(const Rule(id: 1, content: 'one'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(const Rule(id: 2, content: 'two'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.setAll(const [
@@ -682,6 +710,7 @@ void main() {
         Rule(id: 1, content: 'one'),
       ]);
       expect(read().map((item) => item.id), [3, 1], reason: 'optimistic');
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.rulesDao
@@ -720,7 +749,9 @@ void main() {
       expect(gated.value.map((item) => item.id), [1]);
 
       gated.landing.complete();
-      await pumpEventQueue();
+      for (var i = 0; i < 40 && gated.value.length < 2; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
       expect(gated.value.map((item) => item.id), unorderedEquals([1, 2]));
     });
   });
@@ -1144,8 +1175,10 @@ void main() {
 
     test('consecutive additions get distinct persisted order keys', () async {
       expect(notifier.put(group(1, 'One')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(notifier.put(group(2, 'Two')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.proxyGroupsDao.query(profileId).get();
