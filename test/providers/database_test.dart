@@ -110,6 +110,7 @@ void main() {
       notifier.put(profile(1, label: 'First'));
 
       expect(read().single.label, 'First');
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.profilesDao.query().get();
@@ -121,9 +122,11 @@ void main() {
       'put de-duplicates a label already taken by another profile',
       () async {
         notifier.put(profile(1, label: 'Shared'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         notifier.put(profile(2, label: 'Shared'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         final labels = read().map((item) => item.label).toSet();
@@ -795,6 +798,8 @@ void main() {
       notifier.put(
         proxy(1).copyWith(definition: {'name': 'Renamed', 'type': 'socks5'}),
       );
+      await notifier.waitForIdle();
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       final group =
@@ -1174,6 +1179,8 @@ void main() {
       await pumpEventQueue();
 
       expect(notifier.put(group(1, 'New')), isTrue);
+      await notifier.waitForIdle();
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.proxyGroupsDao.query(profileId).get();
@@ -1220,9 +1227,12 @@ void main() {
       ]);
       expect(notifier.put(group(1, 'Old')), isTrue);
       expect(notifier.put(group(2, 'Parent', proxies: ['Old'])), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(notifier.put(group(1, 'New')), isTrue);
+      await notifier.waitForIdle();
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       final row = (await testDatabase.profilesDao.query().get()).single;
@@ -1236,6 +1246,7 @@ void main() {
         notifier.put(group(1, 'Iconic').copyWith(icon: 'https://icon.example')),
         isTrue,
       );
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(
