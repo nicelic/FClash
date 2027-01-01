@@ -144,7 +144,7 @@ class NodeRegionCacheStore {
 
   final Future<Directory> Function() _directoryLoader;
   final int maxEntries;
-  Future<void> _writeChain = Future.value();
+  final SerialQueue _saveQueue = SerialQueue();
 
   Future<File> _cacheFile() async {
     final dir = await _directoryLoader();
@@ -186,20 +186,17 @@ class NodeRegionCacheStore {
   }
 
   Future<void> save(Map<String, NodeRegionEntry> snapshot) {
-    final payload = <String, Object>{
+    final payload = jsonEncode(<String, Object>{
       for (final entry in snapshot.entries)
         entry.key: {
           'code': entry.value.countryCode,
           if (entry.value.ips.isNotEmpty) 'ips': entry.value.ips,
         },
-    };
-    _writeChain = _writeChain.then((_) async {
+    });
+    return _saveQueue.run(() async {
       try {
         final file = await _cacheFile();
-        await file.parent.create(recursive: true);
-        final temp = File('${file.path}.tmp');
-        await temp.writeAsString(jsonEncode(payload));
-        await temp.rename(file.path);
+        await DiskWriteCenter.instance.writeTextAtomic(file.path, payload);
       } catch (error) {
         commonPrint.log(
           'NodeRegionCacheStore save failed: $error',
@@ -207,7 +204,6 @@ class NodeRegionCacheStore {
         );
       }
     });
-    return _writeChain;
   }
 }
 

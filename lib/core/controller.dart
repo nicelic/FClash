@@ -66,7 +66,7 @@ class CoreController {
     final homeDir = Directory(homePath);
     final isExists = await homeDir.exists();
     if (!isExists) {
-      await homeDir.create(recursive: true);
+      await DiskWriteCenter.instance.ensureDir(homePath);
     }
     await system.grantHomeDirAccess(homePath);
   }
@@ -75,21 +75,24 @@ class CoreController {
     final homePath = await appPath.homeDirPath;
     const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
     try {
-      await Future.wait([
-        for (final geoFileName in geoFileNameList)
-          () async {
-            final geoFile = File(join(homePath, geoFileName));
-            if (await geoFile.exists()) {
-              return;
-            }
-            final data = await rootBundle.load('assets/data/$geoFileName');
-            final bytes = data.buffer.asUint8List(
-              data.offsetInBytes,
-              data.lengthInBytes,
-            );
-            await geoFile.writeAsBytes(bytes, flush: true);
-          }(),
-      ]);
+      final pending = <({File file, Uint8List bytes})>[];
+      for (final geoFileName in geoFileNameList) {
+        final geoFile = File(join(homePath, geoFileName));
+        if (await geoFile.exists()) {
+          continue;
+        }
+        final data = await rootBundle.load('assets/data/$geoFileName');
+        pending.add((
+          file: geoFile,
+          bytes: data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          ),
+        ));
+      }
+      for (final item in pending) {
+        await item.file.safeWriteAsBytes(item.bytes);
+      }
     } catch (e) {
       commonPrint.log(
         'Failed to initialize geo data: $e',

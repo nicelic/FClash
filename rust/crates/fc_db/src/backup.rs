@@ -1,6 +1,7 @@
 use crate::dao::DatabaseSnapshot;
 use crate::schema::{read_sqlite_user_version, SCHEMA_VERSION};
 use crate::store::AppDatabase;
+use crate::write_center::{rename_retrying, try_run_write, unique_sibling_temp_path};
 use fc_types::BackendError;
 use serde::{Deserialize, Serialize};
 use std::fs::{self, File};
@@ -35,17 +36,29 @@ pub fn write_backup_zip(
     home_dir: &Path,
     entries: &[String],
 ) -> Result<(), BackendError> {
-    if let Some(parent) = archive_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent)
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+    try_run_write(|| {
+        if let Some(parent) = archive_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            }
         }
-    }
-    let snapshot_path = archive_path.with_extension("sqlite.tmp");
-    db.vacuum_into(&snapshot_path)?;
-    let write_res = write_zip_file(archive_path, config_json, &snapshot_path, home_dir, entries);
-    let _ = fs::remove_file(&snapshot_path);
-    write_res.map_err(|err| BackendError::new("backup_io_error", err.to_string()))
+        let snapshot_path = unique_sibling_temp_path(archive_path, "sqlite.tmp");
+        let zip_tmp_path = unique_sibling_temp_path(archive_path, "zip.tmp");
+        let vacuum_res = db.vacuum_into(&snapshot_path);
+        if let Err(err) = vacuum_res {
+            let _ = fs::remove_file(&snapshot_path);
+            return Err(err);
+        }
+        let write_res =
+            write_zip_file(&zip_tmp_path, config_json, &snapshot_path, home_dir, entries)
+                .and_then(|()| rename_retrying(&zip_tmp_path, archive_path));
+        let _ = fs::remove_file(&snapshot_path);
+        if write_res.is_err() {
+            let _ = fs::remove_file(&zip_tmp_path);
+        }
+        write_res.map_err(|err| BackendError::new("backup_io_error", err.to_string()))
+    })
 }
 
 fn write_zip_file(
@@ -86,7 +99,8 @@ fn write_zip_file(
         io::copy(&mut src, &mut writer)?;
     }
 
-    writer.finish().map_err(io::Error::other)?;
+    let finished = writer.finish().map_err(io::Error::other)?;
+    finished.sync_all()?;
     Ok(())
 }
 
@@ -159,7 +173,9 @@ pub fn read_backup_zip(
     }
 
     let temp_db = AppDatabase::open(&db_path)?;
-    let snapshot = temp_db.export_snapshot()?;
+    let snapshot_res = temp_db.export_snapshot();
+    let _ = temp_db.close();
+    let snapshot = snapshot_res?;
     Ok(BackupRestorePayload {
         config,
         snapshot: Some(snapshot),
@@ -199,63 +215,65 @@ fn resolve_entry_path(root: &Path, raw_name: &str) -> Option<PathBuf> {
 }
 
 fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> Result<(), BackendError> {
-    let file = File::open(archive_path)
-        .map_err(|_| BackendError::new("backup_invalid", "cannot open backup archive"))?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|_| BackendError::new("backup_invalid", "invalid zip archive"))?;
-    if archive.len() > MAX_BACKUP_ENTRIES {
-        return Err(BackendError::new(
-            "backup_invalid",
-            "too many entries in archive",
-        ));
-    }
-    fs::create_dir_all(staging_dir)
-        .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-
-    let mut total_bytes = 0u64;
-    for i in 0..archive.len() {
-        let mut entry = archive
-            .by_index(i)
-            .map_err(|_| BackendError::new("backup_invalid", "corrupt zip entry"))?;
-        if entry.is_dir() {
-            continue;
-        }
-        let Some(dest) = resolve_entry_path(staging_dir, entry.name()) else {
-            return Err(BackendError::new("backup_invalid", "unsafe zip entry path"));
-        };
-        if let Some(parent) = dest.parent() {
-            fs::create_dir_all(parent)
-                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-        }
-        let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_bytes);
-        let mut limited = (&mut entry).take(remaining.saturating_add(1));
-        let mut out = File::create(&dest)
-            .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-        let copied = io::copy(&mut limited, &mut out)
-            .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
-        total_bytes = total_bytes.saturating_add(copied);
-        if total_bytes > MAX_BACKUP_TOTAL_BYTES {
+    try_run_write(|| {
+        let file = File::open(archive_path)
+            .map_err(|_| BackendError::new("backup_invalid", "cannot open backup archive"))?;
+        let mut archive = ZipArchive::new(file)
+            .map_err(|_| BackendError::new("backup_invalid", "invalid zip archive"))?;
+        if archive.len() > MAX_BACKUP_ENTRIES {
             return Err(BackendError::new(
                 "backup_invalid",
-                "backup exceeds maximum extracted size",
+                "too many entries in archive",
             ));
         }
-    }
-    Ok(())
+        fs::create_dir_all(staging_dir)
+            .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+
+        let mut total_bytes = 0u64;
+        for i in 0..archive.len() {
+            let mut entry = archive
+                .by_index(i)
+                .map_err(|_| BackendError::new("backup_invalid", "corrupt zip entry"))?;
+            if entry.is_dir() {
+                continue;
+            }
+            let Some(dest) = resolve_entry_path(staging_dir, entry.name()) else {
+                return Err(BackendError::new("backup_invalid", "unsafe zip entry path"));
+            };
+            if let Some(parent) = dest.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            }
+            let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_bytes);
+            let mut limited = (&mut entry).take(remaining.saturating_add(1));
+            let mut out = File::create(&dest)
+                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            let copied = io::copy(&mut limited, &mut out).map_err(|err| {
+                let _ = fs::remove_file(&dest);
+                BackendError::new("backup_io_error", err.to_string())
+            })?;
+            out.sync_all()
+                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            total_bytes = total_bytes.saturating_add(copied);
+            if total_bytes > MAX_BACKUP_TOTAL_BYTES {
+                let _ = fs::remove_file(&dest);
+                return Err(BackendError::new(
+                    "backup_invalid",
+                    "backup exceeds maximum extracted size",
+                ));
+            }
+        }
+        Ok(())
+    })
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::dao::ProfileRow;
-    use std::time::{SystemTime, UNIX_EPOCH};
 
     fn unique_temp_dir(label: &str) -> PathBuf {
-        let nanos = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos();
-        let dir = std::env::temp_dir().join(format!("fc_db_backup_{label}_{nanos}"));
+        let dir = crate::write_center::unique_temp_dir(&format!("backup_{label}"));
         fs::create_dir_all(&dir).unwrap();
         dir
     }

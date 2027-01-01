@@ -127,14 +127,7 @@ mod tests {
 
     #[test]
     fn finds_orphan_profiles_scripts_and_group_members() {
-        let base = std::env::temp_dir().join(format!(
-            "fc_db_orphan_test_{}_{}",
-            std::process::id(),
-            std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(0)
-        ));
+        let base = crate::write_center::unique_temp_dir("orphan_test");
         let profiles_dir = base.join("profiles");
         let scripts_dir = base.join("scripts");
         let gm_dir = base.join("group_members");

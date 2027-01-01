@@ -711,10 +711,7 @@ extension ScriptExt on Script {
 
   Future<Script> save(String content) async {
     final file = File(await path);
-    if (!await file.exists()) {
-      await file.create(recursive: true);
-    }
-    await file.writeAsString(content);
+    await file.writeAsStringAtomically(content);
     return copyWith(lastUpdateTime: DateTime.now());
   }
 
@@ -725,10 +722,7 @@ extension ScriptExt on Script {
 
   Future<Script> saveWithPath(String copyPath) async {
     final file = File(await path);
-    if (!await file.exists()) {
-      await file.create(recursive: true);
-    }
-    await File(copyPath).copy(copyPath);
+    await File(copyPath).safeCopy(file.path);
     return copyWith(lastUpdateTime: DateTime.now());
   }
 }

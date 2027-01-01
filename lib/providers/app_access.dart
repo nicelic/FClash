@@ -36,7 +36,7 @@ typedef _SeenProcessesDiskState = ({
 const _seenProcessesSuppressedKey = 'seen_processes_suppressed';
 
 class _SeenProcessesDbStore {
-  Future<void> _writeChain = Future.value();
+  final _writeQueue = SerialQueue();
 
   Future<_SeenProcessesDiskState> load() async {
     if (!AppPath.isInitialized) {
@@ -120,7 +120,7 @@ class _SeenProcessesDbStore {
         },
     ];
     final suppressedCopy = Map<String, int>.from(suppressedTotals);
-    _writeChain = _writeChain.then((_) async {
+    _writeQueue.run(() async {
       if (!AppPath.isInitialized) {
         completer.complete(false);
         return;

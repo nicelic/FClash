@@ -2426,7 +2426,7 @@ class ProfilesAction extends _$ProfilesAction {
     final dir = Directory(
       join(await appPath.tempPath, 'group_stage_${groupId}_$uniqueId'),
     );
-    await dir.create(recursive: true);
+    await DiskWriteCenter.instance.ensureDir(dir.path);
     return dir;
   }
 

@@ -8,6 +8,7 @@ pub mod dao;
 pub mod files;
 pub mod schema;
 pub mod store;
+pub mod write_center;
 
 pub use backup::{read_backup_zip, write_backup_zip, BackupArchiveEntry, BackupRestorePayload};
 pub use dao::{

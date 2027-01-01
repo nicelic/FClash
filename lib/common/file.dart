@@ -1,7 +1,6 @@
 import 'dart:io';
 
-const _replaceAttempts = 10;
-const _replaceRetryDelay = Duration(milliseconds: 50);
+import 'package:fl_clash/common/disk_write_center.dart';
 
 /// The prefix mihomo's `age.DecryptBytes` tells an encrypted config by.
 const _ageArmorHeader = '-----BEGIN AGE ENCRYPTED FILE-----';
@@ -15,16 +14,8 @@ bool isAgeEncryptedBytes(List<int> bytes) {
 }
 
 extension FileExt on File {
-  Future<void> safeCopy(String newPath) async {
-    if (!await exists()) {
-      await create(recursive: true);
-      return;
-    }
-    final targetFile = File(newPath);
-    if (!await targetFile.exists()) {
-      await targetFile.create(recursive: true);
-    }
-    await copy(newPath);
+  Future<void> safeCopy(String newPath) {
+    return DiskWriteCenter.instance.copyFile(path, newPath);
   }
 
   Future<bool> get isAgeEncrypted async {
@@ -36,62 +27,32 @@ extension FileExt on File {
   }
 
   Future<File> safeWriteAsString(String str) async {
-    if (!await exists()) {
-      await create(recursive: true);
-    }
-    return writeAsString(str);
+    await DiskWriteCenter.instance.writeTextAtomic(path, str);
+    return this;
   }
 
   Future<File> safeWriteAsBytes(List<int> bytes) async {
-    if (!await exists()) {
-      await create(recursive: true);
-    }
-    return writeAsBytes(bytes);
+    await DiskWriteCenter.instance.writeBytesAtomic(path, bytes);
+    return this;
   }
 
-  /// Writes to one file must not overlap: they share the temporary sibling.
-  Future<void> writeAsStringAtomically(String content) async {
-    final temp = File('$path.$pid.tmp');
-    try {
-      await temp.parent.create(recursive: true);
-      await temp.writeAsString(content, flush: true);
-      await temp._renameRetryingWhileHeldOpen(path);
-    } catch (_) {
-      await temp.delete().then((_) {}, onError: (_) {});
-      rethrow;
-    }
-  }
-
-  Future<void> _renameRetryingWhileHeldOpen(String target) async {
-    for (var attempt = 1; ; attempt++) {
-      try {
-        await rename(target);
-        return;
-      } on FileSystemException {
-        if (attempt == _replaceAttempts) rethrow;
-        await Future<void>.delayed(_replaceRetryDelay);
-      }
-    }
+  /// Writes route through [DiskWriteCenter] and Rust's WriteCenter so writers
+  /// to the same file never overlap or leave partial content on crash.
+  Future<void> writeAsStringAtomically(String content) {
+    return DiskWriteCenter.instance.writeTextAtomicWithTemp(
+      path,
+      '$path.$pid.tmp',
+      content,
+    );
   }
 }
 
 extension FileSystemEntityExt on FileSystemEntity {
-  Future<void> safeDelete({bool recursive = false}) async {
-    try {
-      if (!await exists()) {
-        return;
-      }
-      await delete(recursive: recursive);
-    } on PathNotFoundException {
-      return;
-    }
+  Future<void> safeDelete({bool recursive = false}) {
+    return DiskWriteCenter.instance.deletePath(path, recursive: recursive);
   }
 }
 
-Future<void> safeDeletePath(String path) async {
-  final entity = switch (FileSystemEntity.typeSync(path)) {
-    FileSystemEntityType.directory => Directory(path),
-    _ => File(path),
-  };
-  await entity.safeDelete(recursive: true);
+Future<void> safeDeletePath(String path) {
+  return DiskWriteCenter.instance.deletePath(path, recursive: true);
 }

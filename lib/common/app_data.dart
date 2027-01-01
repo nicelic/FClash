@@ -17,6 +17,7 @@ Future<void> clearAppData() async {
     );
   }
   RustStatsFfi.maybeInstance?.close();
+  await DiskWriteCenter.instance.flush();
   final homeDir = await appPath.homeDirPath;
   final dbPath = await appPath.databasePath;
   for (final suffix in const ['', '-wal', '-shm']) {

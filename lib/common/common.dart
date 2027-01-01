@@ -12,6 +12,7 @@ export 'converter.dart';
 export 'datetime.dart';
 export 'dialog.dart';
 export 'direct_ip_version.dart';
+export 'disk_write_center.dart';
 export 'exception.dart';
 export 'feature.dart';
 export 'file.dart';

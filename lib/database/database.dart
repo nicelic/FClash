@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 
 import 'package:collection/collection.dart';
@@ -153,47 +152,11 @@ class Database {
   }
 
   final Future<AppDbBridge> _bridgeFuture;
-  final _serialZoneKey = Object();
-  final _serialJobs = Queue<void Function()>();
-  var _serialRunning = false;
+  final _serialQueue = SerialQueue(reentrant: true);
   bool _closed = false;
 
-  Future<T> runSerial<T>(Future<T> Function() action) {
-    if (identical(Zone.current[_serialZoneKey], this)) {
-      return action();
-    }
-    final callerZone = Zone.current;
-    final completer = Completer<T>();
-    void start() {
-      callerZone.run(() {
-        runZoned(() async {
-          try {
-            completer.complete(await action());
-          } catch (error, stackTrace) {
-            completer.completeError(error, stackTrace);
-          } finally {
-            _finishSerial();
-          }
-        }, zoneValues: {_serialZoneKey: this});
-      });
-    }
-
-    if (!_serialRunning) {
-      _serialRunning = true;
-      start();
-    } else {
-      _serialJobs.add(start);
-    }
-    return completer.future;
-  }
-
-  void _finishSerial() {
-    if (_serialJobs.isEmpty) {
-      _serialRunning = false;
-      return;
-    }
-    _serialJobs.removeFirst()();
-  }
+  Future<T> runSerial<T>(Future<T> Function() action) =>
+      _serialQueue.run(action);
 
   @visibleForTesting
   final Set<String> brokenTables = {};
@@ -325,6 +288,10 @@ class Database {
     await _proxyChainsChanged.close();
     await _protocolOverridesChanged.close();
     await _iconSetsChanged.close();
+    try {
+      final bridge = await _bridgeFuture;
+      await bridge.close();
+    } catch (_) {}
   }
 
   Future<void> deleteProfile(int profileId) => runSerial(() async {
@@ -338,10 +305,10 @@ class Database {
     _emit(_protocolOverridesChanged);
   });
 
-  Future<String?> kvGet(String key) => runSerial(() async {
+  Future<String?> kvGet(String key) async {
     final bridge = await _bridge;
     return bridge.kvGet(key: key);
-  });
+  }
 
   Future<void> kvSet(String key, String valueJson) => runSerial(() async {
     final bridge = await _bridge;
@@ -362,21 +329,19 @@ class Database {
     await bridge.kvClearPrefix(prefix: prefix);
   });
 
-  Future<Map<String, String>> kvGetAll() => runSerial(() async {
+  Future<Map<String, String>> kvGetAll() async {
     final bridge = await _bridge;
     final raw = json.decode(bridge.kvGetAllJson()) as Map<String, dynamic>;
     return {for (final e in raw.entries) e.key: e.value.toString()};
-  });
+  }
 
-  Future<List<Map<String, dynamic>>> seenProcessesListAll() {
-    return runSerial(() async {
-      final bridge = await _bridge;
-      final raw = json.decode(await bridge.seenProcessesListAllJson()) as List;
-      return [
-        for (final item in raw)
-          if (item is Map) Map<String, dynamic>.from(item),
-      ];
-    });
+  Future<List<Map<String, dynamic>>> seenProcessesListAll() async {
+    final bridge = await _bridge;
+    final raw = json.decode(await bridge.seenProcessesListAllJson()) as List;
+    return [
+      for (final item in raw)
+        if (item is Map) Map<String, dynamic>.from(item),
+    ];
   }
 
   Future<void> seenProcessesReplaceAll(

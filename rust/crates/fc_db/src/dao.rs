@@ -252,7 +252,7 @@ fn map_protocol_override(row: &Row<'_>) -> rusqlite::Result<ProtocolParamOverrid
 
 impl AppDatabase {
     pub fn list_profiles(&self) -> Result<Vec<ProfileRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, type, label, current_group_name, url, age_secret_key,
                  last_update_date, extend_type, script_id, match_target, proxy_fallback_group,
@@ -331,7 +331,7 @@ impl AppDatabase {
     }
 
     pub fn list_scripts(&self) -> Result<Vec<ScriptRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, label, last_update_time, url, \"order\"
                  FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC",
@@ -375,7 +375,7 @@ impl AppDatabase {
     }
 
     pub fn list_rules(&self, profile_id: Option<i64>) -> Result<Vec<RuleRow>, BackendError> {
-        self.with_conn(|conn| match profile_id {
+        self.with_read_conn(|conn| match profile_id {
             None => {
                 let mut stmt = conn.prepare(
                     "SELECT id, profile_id, rule_action, content, rule_target,
@@ -400,7 +400,7 @@ impl AppDatabase {
     }
 
     pub fn list_added_rules(&self, profile_id: i64) -> Result<Vec<RuleRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, rule_action, content, rule_target,
                  rule_provider, sub_rule, no_resolve, src, \"order\"
@@ -481,7 +481,7 @@ impl AppDatabase {
     }
 
     pub fn list_disabled_rule_ids(&self, profile_id: i64) -> Result<BTreeSet<i64>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT rule_id FROM disabled_rules WHERE profile_id = ?1")?;
             let rows = stmt.query_map(params![profile_id], |r| r.get::<_, i64>(0))?;
@@ -490,7 +490,7 @@ impl AppDatabase {
     }
 
     pub fn list_proxy_groups(&self, profile_id: i64) -> Result<Vec<ProxyGroupRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, name, type, proxies, use, definition, \"order\"
                  FROM proxy_groups WHERE profile_id = ?1
@@ -551,7 +551,7 @@ impl AppDatabase {
     }
 
     pub fn list_clash_providers(&self) -> Result<Vec<ClashProviderRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, kind, label, url, behavior, format, \"order\"
                  FROM clash_providers WHERE kind = 'rule'
@@ -601,7 +601,7 @@ impl AppDatabase {
     }
 
     pub fn list_custom_proxies(&self) -> Result<Vec<CustomProxyRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, definition, \"order\", empty_options
                  FROM custom_proxies ORDER BY \"order\" ASC NULLS LAST",
@@ -643,7 +643,7 @@ impl AppDatabase {
     }
 
     pub fn list_proxy_dialers(&self, profile_id: i64) -> Result<Vec<ProxyDialerRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT profile_id, proxy_id, target
                  FROM proxy_dialers WHERE profile_id = ?1",
@@ -689,7 +689,7 @@ impl AppDatabase {
     }
 
     pub fn list_proxy_chains(&self, profile_id: i64) -> Result<Vec<ProxyChainRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
                  landing_nodes, strategy, test_url, interval, timeout,
@@ -760,7 +760,7 @@ impl AppDatabase {
         &self,
         profile_id: i64,
     ) -> Result<Vec<ProtocolParamOverrideRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, protocol, \"values\", fast_open,
                  zero_rtt, disable_mtu_discovery, \"order\"
@@ -818,7 +818,7 @@ impl AppDatabase {
     }
 
     pub fn list_icon_sets(&self) -> Result<Vec<IconSetRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, name, url, icons, last_update_time, \"order\"
                  FROM icon_sets ORDER BY \"order\" ASC NULLS LAST, id ASC",
@@ -864,7 +864,7 @@ impl AppDatabase {
     }
 
     pub fn seen_process_get(&self, key: &str) -> Result<Option<SeenProcessRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             conn.query_row(
                 "SELECT process_key, payload_json, last_seen_ms
                  FROM seen_processes WHERE process_key = ?1",
@@ -926,7 +926,7 @@ impl AppDatabase {
     }
 
     pub fn seen_processes_list_all(&self) -> Result<Vec<SeenProcessRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT process_key, payload_json, last_seen_ms
                  FROM seen_processes ORDER BY last_seen_ms DESC",
@@ -979,96 +979,179 @@ impl AppDatabase {
     }
 
     pub fn export_snapshot(&self) -> Result<DatabaseSnapshot, BackendError> {
-        let profiles = self.list_profiles()?;
-        let scripts = self.list_scripts()?;
-        let (rules, disabled_rules, proxy_groups, proxy_dialers, proxy_chains, overrides) = self
-            .with_conn(|conn| {
-                let rules: Vec<RuleRow> = conn
-                    .prepare(
-                        "SELECT id, profile_id, rule_action, content, rule_target,
-                         rule_provider, sub_rule, no_resolve, src, \"order\"
-                         FROM rules ORDER BY \"order\" ASC NULLS LAST",
-                    )?
-                    .query_map([], map_rule)?
-                    .collect::<rusqlite::Result<_>>()?;
-                let disabled_rules: Vec<DisabledRuleRow> = conn
-                    .prepare("SELECT profile_id, rule_id FROM disabled_rules")?
-                    .query_map([], |r| {
-                        Ok(DisabledRuleRow {
-                            profile_id: r.get(0)?,
-                            rule_id: r.get(1)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                let proxy_groups: Vec<ProxyGroupRow> = conn
-                    .prepare(
-                        "SELECT id, profile_id, name, type, proxies, use, definition, \"order\"
-                         FROM proxy_groups ORDER BY \"order\" ASC NULLS LAST",
-                    )?
-                    .query_map([], |r| {
-                        Ok(ProxyGroupRow {
-                            id: r.get(0)?,
-                            profile_id: r.get(1)?,
-                            name: r.get(2)?,
-                            kind: r.get(3)?,
-                            proxies: r.get(4)?,
-                            use_providers: r.get(5)?,
-                            definition: r.get(6)?,
-                            order: r.get(7)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                let proxy_dialers: Vec<ProxyDialerRow> = conn
-                    .prepare("SELECT profile_id, proxy_id, target FROM proxy_dialers")?
-                    .query_map([], |r| {
-                        Ok(ProxyDialerRow {
-                            profile_id: r.get(0)?,
-                            proxy_id: r.get(1)?,
-                            target: r.get(2)?,
-                        })
-                    })?
-                    .collect::<rusqlite::Result<_>>()?;
-                let proxy_chains: Vec<ProxyChainRow> = conn
-                    .prepare(
-                        "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
-                         landing_nodes, strategy, test_url, interval, timeout,
-                         max_failed_times, lazy, tolerance, expected_status, \"order\"
-                         FROM proxy_chains ORDER BY profile_id ASC, \"order\" ASC NULLS LAST,
-                         id ASC",
-                    )?
-                    .query_map([], map_proxy_chain)?
-                    .collect::<rusqlite::Result<_>>()?;
-                let overrides: Vec<ProtocolParamOverrideRow> = conn
-                    .prepare(
-                        "SELECT id, profile_id, protocol, \"values\", fast_open,
-                         zero_rtt, disable_mtu_discovery, \"order\"
-                         FROM protocol_param_overrides
-                         ORDER BY profile_id ASC, \"order\" ASC NULLS LAST, id ASC",
-                    )?
-                    .query_map([], map_protocol_override)?
-                    .collect::<rusqlite::Result<_>>()?;
-                Ok((
-                    rules,
-                    disabled_rules,
-                    proxy_groups,
-                    proxy_dialers,
-                    proxy_chains,
-                    overrides,
-                ))
+        self.with_read_conn(|conn| {
+            struct ReadTxGuard<'a>(&'a rusqlite::Connection);
+            impl Drop for ReadTxGuard<'_> {
+                fn drop(&mut self) {
+                    let _ = self.0.execute_batch("ROLLBACK");
+                }
+            }
+            conn.execute_batch("BEGIN")?;
+            let _tx = ReadTxGuard(conn);
+
+            let profiles: Vec<ProfileRow> = conn
+                .prepare(
+                    "SELECT id, type, label, current_group_name, url, age_secret_key,
+                     last_update_date, extend_type, script_id, match_target, proxy_fallback_group,
+                     auto_update_duration_millis, subscription_info, auto_update, selected_map,
+                     unfold_set, \"order\", overrides, proxy_chain_defaults, group_members
+                     FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC",
+                )?
+                .query_map([], map_profile)?
+                .collect::<rusqlite::Result<_>>()?;
+            let scripts: Vec<ScriptRow> = conn
+                .prepare(
+                    "SELECT id, label, last_update_time, url, \"order\"
+                     FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC",
+                )?
+                .query_map([], |row| {
+                    Ok(ScriptRow {
+                        id: row.get(0)?,
+                        label: row.get(1)?,
+                        last_update_time: row.get(2)?,
+                        url: row.get(3)?,
+                        order: row.get(4)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let rules: Vec<RuleRow> = conn
+                .prepare(
+                    "SELECT id, profile_id, rule_action, content, rule_target,
+                     rule_provider, sub_rule, no_resolve, src, \"order\"
+                     FROM rules ORDER BY \"order\" ASC NULLS LAST",
+                )?
+                .query_map([], map_rule)?
+                .collect::<rusqlite::Result<_>>()?;
+            let disabled_rules: Vec<DisabledRuleRow> = conn
+                .prepare("SELECT profile_id, rule_id FROM disabled_rules")?
+                .query_map([], |r| {
+                    Ok(DisabledRuleRow {
+                        profile_id: r.get(0)?,
+                        rule_id: r.get(1)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let proxy_groups: Vec<ProxyGroupRow> = conn
+                .prepare(
+                    "SELECT id, profile_id, name, type, proxies, use, definition, \"order\"
+                     FROM proxy_groups ORDER BY \"order\" ASC NULLS LAST",
+                )?
+                .query_map([], |r| {
+                    Ok(ProxyGroupRow {
+                        id: r.get(0)?,
+                        profile_id: r.get(1)?,
+                        name: r.get(2)?,
+                        kind: r.get(3)?,
+                        proxies: r.get(4)?,
+                        use_providers: r.get(5)?,
+                        definition: r.get(6)?,
+                        order: r.get(7)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let icon_sets: Vec<IconSetRow> = conn
+                .prepare(
+                    "SELECT id, name, url, icons, last_update_time, \"order\"
+                     FROM icon_sets ORDER BY \"order\" ASC NULLS LAST, id ASC",
+                )?
+                .query_map([], |row| {
+                    Ok(IconSetRow {
+                        id: row.get(0)?,
+                        name: row.get(1)?,
+                        url: row.get(2)?,
+                        icons: row.get(3)?,
+                        last_update_time: row.get(4)?,
+                        order: row.get(5)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let clash_providers: Vec<ClashProviderRow> = conn
+                .prepare(
+                    "SELECT id, kind, label, url, behavior, format, \"order\"
+                     FROM clash_providers WHERE kind = 'rule'
+                     ORDER BY \"order\" ASC NULLS LAST, id ASC",
+                )?
+                .query_map([], |row| {
+                    Ok(ClashProviderRow {
+                        id: row.get(0)?,
+                        kind: row.get(1)?,
+                        label: row.get(2)?,
+                        url: row.get(3)?,
+                        behavior: row.get(4)?,
+                        format: row.get(5)?,
+                        order: row.get(6)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let custom_proxies: Vec<CustomProxyRow> = conn
+                .prepare(
+                    "SELECT id, definition, \"order\", empty_options
+                     FROM custom_proxies ORDER BY \"order\" ASC NULLS LAST",
+                )?
+                .query_map([], |row| {
+                    Ok(CustomProxyRow {
+                        id: row.get(0)?,
+                        definition: row.get(1)?,
+                        order: row.get(2)?,
+                        empty_options: row.get(3)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let proxy_dialers: Vec<ProxyDialerRow> = conn
+                .prepare("SELECT profile_id, proxy_id, target FROM proxy_dialers")?
+                .query_map([], |r| {
+                    Ok(ProxyDialerRow {
+                        profile_id: r.get(0)?,
+                        proxy_id: r.get(1)?,
+                        target: r.get(2)?,
+                    })
+                })?
+                .collect::<rusqlite::Result<_>>()?;
+            let proxy_chains: Vec<ProxyChainRow> = conn
+                .prepare(
+                    "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
+                     landing_nodes, strategy, test_url, interval, timeout,
+                     max_failed_times, lazy, tolerance, expected_status, \"order\"
+                     FROM proxy_chains ORDER BY profile_id ASC, \"order\" ASC NULLS LAST,
+                     id ASC",
+                )?
+                .query_map([], map_proxy_chain)?
+                .collect::<rusqlite::Result<_>>()?;
+            let overrides: Vec<ProtocolParamOverrideRow> = conn
+                .prepare(
+                    "SELECT id, profile_id, protocol, \"values\", fast_open,
+                     zero_rtt, disable_mtu_discovery, \"order\"
+                     FROM protocol_param_overrides
+                     ORDER BY profile_id ASC, \"order\" ASC NULLS LAST, id ASC",
+                )?
+                .query_map([], map_protocol_override)?
+                .collect::<rusqlite::Result<_>>()?;
+            let mut kv_stmt =
+                conn.prepare("SELECT key, value_json FROM kv_settings ORDER BY key ASC")?;
+            let kv_rows = kv_stmt.query_map([], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
             })?;
-        Ok(DatabaseSnapshot {
-            profiles,
-            scripts,
-            rules,
-            disabled_rules,
-            proxy_groups,
-            icon_sets: self.list_icon_sets()?,
-            clash_providers: self.list_clash_providers()?,
-            custom_proxies: self.list_custom_proxies()?,
-            proxy_dialers,
-            proxy_chains,
-            protocol_param_overrides: overrides,
-            kv_settings: self.kv_get_all()?,
+            let mut kv_settings = BTreeMap::new();
+            for row in kv_rows {
+                let (k, v) = row?;
+                kv_settings.insert(k, v);
+            }
+            drop(kv_stmt);
+
+            Ok(DatabaseSnapshot {
+                profiles,
+                scripts,
+                rules,
+                disabled_rules,
+                proxy_groups,
+                icon_sets,
+                clash_providers,
+                custom_proxies,
+                proxy_dialers,
+                proxy_chains,
+                protocol_param_overrides: overrides,
+                kv_settings,
+            })
         })
     }
 
@@ -1087,7 +1170,7 @@ impl AppDatabase {
     }
 
     pub fn list_profile_ids(&self) -> Result<Vec<i64>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT id FROM profiles ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
             let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect();
@@ -1096,7 +1179,7 @@ impl AppDatabase {
     }
 
     pub fn list_custom_profile_ids(&self) -> Result<Vec<i64>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id FROM profiles WHERE type = 'custom' ORDER BY \"order\" ASC NULLS LAST, id ASC",
             )?;
@@ -1106,7 +1189,7 @@ impl AppDatabase {
     }
 
     pub fn list_script_ids(&self) -> Result<Vec<i64>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT id FROM scripts ORDER BY \"order\" ASC NULLS LAST, id ASC")?;
             let rows = stmt.query_map([], |r| r.get::<_, i64>(0))?.collect();
@@ -1115,7 +1198,7 @@ impl AppDatabase {
     }
 
     pub fn list_all_proxy_chains(&self) -> Result<Vec<ProxyChainRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, name, relay_nodes, extra_relay_hops,
                  landing_nodes, strategy, test_url, interval, timeout,
@@ -1131,7 +1214,7 @@ impl AppDatabase {
     pub fn list_all_protocol_param_overrides(
         &self,
     ) -> Result<Vec<ProtocolParamOverrideRow>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT id, profile_id, protocol, \"values\", fast_open,
                  zero_rtt, disable_mtu_discovery, \"order\"
@@ -1147,7 +1230,7 @@ impl AppDatabase {
         &self,
         except_profile_id: Option<i64>,
     ) -> Result<Vec<String>, BackendError> {
-        self.with_conn(|conn| match except_profile_id {
+        self.with_read_conn(|conn| match except_profile_id {
             Some(pid) => {
                 let mut stmt =
                     conn.prepare("SELECT DISTINCT name FROM proxy_groups WHERE profile_id != ?1")?;
@@ -1165,7 +1248,7 @@ impl AppDatabase {
     }
 
     pub fn proxy_groups_profile_ids_using(&self, provider: &str) -> Result<Vec<i64>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT profile_id, use FROM proxy_groups WHERE use IS NOT NULL")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
@@ -1190,7 +1273,7 @@ impl AppDatabase {
             return Ok(BTreeMap::new());
         }
         let name_set: BTreeSet<&str> = names.iter().map(String::as_str).collect();
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare("SELECT DISTINCT profile_id, target FROM proxy_dialers")?;
             let rows = stmt.query_map([], |r| Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?)))?;
             let mut grouped: BTreeMap<i64, BTreeSet<String>> = BTreeMap::new();

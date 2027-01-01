@@ -106,23 +106,15 @@ class _Writes {
 
 mixin OptimisticMixin<T> on AsyncNotifierMixin<T> {
   late final _writes = _Writes(_reread);
-  var _queue = Future<void>.value();
+  final _queue = SerialQueue();
   Future<T> Function()? _query;
 
-  Future<R> _serial<R>(Future<R> Function() action) {
-    final run = _queue.then((_) => action());
-    _queue = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
-  }
+  Future<R> _serial<R>(Future<R> Function() action) => _queue.run(action);
 
   @visibleForTesting
   Future<void> waitForIdle() async {
     await _writes.waitForIdle();
-    Future<void> current;
-    do {
-      current = _queue;
-      await current;
-    } while (!identical(current, _queue));
+    await _queue.waitForIdle();
   }
 
   Stream<T> settled(Stream<T> rows, Future<T> Function() query) {
@@ -228,24 +220,14 @@ class Profiles extends _$Profiles {
     );
   }
 
-  var _queue = Future<void>.value();
+  final _queue = SerialQueue();
 
   /// Writes run in turn and each writes the rows as the state holds them then,
   /// so a put issued before a rewrite landed writes it along, not over it.
-  Future<void> _serial(Future<void> Function() write) {
-    final run = _queue.then((_) => write());
-    _queue = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
-  }
+  Future<void> _serial(Future<void> Function() write) => _queue.run(write);
 
   @visibleForTesting
-  Future<void> waitForIdle() async {
-    Future<void> current;
-    do {
-      current = _queue;
-      await current;
-    } while (!identical(current, _queue));
-  }
+  Future<void> waitForIdle() => _queue.waitForIdle();
 
   Future<void> _putLatest(Iterable<int> ids) async {
     for (final id in ids) {

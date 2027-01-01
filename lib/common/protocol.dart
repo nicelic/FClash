@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:win32_registry/win32_registry.dart';
 
+import 'disk_write_center.dart';
 import 'print.dart';
 
 const protocolSchemes = ['clash', 'clashmeta', 'flclash'];
@@ -118,8 +119,10 @@ class Protocol {
     );
     try {
       final file = File(plan.desktopPath);
-      await file.parent.create(recursive: true);
-      await file.writeAsString(plan.desktopEntry);
+      await DiskWriteCenter.instance.writeTextAtomic(
+        file.path,
+        plan.desktopEntry,
+      );
       final result = await Process.run('xdg-mime', plan.xdgMimeArguments);
       if (result.exitCode != 0) {
         commonPrint.log('xdg-mime default failed: ${result.stderr}'.trim());

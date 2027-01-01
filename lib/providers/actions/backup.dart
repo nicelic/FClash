@@ -44,7 +44,7 @@ class BackupAction extends _$BackupAction {
 
   Future<bool> _withWorkDir(Future<bool> Function(String workDir) run) async {
     final workDir = Directory(join(await appPath.tempPath, 'backup$uniqueId'));
-    await workDir.create(recursive: true);
+    await DiskWriteCenter.instance.ensureDir(workDir.path);
     try {
       return await run(workDir.path);
     } finally {

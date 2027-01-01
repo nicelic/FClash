@@ -180,7 +180,7 @@ class AppPath {
       if (await directory.exists()) {
         continue;
       }
-      await directory.create(recursive: true);
+      await DiskWriteCenter.instance.ensureDir(directory.path);
     }
   }
 

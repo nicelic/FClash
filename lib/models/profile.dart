@@ -223,7 +223,7 @@ extension ProfileExtension on Profile {
     final file = File(path);
     final isExists = await file.exists();
     if (!isExists && autoCreate) {
-      return file.create(recursive: true);
+      await DiskWriteCenter.instance.writeTextAtomic(file.path, '');
     }
     return file;
   }

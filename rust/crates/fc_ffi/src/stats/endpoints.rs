@@ -1060,7 +1060,7 @@ mod tests {
 
     #[test]
     fn merges_by_process_name_layouts_lines_and_resets_single_process() {
-        let dir = std::env::temp_dir().join(format!("flclash_ep_test_{}", std::process::id()));
+        let dir = fc_db::write_center::unique_temp_dir("ep_test");
         let path = dir.join("stats.redb");
         let _ = std::fs::remove_dir_all(&dir);
         let db = open_db_file(&path).unwrap();
@@ -1138,7 +1138,7 @@ mod tests {
 
     #[test]
     fn clears_shorter_bucket_on_later_page() {
-        let dir = std::env::temp_dir().join(format!("flclash_ep_pg_test_{}", std::process::id()));
+        let dir = fc_db::write_center::unique_temp_dir("ep_pg_test");
         let path = dir.join("stats.redb");
         let _ = std::fs::remove_dir_all(&dir);
         let db = open_db_file(&path).unwrap();

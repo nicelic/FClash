@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:fl_clash/common/disk_write_center.dart';
 import 'package:fl_clash/common/path.dart';
 import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:rust_api/rust_api.dart';
@@ -354,10 +355,10 @@ class IpCacheStore {
         }
         final snapshot = Map<String, Map<String, dynamic>>.of(entries);
         final file = await _cacheFile();
-        await file.parent.create(recursive: true);
-        final temp = File('${file.path}.tmp');
-        await temp.writeAsString(jsonEncode(snapshot));
-        await temp.rename(file.path);
+        await DiskWriteCenter.instance.writeTextAtomic(
+          file.path,
+          jsonEncode(snapshot),
+        );
         completer.complete();
       } catch (error) {
         _pendingPersist = null;

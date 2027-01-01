@@ -333,7 +333,7 @@ mod tests {
 
     #[test]
     fn aggregates_configures_since_rev_and_resets_traffic() {
-        let dir = std::env::temp_dir().join(format!("flclash_tr_test_{}", std::process::id()));
+        let dir = fc_db::write_center::unique_temp_dir("tr_test");
         let path = dir.join("traffic.redb");
         let _ = std::fs::remove_dir_all(&dir);
         let db = open_db_file(&path).unwrap();

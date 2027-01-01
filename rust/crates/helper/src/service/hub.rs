@@ -1369,10 +1369,22 @@ mod tests {
         }
     }
 
+    fn unique_helper_temp(label: &str) -> std::path::PathBuf {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        let seq = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0);
+        std::env::temp_dir().join(format!(
+            "flclash-helper-{label}-{}-{nanos}-{seq}",
+            std::process::id()
+        ))
+    }
+
     #[test]
     fn verifies_core_sha256_in_all_build_modes() {
-        let path =
-            std::env::temp_dir().join(format!("flclash-helper-core-sha256-{}", std::process::id()));
+        let path = unique_helper_temp("core-sha256");
         let mut file = File::create(&path).unwrap();
         file.write_all(b"test").unwrap();
         drop(file);
@@ -1393,8 +1405,7 @@ mod tests {
 
     #[test]
     fn verifies_concord_binary_and_companion_library_together() {
-        let dir =
-            std::env::temp_dir().join(format!("flclash-helper-concord-{}", std::process::id()));
+        let dir = unique_helper_temp("concord");
         std::fs::create_dir_all(&dir).unwrap();
         let core = dir.join("concord");
         let tsnet = dir.join("libconcord_tsnet.so");

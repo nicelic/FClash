@@ -1,0 +1,156 @@
+import 'dart:async';
+import 'dart:collection';
+import 'dart:io';
+
+import 'package:rust_api/rust_api.dart';
+
+/// Strict FIFO queue that isolates each job in the caller's Zone so FakeAsync
+/// tests never hang on a chain anchored in a different Zone.
+class SerialQueue {
+  SerialQueue({this.reentrant = false});
+
+  final bool reentrant;
+  final Object _zoneKey = Object();
+  final Queue<void Function()> _jobs = Queue<void Function()>();
+  bool _running = false;
+
+  Future<T> run<T>(Future<T> Function() action) {
+    if (reentrant && identical(Zone.current[_zoneKey], this)) {
+      return action();
+    }
+    final callerZone = Zone.current;
+    final completer = Completer<T>();
+
+    void start() {
+      callerZone.run(() {
+        runZoned(
+          () async {
+            try {
+              completer.complete(await action());
+            } catch (error, stackTrace) {
+              completer.completeError(error, stackTrace);
+            } finally {
+              _advance();
+            }
+          },
+          zoneValues: reentrant ? {_zoneKey: this} : null,
+        );
+      });
+    }
+
+    if (!_running) {
+      _running = true;
+      start();
+    } else {
+      _jobs.add(start);
+    }
+    return completer.future;
+  }
+
+  void _advance() {
+    if (_jobs.isEmpty) {
+      _running = false;
+      return;
+    }
+    _jobs.removeFirst()();
+  }
+
+  Future<void> waitForIdle() {
+    if (!_running) {
+      return Future.value();
+    }
+    return run<void>(() async {});
+  }
+}
+
+/// Process-wide write coordinator for Dart-initiated disk mutations.
+/// Queues writes strictly FIFO before forwarding them into Rust's WriteCenter
+/// so SQLite, redb, backups, JSON caches, and config files never race on disk.
+/// Pure reads bypass this center and execute concurrently.
+class DiskWriteCenter {
+  DiskWriteCenter._();
+
+  static final DiskWriteCenter instance = DiskWriteCenter._();
+
+  final SerialQueue _queue = SerialQueue();
+
+  Future<void> _guard(String path, Future<void> Function() op) async {
+    try {
+      await op();
+    } on FileSystemException {
+      rethrow;
+    } catch (error, stackTrace) {
+      Error.throwWithStackTrace(
+        FileSystemException(error.toString(), path),
+        stackTrace,
+      );
+    }
+  }
+
+  Future<void> writeBytesAtomic(String path, List<int> bytes) {
+    final snapshot = List<int>.of(bytes);
+    return _queue.run(
+      () => _guard(path, () => diskWriteBytesAtomic(path: path, bytes: snapshot)),
+    );
+  }
+
+  Future<void> writeTextAtomic(String path, String content) {
+    return _queue.run(
+      () => _guard(path, () => diskWriteTextAtomic(path: path, content: content)),
+    );
+  }
+
+  Future<void> writeTextAtomicWithTemp(
+    String path,
+    String tempPath,
+    String content,
+  ) {
+    return _queue.run(
+      () => _guard(
+        path,
+        () => diskWriteTextAtomicWithTemp(
+          path: path,
+          tempPath: tempPath,
+          content: content,
+        ),
+      ),
+    );
+  }
+
+  Future<void> copyFile(
+    String src,
+    String dst, {
+    bool createEmptyIfMissing = false,
+  }) {
+    return _queue.run(
+      () => _guard(
+        dst,
+        () => diskCopyFile(
+          src: src,
+          dst: dst,
+          createEmptyIfMissing: createEmptyIfMissing,
+        ),
+      ),
+    );
+  }
+
+  Future<void> deletePath(String path, {bool recursive = false}) {
+    return _queue.run(
+      () => _guard(path, () => diskDeletePath(path: path, recursive: recursive)),
+    );
+  }
+
+  Future<void> ensureDir(String path) {
+    return _queue.run(() => _guard(path, () => diskEnsureDir(path: path)));
+  }
+
+  Future<void> renameFile(String src, String dst) {
+    return _queue.run(
+      () => _guard(dst, () => diskRenameFile(src: src, dst: dst)),
+    );
+  }
+
+  Future<void> flush() {
+    return _queue.run(diskFlushWrites);
+  }
+}

@@ -43,15 +43,18 @@ class _IdleSetupAction extends SetupAction {
 }
 
 class _FakePathProvider extends PathProviderPlatform {
-  @override
-  Future<String?> getApplicationSupportPath() async =>
-      Directory.systemTemp.path;
+  _FakePathProvider(this.root);
+
+  final String root;
 
   @override
-  Future<String?> getTemporaryPath() async => Directory.systemTemp.path;
+  Future<String?> getApplicationSupportPath() async => root;
 
   @override
-  Future<String?> getApplicationCachePath() async => Directory.systemTemp.path;
+  Future<String?> getTemporaryPath() async => root;
+
+  @override
+  Future<String?> getApplicationCachePath() async => root;
 }
 
 ExternalProvider _provider(String name, String type, int count) =>
@@ -75,11 +78,20 @@ Profile _profile(int id, {SubscriptionInfo? info}) => Profile(
 void main() {
   late ProviderContainer container;
 
+  late Directory tempDir;
+
   // appPath resolves its directories once per process; resolved inside a
   // test's fake async zone, later tests never see the future complete.
   setUpAll(() async {
-    PathProviderPlatform.instance = _FakePathProvider();
+    tempDir = Directory.systemTemp.createTempSync('profiles_card_test_');
+    PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     await appPath.homeDirPath;
+  });
+
+  tearDownAll(() {
+    if (tempDir.existsSync()) {
+      tempDir.deleteSync(recursive: true);
+    }
   });
 
   void setUpProfiles(

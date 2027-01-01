@@ -1,4 +1,6 @@
 use crate::ffi_common::FfiSlice;
+use fc_db::write_center::{rename_retrying, try_run_write, unique_sibling_temp_path};
+use fc_types::BackendError;
 use flate2::read::{GzDecoder, ZlibDecoder};
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
@@ -61,32 +63,48 @@ pub fn write_backup_zip(
     config_json: &str,
     entries: &[(String, String)],
 ) -> io::Result<()> {
-    if let Some(parent) = archive_path.parent() {
-        fs::create_dir_all(parent)?;
-    }
-    let file = File::create(archive_path)?;
-    let mut writer = ZipWriter::new(file);
-    let options = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
-
-    writer
-        .start_file(config_entry_name, options)
-        .map_err(io::Error::other)?;
-    writer.write_all(config_json.as_bytes())?;
-
-    for (source_path, archive_name) in entries {
-        let source = Path::new(source_path);
-        if !source.is_file() {
-            continue;
+    try_run_write(|| {
+        if let Some(parent) = archive_path.parent() {
+            if !parent.as_os_str().is_empty() {
+                fs::create_dir_all(parent)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            }
         }
-        writer
-            .start_file(archive_name, options)
-            .map_err(io::Error::other)?;
-        let mut src = File::open(source)?;
-        io::copy(&mut src, &mut writer)?;
-    }
+        let temp_path = unique_sibling_temp_path(archive_path, "zip.tmp");
+        let res = (|| -> io::Result<()> {
+            let file = File::create(&temp_path)?;
+            let mut writer = ZipWriter::new(file);
+            let options =
+                SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
 
-    writer.finish().map_err(io::Error::other)?;
-    Ok(())
+            writer
+                .start_file(config_entry_name, options)
+                .map_err(io::Error::other)?;
+            writer.write_all(config_json.as_bytes())?;
+
+            for (source_path, archive_name) in entries {
+                let source = Path::new(source_path);
+                if !source.is_file() {
+                    continue;
+                }
+                writer
+                    .start_file(archive_name, options)
+                    .map_err(io::Error::other)?;
+                let mut src = File::open(source)?;
+                io::copy(&mut src, &mut writer)?;
+            }
+
+            let finished = writer.finish().map_err(io::Error::other)?;
+            finished.sync_all()?;
+            drop(finished);
+            rename_retrying(&temp_path, archive_path)
+        })();
+        if res.is_err() {
+            let _ = fs::remove_file(&temp_path);
+        }
+        res.map_err(|err| BackendError::new("backup_io_error", err.to_string()))
+    })
+    .map_err(|err| io::Error::other(err.message))
 }
 
 fn has_windows_drive_prefix(name: &str) -> bool {
@@ -126,44 +144,63 @@ fn staged_entry_path(staging_dir: &Path, raw_name: &str) -> Option<PathBuf> {
 }
 
 pub fn extract_backup_zip(archive_path: &Path, staging_dir: &Path) -> io::Result<()> {
-    fs::create_dir_all(staging_dir)?;
-    let file = File::open(archive_path)?;
-    let mut archive = ZipArchive::new(file)
-        .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip archive"))?;
-    if archive.len() > MAX_BACKUP_ENTRIES {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            "too many backup archive entries",
-        ));
-    }
-    let mut total_written = 0u64;
-    for index in 0..archive.len() {
-        let entry = archive
-            .by_index(index)
-            .map_err(|_| io::Error::new(io::ErrorKind::InvalidData, "invalid backup zip entry"))?;
-        if !entry.is_file() {
-            continue;
-        }
-        let Some(out_path) = staged_entry_path(staging_dir, entry.name()) else {
-            continue;
-        };
-        if let Some(parent) = out_path.parent() {
-            fs::create_dir_all(parent)?;
-        }
-        let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_written);
-        let mut out = File::create(&out_path)?;
-        let mut limited = entry.take(remaining.saturating_add(1));
-        let written = io::copy(&mut limited, &mut out)?;
-        if written > remaining {
-            let _ = fs::remove_file(&out_path);
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "backup archive exceeds size limit",
+    try_run_write(|| {
+        fs::create_dir_all(staging_dir)
+            .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+        let file = File::open(archive_path)
+            .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+        let mut archive = ZipArchive::new(file)
+            .map_err(|_| BackendError::new("backup_invalid", "invalid backup zip archive"))?;
+        if archive.len() > MAX_BACKUP_ENTRIES {
+            return Err(BackendError::new(
+                "backup_invalid",
+                "too many backup archive entries",
             ));
         }
-        total_written += written;
-    }
-    Ok(())
+        let mut total_written = 0u64;
+        for index in 0..archive.len() {
+            let entry = archive
+                .by_index(index)
+                .map_err(|_| BackendError::new("backup_invalid", "invalid backup zip entry"))?;
+            if !entry.is_file() {
+                continue;
+            }
+            let Some(out_path) = staged_entry_path(staging_dir, entry.name()) else {
+                continue;
+            };
+            if let Some(parent) = out_path.parent() {
+                fs::create_dir_all(parent)
+                    .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            }
+            let remaining = MAX_BACKUP_TOTAL_BYTES.saturating_sub(total_written);
+            let mut out = File::create(&out_path)
+                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            let mut limited = entry.take(remaining.saturating_add(1));
+            let written = io::copy(&mut limited, &mut out).map_err(|err| {
+                let _ = fs::remove_file(&out_path);
+                BackendError::new("backup_io_error", err.to_string())
+            })?;
+            out.sync_all()
+                .map_err(|err| BackendError::new("backup_io_error", err.to_string()))?;
+            if written > remaining {
+                let _ = fs::remove_file(&out_path);
+                return Err(BackendError::new(
+                    "backup_invalid",
+                    "backup archive exceeds size limit",
+                ));
+            }
+            total_written += written;
+        }
+        Ok(())
+    })
+    .map_err(|err| {
+        let kind = if err.code == "backup_invalid" {
+            io::ErrorKind::InvalidData
+        } else {
+            io::ErrorKind::Other
+        };
+        io::Error::new(kind, err.message)
+    })
 }
 
 /// Returns a slice containing decompressed bytes, or an empty slice when input
@@ -313,7 +350,7 @@ mod tests {
 
     #[test]
     fn roundtrips_backup_zip() {
-        let dir = std::env::temp_dir().join(format!("flclash-zip-test-{}", std::process::id()));
+        let dir = fc_db::write_center::unique_temp_dir("zip_test");
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
         let src_file = dir.join("1.yaml");

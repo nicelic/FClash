@@ -1,8 +1,8 @@
 use fc_db::{
-    read_backup_zip, read_sqlite_user_version, shake_orphan_files, write_backup_zip, AppDatabase,
-    AutoUpdateRecord, ClashProviderRow, CustomProxyRow, DatabaseSnapshot, IconSetRow, ProfileRow,
-    ProtocolParamOverrideRow, ProxyChainRow, ProxyDialerRow, ProxyGroupRow, RuleRow, ScriptRow,
-    SeenProcessRow, ShakeOrphanFilesRequest, SCHEMA_VERSION,
+    read_backup_zip, read_sqlite_user_version, shake_orphan_files, write_backup_zip, write_center,
+    AppDatabase, AutoUpdateRecord, ClashProviderRow, CustomProxyRow, DatabaseSnapshot, IconSetRow,
+    ProfileRow, ProtocolParamOverrideRow, ProxyChainRow, ProxyDialerRow, ProxyGroupRow, RuleRow,
+    ScriptRow, SeenProcessRow, ShakeOrphanFilesRequest, SCHEMA_VERSION,
 };
 use flutter_rust_bridge::frb;
 use std::path::Path;
@@ -28,6 +28,10 @@ impl AppDbBridge {
     #[frb(sync)]
     pub fn schema_version(&self) -> i32 {
         self.db.schema_version()
+    }
+
+    pub fn close(&self) -> Result<(), String> {
+        self.db.close().map_err(|e| e.message)
     }
 
     #[frb(sync)]
@@ -571,4 +575,55 @@ pub fn shake_orphan_files_json(request_json: String) -> Result<Vec<String>, Stri
     let req: ShakeOrphanFilesRequest =
         serde_json::from_str(&request_json).map_err(|e| e.to_string())?;
     Ok(shake_orphan_files(&req))
+}
+
+#[frb]
+pub fn disk_write_bytes_atomic(path: String, bytes: Vec<u8>) -> Result<(), String> {
+    write_center::write_bytes_atomic(Path::new(&path), &bytes).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_write_text_atomic(path: String, content: String) -> Result<(), String> {
+    write_center::write_text_atomic(Path::new(&path), &content).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_write_text_atomic_with_temp(
+    path: String,
+    temp_path: String,
+    content: String,
+) -> Result<(), String> {
+    write_center::write_text_atomic_with_temp(Path::new(&path), Path::new(&temp_path), &content)
+        .map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_copy_file(
+    src: String,
+    dst: String,
+    create_empty_if_missing: bool,
+) -> Result<(), String> {
+    write_center::copy_file_atomic(Path::new(&src), Path::new(&dst), create_empty_if_missing)
+        .map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_delete_path(path: String, recursive: bool) -> Result<(), String> {
+    write_center::delete_path(Path::new(&path), recursive).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_ensure_dir(path: String) -> Result<(), String> {
+    write_center::ensure_dir(Path::new(&path)).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_rename_file(src: String, dst: String) -> Result<(), String> {
+    write_center::rename_file(Path::new(&src), Path::new(&dst)).map_err(|e| e.message)
+}
+
+#[frb]
+pub fn disk_flush_writes() -> Result<(), String> {
+    write_center::flush();
+    Ok(())
 }

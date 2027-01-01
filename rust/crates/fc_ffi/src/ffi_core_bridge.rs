@@ -3,16 +3,24 @@ use crate::live::connections::{ConnectionStore, ConnectionsDelta, SortOrder};
 use crate::live::log_parse::parse_log_payload;
 use crate::panic_guard::{guard_i32, guard_i64, guard_ptr, guard_slice, guard_unit};
 use crate::stats::{endpoints, traffic};
+use fc_db::write_center::run_write;
 use redb::Database;
 use serde::Deserialize;
 use std::ffi::c_void;
 use std::path::Path;
-use std::sync::{Mutex, OnceLock};
+use std::sync::{Arc, Mutex, OnceLock};
 
-static STATS_DB: OnceLock<Mutex<Option<(String, Database)>>> = OnceLock::new();
+static STATS_DB: OnceLock<Mutex<Option<(String, Arc<Database>)>>> = OnceLock::new();
 
-fn stats_db() -> &'static Mutex<Option<(String, Database)>> {
+fn stats_db() -> &'static Mutex<Option<(String, Arc<Database>)>> {
     STATS_DB.get_or_init(|| Mutex::new(None))
+}
+
+fn stats_db_clone() -> Option<Arc<Database>> {
+    stats_db()
+        .lock()
+        .ok()
+        .and_then(|guard| guard.as_ref().map(|(_, db)| Arc::clone(db)))
 }
 
 #[derive(Deserialize)]
@@ -34,18 +42,20 @@ fn ingest_stats_frame(frame: &[u8]) {
     let Ok(payload) = serde_json::from_slice::<StatsDeltaPayload>(&frame[8..]) else {
         return;
     };
-    let Ok(guard) = stats_db().lock() else {
+    if payload.traffic.is_empty() && payload.endpoints.is_empty() {
         return;
-    };
-    let Some((_, db)) = guard.as_ref() else {
-        return;
-    };
-    if !payload.traffic.is_empty() {
-        let _ = traffic::ingest(db, &payload.traffic, payload.now_millis, payload.windows_ci);
     }
-    if !payload.endpoints.is_empty() {
-        let _ = endpoints::ingest(db, &payload.endpoints, payload.windows_ci);
-    }
+    run_write(|| {
+        let Some(db) = stats_db_clone() else {
+            return;
+        };
+        if !payload.traffic.is_empty() {
+            let _ = traffic::ingest(&db, &payload.traffic, payload.now_millis, payload.windows_ci);
+        }
+        if !payload.endpoints.is_empty() {
+            let _ = endpoints::ingest(&db, &payload.endpoints, payload.windows_ci);
+        }
+    });
 }
 
 /// Called synchronously by Go's Android stats hook; borrows `ptr` only for this call.
@@ -180,33 +190,37 @@ pub unsafe extern "C" fn flclash_stats_open(path_ptr: *const u8, path_len: usize
         else {
             return -1;
         };
-        let Ok(mut guard) = stats_db().lock() else {
-            return -2;
-        };
-        if let Some((current, _)) = guard.as_ref() {
-            if current == path_str {
-                return 0;
+        run_write(|| {
+            let Ok(mut guard) = stats_db().lock() else {
+                return -2;
+            };
+            if let Some((current, _)) = guard.as_ref() {
+                if current == path_str {
+                    return 0;
+                }
             }
-        }
-        *guard = None;
-        let db = match endpoints::open_db_file(Path::new(path_str)) {
-            Ok(db) => db,
-            Err(_) => return -2,
-        };
-        if traffic::open_or_init(&db).is_err() {
-            return -2;
-        }
-        *guard = Some((path_str.to_string(), db));
-        0
+            *guard = None;
+            let db = match endpoints::open_db_file(Path::new(path_str)) {
+                Ok(db) => db,
+                Err(_) => return -2,
+            };
+            if traffic::open_or_init(&db).is_err() {
+                return -2;
+            }
+            *guard = Some((path_str.to_string(), Arc::new(db)));
+            0
+        })
     })
 }
 
 #[no_mangle]
 pub extern "C" fn flclash_stats_close() {
     guard_unit(|| {
-        if let Ok(mut guard) = stats_db().lock() {
-            *guard = None;
-        }
+        run_write(|| {
+            if let Ok(mut guard) = stats_db().lock() {
+                *guard = None;
+            }
+        });
     });
 }
 
@@ -221,14 +235,11 @@ pub unsafe extern "C" fn flclash_stats_endpoints_query(ptr: *const u8, len: usiz
         ) else {
             return FfiSlice::empty();
         };
-        let Ok(guard) = stats_db().lock() else {
-            return FfiSlice::empty();
-        };
-        let Some((_, db)) = guard.as_ref() else {
+        let Some(db) = stats_db_clone() else {
             return serde_json::to_vec(&endpoints::empty_snapshot())
                 .map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec);
         };
-        let Ok(snap) = endpoints::query_snapshot(db, &req) else {
+        let Ok(snap) = endpoints::query_snapshot(&db, &req) else {
             return FfiSlice::empty();
         };
         serde_json::to_vec(&snap).map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec)
@@ -266,28 +277,24 @@ pub unsafe extern "C" fn flclash_stats_endpoints_reset(ptr: *const u8, len: usiz
             };
             parsed
         };
-        let Ok(guard) = stats_db().lock() else {
-            return -1;
-        };
-        let Some((_, db)) = guard.as_ref() else {
-            return -1;
-        };
-        endpoints::reset(db, &req.key, &req.match_type, req.is_windows, req.all)
-            .map_or(-1, |epoch| epoch as i64)
+        run_write(|| {
+            let Some(db) = stats_db_clone() else {
+                return -1;
+            };
+            endpoints::reset(&db, &req.key, &req.match_type, req.is_windows, req.all)
+                .map_or(-1, |epoch| epoch as i64)
+        })
     })
 }
 
 #[no_mangle]
 pub extern "C" fn flclash_stats_traffic_query(since_rev: u64) -> FfiSlice {
     guard_slice(|| {
-        let Ok(guard) = stats_db().lock() else {
-            return FfiSlice::empty();
-        };
-        let Some((_, db)) = guard.as_ref() else {
+        let Some(db) = stats_db_clone() else {
             return serde_json::to_vec(&traffic::empty_snapshot())
                 .map_or_else(|_| FfiSlice::empty(), FfiSlice::from_vec);
         };
-        traffic::query_since(db, since_rev)
+        traffic::query_since(&db, since_rev)
             .ok()
             .and_then(|snap| serde_json::to_vec(&snap).ok())
             .map_or_else(FfiSlice::empty, FfiSlice::from_vec)
@@ -297,32 +304,30 @@ pub extern "C" fn flclash_stats_traffic_query(since_rev: u64) -> FfiSlice {
 #[no_mangle]
 pub extern "C" fn flclash_stats_traffic_set_config(reset_days: i32, now_millis: i64) -> FfiSlice {
     guard_slice(|| {
-        let Ok(guard) = stats_db().lock() else {
-            return FfiSlice::empty();
-        };
-        let Some((_, db)) = guard.as_ref() else {
-            return FfiSlice::empty();
-        };
-        traffic::set_reset_days(db, reset_days, now_millis)
-            .ok()
-            .and_then(|snap| serde_json::to_vec(&snap).ok())
-            .map_or_else(FfiSlice::empty, FfiSlice::from_vec)
+        run_write(|| {
+            let Some(db) = stats_db_clone() else {
+                return FfiSlice::empty();
+            };
+            traffic::set_reset_days(&db, reset_days, now_millis)
+                .ok()
+                .and_then(|snap| serde_json::to_vec(&snap).ok())
+                .map_or_else(FfiSlice::empty, FfiSlice::from_vec)
+        })
     })
 }
 
 #[no_mangle]
 pub extern "C" fn flclash_stats_traffic_reset(now_millis: i64) -> FfiSlice {
     guard_slice(|| {
-        let Ok(guard) = stats_db().lock() else {
-            return FfiSlice::empty();
-        };
-        let Some((_, db)) = guard.as_ref() else {
-            return FfiSlice::empty();
-        };
-        traffic::reset(db, now_millis)
-            .ok()
-            .and_then(|snap| serde_json::to_vec(&snap).ok())
-            .map_or_else(FfiSlice::empty, FfiSlice::from_vec)
+        run_write(|| {
+            let Some(db) = stats_db_clone() else {
+                return FfiSlice::empty();
+            };
+            traffic::reset(&db, now_millis)
+                .ok()
+                .and_then(|snap| serde_json::to_vec(&snap).ok())
+                .map_or_else(FfiSlice::empty, FfiSlice::from_vec)
+        })
     })
 }
 

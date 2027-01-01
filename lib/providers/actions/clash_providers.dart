@@ -63,7 +63,7 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     bool download = false,
   }) async {
     // Made here, or a Core running as root would create it as its own.
-    await File(await provider.path).parent.create(recursive: true);
+    await DiskWriteCenter.instance.ensureDir(File(await provider.path).parent.path);
     final info = await _core.compileRuleSet(
       provider.fileName,
       url: download ? provider.url : '',
@@ -78,23 +78,28 @@ class ClashProvidersAction extends _$ClashProvidersAction {
   Future<ClashProvider> _compileContent(
     ClashProvider provider,
     List<int> content,
-  ) async {
-    final stagedName = '${provider.fileName}.new';
-    final staged = await appPath.getProviderCachePath(stagedName);
-    try {
-      await File(staged).safeWriteAsBytes(content);
-      final next = provider.withInfo(await _core.compileRuleSet(stagedName));
-      if (next.isCompiled) {
-        await File('$staged.mrs').rename(await next.compiledPath);
-      } else {
-        await File(await next.compiledPath).safeDelete();
+  ) {
+    return _cacheQueue.run(() async {
+      final stagedName = '${provider.fileName}.new';
+      final staged = await appPath.getProviderCachePath(stagedName);
+      try {
+        await File(staged).safeWriteAsBytes(content);
+        final next = provider.withInfo(await _core.compileRuleSet(stagedName));
+        if (next.isCompiled) {
+          await DiskWriteCenter.instance.renameFile(
+            '$staged.mrs',
+            await next.compiledPath,
+          );
+        } else {
+          await File(await next.compiledPath).safeDelete();
+        }
+        await DiskWriteCenter.instance.renameFile(staged, await next.path);
+        return next;
+      } finally {
+        await File(staged).safeDelete();
+        await File('$staged.mrs').safeDelete();
       }
-      await File(staged).rename(await next.path);
-      return next;
-    } finally {
-      await File(staged).safeDelete();
-      await File('$staged.mrs').safeDelete();
-    }
+    });
   }
 
   /// A subscription's set can share the name, so match by path.
@@ -177,15 +182,13 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     ];
   }
 
-  var _cacheQueue = Future<void>.value();
+  final _cacheQueue = SerialQueue();
 
   Future<void> _clearCache(ClashProvider provider) {
-    final run = _cacheQueue.then((_) async {
+    return _cacheQueue.run(() async {
       await File(await provider.path).safeDelete();
       await File(await provider.compiledPath).safeDelete();
     });
-    _cacheQueue = run.then<void>((_) {}, onError: (Object _) {});
-    return run;
   }
 
   Future<bool> _isReferenced(

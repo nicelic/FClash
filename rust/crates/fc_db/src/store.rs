@@ -1,10 +1,13 @@
 use crate::schema::{apply_schema, SCHEMA_VERSION};
+use crate::write_center::{rename_retrying, try_run_write, unique_sibling_temp_path};
 use fc_types::BackendError;
-use rusqlite::{params, Connection, OptionalExtension};
+use rusqlite::{params, Connection, OpenFlags, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
-use std::path::Path;
-use std::sync::{Condvar, Mutex};
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, RwLock};
+
+const MAX_READER_POOL_SIZE: usize = 8;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -22,104 +25,170 @@ pub struct IconCacheRecord {
     pub last_accessed: i64,
 }
 
-#[derive(Default)]
-struct DbQueue {
-    next_ticket: u64,
-    serving: u64,
-}
-
-struct TurnGuard<'a>(&'a AppDatabase);
-
-impl Drop for TurnGuard<'_> {
-    fn drop(&mut self) {
-        if let Ok(mut queue) = self.0.queue.lock() {
-            queue.serving = queue.serving.wrapping_add(1);
-            self.0.cv.notify_all();
-        }
-    }
-}
-
 pub struct AppDatabase {
-    conn: Mutex<Connection>,
-    queue: Mutex<DbQueue>,
-    cv: Condvar,
+    path: Option<PathBuf>,
+    lifecycle: RwLock<bool>,
+    writer: Mutex<Option<Connection>>,
+    readers: Mutex<Vec<Connection>>,
+}
+
+fn open_reader(path: &Path) -> Result<Connection, BackendError> {
+    let flags = OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX;
+    let conn = Connection::open_with_flags(path, flags)
+        .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
+    conn.execute_batch(
+        "PRAGMA query_only = ON;\n\
+         PRAGMA busy_timeout = 5000;",
+    )
+    .map_err(|err| BackendError::new("db_pragma_error", err.to_string()))?;
+    Ok(conn)
 }
 
 impl AppDatabase {
-    fn from_conn(conn: Connection) -> Self {
+    fn from_conn(conn: Connection, path: Option<PathBuf>) -> Self {
         Self {
-            conn: Mutex::new(conn),
-            queue: Mutex::new(DbQueue::default()),
-            cv: Condvar::new(),
+            path,
+            lifecycle: RwLock::new(false),
+            writer: Mutex::new(Some(conn)),
+            readers: Mutex::new(Vec::new()),
         }
-    }
-
-    fn acquire_turn(&self) -> Result<TurnGuard<'_>, BackendError> {
-        let mut queue = self
-            .queue
-            .lock()
-            .map_err(|_| BackendError::internal("database queue poisoned"))?;
-        let ticket = queue.next_ticket;
-        queue.next_ticket = queue.next_ticket.wrapping_add(1);
-        while queue.serving != ticket {
-            queue = self
-                .cv
-                .wait(queue)
-                .map_err(|_| BackendError::internal("database queue poisoned"))?;
-        }
-        Ok(TurnGuard(self))
     }
 
     pub fn open(path: &Path) -> Result<Self, BackendError> {
-        if let Some(parent) = path.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+        try_run_write(|| {
+            if let Some(parent) = path.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+                }
             }
-        }
-        let conn = Connection::open(path)
-            .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
-        apply_schema(&conn)?;
-        Ok(Self::from_conn(conn))
+            let conn = Connection::open(path)
+                .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
+            apply_schema(&conn)?;
+            Ok(Self::from_conn(conn, Some(path.to_path_buf())))
+        })
     }
 
     pub fn open_in_memory() -> Result<Self, BackendError> {
         let conn = Connection::open_in_memory()
             .map_err(|err| BackendError::new("db_open_error", err.to_string()))?;
         apply_schema(&conn)?;
-        Ok(Self::from_conn(conn))
+        Ok(Self::from_conn(conn, None))
+    }
+
+    /// Drains queued writes through the WriteCenter, then drops writer and
+    /// pooled reader handles so Windows can delete the database file immediately.
+    pub fn close(&self) -> Result<(), BackendError> {
+        try_run_write(|| {
+            let mut closed = self
+                .lifecycle
+                .write()
+                .map_err(|_| BackendError::internal("database lifecycle poisoned"))?;
+            *closed = true;
+            if let Ok(mut writer) = self.writer.lock() {
+                writer.take();
+            }
+            if let Ok(mut readers) = self.readers.lock() {
+                readers.clear();
+            }
+            Ok(())
+        })
     }
 
     pub fn schema_version(&self) -> i32 {
         SCHEMA_VERSION
     }
 
+    pub fn with_read_conn<T, F>(&self, f: F) -> Result<T, BackendError>
+    where
+        F: FnOnce(&Connection) -> Result<T, rusqlite::Error>,
+    {
+        let closed = self
+            .lifecycle
+            .read()
+            .map_err(|_| BackendError::internal("database lifecycle poisoned"))?;
+        if *closed {
+            return Err(BackendError::new("db_closed", "Database is closed"));
+        }
+        let Some(path) = self.path.as_deref() else {
+            // Unnamed in-memory databases cannot be shared across connections.
+            let guard = self
+                .writer
+                .lock()
+                .map_err(|_| BackendError::internal("database mutex poisoned"))?;
+            let conn = guard
+                .as_ref()
+                .ok_or_else(|| BackendError::new("db_closed", "Database is closed"))?;
+            return f(conn).map_err(|err| BackendError::new("db_query_error", err.to_string()));
+        };
+        let pooled = {
+            let mut pool = self
+                .readers
+                .lock()
+                .map_err(|_| BackendError::internal("database reader pool poisoned"))?;
+            pool.pop()
+        };
+        let conn = match pooled {
+            Some(c) => c,
+            None => open_reader(path)?,
+        };
+        let result = f(&conn).map_err(|err| BackendError::new("db_query_error", err.to_string()));
+        if let Ok(mut pool) = self.readers.lock() {
+            if pool.len() < MAX_READER_POOL_SIZE {
+                pool.push(conn);
+            }
+        }
+        result
+    }
+
     pub fn with_conn<T, F>(&self, f: F) -> Result<T, BackendError>
     where
         F: FnOnce(&Connection) -> Result<T, rusqlite::Error>,
     {
-        let _turn = self.acquire_turn()?;
-        let guard = self
-            .conn
-            .lock()
-            .map_err(|_| BackendError::internal("database mutex poisoned"))?;
-        f(&guard).map_err(|err| BackendError::new("db_query_error", err.to_string()))
+        try_run_write(|| {
+            let closed = self
+                .lifecycle
+                .read()
+                .map_err(|_| BackendError::internal("database lifecycle poisoned"))?;
+            if *closed {
+                return Err(BackendError::new("db_closed", "Database is closed"));
+            }
+            let guard = self
+                .writer
+                .lock()
+                .map_err(|_| BackendError::internal("database mutex poisoned"))?;
+            let conn = guard
+                .as_ref()
+                .ok_or_else(|| BackendError::new("db_closed", "Database is closed"))?;
+            f(conn).map_err(|err| BackendError::new("db_query_error", err.to_string()))
+        })
     }
 
     pub fn with_conn_mut<T, F>(&self, f: F) -> Result<T, BackendError>
     where
         F: FnOnce(&mut Connection) -> Result<T, rusqlite::Error>,
     {
-        let _turn = self.acquire_turn()?;
-        let mut guard = self
-            .conn
-            .lock()
-            .map_err(|_| BackendError::internal("database mutex poisoned"))?;
-        f(&mut guard).map_err(|err| BackendError::new("db_query_error", err.to_string()))
+        try_run_write(|| {
+            let closed = self
+                .lifecycle
+                .read()
+                .map_err(|_| BackendError::internal("database lifecycle poisoned"))?;
+            if *closed {
+                return Err(BackendError::new("db_closed", "Database is closed"));
+            }
+            let mut guard = self
+                .writer
+                .lock()
+                .map_err(|_| BackendError::internal("database mutex poisoned"))?;
+            let conn = guard
+                .as_mut()
+                .ok_or_else(|| BackendError::new("db_closed", "Database is closed"))?;
+            f(conn).map_err(|err| BackendError::new("db_query_error", err.to_string()))
+        })
     }
 
     pub fn kv_get(&self, key: &str) -> Result<Option<String>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             conn.query_row(
                 "SELECT value_json FROM kv_settings WHERE key = ?1",
                 params![key],
@@ -162,21 +231,32 @@ impl AppDatabase {
     }
 
     pub fn vacuum_into(&self, dest: &Path) -> Result<(), BackendError> {
-        if let Some(parent) = dest.parent() {
-            if !parent.as_os_str().is_empty() {
-                std::fs::create_dir_all(parent)
-                    .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+        try_run_write(|| {
+            if let Some(parent) = dest.parent() {
+                if !parent.as_os_str().is_empty() {
+                    std::fs::create_dir_all(parent)
+                        .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
+                }
             }
-        }
-        if dest.exists() {
-            std::fs::remove_file(dest)
-                .map_err(|err| BackendError::new("db_io_error", err.to_string()))?;
-        }
-        let dest_str = dest
-            .to_str()
-            .ok_or_else(|| BackendError::invalid_argument("backup snapshot path is not UTF-8"))?;
-        self.with_conn(|conn| {
-            conn.execute("VACUUM INTO ?1", params![dest_str])?;
+            let temp = unique_sibling_temp_path(dest, "vacuum.tmp");
+            let temp_str = temp.to_str().ok_or_else(|| {
+                BackendError::invalid_argument("backup snapshot path is not UTF-8")
+            })?;
+            let vacuum_res = self.with_conn(|conn| {
+                conn.execute("VACUUM INTO ?1", params![temp_str])?;
+                Ok(())
+            });
+            if let Err(err) = vacuum_res {
+                let _ = std::fs::remove_file(&temp);
+                return Err(err);
+            }
+            if let Ok(file) = std::fs::File::open(&temp) {
+                let _ = file.sync_all();
+            }
+            if let Err(err) = rename_retrying(&temp, dest) {
+                let _ = std::fs::remove_file(&temp);
+                return Err(BackendError::new("db_io_error", err.to_string()));
+            }
             Ok(())
         })
     }
@@ -209,7 +289,7 @@ impl AppDatabase {
     }
 
     pub fn kv_get_all(&self) -> Result<BTreeMap<String, String>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt =
                 conn.prepare("SELECT key, value_json FROM kv_settings ORDER BY key ASC")?;
             let rows = stmt.query_map([], |row| {
@@ -228,7 +308,7 @@ impl AppDatabase {
         &self,
         entry_key: &str,
     ) -> Result<Option<AutoUpdateRecord>, BackendError> {
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             conn.query_row(
                 "SELECT entry_key, last_checked_at_sec, next_retry_at_sec, fail_count
                  FROM auto_update_state WHERE entry_key = ?1",
@@ -307,7 +387,7 @@ impl AppDatabase {
 
     pub fn icon_record_query(&self, query: &str) -> Result<Vec<IconCacheRecord>, BackendError> {
         let pattern = format!("%{query}%");
-        self.with_conn(|conn| {
+        self.with_read_conn(|conn| {
             let mut stmt = conn.prepare(
                 "SELECT url, last_accessed FROM icon_records
                  WHERE url LIKE ?1 ORDER BY last_accessed DESC",
@@ -406,5 +486,40 @@ mod tests {
             assert_eq!(handle.join().unwrap().as_deref(), Some(&*i.to_string()));
         }
         assert_eq!(db.kv_get_all().unwrap().len(), 8);
+    }
+
+    #[test]
+    fn allows_concurrent_wal_reads_with_serialized_writes_and_close() {
+        let dir = crate::write_center::unique_temp_dir("db_rw_split");
+        let path = dir.join("database.sqlite");
+        let db = std::sync::Arc::new(AppDatabase::open(&path).unwrap());
+        db.kv_set("seed", r#""ok""#, 1).unwrap();
+
+        let mut handles = Vec::new();
+        for i in 0..4 {
+            let db = std::sync::Arc::clone(&db);
+            handles.push(std::thread::spawn(move || {
+                for j in 0..10 {
+                    let key = format!("w_{i}_{j}");
+                    db.kv_set(&key, &j.to_string(), j).unwrap();
+                    assert_eq!(db.kv_get(&key).unwrap().as_deref(), Some(&*j.to_string()));
+                }
+            }));
+        }
+        for _ in 0..4 {
+            let db = std::sync::Arc::clone(&db);
+            handles.push(std::thread::spawn(move || {
+                for _ in 0..20 {
+                    assert_eq!(db.kv_get("seed").unwrap().as_deref(), Some(r#""ok""#));
+                }
+            }));
+        }
+        for handle in handles {
+            handle.join().unwrap();
+        }
+        assert_eq!(db.kv_get_all().unwrap().len(), 41);
+        db.close().unwrap();
+        assert!(db.kv_get("seed").is_err());
+        crate::write_center::delete_path(&dir, true).unwrap();
     }
 }
