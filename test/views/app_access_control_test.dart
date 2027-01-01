@@ -134,6 +134,7 @@ void main() {
   });
 
   late ProviderContainer container;
+  var containerDisposed = false;
   late _TestSystemAction systemAction;
   late _MockCoreHandlerInterface core;
   late _FakeDisplayFilterStorage displayFilterStorage;
@@ -151,7 +152,15 @@ void main() {
       ],
     );
     globalState.container = next;
+    containerDisposed = false;
     return next;
+  }
+
+  void disposeContainer() {
+    if (!containerDisposed) {
+      containerDisposed = true;
+      container.dispose();
+    }
   }
 
   setUp(() {
@@ -164,7 +173,7 @@ void main() {
     container = createContainer();
   });
 
-  tearDown(() => container.dispose());
+  tearDown(disposeContainer);
 
   Future<void> pumpView(
     WidgetTester tester, {
@@ -285,6 +294,7 @@ void main() {
 
   Future<void> teardown(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox.shrink());
+    disposeContainer();
   }
 
   testWidgets(
@@ -523,7 +533,6 @@ void main() {
       expect(displayFilterStorage.writes, ['"direct"', '"proxy"']);
 
       await teardown(tester);
-      container.dispose();
       container = createContainer();
       seedDesktopEntries();
       await pumpView(tester, platformKey: 'windows');
@@ -536,7 +545,6 @@ void main() {
       expect(listText('reject.exe'), findsNothing);
 
       await teardown(tester);
-      container.dispose();
       displayFilterStorage.rawValue = '{broken';
       container = createContainer();
       seedDesktopEntries();
