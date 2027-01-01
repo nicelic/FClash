@@ -177,7 +177,7 @@ void main() {
       late Future<Directory> Function() prevSupport;
       late Future<Directory> Function() prevTemp;
       late Future<Directory> Function() prevCache;
-      late Future<Directory> Function() prevDownload;
+      late Future<Directory?> Function() prevDownload;
 
       setUpAll(() {
         homeRoot = Directory.systemTemp.createTempSync('ctrl_home_test_');

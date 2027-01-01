@@ -220,27 +220,31 @@ m: -.inf
 
     #[test]
     fn parses_full_profile_preserving_bulk_sections_and_normalizing_rules() {
-        let src = "\u{feff}x-base: &base\n  type: socks5\n  server: 192.0.2.1\n\
-                   mixed-port: 7890\n\
-                   proxies:\n\
-                     - {<<: *base, name: node-a, port: 1080}\n\
-                   proxy-groups:\n\
-                     - {name: PROXY, type: select, proxies: [node-a, DIRECT]}\n\
-                   proxy-providers:\n\
-                     sub:\n\
-                       type: file\n\
-                       path: providers/sub.yaml\n\
-                   rule-providers:\n\
-                     ads:\n\
-                       type: file\n\
-                       path: providers/ads.yaml\n\
-                   sub-rules:\n\
-                     extra:\n\
-                       - MATCH,PROXY\n\
-                   rules:\n\
-                     - DOMAIN-SUFFIX,example.com,PROXY\n\
-                     - MATCH,DIRECT\n";
-        let parsed = parse_profile_config_to_json(src).unwrap();
+        let body = r#"x-base: &base
+  type: socks5
+  server: 192.0.2.1
+mixed-port: 7890
+proxies:
+  - {<<: *base, name: node-a, port: 1080}
+proxy-groups:
+  - {name: PROXY, type: select, proxies: [node-a, DIRECT]}
+proxy-providers:
+  sub:
+    type: file
+    path: providers/sub.yaml
+rule-providers:
+  ads:
+    type: file
+    path: providers/ads.yaml
+sub-rules:
+  extra:
+    - MATCH,PROXY
+rules:
+  - DOMAIN-SUFFIX,example.com,PROXY
+  - MATCH,DIRECT
+"#;
+        let src = format!("\u{feff}{body}");
+        let parsed = parse_profile_config_to_json(&src).unwrap();
         assert_eq!(parsed["mixed-port"], 7890);
         assert_eq!(parsed["proxies"][0]["name"], "node-a");
         assert_eq!(parsed["proxies"][0]["server"], "192.0.2.1");
@@ -308,13 +312,21 @@ proxy-groups:
 
     #[test]
     fn profile_parser_rejects_excessive_nesting_depth() {
-        let mut src = String::new();
-        for _ in 0..(MAX_YAML_DEPTH + 4) {
-            src.push_str("a:\n  ");
+        let mut node = Yaml::Integer(1);
+        for _ in 0..=(MAX_YAML_DEPTH + 1) {
+            node = Yaml::Array(vec![node]);
         }
-        src.push_str("leaf: 1\n");
-        let err = parse_profile_config_to_json(&src).unwrap_err();
+        let err = yaml_to_value_checked(node, true, 0).unwrap_err();
         assert!(err.message.contains("depth"));
+
+        let mut src = String::new();
+        for i in 0..(MAX_YAML_DEPTH + 4) {
+            src.push_str(&"  ".repeat(i));
+            src.push_str("a:\n");
+        }
+        src.push_str(&"  ".repeat(MAX_YAML_DEPTH + 4));
+        src.push_str("leaf: 1\n");
+        assert!(parse_profile_config_to_json(&src).is_err());
     }
 
     #[test]
