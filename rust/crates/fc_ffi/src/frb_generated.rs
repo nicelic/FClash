@@ -44,7 +44,7 @@ flutter_rust_bridge::frb_generated_boilerplate!(
     default_rust_auto_opaque = RustAutoOpaqueMoi,
 );
 pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_VERSION: &str = "2.13.0";
-pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = 2122879961;
+pub(crate) const FLUTTER_RUST_BRIDGE_CODEGEN_CONTENT_HASH: i32 = -1484402632;
 
 // Section: executor
 
@@ -9855,6 +9855,39 @@ fn wire__crate__api__net__parse_outbound_ip_snapshot_json_sync_impl(
         },
     )
 }
+fn wire__crate__api__yaml__parse_profile_yaml_file_json_impl(
+    port_: flutter_rust_bridge::for_generated::MessagePort,
+    ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
+    rust_vec_len_: i32,
+    data_len_: i32,
+) {
+    FLUTTER_RUST_BRIDGE_HANDLER.wrap_normal::<flutter_rust_bridge::for_generated::SseCodec, _, _>(
+        flutter_rust_bridge::for_generated::TaskInfo {
+            debug_name: "parse_profile_yaml_file_json",
+            port: Some(port_),
+            mode: flutter_rust_bridge::for_generated::FfiCallMode::Normal,
+        },
+        move || {
+            let message = unsafe {
+                flutter_rust_bridge::for_generated::Dart2RustMessageSse::from_wire(
+                    ptr_,
+                    rust_vec_len_,
+                    data_len_,
+                )
+            };
+            let mut deserializer =
+                flutter_rust_bridge::for_generated::SseDeserializer::new(message);
+            let api_path = <String>::sse_decode(&mut deserializer);
+            deserializer.end();
+            move |context| {
+                transform_result_sse::<_, String>((move || {
+                    let output_ok = crate::api::yaml::parse_profile_yaml_file_json(api_path)?;
+                    std::result::Result::Ok(output_ok)
+                })())
+            }
+        },
+    )
+}
 fn wire__crate__api__config__parse_protocol_param_field_json_sync_impl(
     ptr_: flutter_rust_bridge::for_generated::PlatformGeneralizedUint8ListPtr,
     rust_vec_len_: i32,
@@ -11995,24 +12028,30 @@ fn pde_ffi_dispatcher_primary_impl(
         205 => {
             wire__crate__api__config__make_real_profile_json_impl(port, ptr, rust_vec_len, data_len)
         }
-        228 => wire__crate__api__db__read_backup_zip_json_impl(port, ptr, rust_vec_len, data_len),
-        230 => wire__crate__api__config__read_custom_profile_import_json_impl(
+        222 => wire__crate__api__yaml__parse_profile_yaml_file_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        233 => wire__crate__api__config__reconcile_proxy_chains_json_impl(
+        229 => wire__crate__api__db__read_backup_zip_json_impl(port, ptr, rust_vec_len, data_len),
+        231 => wire__crate__api__config__read_custom_profile_import_json_impl(
             port,
             ptr,
             rust_vec_len,
             data_len,
         ),
-        240 => wire__crate__api__hotkey__set_hot_keys_impl(port, ptr, rust_vec_len, data_len),
-        241 => {
+        234 => wire__crate__api__config__reconcile_proxy_chains_json_impl(
+            port,
+            ptr,
+            rust_vec_len,
+            data_len,
+        ),
+        241 => wire__crate__api__hotkey__set_hot_keys_impl(port, ptr, rust_vec_len, data_len),
+        242 => {
             wire__crate__api__db__shake_orphan_files_json_impl(port, ptr, rust_vec_len, data_len)
         }
-        246 => wire__crate__api__editor__words_extract_impl(port, ptr, rust_vec_len, data_len),
+        247 => wire__crate__api__editor__words_extract_impl(port, ptr, rust_vec_len, data_len),
         _ => unreachable!(),
     }
 }
@@ -12387,93 +12426,93 @@ fn pde_ffi_dispatcher_sync_impl(
             rust_vec_len,
             data_len,
         ),
-        222 => wire__crate__api__config__parse_protocol_param_field_json_sync_impl(
+        223 => wire__crate__api__config__parse_protocol_param_field_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        223 => wire__crate__api__config__parse_raw_rule_fields_json_sync_impl(
+        224 => wire__crate__api__config__parse_raw_rule_fields_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        224 => {
+        225 => {
             wire__crate__api__yaml__parse_yaml_scalar_json_sync_impl(ptr, rust_vec_len, data_len)
         }
-        225 => wire__crate__api__yaml__parse_yaml_to_json_sync_impl(ptr, rust_vec_len, data_len),
-        226 => wire__crate__api__core_proto__peek_rpc_response_id_sync_impl(
+        226 => wire__crate__api__yaml__parse_yaml_to_json_sync_impl(ptr, rust_vec_len, data_len),
+        227 => wire__crate__api__core_proto__peek_rpc_response_id_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        227 => wire__crate__api__config__process_key_for_rule_matching_sync_impl(
+        228 => wire__crate__api__config__process_key_for_rule_matching_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        229 => wire__crate__api__core_control__read_core_manifest_json_sync_impl(
+        230 => wire__crate__api__core_control__read_core_manifest_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        231 => wire__crate__api__config__read_custom_profile_import_json_sync_impl(
+        232 => wire__crate__api__config__read_custom_profile_import_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        232 => wire__crate__api__db__read_sqlite_user_version_bytes_sync_impl(
+        233 => wire__crate__api__db__read_sqlite_user_version_bytes_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        234 => wire__crate__api__config__reconcile_proxy_chains_json_sync_impl(
+        235 => wire__crate__api__config__reconcile_proxy_chains_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        235 => {
+        236 => {
             wire__crate__api__net__record_auto_update_failure_json_impl(ptr, rust_vec_len, data_len)
         }
-        236 => {
+        237 => {
             wire__crate__api__net__record_auto_update_success_json_impl(ptr, rust_vec_len, data_len)
         }
-        237 => wire__crate__api__core_control__resolve_launch_os_error_sync_impl(
+        238 => wire__crate__api__core_control__resolve_launch_os_error_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        238 => wire__crate__api__config__resolve_proxy_fallback_group_json_sync_impl(
+        239 => wire__crate__api__config__resolve_proxy_fallback_group_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        239 => wire__crate__api__config__select_matching_connection_ids_json_sync_impl(
+        240 => wire__crate__api__config__select_matching_connection_ids_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        242 => wire__crate__api__core_control__validate_helper_start_response_json_sync_impl(
+        243 => wire__crate__api__core_control__validate_helper_start_response_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        243 => wire__crate__api__core_control__validate_helper_stop_response_json_sync_impl(
+        244 => wire__crate__api__core_control__validate_helper_stop_response_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        244 => wire__crate__api__config__validate_protocol_param_inputs_json_sync_impl(
+        245 => wire__crate__api__config__validate_protocol_param_inputs_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        245 => wire__crate__api__config__validate_proxy_chain_json_sync_impl(
+        246 => wire__crate__api__config__validate_proxy_chain_json_sync_impl(
             ptr,
             rust_vec_len,
             data_len,
         ),
-        247 => wire__crate__api__yaml__write_yaml_from_json_sync_impl(ptr, rust_vec_len, data_len),
-        248 => {
+        248 => wire__crate__api__yaml__write_yaml_from_json_sync_impl(ptr, rust_vec_len, data_len),
+        249 => {
             wire__crate__api__yaml__write_yaml_with_md5_json_sync_impl(ptr, rust_vec_len, data_len)
         }
         _ => unreachable!(),

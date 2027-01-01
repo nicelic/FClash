@@ -28,5 +28,8 @@ String writeYamlWithMd5JsonSync({
   sanitize: sanitize,
 );
 
+Future<String> parseProfileYamlFileJson({required String path}) =>
+    RustLib.instance.api.crateApiYamlParseProfileYamlFileJson(path: path);
+
 String clashSchemaJsonSync() =>
     RustLib.instance.api.crateApiYamlClashSchemaJsonSync();

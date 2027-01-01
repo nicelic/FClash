@@ -196,43 +196,44 @@ void main() {
       expect(stagingDir.existsSync(), isTrue);
     });
 
-    test('cleanupStaleCoreStaging deletes stale entries and symlinks', () async {
-      final stagingRoot = await appPath.coreStagingRootPath;
-      Directory(stagingRoot).createSync(recursive: true);
+    test(
+      'cleanupStaleCoreStaging deletes stale entries and symlinks',
+      () async {
+        final stagingRoot = await appPath.coreStagingRootPath;
+        Directory(stagingRoot).createSync(recursive: true);
 
-      final staleFile = File(join(stagingRoot, 'stale.yaml'))
-        ..writeAsStringSync('proxies: []');
-      staleFile.setLastModifiedSync(
-        DateTime.now().subtract(const Duration(hours: 2)),
-      );
-      final freshFile = File(join(stagingRoot, 'fresh.yaml'))
-        ..writeAsStringSync('proxies: []');
-
-      final targetFile = File(join(separateTempRoot.path, 'target.yaml'))
-        ..writeAsStringSync('proxies: []');
-      final linkPath = join(stagingRoot, 'symlink.yaml');
-      var linkCreated = false;
-      try {
-        Link(linkPath).createSync(targetFile.path);
-        linkCreated = true;
-      } on FileSystemException {
-        linkCreated = false;
-      }
-
-      await appPath.cleanupStaleCoreStaging(
-        maxAge: const Duration(hours: 1),
-      );
-
-      expect(staleFile.existsSync(), isFalse);
-      expect(freshFile.existsSync(), isTrue);
-      if (linkCreated) {
-        expect(
-          FileSystemEntity.typeSync(linkPath, followLinks: false),
-          FileSystemEntityType.notFound,
+        final staleFile = File(join(stagingRoot, 'stale.yaml'))
+          ..writeAsStringSync('proxies: []');
+        staleFile.setLastModifiedSync(
+          DateTime.now().subtract(const Duration(hours: 2)),
         );
-        expect(targetFile.existsSync(), isTrue);
-      }
-    });
+        final freshFile = File(join(stagingRoot, 'fresh.yaml'))
+          ..writeAsStringSync('proxies: []');
+
+        final targetFile = File(join(separateTempRoot.path, 'target.yaml'))
+          ..writeAsStringSync('proxies: []');
+        final linkPath = join(stagingRoot, 'symlink.yaml');
+        var linkCreated = false;
+        try {
+          Link(linkPath).createSync(targetFile.path);
+          linkCreated = true;
+        } on FileSystemException {
+          linkCreated = false;
+        }
+
+        await appPath.cleanupStaleCoreStaging(maxAge: const Duration(hours: 1));
+
+        expect(staleFile.existsSync(), isFalse);
+        expect(freshFile.existsSync(), isTrue);
+        if (linkCreated) {
+          expect(
+            FileSystemEntity.typeSync(linkPath, followLinks: false),
+            FileSystemEntityType.notFound,
+          );
+          expect(targetFile.existsSync(), isTrue);
+        }
+      },
+    );
 
     test('core-facing profile paths never reference appPath.tempFilePath', () {
       const guardedFiles = [

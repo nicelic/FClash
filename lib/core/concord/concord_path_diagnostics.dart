@@ -157,7 +157,10 @@ Future<ConcordPathDiagnosis> diagnoseConcordPathAccess(
         homeDirPath: homeDirPath,
       );
     }
-    final rel = p.relative(p.normalize(p.absolute(path)), from: p.normalize(p.absolute(homeDirPath)));
+    final rel = p.relative(
+      p.normalize(p.absolute(path)),
+      from: p.normalize(p.absolute(homeDirPath)),
+    );
     if (rel.isNotEmpty && rel != '.') {
       var walked = p.normalize(p.absolute(homeDirPath));
       for (final segment in p.split(rel)) {

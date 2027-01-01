@@ -276,9 +276,7 @@ void main() {
       );
       expect(
         userFacingErrorMessage(denied, appLocalizations),
-        appLocalizations.concordPathPermissionDeniedTip(
-          '/home/flclash/a.yaml',
-        ),
+        appLocalizations.concordPathPermissionDeniedTip('/home/flclash/a.yaml'),
       );
     });
 

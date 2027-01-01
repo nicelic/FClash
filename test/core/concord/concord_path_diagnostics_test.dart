@@ -18,25 +18,31 @@ void main() {
   });
 
   group('error classifiers', () {
-    test('recognizes Concord open permission and uninitialized home errors', () {
-      expect(
-        isConcordOpenPermissionError(
-          r'open Z:\y1\temp123: permission denied',
-        ),
-        isTrue,
-      );
-      expect(
-        isConcordOpenPermissionError(
-          'elevated process requires an initialized home directory',
-        ),
-        isTrue,
-      );
-      expect(isConcordOpenPermissionError('bad yaml syntax'), isFalse);
-    });
+    test(
+      'recognizes Concord open permission and uninitialized home errors',
+      () {
+        expect(
+          isConcordOpenPermissionError(
+            r'open Z:\y1\temp123: permission denied',
+          ),
+          isTrue,
+        );
+        expect(
+          isConcordOpenPermissionError(
+            'elevated process requires an initialized home directory',
+          ),
+          isTrue,
+        );
+        expect(isConcordOpenPermissionError('bad yaml syntax'), isFalse);
+      },
+    );
 
     test('recognizes broader core file access failures', () {
       expect(isCoreFileAccessError('no such file or directory'), isTrue);
-      expect(isCoreFileAccessError('path is outside the home directory'), isTrue);
+      expect(
+        isCoreFileAccessError('path is outside the home directory'),
+        isTrue,
+      );
       expect(isCoreFileAccessError('path escapes the home directory'), isTrue);
       expect(isCoreFileAccessError('path crosses a symlink'), isTrue);
       expect(isCoreFileAccessError('refusing to follow reparse point'), isTrue);
@@ -60,10 +66,7 @@ void main() {
         formatConcordValidationIssue({'line': 3, 'message': 'bad scalar'}),
         '3: bad scalar',
       );
-      expect(
-        formatConcordValidationIssue({'message': 'bad rule'}),
-        'bad rule',
-      );
+      expect(formatConcordValidationIssue({'message': 'bad rule'}), 'bad rule');
       expect(formatConcordValidationIssue({'path': 'x'}), isEmpty);
       expect(formatConcordValidationIssue('raw error'), 'raw error');
     });
@@ -88,31 +91,31 @@ void main() {
       final root = p.join(tempDir.path, 'Home');
       final child = p.join(tempDir.path, 'home', 'sub', 'a.yaml');
 
-      expect(
-        isPathWithinDirectory(child, root, caseInsensitive: true),
-        isTrue,
-      );
+      expect(isPathWithinDirectory(child, root, caseInsensitive: true), isTrue);
     });
   });
 
   group('diagnoseConcordPathAccess', () {
-    test('reports outsideHome when target lies outside home directory', () async {
-      final homeDir = Directory(p.join(tempDir.path, 'home'))..createSync();
-      final outsideFile = File(p.join(tempDir.path, 'outside.yaml'))
-        ..writeAsStringSync('proxies: []');
+    test(
+      'reports outsideHome when target lies outside home directory',
+      () async {
+        final homeDir = Directory(p.join(tempDir.path, 'home'))..createSync();
+        final outsideFile = File(p.join(tempDir.path, 'outside.yaml'))
+          ..writeAsStringSync('proxies: []');
 
-      final diagnosis = await diagnoseConcordPathAccess(
-        outsideFile.path,
-        homeDirPath: homeDir.path,
-      );
+        final diagnosis = await diagnoseConcordPathAccess(
+          outsideFile.path,
+          homeDirPath: homeDir.path,
+        );
 
-      expect(diagnosis.kind, ConcordPathIssueKind.outsideHome);
-      expect(diagnosis.errorCode, 'concord_path_outside_home');
-      expect(
-        diagnosis.technicalSummary('open outside.yaml: permission denied'),
-        contains('outside home directory'),
-      );
-    });
+        expect(diagnosis.kind, ConcordPathIssueKind.outsideHome);
+        expect(diagnosis.errorCode, 'concord_path_outside_home');
+        expect(
+          diagnosis.technicalSummary('open outside.yaml: permission denied'),
+          contains('outside home directory'),
+        );
+      },
+    );
 
     test('reports homeUnavailable when home directory is missing', () async {
       final missingHome = p.join(tempDir.path, 'missing_home');
@@ -126,19 +129,22 @@ void main() {
       expect(diagnosis.errorCode, 'concord_path_home_unavailable');
     });
 
-    test('reports elevatedPermissionDenied for a plain file inside home', () async {
-      final homeDir = Directory(p.join(tempDir.path, 'home'))..createSync();
-      final innerFile = File(p.join(homeDir.path, 'a.yaml'))
-        ..writeAsStringSync('proxies: []');
+    test(
+      'reports elevatedPermissionDenied for a plain file inside home',
+      () async {
+        final homeDir = Directory(p.join(tempDir.path, 'home'))..createSync();
+        final innerFile = File(p.join(homeDir.path, 'a.yaml'))
+          ..writeAsStringSync('proxies: []');
 
-      final diagnosis = await diagnoseConcordPathAccess(
-        innerFile.path,
-        homeDirPath: homeDir.path,
-      );
+        final diagnosis = await diagnoseConcordPathAccess(
+          innerFile.path,
+          homeDirPath: homeDir.path,
+        );
 
-      expect(diagnosis.kind, ConcordPathIssueKind.elevatedPermissionDenied);
-      expect(diagnosis.errorCode, 'concord_path_permission_denied');
-    });
+        expect(diagnosis.kind, ConcordPathIssueKind.elevatedPermissionDenied);
+        expect(diagnosis.errorCode, 'concord_path_permission_denied');
+      },
+    );
 
     test('reports symlinkInPath when a child segment is a symlink', () async {
       final homeDir = Directory(p.join(tempDir.path, 'home'))..createSync();
@@ -161,11 +167,14 @@ void main() {
       expect(diagnosis.linkPath, linkPath);
     });
 
-    test('reports elevatedPermissionDenied when homeDirPath is omitted', () async {
-      final diagnosis = await diagnoseConcordPathAccess('/tmp/a.yaml');
+    test(
+      'reports elevatedPermissionDenied when homeDirPath is omitted',
+      () async {
+        final diagnosis = await diagnoseConcordPathAccess('/tmp/a.yaml');
 
-      expect(diagnosis.kind, ConcordPathIssueKind.elevatedPermissionDenied);
-      expect(diagnosis.errorCode, 'concord_path_permission_denied');
-    });
+        expect(diagnosis.kind, ConcordPathIssueKind.elevatedPermissionDenied);
+        expect(diagnosis.errorCode, 'concord_path_permission_denied');
+      },
+    );
   });
 }

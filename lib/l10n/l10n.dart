@@ -10478,6 +10478,46 @@ class AppLocalizations {
       args: [],
     );
   }
+
+  /// `concord cannot access {path} because it is outside the app data directory ({homeDir}).`
+  String concordPathOutsideHomeTip(Object path, Object homeDir) {
+    return Intl.message(
+      'concord cannot access $path because it is outside the app data directory ($homeDir).',
+      name: 'concordPathOutsideHomeTip',
+      desc: '',
+      args: [path, homeDir],
+    );
+  }
+
+  /// `concord refused to follow a symlink or junction at {path}.`
+  String concordPathSymlinkTip(Object path) {
+    return Intl.message(
+      'concord refused to follow a symlink or junction at $path.',
+      name: 'concordPathSymlinkTip',
+      desc: '',
+      args: [path],
+    );
+  }
+
+  /// `App data directory ({homeDir}) is missing or is a symlink/junction, which concord rejects.`
+  String concordPathHomeUnavailableTip(Object homeDir) {
+    return Intl.message(
+      'App data directory ($homeDir) is missing or is a symlink/junction, which concord rejects.',
+      name: 'concordPathHomeUnavailableTip',
+      desc: '',
+      args: [homeDir],
+    );
+  }
+
+  /// `concord refused access to {path}. Check for symlinks, junctions, or hard links in the app data directory, or re-authorize the Helper service.`
+  String concordPathPermissionDeniedTip(Object path) {
+    return Intl.message(
+      'concord refused access to $path. Check for symlinks, junctions, or hard links in the app data directory, or re-authorize the Helper service.',
+      name: 'concordPathPermissionDeniedTip',
+      desc: '',
+      args: [path],
+    );
+  }
 }
 
 class AppLocalizationDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -156,15 +156,19 @@ void main() {
         expect(File(path).readAsStringSync(), 'proxies: []');
       });
 
-      test('returns early on file access error without converting proxies', () async {
-        File(path).writeAsStringSync('not valid: [');
-        const accessError = 'open profile.yaml: permission denied';
-        when(() => mock.validateConfig(path))
-            .thenAnswer((_) async => accessError);
+      test(
+        'returns early on file access error without converting proxies',
+        () async {
+          File(path).writeAsStringSync('not valid: [');
+          const accessError = 'open profile.yaml: permission denied';
+          when(
+            () => mock.validateConfig(path),
+          ).thenAnswer((_) async => accessError);
 
-        expect(await controller.validateProfile(path), accessError);
-        verifyNever(() => mock.convertProxies(any()));
-      });
+          expect(await controller.validateProfile(path), accessError);
+          verifyNever(() => mock.convertProxies(any()));
+        },
+      );
     });
 
     group('validateConfigWithData', () {
@@ -197,25 +201,28 @@ void main() {
         if (tempRoot.existsSync()) tempRoot.deleteSync(recursive: true);
       });
 
-      test('stages inside coreStagingRootPath and cleans up on error', () async {
-        String? seenPath;
-        final stagingRoot = await appPath.coreStagingRootPath;
-        when(() => mock.validateConfig(any())).thenAnswer((inv) async {
-          seenPath = inv.positionalArguments.first as String;
-          expect(File(seenPath!).existsSync(), isTrue);
-          throw StateError('validate boom');
-        });
+      test(
+        'stages inside coreStagingRootPath and cleans up on error',
+        () async {
+          String? seenPath;
+          final stagingRoot = await appPath.coreStagingRootPath;
+          when(() => mock.validateConfig(any())).thenAnswer((inv) async {
+            seenPath = inv.positionalArguments.first as String;
+            expect(File(seenPath!).existsSync(), isTrue);
+            throw StateError('validate boom');
+          });
 
-        await expectLater(
-          controller.validateConfigWithData('proxies: []'),
-          throwsA(isA<StateError>()),
-        );
+          await expectLater(
+            controller.validateConfigWithData('proxies: []'),
+            throwsA(isA<StateError>()),
+          );
 
-        expect(seenPath, isNotNull);
-        expect(seenPath!, startsWith(stagingRoot));
-        expect(seenPath!, isNot(startsWith(tempRoot.path)));
-        expect(File(seenPath!).existsSync(), isFalse);
-      });
+          expect(seenPath, isNotNull);
+          expect(seenPath!, startsWith(stagingRoot));
+          expect(seenPath!, isNot(startsWith(tempRoot.path)));
+          expect(File(seenPath!).existsSync(), isFalse);
+        },
+      );
     });
 
     test('updateConfig delegates to interface', () async {

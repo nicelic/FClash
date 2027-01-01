@@ -1166,21 +1166,22 @@ void main() {
 
     var validateAsRpcError = false;
     channel.handler = (method, params) => switch (method) {
-      'config.validate' => validateAsRpcError
-          ? throw CoreMethodException(
-              code: 'open_failed',
-              message: 'open ${outsideFile.path}: permission denied',
-            )
-          : {
-              'issues': [
-                {
-                  'path': 'rules',
-                  'line': 7,
-                  'column': 3,
-                  'message': 'unknown rule',
-                },
-              ],
-            },
+      'config.validate' =>
+        validateAsRpcError
+            ? throw CoreMethodException(
+                code: 'open_failed',
+                message: 'open ${outsideFile.path}: permission denied',
+              )
+            : {
+                'issues': [
+                  {
+                    'path': 'rules',
+                    'line': 7,
+                    'column': 3,
+                    'message': 'unknown rule',
+                  },
+                ],
+              },
       'config.decrypt' ||
       'convert.subscription' ||
       'ruleSet.dump' ||
