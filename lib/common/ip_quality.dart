@@ -74,7 +74,8 @@ Future<IpQuality> _lookupViaRust(
     final result = Map<String, dynamic>.from(decoded['result'] as Map);
     return IpQuality(
       ip: result['ip'] as String,
-      source: _enumByName(IpQualitySource.values, result['source']) ??
+      source:
+          _enumByName(IpQualitySource.values, result['source']) ??
           IpQualitySource.identMe,
       type: _enumByName(IpType.values, result['type']) ?? IpType.residential,
       organization: result['organization'] as String?,
@@ -91,9 +92,11 @@ Future<IpQuality> _lookupViaRust(
       for (final item in failuresRaw)
         if (item is Map)
           (
-            source: _enumByName(IpQualitySource.values, item['source']) ??
+            source:
+                _enumByName(IpQualitySource.values, item['source']) ??
                 IpQualitySource.identMe,
-            status: _enumByName(IpQualitySourceStatus.values, item['status']) ??
+            status:
+                _enumByName(IpQualitySourceStatus.values, item['status']) ??
                 IpQualitySourceStatus.failed,
           ),
   ];

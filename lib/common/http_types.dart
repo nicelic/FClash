@@ -183,9 +183,8 @@ final class RustHttpTransport implements HttpTransport {
         raw = await Future.any<String>([
           future,
           signal.whenCancelled.then<String>(
-            (_) => throw const HttpClientException(
-              kind: HttpErrorKind.cancelled,
-            ),
+            (_) =>
+                throw const HttpClientException(kind: HttpErrorKind.cancelled),
           ),
         ]);
       }

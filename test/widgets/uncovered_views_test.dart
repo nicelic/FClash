@@ -246,7 +246,9 @@ void main() {
         headers: HttpHeadersMap(const {
           'content-type': ['application/json'],
         }),
-        data: Uint8List.fromList(utf8.encode(jsonEncode({'tag_name': 'v0.0.0'}))),
+        data: Uint8List.fromList(
+          utf8.encode(jsonEncode({'tag_name': 'v0.0.0'})),
+        ),
       ),
     );
     await tester.pump();

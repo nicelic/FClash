@@ -105,7 +105,7 @@ final class IpQualityProvider
   }
 }
 
-String _$ipQualityHash() => r'6b7e0be49293584284a206a2a4e92d8df0e18041';
+String _$ipQualityHash() => r'14f9fc99b4fa0581415eb608cabdd0f11994fac4';
 
 final class IpQualityFamily extends $Family
     with $FunctionalFamilyOverride<FutureOr<IpQuality>, String> {

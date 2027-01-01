@@ -521,7 +521,6 @@ final class HelperClient {
       );
     }
   }
-
 }
 
 final class _UnixSocketHttpTransport implements HttpTransport {
@@ -533,11 +532,12 @@ final class _UnixSocketHttpTransport implements HttpTransport {
   Future<HttpResponse<Uint8List>> send(HttpRequestOptions options) async {
     final client = HttpClient()
       ..findProxy = (_) => 'DIRECT'
-      ..connectionTimeout = options.connectTimeout
-      ..connectionFactory = (uri, proxyHost, proxyPort) => Socket.startConnect(
-        InternetAddress(_socketPath, type: InternetAddressType.unix),
-        0,
-      );
+        ..connectionTimeout = options.connectTimeout
+        ..connectionFactory = (uri, proxyHost, proxyPort) =>
+            Socket.startConnect(
+              InternetAddress(_socketPath, type: InternetAddressType.unix),
+              0,
+            );
     try {
       final request = await client.openUrl(options.method, options.uri);
       options.headers.forEach(request.headers.set);
@@ -568,9 +568,8 @@ final class _UnixSocketHttpTransport implements HttpTransport {
         work = Future.any<HttpResponse<Uint8List>>([
           work,
           signal.whenCancelled.then<HttpResponse<Uint8List>>(
-            (_) => throw const HttpClientException(
-              kind: HttpErrorKind.cancelled,
-            ),
+            (_) =>
+                throw const HttpClientException(kind: HttpErrorKind.cancelled),
           ),
         ]);
       }
