@@ -39,9 +39,9 @@ class ClashProvidersAction extends _$ClashProvidersAction {
       ),
       _ => compiled,
     };
-    ref.read(clashProvidersProvider.notifier).put(next);
+    await ref.read(clashProvidersProvider.notifier).putAsync(next);
     if (previous != null && previous.fileName != next.fileName) {
-      unawaited(_clearCache(previous));
+      await _clearCache(previous);
     }
     await applyIfReferenced(ProviderKind.rule, {
       next.label,

@@ -468,6 +468,10 @@ class ClashProviders extends _$ClashProviders
   List<ClashProvider> get value => state.value ?? [];
 
   void put(ClashProvider provider) {
+    unawaited(putAsync(provider).catchError(_reportOptimisticFailure));
+  }
+
+  Future<void> putAsync(ClashProvider provider) {
     final next = List<ClashProvider>.from(value);
     final index = next.indexWhere((item) => item.id == provider.id);
     final renamedFrom = index != -1 && next[index].label != provider.label
@@ -478,31 +482,35 @@ class ClashProviders extends _$ClashProviders
     } else {
       next.add(provider);
     }
+    final Future<void> persist;
     if (renamedFrom == null) {
-      optimistic(next, () => database.clashProviders.put(provider));
-      requestAutoUpdateReschedule(markResourcesDirty: true);
-      return;
+      persist = optimisticAsync(
+        next,
+        () => database.clashProviders.put(provider),
+      );
+    } else {
+      final names = {renamedFrom: provider.label};
+      persist = optimisticAsync(
+        next,
+        () => ref.read(profilesProvider.notifier).rewriteCustom(() async {
+          final profileIds = await database.profilesDao.customIds().get();
+          await database.rulesDao.renameRuleProvider(
+            profileIds,
+            oldName: renamedFrom,
+            newName: provider.label,
+          );
+          await database.clashProviders.put(provider);
+          return {
+            for (final id in profileIds)
+              id: (profile) => profile.copyWith(
+                overrides: profile.overrides.renamedRuleSets(names),
+              ),
+          };
+        }),
+      );
     }
-    final names = {renamedFrom: provider.label};
-    optimistic(
-      next,
-      () => ref.read(profilesProvider.notifier).rewriteCustom(() async {
-        final profileIds = await database.profilesDao.customIds().get();
-        await database.rulesDao.renameRuleProvider(
-          profileIds,
-          oldName: renamedFrom,
-          newName: provider.label,
-        );
-        await database.clashProviders.put(provider);
-        return {
-          for (final id in profileIds)
-            id: (profile) => profile.copyWith(
-              overrides: profile.overrides.renamedRuleSets(names),
-            ),
-        };
-      }),
-    );
     requestAutoUpdateReschedule(markResourcesDirty: true);
+    return persist;
   }
 
   void del(int id) {
