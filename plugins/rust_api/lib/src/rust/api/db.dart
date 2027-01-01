@@ -27,6 +27,57 @@ Future<List<String>> shakeOrphanFilesJson({required String requestJson}) =>
       requestJson: requestJson,
     );
 
+Future<void> diskWriteBytesAtomic({
+  required String path,
+  required List<int> bytes,
+}) => RustLib.instance.api.crateApiDbDiskWriteBytesAtomic(
+  path: path,
+  bytes: bytes,
+);
+
+Future<void> diskWriteTextAtomic({
+  required String path,
+  required String content,
+}) => RustLib.instance.api.crateApiDbDiskWriteTextAtomic(
+  path: path,
+  content: content,
+);
+
+Future<void> diskWriteTextAtomicWithTemp({
+  required String path,
+  required String tempPath,
+  required String content,
+}) => RustLib.instance.api.crateApiDbDiskWriteTextAtomicWithTemp(
+  path: path,
+  tempPath: tempPath,
+  content: content,
+);
+
+Future<void> diskCopyFile({
+  required String src,
+  required String dst,
+  required bool createEmptyIfMissing,
+}) => RustLib.instance.api.crateApiDbDiskCopyFile(
+  src: src,
+  dst: dst,
+  createEmptyIfMissing: createEmptyIfMissing,
+);
+
+Future<void> diskDeletePath({required String path, required bool recursive}) =>
+    RustLib.instance.api.crateApiDbDiskDeletePath(
+      path: path,
+      recursive: recursive,
+    );
+
+Future<void> diskEnsureDir({required String path}) =>
+    RustLib.instance.api.crateApiDbDiskEnsureDir(path: path);
+
+Future<void> diskRenameFile({required String src, required String dst}) =>
+    RustLib.instance.api.crateApiDbDiskRenameFile(src: src, dst: dst);
+
+Future<void> diskFlushWrites() =>
+    RustLib.instance.api.crateApiDbDiskFlushWrites();
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<AppDbBridge>>
 abstract class AppDbBridge implements RustOpaqueInterface {
   String? autoUpdateGetJson({required String entryKey});
@@ -36,6 +87,8 @@ abstract class AppDbBridge implements RustOpaqueInterface {
   void autoUpdateRemove({required String entryKey});
 
   Future<void> clearAllTables();
+
+  Future<void> close();
 
   Future<void> delCustomProxies({required Int64List ids});
 

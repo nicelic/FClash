@@ -50,7 +50,12 @@ fn ingest_stats_frame(frame: &[u8]) {
             return;
         };
         if !payload.traffic.is_empty() {
-            let _ = traffic::ingest(&db, &payload.traffic, payload.now_millis, payload.windows_ci);
+            let _ = traffic::ingest(
+                &db,
+                &payload.traffic,
+                payload.now_millis,
+                payload.windows_ci,
+            );
         }
         if !payload.endpoints.is_empty() {
             let _ = endpoints::ingest(&db, &payload.endpoints, payload.windows_ci);

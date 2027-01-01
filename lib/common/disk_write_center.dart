@@ -23,18 +23,15 @@ class SerialQueue {
 
     void start() {
       callerZone.run(() {
-        runZoned(
-          () async {
-            try {
-              completer.complete(await action());
-            } catch (error, stackTrace) {
-              completer.completeError(error, stackTrace);
-            } finally {
-              _advance();
-            }
-          },
-          zoneValues: reentrant ? {_zoneKey: this} : null,
-        );
+        runZoned(() async {
+          try {
+            completer.complete(await action());
+          } catch (error, stackTrace) {
+            completer.completeError(error, stackTrace);
+          } finally {
+            _advance();
+          }
+        }, zoneValues: reentrant ? {_zoneKey: this} : null);
       });
     }
 
@@ -90,13 +87,15 @@ class DiskWriteCenter {
   Future<void> writeBytesAtomic(String path, List<int> bytes) {
     final snapshot = List<int>.of(bytes);
     return _queue.run(
-      () => _guard(path, () => diskWriteBytesAtomic(path: path, bytes: snapshot)),
+      () =>
+          _guard(path, () => diskWriteBytesAtomic(path: path, bytes: snapshot)),
     );
   }
 
   Future<void> writeTextAtomic(String path, String content) {
     return _queue.run(
-      () => _guard(path, () => diskWriteTextAtomic(path: path, content: content)),
+      () =>
+          _guard(path, () => diskWriteTextAtomic(path: path, content: content)),
     );
   }
 
@@ -136,7 +135,8 @@ class DiskWriteCenter {
 
   Future<void> deletePath(String path, {bool recursive = false}) {
     return _queue.run(
-      () => _guard(path, () => diskDeletePath(path: path, recursive: recursive)),
+      () =>
+          _guard(path, () => diskDeletePath(path: path, recursive: recursive)),
     );
   }
 

@@ -262,7 +262,7 @@ final class ProfilesProvider
   }
 }
 
-String _$profilesHash() => r'4ce85e5cc613b2d2edf3527b40d7dd23271e8754';
+String _$profilesHash() => r'71ac1f24091f4f03745c4867e69ac3a2c4ce3f42';
 
 abstract class _$Profiles extends $Notifier<List<Profile>> {
   List<Profile> build();
@@ -350,7 +350,7 @@ final class ClashProvidersProvider
   ClashProviders create() => ClashProviders();
 }
 
-String _$clashProvidersHash() => r'7ad0ff2265b67d7719020b45deb584fdf4fa20e7';
+String _$clashProvidersHash() => r'c2ececca0943ec59e68b652d9176d35ef1a9e018';
 
 abstract class _$ClashProviders extends $StreamNotifier<List<ClashProvider>> {
   Stream<List<ClashProvider>> build();

@@ -63,7 +63,9 @@ class ClashProvidersAction extends _$ClashProvidersAction {
     bool download = false,
   }) async {
     // Made here, or a Core running as root would create it as its own.
-    await DiskWriteCenter.instance.ensureDir(File(await provider.path).parent.path);
+    await DiskWriteCenter.instance.ensureDir(
+      File(await provider.path).parent.path,
+    );
     final info = await _core.compileRuleSet(
       provider.fileName,
       url: download ? provider.url : '',

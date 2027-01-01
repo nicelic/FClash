@@ -50,9 +50,14 @@ pub fn write_backup_zip(
             let _ = fs::remove_file(&snapshot_path);
             return Err(err);
         }
-        let write_res =
-            write_zip_file(&zip_tmp_path, config_json, &snapshot_path, home_dir, entries)
-                .and_then(|()| rename_retrying(&zip_tmp_path, archive_path));
+        let write_res = write_zip_file(
+            &zip_tmp_path,
+            config_json,
+            &snapshot_path,
+            home_dir,
+            entries,
+        )
+        .and_then(|()| rename_retrying(&zip_tmp_path, archive_path));
         let _ = fs::remove_file(&snapshot_path);
         if write_res.is_err() {
             let _ = fs::remove_file(&zip_tmp_path);
