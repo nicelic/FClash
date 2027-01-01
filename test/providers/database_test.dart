@@ -816,6 +816,7 @@ void main() {
         profile(standardId).copyWith(overrides: overrides),
       ]);
       notifier.put(proxy(1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(proxy(2));
       await pumpEventQueue();
@@ -889,6 +890,7 @@ void main() {
         for (final id in [1, 2, 3]) custom(id, overrides: ntp),
       ]);
       notifier.put(proxy(1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await putGroup(
         1,
@@ -932,6 +934,7 @@ void main() {
       notifier.put(
         proxy(1).copyWith(definition: {'name': 'Renamed', 'type': 'socks5'}),
       );
+      await notifier.waitForIdle();
       await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
@@ -960,8 +963,10 @@ void main() {
               selectedMap: const {'Landing': 'Proxy 1', 'Pool': 'Proxy 1'},
             ),
           );
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
       notifier.put(proxy(1));
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await putGroup(
         1,
@@ -985,6 +990,7 @@ void main() {
       notifier.put(
         proxy(1).copyWith(definition: {'name': 'Renamed', 'type': 'socks5'}),
       );
+      await notifier.waitForIdle();
       await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
@@ -1006,6 +1012,7 @@ void main() {
         await keepAlive(profilesProvider);
         final profiles = container.read(profilesProvider.notifier);
         profiles.put(custom(1, overrides: dns));
+        await profiles.waitForIdle();
         await pumpEventQueue();
         notifier.put(proxy(1));
         await pumpEventQueue();
@@ -1019,6 +1026,7 @@ void main() {
               .single
               .copyWith(currentGroupName: 'Landing'),
         );
+        await notifier.waitForIdle();
         await profiles.waitForIdle();
         await pumpEventQueue();
 
@@ -1058,6 +1066,7 @@ void main() {
             );
         final providers = container.read(clashProvidersProvider.notifier);
         providers.put(const ClashProvider(id: 5, label: 'ads'));
+        await providers.waitForIdle();
         await pumpEventQueue();
         await testDatabase.rulesDao.putRule(
           const Rule(
@@ -1071,6 +1080,7 @@ void main() {
         );
 
         providers.put(const ClashProvider(id: 5, label: 'block'));
+        await providers.waitForIdle();
         await container.read(profilesProvider.notifier).waitForIdle();
         await pumpEventQueue();
 
@@ -1127,8 +1137,10 @@ void main() {
 
     test('put is idempotent for an id that is already disabled', () async {
       notifier.put(7);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       notifier.put(7);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read(), [7]);
@@ -1166,6 +1178,7 @@ void main() {
 
     test('put assigns an order to a newly added group', () async {
       expect(notifier.put(group(1, 'First')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read().single.order, isNotNull);
@@ -1193,9 +1206,11 @@ void main() {
 
     test('put rejects a second group that reuses an existing name', () async {
       expect(notifier.put(group(1, 'Taken')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(notifier.put(group(2, 'Taken')), isFalse);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read(), hasLength(1));
@@ -1203,6 +1218,7 @@ void main() {
 
     test('renaming a group rewrites the rules that target it', () async {
       expect(notifier.put(group(1, 'Old')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await testDatabase.rulesDao.putRule(
         const Rule(id: 9, content: 'x', ruleTarget: 'Old', order: 'a'),
@@ -1210,6 +1226,7 @@ void main() {
       );
 
       expect(notifier.put(group(1, 'New')), isTrue);
+      await notifier.waitForIdle();
       await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
@@ -1221,8 +1238,10 @@ void main() {
 
     test('renaming a group rewrites references from sibling groups', () async {
       expect(notifier.put(group(1, 'Old')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(notifier.put(group(2, 'Parent', proxies: ['Old'])), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(notifier.put(group(1, 'New')), isTrue);
@@ -1242,6 +1261,7 @@ void main() {
         notifier.put(group(3, 'Parent', proxies: ['x', 'Old', 'y'])),
         isTrue,
       );
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(notifier.put(group(1, 'Comma')), isTrue);
@@ -1304,13 +1324,17 @@ void main() {
 
     test('delAll removes every listed group', () async {
       expect(notifier.put(group(1, 'Gone')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(notifier.put(group(2, 'AlsoGone')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(notifier.put(group(3, 'Kept')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       notifier.delAll([1, 2]);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       expect(read().map((item) => item.id), [3]);
@@ -1320,12 +1344,15 @@ void main() {
 
     test('order moves a group and persists the new key', () async {
       expect(notifier.put(group(1, 'One')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       expect(notifier.put(group(2, 'Two')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final before = read().map((item) => item.id).toList();
       notifier.order(0, 1);
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       final rows = await testDatabase.proxyGroupsDao.query(profileId).get();
@@ -1334,6 +1361,7 @@ void main() {
 
     test('delAll restores the previous list when the write fails', () async {
       expect(notifier.put(group(1, 'Kept')), isTrue);
+      await notifier.waitForIdle();
       await pumpEventQueue();
       await breakTable('proxy_groups');
 
