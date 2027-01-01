@@ -15,6 +15,13 @@ pub const DEFAULT_BROWSER_UA: &str =
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36";
 
 static GLOBAL_RUNTIME: OnceLock<Result<tokio::runtime::Runtime, String>> = OnceLock::new();
+static TLS_PROVIDER_INIT: OnceLock<()> = OnceLock::new();
+
+pub fn ensure_tls_provider() {
+    TLS_PROVIDER_INIT.get_or_init(|| {
+        let _ = rustls::crypto::aws_lc_rs::default_provider().install_default();
+    });
+}
 
 pub fn global_runtime() -> Result<&'static tokio::runtime::Runtime, BackendError> {
     let entry = GLOBAL_RUNTIME.get_or_init(|| {
@@ -85,6 +92,7 @@ fn build_client(
     connect_timeout: Duration,
     user_agent: &str,
 ) -> Result<Client, BackendError> {
+    ensure_tls_provider();
     let mut builder = Client::builder()
         .connect_timeout(connect_timeout)
         .danger_accept_invalid_certs(insecure)
@@ -534,5 +542,12 @@ mod tests {
             extract_release_tag_from_location("https://github.com/org/repo/releases"),
             None
         );
+    }
+
+    #[test]
+    fn builds_http_hub_with_aws_lc_rs_provider() {
+        ensure_tls_provider();
+        let hub = HttpClientHub::new(None).unwrap();
+        let _client = hub.client(false, false, true);
     }
 }

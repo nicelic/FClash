@@ -502,9 +502,13 @@ jobs:
           fi
           test -n "${cc}"
           triple="$(basename "${cc}" -clang)"
+          cxx="${llvm_dir}/bin/${triple}-clang++"
+          export ANDROID_NDK_ROOT="${ANDROID_NDK_HOME}"
           export LIBCLANG_PATH="${llvm_dir}/lib"
           export CC_aarch64_linux_android="${cc}"
+          export CXX_aarch64_linux_android="${cxx}"
           export AR_aarch64_linux_android="${llvm_dir}/bin/llvm-ar"
+          export RANLIB_aarch64_linux_android="${llvm_dir}/bin/llvm-ranlib"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="${cc}"
           export BINDGEN_EXTRA_CLANG_ARGS_aarch64_linux_android="--target=${triple} --sysroot=${llvm_dir}/sysroot -I${llvm_dir}/sysroot/usr/include/aarch64-linux-android"
           cargo build --manifest-path rust/Cargo.toml -p fc_ffi --target aarch64-linux-android --lib --release
