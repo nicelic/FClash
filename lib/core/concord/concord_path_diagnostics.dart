@@ -148,9 +148,15 @@ Future<ConcordPathDiagnosis> diagnoseConcordPathAccess(
       homeDirPath,
       followLinks: false,
     );
-    if (homeType == FileSystemEntityType.notFound ||
-        homeType == FileSystemEntityType.link ||
-        homeType != FileSystemEntityType.directory) {
+    final rootLinkAllowed =
+        homeType == FileSystemEntityType.link &&
+        !Platform.isWindows &&
+        await FileSystemEntity.type(homeDirPath, followLinks: true) ==
+            FileSystemEntityType.directory;
+    if (!rootLinkAllowed &&
+        (homeType == FileSystemEntityType.notFound ||
+            homeType == FileSystemEntityType.link ||
+            homeType != FileSystemEntityType.directory)) {
       return ConcordPathDiagnosis(
         kind: ConcordPathIssueKind.homeUnavailable,
         path: path,

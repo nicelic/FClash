@@ -37,6 +37,12 @@ pub struct PingParams {
     pub kernel: CoreKernel,
     #[serde(rename = "coreSha256")]
     pub core_sha256: String,
+    #[serde(
+        rename = "concordTsnetSha256",
+        default,
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub tsnet_sha256: Option<String>,
 }
 
 #[derive(Debug, Deserialize, Serialize, Clone, PartialEq, Eq)]

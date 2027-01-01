@@ -59,6 +59,8 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         when (call.method) {
             "init" -> initialize(call, result)
             "initConcord" -> initializeConcord(result)
+            "getActiveKernel" -> result.success(KernelSelector.activeKernel)
+            "resetActiveKernel" -> resetActiveKernel(result)
             "restartAppWithKernel" -> restartAppWithKernel(call, result)
             "shutdown" -> shutdown(result)
             "invokeMethod" -> invokeMethod(call, result)
@@ -99,6 +101,15 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         }
     }
 
+    private fun resetActiveKernel(result: MethodChannel.Result) {
+        scope.launch {
+            val cleared = runCatching {
+                KernelSelector.clearKernelSync(GlobalState.application)
+            }.getOrDefault(false)
+            result.success(cleared)
+        }
+    }
+
     private fun restartAppWithKernel(call: MethodCall, result: MethodChannel.Result) {
         val target = call.arguments as? String
         if (target != KernelSelector.KERNEL_MIHOMO && target != KernelSelector.KERNEL_CONCORD) {
@@ -124,7 +135,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
                     app.startActivity(launch)
                 }
-                Process.killProcess(Process.myPid())
+                Handler(Looper.getMainLooper()).postDelayed({
+                    Process.killProcess(Process.myPid())
+                }, 150L)
             }, 250L)
         }
     }

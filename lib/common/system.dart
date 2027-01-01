@@ -216,7 +216,15 @@ class System {
     if (!isMacOS) {
       return;
     }
-    final userName = Platform.environment['USER'];
+    var userName = Platform.environment['USER']?.trim();
+    if (userName == null || userName.isEmpty) {
+      try {
+        final who = await runProcess('id', ['-un']);
+        if (who.exitCode == 0) {
+          userName = who.stdout.toString().trim();
+        }
+      } catch (_) {}
+    }
     if (userName == null || userName.isEmpty) {
       return;
     }

@@ -3,11 +3,34 @@ import 'dart:io';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/plugins/service.dart';
 import 'package:path/path.dart';
 import 'package:rust_api/rust_api.dart';
 
-Future<void> clearAppData() async {
+Future<void> clearAppData({
+  bool? isAndroid,
+  Future<bool> Function()? resetAndroidKernel,
+}) async {
   await preferences.clearPreferences();
+  if (isAndroid ?? Platform.isAndroid) {
+    try {
+      final cleared =
+          await (resetAndroidKernel?.call() ??
+              service?.resetActiveKernel() ??
+              Future.value(false));
+      if (!cleared) {
+        commonPrint.log(
+          'resetActiveKernel returned false during clearAppData',
+          logLevel: LogLevel.warning,
+        );
+      }
+    } catch (error) {
+      commonPrint.log(
+        'resetActiveKernel failed during clearAppData: $error',
+        logLevel: LogLevel.warning,
+      );
+    }
+  }
   try {
     await database.close();
   } catch (error) {

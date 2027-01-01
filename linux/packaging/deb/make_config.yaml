@@ -15,6 +15,9 @@ dependencies:
   - libayatana-appindicator3-1
   - libsecret-1-0
 
+postinstall_scripts:
+  - 'if [ "${1:-}" = "configure" ] && [ -n "${2:-}" ]; then systemctl try-restart flclash-helper.service >/dev/null 2>&1 || true; fi'
+
 # The Helper unit is written on demand by the app, not at install time, so only
 # its teardown belongs here; the binary is already gone when postrm runs.
 postuninstall_scripts:

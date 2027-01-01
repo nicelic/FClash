@@ -115,16 +115,33 @@ pub fn split_target(target: &str) -> (String, Option<String>) {
     }
 }
 
-pub fn parse_single_query_param(query: Option<&str>, expected_key: &str) -> Option<String> {
+pub fn parse_query_params(query: Option<&str>) -> Option<Vec<(String, String)>> {
     let query = query?;
-    if query.is_empty() || query.contains('&') {
+    if query.is_empty() {
         return None;
     }
-    let (raw_key, raw_value) = query.split_once('=')?;
-    if percent_decode(raw_key)? != expected_key {
+    let mut out = Vec::new();
+    for pair in query.split('&') {
+        if pair.is_empty() {
+            return None;
+        }
+        let (raw_key, raw_value) = pair.split_once('=')?;
+        let key = percent_decode(raw_key)?;
+        if key.is_empty() || out.iter().any(|(existing, _)| existing == &key) {
+            return None;
+        }
+        let value = percent_decode(raw_value)?;
+        out.push((key, value));
+    }
+    Some(out)
+}
+
+pub fn parse_single_query_param(query: Option<&str>, expected_key: &str) -> Option<String> {
+    let params = parse_query_params(query)?;
+    if params.len() != 1 || params[0].0 != expected_key {
         return None;
     }
-    percent_decode(raw_value)
+    Some(params[0].1.clone())
 }
 
 fn percent_decode(input: &str) -> Option<String> {
@@ -470,6 +487,16 @@ mod tests {
             Some("ab cd")
         );
         assert!(parse_single_query_param(Some("coreSha256=a&x=1"), "coreSha256").is_none());
+        assert_eq!(
+            parse_query_params(Some("concordSha256=aa&concordTsnetSha256=bb")).unwrap(),
+            vec![
+                ("concordSha256".to_string(), "aa".to_string()),
+                ("concordTsnetSha256".to_string(), "bb".to_string()),
+            ]
+        );
+        assert!(parse_query_params(Some("a=1&a=2")).is_none());
+        assert!(parse_query_params(Some("a=1&")).is_none());
+        assert!(parse_query_params(Some("=1")).is_none());
     }
 
     #[tokio::test]

@@ -209,12 +209,12 @@ final class HelperClient {
         _logPingFailure('Core manifest is missing or invalid', logFailure);
         return HelperReadiness.manifestMissing;
       }
-      final queryKey = kernel == KernelKind.concord
-          ? 'concordSha256'
-          : 'coreSha256';
+      final queryParameters = kernel == KernelKind.concord
+          ? {'concordSha256': sha256, 'concordTsnetSha256': tsnetSha256}
+          : {'coreSha256': sha256};
       final uri = Uri.parse(
         '$baseUrl/ping',
-      ).replace(queryParameters: {queryKey: sha256});
+      ).replace(queryParameters: queryParameters);
       final response = await _transport.send(
         HttpRequestOptions(
           method: 'GET',
@@ -683,6 +683,10 @@ final class HelperLauncherResolver implements DesktopCoreLauncherResolver {
         fallback: directLauncher,
       );
     }
+    commonPrint.log(
+      'Helper service is ${readiness.name}; falling back to direct Core',
+      logLevel: LogLevel.warning,
+    );
     return directLauncher;
   }
 }

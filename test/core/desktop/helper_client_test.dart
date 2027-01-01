@@ -709,7 +709,10 @@ void main() {
           'fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210';
       final adapter = _ResponseAdapter((options) {
         expect(options.path, endsWith('/ping'));
-        expect(options.queryParameters, {'concordSha256': concordSha});
+        expect(options.queryParameters, {
+          'concordSha256': concordSha,
+          'concordTsnetSha256': _coreSha256,
+        });
         return _textResponse(
           r'C:\Helper.exe',
           200,

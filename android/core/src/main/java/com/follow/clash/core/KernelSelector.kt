@@ -11,6 +11,14 @@ object KernelSelector {
     @Volatile
     private var cachedKernel: String? = null
 
+    const val PREFS_NAME_PUBLIC = PREFS_NAME
+    const val KEY_ACTIVE_KERNEL_PUBLIC = KEY_ACTIVE_KERNEL
+
+    fun normalize(raw: String?): String = when (raw) {
+        KERNEL_CONCORD -> KERNEL_CONCORD
+        else -> KERNEL_MIHOMO
+    }
+
     fun init(context: Context): String {
         val existing = cachedKernel
         if (existing != null) {
@@ -21,10 +29,7 @@ object KernelSelector {
                 PREFS_NAME,
                 Context.MODE_PRIVATE,
             )
-            when (prefs.getString(KEY_ACTIVE_KERNEL, KERNEL_MIHOMO)) {
-                KERNEL_CONCORD -> KERNEL_CONCORD
-                else -> KERNEL_MIHOMO
-            }
+            normalize(prefs.getString(KEY_ACTIVE_KERNEL, KERNEL_MIHOMO))
         }.getOrDefault(KERNEL_MIHOMO)
         cachedKernel = value
         return value
@@ -37,11 +42,19 @@ object KernelSelector {
         get() = activeKernel == KERNEL_CONCORD
 
     fun persistKernelSync(context: Context, kernel: String): Boolean {
-        val normalized = if (kernel == KERNEL_CONCORD) KERNEL_CONCORD else KERNEL_MIHOMO
+        val normalized = normalize(kernel)
         val prefs = context.applicationContext.getSharedPreferences(
             PREFS_NAME,
             Context.MODE_PRIVATE,
         )
         return prefs.edit().putString(KEY_ACTIVE_KERNEL, normalized).commit()
+    }
+
+    fun clearKernelSync(context: Context): Boolean {
+        val prefs = context.applicationContext.getSharedPreferences(
+            PREFS_NAME,
+            Context.MODE_PRIVATE,
+        )
+        return prefs.edit().remove(KEY_ACTIVE_KERNEL).commit()
     }
 }

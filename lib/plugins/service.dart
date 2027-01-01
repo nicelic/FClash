@@ -420,6 +420,25 @@ class Service {
     return await methodChannel.invokeMethod<String>('initConcord') ?? '';
   }
 
+  Future<KernelKind?> getActiveKernel() async {
+    final raw = await methodChannel.invokeMethod<String>('getActiveKernel');
+    if (raw == null || raw.isEmpty) {
+      return null;
+    }
+    if (raw == KernelKind.concord.id || raw == KernelKind.mihomo.id) {
+      return KernelKind.parse(raw);
+    }
+    commonPrint.log(
+      'Unexpected Android active kernel identifier: $raw',
+      logLevel: LogLevel.warning,
+    );
+    return null;
+  }
+
+  Future<bool> resetActiveKernel() async {
+    return await methodChannel.invokeMethod<bool>('resetActiveKernel') ?? false;
+  }
+
   Future<bool> restartAppWithKernel(KernelKind kernel) async {
     return await methodChannel.invokeMethod<bool>(
           'restartAppWithKernel',

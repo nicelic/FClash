@@ -19,6 +19,7 @@ spec_macros:
 
 postinstall_scripts:
   - 'update-desktop-database %{_datadir}/applications &> /dev/null || :'
+  - 'if [ "$1" -ge 2 ]; then systemctl try-restart flclash-helper.service >/dev/null 2>&1 || :; fi'
 
 # The Helper unit is written on demand by the app, not at install time, so only
 # its teardown belongs here; the binary is already gone when %postun runs.

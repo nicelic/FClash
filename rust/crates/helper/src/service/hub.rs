@@ -1,5 +1,5 @@
 use crate::service::http::{
-    is_local_host, parse_single_query_param, HttpRequest, HttpResponse, STATUS_BAD_REQUEST,
+    is_local_host, parse_query_params, HttpRequest, HttpResponse, STATUS_BAD_REQUEST,
     STATUS_CONFLICT, STATUS_FORBIDDEN, STATUS_INTERNAL_SERVER_ERROR, STATUS_LENGTH_REQUIRED,
     STATUS_METHOD_NOT_ALLOWED, STATUS_NOT_FOUND, STATUS_OK, STATUS_PAYLOAD_TOO_LARGE,
 };
@@ -689,14 +689,22 @@ fn probe_helper_path(kernel: CoreKernel) -> Result<PathBuf, Error> {
 }
 
 fn ping(ping_params: PingParams) -> HttpResponse {
-    let (expected, missing_companion) = match ping_params.kernel {
-        CoreKernel::Mihomo => (EXPECTED_CORE_SHA256, false),
+    let (expected, missing_companion, tsnet_mismatch) = match ping_params.kernel {
+        CoreKernel::Mihomo => (EXPECTED_CORE_SHA256, false, false),
         CoreKernel::Concord => (
             EXPECTED_CONCORD_CORE_SHA256,
             EXPECTED_CONCORD_TSNET_SHA256.is_empty(),
+            ping_params
+                .tsnet_sha256
+                .as_deref()
+                .is_some_and(|sha| sha != EXPECTED_CONCORD_TSNET_SHA256),
         ),
     };
-    if expected.is_empty() || missing_companion || ping_params.core_sha256 != expected {
+    if expected.is_empty()
+        || missing_companion
+        || tsnet_mismatch
+        || ping_params.core_sha256 != expected
+    {
         log_message("Helper ping rejected a Core SHA256 mismatch".to_string());
         return ping_core_sha256_mismatch();
     }
@@ -706,6 +714,38 @@ fn ping(ping_params: PingParams) -> HttpResponse {
         log_message(format!("Helper ping failed: {error}"));
     }
     ping_response(result)
+}
+
+fn parse_ping_params(query: Option<&str>) -> Option<PingParams> {
+    let params = parse_query_params(query)?;
+    match params.as_slice() {
+        [(key, sha)] if key == "coreSha256" => Some(PingParams {
+            kernel: CoreKernel::Mihomo,
+            core_sha256: sha.clone(),
+            tsnet_sha256: None,
+        }),
+        [(key, sha)] if key == "concordSha256" => Some(PingParams {
+            kernel: CoreKernel::Concord,
+            core_sha256: sha.clone(),
+            tsnet_sha256: None,
+        }),
+        _ if params.len() == 2 => {
+            let concord_sha = params
+                .iter()
+                .find(|(k, _)| k == "concordSha256")
+                .map(|(_, v)| v.clone())?;
+            let tsnet_sha = params
+                .iter()
+                .find(|(k, _)| k == "concordTsnetSha256")
+                .map(|(_, v)| v.clone())?;
+            Some(PingParams {
+                kernel: CoreKernel::Concord,
+                core_sha256: concord_sha,
+                tsnet_sha256: Some(tsnet_sha),
+            })
+        }
+        _ => None,
+    }
 }
 
 fn validate_post_body(req: &HttpRequest) -> Result<(), HttpResponse> {
@@ -747,21 +787,7 @@ pub(super) async fn handle_request(req: HttpRequest) -> HttpResponse {
                     STATUS_METHOD_NOT_ALLOWED,
                 );
             }
-            let ping_params = if let Some(sha) =
-                parse_single_query_param(req.query.as_deref(), "coreSha256")
-            {
-                PingParams {
-                    kernel: CoreKernel::Mihomo,
-                    core_sha256: sha,
-                }
-            } else if let Some(sha) =
-                parse_single_query_param(req.query.as_deref(), "concordSha256")
-            {
-                PingParams {
-                    kernel: CoreKernel::Concord,
-                    core_sha256: sha,
-                }
-            } else {
+            let Some(ping_params) = parse_ping_params(req.query.as_deref()) else {
                 return error_response("invalidRequest", "invalid ping query", STATUS_BAD_REQUEST)
                     .with_header(PROTOCOL_VERSION_HEADER, PROTOCOL_VERSION);
             };
@@ -1424,6 +1450,56 @@ mod tests {
         std::fs::remove_file(&tsnet).unwrap();
         assert!(open_verified_concord(&core, &tsnet, hash, hash).is_err());
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn parses_ping_params_for_mihomo_and_concord() {
+        assert_eq!(
+            parse_ping_params(Some("coreSha256=aa")),
+            Some(PingParams {
+                kernel: CoreKernel::Mihomo,
+                core_sha256: "aa".to_string(),
+                tsnet_sha256: None,
+            })
+        );
+        assert_eq!(
+            parse_ping_params(Some("concordSha256=aa")),
+            Some(PingParams {
+                kernel: CoreKernel::Concord,
+                core_sha256: "aa".to_string(),
+                tsnet_sha256: None,
+            })
+        );
+        assert_eq!(
+            parse_ping_params(Some("concordSha256=aa&concordTsnetSha256=bb")),
+            Some(PingParams {
+                kernel: CoreKernel::Concord,
+                core_sha256: "aa".to_string(),
+                tsnet_sha256: Some("bb".to_string()),
+            })
+        );
+        assert!(parse_ping_params(Some("concordSha256=aa&extra=bb")).is_none());
+        assert!(parse_ping_params(Some("coreSha256=aa&concordTsnetSha256=bb")).is_none());
+        assert!(parse_ping_params(Some("concordTsnetSha256=bb")).is_none());
+    }
+
+    #[tokio::test]
+    async fn ping_validates_concord_tsnet_sha256_when_present() {
+        let mismatch = handle_request(HttpRequest::test(
+            "GET",
+            &format!("/ping?concordSha256={EXPECTED_CONCORD_CORE_SHA256}&concordTsnetSha256=bad"),
+        ))
+        .await;
+        assert_eq!(mismatch.status(), STATUS_CONFLICT);
+        let body: serde_json::Value = serde_json::from_slice(mismatch.body()).unwrap();
+        assert_eq!(body["code"], "coreSha256Mismatch");
+
+        let invalid = handle_request(HttpRequest::test(
+            "GET",
+            "/ping?concordSha256=aa&extra=bb",
+        ))
+        .await;
+        assert_eq!(invalid.status(), STATUS_BAD_REQUEST);
     }
 
     #[test]

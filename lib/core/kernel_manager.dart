@@ -16,7 +16,11 @@ Future<void> switchKernel(
   KernelKind target, {
   required void Function(String message) onSuccess,
   required void Function(String error) onError,
+  void Function(KernelKind kind)? resetBackend,
+  void Function(KernelKind kind)? selectBackend,
 }) async {
+  final resetSingleton = resetBackend ?? _resetBackendSingleton;
+  final switchBackend = selectBackend ?? coreController.selectBackend;
   final current = container.read(activeKernelProvider);
   if (current == target || container.read(kernelSwitchingProvider)) {
     return;
@@ -58,86 +62,65 @@ Future<void> switchKernel(
     if (closeResult.outcome == CoreLifecycleOutcome.superseded) {
       throw StateError('Previous kernel close was superseded');
     }
-    if (current == KernelKind.concord) {
-      ConcordDesktopService.resetInstance();
-    } else {
-      CoreService.releaseInstance();
-    }
+    resetSingleton(current);
 
     final version = container.read(versionProvider);
     final saved = await preferences.setActiveKernel(target);
     if (!saved) {
-      coreController.selectBackend(current);
-      try {
-        container.read(coreStatusProvider.notifier).value =
-            CoreStatus.connecting;
-        final rollbackStart = await coreController.start();
-        if (rollbackStart.outcome != CoreLifecycleOutcome.superseded) {
-          var rollbackReady = false;
-          try {
-            rollbackReady = await coreController.init(version);
-          } catch (_) {
-            try {
-              await coreController.stop();
-            } catch (_) {}
-            rethrow;
-          }
-          if (rollbackReady) {
-            container.read(coreStatusProvider.notifier).value =
-                CoreStatus.connected;
-            await container
-                .read(setupActionProvider.notifier)
-                .applyProfile(force: true);
-          } else {
-            try {
-              await coreController.stop();
-            } catch (_) {}
-            container.read(coreStatusProvider.notifier).value =
-                CoreStatus.disconnected;
-          }
-        } else {
-          container.read(coreStatusProvider.notifier).value =
-              CoreStatus.disconnected;
-        }
-      } catch (_) {
-        container.read(coreStatusProvider.notifier).value =
-            CoreStatus.disconnected;
-      }
+      await _restoreDesktopKernel(container, current, version, switchBackend);
       throw StateError('Failed to persist kernel selection');
     }
-    coreController.selectBackend(target);
+    switchBackend(target);
     container.read(activeKernelProvider.notifier).setActive(target);
 
     container.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
-    final startResult = await coreController.start();
-    if (startResult.outcome == CoreLifecycleOutcome.superseded) {
-      throw StateError('New kernel start was superseded');
-    }
-    final bool initOk;
+    var targetSuperseded = false;
     try {
-      initOk = await coreController.init(version);
-    } catch (_) {
+      final startResult = await coreController.start();
+      if (startResult.outcome == CoreLifecycleOutcome.superseded) {
+        targetSuperseded = true;
+        throw StateError('New kernel start was superseded');
+      }
+      final initOk = await coreController.init(version);
+      if (!initOk) {
+        throw StateError('New kernel initialization failed');
+      }
+      container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+      final setupAction = container.read(setupActionProvider.notifier);
+      final applied = await setupAction.applyProfile(force: true);
+      if (!applied) {
+        final detail = setupAction.lastApplyError;
+        throw StateError(
+          detail == null || detail.isEmpty
+              ? 'Failed to apply profile on ${target.displayLabel}'
+              : 'Failed to apply profile on ${target.displayLabel}: $detail',
+        );
+      }
+    } catch (error) {
+      if (targetSuperseded) {
+        await _revertKernelSelection(container, current, switchBackend);
+        container.read(coreStatusProvider.notifier).value =
+            CoreStatus.disconnected;
+        rethrow;
+      }
       try {
         await coreController.stop();
       } catch (_) {}
-      rethrow;
-    }
-    if (!initOk) {
       try {
-        await coreController.stop();
+        await coreController.close();
       } catch (_) {}
-      throw StateError('New kernel initialization failed');
-    }
-    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
-    final setupAction = container.read(setupActionProvider.notifier);
-    final applied = await setupAction.applyProfile(force: true);
-    if (!applied) {
-      final detail = setupAction.lastApplyError;
-      throw StateError(
-        detail == null || detail.isEmpty
-            ? 'Failed to apply profile on ${target.displayLabel}'
-            : 'Failed to apply profile on ${target.displayLabel}: $detail',
+      resetSingleton(target);
+      await _revertKernelSelection(container, current, switchBackend);
+      final restored = await _restoreDesktopKernel(
+        container,
+        current,
+        version,
+        switchBackend,
       );
+      final suffix = restored
+          ? ' (rolled back to ${current.displayLabel})'
+          : ' (rollback to ${current.displayLabel} failed)';
+      throw StateError('$error$suffix');
     }
     if (container.read(appSettingProvider).openLogs) {
       coreController.startLog();
@@ -153,5 +136,79 @@ Future<void> switchKernel(
     if (!keepSwitchingLocked) {
       container.read(kernelSwitchingProvider.notifier).setSwitching(false);
     }
+  }
+}
+
+void _resetBackendSingleton(KernelKind kind) {
+  if (kind == KernelKind.concord) {
+    ConcordDesktopService.resetInstance();
+  } else {
+    CoreService.releaseInstance();
+  }
+}
+
+Future<void> _revertKernelSelection(
+  ProviderContainer container,
+  KernelKind previous,
+  void Function(KernelKind kind) switchBackend,
+) async {
+  final restoredPref = await preferences.setActiveKernel(previous);
+  if (!restoredPref) {
+    commonPrint.log(
+      'Failed to restore persisted kernel selection to ${previous.id}',
+      logLevel: LogLevel.error,
+    );
+  }
+  switchBackend(previous);
+  container.read(activeKernelProvider.notifier).setActive(previous);
+  globalState.lastConfigMd5 = null;
+}
+
+Future<bool> _restoreDesktopKernel(
+  ProviderContainer container,
+  KernelKind previous,
+  int version,
+  void Function(KernelKind kind) switchBackend,
+) async {
+  switchBackend(previous);
+  container.read(activeKernelProvider.notifier).setActive(previous);
+  globalState.lastConfigMd5 = null;
+  try {
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connecting;
+    final rollbackStart = await coreController.start();
+    if (rollbackStart.outcome == CoreLifecycleOutcome.superseded) {
+      container.read(coreStatusProvider.notifier).value =
+          CoreStatus.disconnected;
+      return false;
+    }
+    var rollbackReady = false;
+    try {
+      rollbackReady = await coreController.init(version);
+    } catch (_) {
+      try {
+        await coreController.stop();
+      } catch (_) {}
+      rethrow;
+    }
+    if (!rollbackReady) {
+      try {
+        await coreController.stop();
+      } catch (_) {}
+      container.read(coreStatusProvider.notifier).value =
+          CoreStatus.disconnected;
+      return false;
+    }
+    container.read(coreStatusProvider.notifier).value = CoreStatus.connected;
+    await container
+        .read(setupActionProvider.notifier)
+        .applyProfile(force: true);
+    return true;
+  } catch (error) {
+    commonPrint.log(
+      'Failed to restore previous kernel ${previous.id}: $error',
+      logLevel: LogLevel.error,
+    );
+    container.read(coreStatusProvider.notifier).value = CoreStatus.disconnected;
+    return false;
   }
 }

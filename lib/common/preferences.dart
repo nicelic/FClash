@@ -9,9 +9,16 @@ import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 
 class Preferences {
   static Preferences? _instance;
+
+  @visibleForTesting
+  bool Function()? isAndroidOverride;
+
+  @visibleForTesting
+  Future<KernelKind?> Function()? androidKernelReader;
 
   Preferences._internal();
 
@@ -191,6 +198,29 @@ class Preferences {
   }
 
   Future<KernelKind> getActiveKernel() async {
+    final isAndroid = isAndroidOverride?.call() ?? Platform.isAndroid;
+    if (isAndroid) {
+      try {
+        final reader =
+            androidKernelReader ??
+            (() => service?.getActiveKernel() ?? Future.value(null));
+        final kernel = await reader();
+        if (kernel == null) {
+          commonPrint.log(
+            'getActiveKernel returned null on Android; falling back to mihomo',
+            logLevel: LogLevel.warning,
+          );
+          return KernelKind.mihomo;
+        }
+        return kernel;
+      } catch (e) {
+        commonPrint.log(
+          'getActiveKernel Android error ${e.toString()}',
+          logLevel: LogLevel.error,
+        );
+        return KernelKind.mihomo;
+      }
+    }
     try {
       final raw = await database.kvGet(activeKernelPrefsKey);
       if (raw == null) {
@@ -198,16 +228,32 @@ class Preferences {
       }
       final decoded = json.decode(raw);
       return KernelKind.parse(decoded is String ? decoded : raw);
-    } catch (_) {
+    } catch (e) {
+      commonPrint.log(
+        'getActiveKernel error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
       return KernelKind.mihomo;
     }
   }
 
   Future<bool> setActiveKernel(KernelKind kind) async {
+    final isAndroid = isAndroidOverride?.call() ?? Platform.isAndroid;
+    if (isAndroid) {
+      commonPrint.log(
+        'setActiveKernel is not supported on Android; use restartAppWithKernel',
+        logLevel: LogLevel.warning,
+      );
+      return false;
+    }
     try {
       await database.kvSet(activeKernelPrefsKey, json.encode(kind.id));
       return true;
-    } catch (_) {
+    } catch (e) {
+      commonPrint.log(
+        'setActiveKernel error ${e.toString()}',
+        logLevel: LogLevel.warning,
+      );
       return false;
     }
   }
