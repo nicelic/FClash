@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:fl_clash/core/event.dart';
@@ -116,7 +117,18 @@ void main() {
     );
     await tester.pump();
     await tester.pump(const Duration(seconds: 2));
-    await tester.pumpAndSettle();
+
+    final idle = testDatabase.runSerial(() async {});
+    var done = false;
+    unawaited(idle.whenComplete(() => done = true));
+    for (var i = 0; i < 100 && !done; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(done, isTrue);
+    await idle;
 
     final raw = await testDatabase.kvGet('sharedState');
     expect(raw, isNotNull);

@@ -67,10 +67,15 @@ void main() {
     test('keeps the old file when the new one cannot be written', () async {
       final file = File(join(root.path, 'config.yaml'))
         ..writeAsStringSync('mode: rule');
-      Directory('${file.path}.$pid.tmp').createSync();
+      final tempPath = '${file.path}.$pid.tmp';
+      Directory(tempPath).createSync();
 
       await expectLater(
-        file.writeAsStringAtomically('mode: global'),
+        DiskWriteCenter.instance.writeTextAtomicWithTemp(
+          file.path,
+          tempPath,
+          'mode: global',
+        ),
         throwsA(isA<FileSystemException>()),
       );
       expect(file.readAsStringSync(), 'mode: rule');

@@ -14,9 +14,10 @@ class _SerialToken {
 }
 
 class SerialQueue {
-  SerialQueue({this.reentrant = false});
+  SerialQueue({this.reentrant = false, this.runInRootZone = false});
 
   final bool reentrant;
+  final bool runInRootZone;
   final Object _zoneKey = Object();
   final Queue<void Function()> _jobs = Queue<void Function()>();
   bool _running = false;
@@ -30,7 +31,7 @@ class SerialQueue {
         return action();
       }
     }
-    final callerZone = Zone.current;
+    final callerZone = runInRootZone ? Zone.root : Zone.current;
     final completer = Completer<T>();
 
     void start() {
@@ -93,7 +94,7 @@ class DiskWriteCenter {
 
   static final DiskWriteCenter instance = DiskWriteCenter._();
 
-  final SerialQueue _queue = SerialQueue();
+  final SerialQueue _queue = SerialQueue(runInRootZone: true);
 
   Future<void> _guard(String path, Future<void> Function() op) async {
     try {

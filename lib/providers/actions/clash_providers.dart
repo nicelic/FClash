@@ -61,21 +61,22 @@ class ClashProvidersAction extends _$ClashProvidersAction {
   Future<ClashProvider> _compile(
     ClashProvider provider, {
     bool download = false,
-  }) {
-    return _cacheQueue.run(() async {
-      final providerPath = await provider.path;
-      // Made here, or a Core running as root would create it as its own.
-      await DiskWriteCenter.instance.ensureDir(File(providerPath).parent.path);
-      final info = await _core.compileRuleSet(
-        provider.fileName,
-        url: download ? provider.url : '',
-      );
-      final next = provider.withInfo(info);
-      if (!next.isCompiled) {
-        await File(await next.compiledPath).safeDelete();
-      }
-      return next;
-    });
+  }) async {
+    final providerPath = await provider.path;
+    // Made here, or a Core running as root would create it as its own.
+    await _cacheQueue.run(
+      () => DiskWriteCenter.instance.ensureDir(File(providerPath).parent.path),
+    );
+    final info = await _core.compileRuleSet(
+      provider.fileName,
+      url: download ? provider.url : '',
+    );
+    final next = provider.withInfo(info);
+    if (!next.isCompiled) {
+      final compiledPath = await next.compiledPath;
+      await _cacheQueue.run(() => File(compiledPath).safeDelete());
+    }
+    return next;
   }
 
   Future<ClashProvider> _compileContent(
