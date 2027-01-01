@@ -504,7 +504,10 @@ void main() {
     setUp(() async {
       await ruleSetIn(profileId, 'Remote', id: 30);
       await action().putProvider(remote);
-      await pumpEventQueue();
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
+      for (var i = 0; i < 40 && setup.forced.isEmpty; i++) {
+        await Future<void>.delayed(const Duration(milliseconds: 25));
+      }
       saved = await stored(remote.id);
       compileGate = Completer();
       updating = action().putProvider(saved, previous: saved, refresh: true);
@@ -514,19 +517,12 @@ void main() {
     Future<void> download() async {
       compileGate!.complete();
       await updating;
-      await pumpEventQueue();
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
     }
 
     test('stays deleted, its cache too', () async {
       action().delProvider(saved);
-      for (
-        var i = 0;
-        i < 40 &&
-            (await testDatabase.clashProvidersDao.query().get()).isNotEmpty;
-        i++
-      ) {
-        await Future<void>.delayed(const Duration(milliseconds: 25));
-      }
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
 
       await download();
 
@@ -539,7 +535,7 @@ void main() {
       container
           .read(clashProvidersProvider.notifier)
           .put(saved.copyWith(label: 'Renamed'));
-      await pumpEventQueue();
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
 
       await download();
 
@@ -550,7 +546,7 @@ void main() {
     test('drops the download of the url it no longer has', () async {
       final moved = saved.copyWith(url: 'https://example.com/moved.list');
       container.read(clashProvidersProvider.notifier).put(moved);
-      await pumpEventQueue();
+      await container.read(clashProvidersProvider.notifier).waitForIdle();
 
       await download();
 
