@@ -48,6 +48,7 @@ pthread_key_t g_thread_key;
 pthread_once_t g_thread_key_once = PTHREAD_ONCE_INIT;
 
 std::mutex g_mu;
+std::string g_last_error;
 void* g_lib = nullptr;
 FnConcordStart fn_start = nullptr;
 FnConcordSetPlatformHost fn_set_host = nullptr;
@@ -775,32 +776,42 @@ bool load_symbols_locked() {
     if (g_lib != nullptr) {
         return true;
     }
-    void* lib = dlopen("libconcord.so", RTLD_NOW | RTLD_GLOBAL);
+    void* lib = dlopen("libconcord.so", RTLD_NOW | RTLD_LOCAL);
     if (lib == nullptr) {
-        LOGE("dlopen libconcord.so failed: %s", dlerror());
+        const char* err = dlerror();
+        g_last_error =
+            std::string("dlopen libconcord.so failed: ") + (err != nullptr ? err : "unknown");
+        LOGE("%s", g_last_error.c_str());
         return false;
     }
-    auto s_start = reinterpret_cast<FnConcordStart>(dlsym(lib, "concord_start"));
-    auto s_set_host =
-        reinterpret_cast<FnConcordSetPlatformHost>(dlsym(lib, "concord_set_platform_host"));
-    auto s_adopt_fd = reinterpret_cast<FnConcordAdoptFd>(dlsym(lib, "concord_adopt_fd"));
-    auto s_open_callback =
-        reinterpret_cast<FnConcordOpenCallback>(dlsym(lib, "concord_open_callback"));
-    auto s_send = reinterpret_cast<FnConcordSend>(dlsym(lib, "concord_send"));
-    auto s_close = reinterpret_cast<FnConcordClose>(dlsym(lib, "concord_close"));
-    if (s_start == nullptr || s_set_host == nullptr || s_adopt_fd == nullptr ||
-        s_open_callback == nullptr || s_send == nullptr || s_close == nullptr) {
-        LOGE("missing required symbol in libconcord.so");
+    std::string missing;
+    auto load_sym = [lib, &missing](const char* name) -> void* {
+        void* sym = dlsym(lib, name);
+        if (sym == nullptr) {
+            if (!missing.empty()) missing += ", ";
+            missing += name;
+        }
+        return sym;
+    };
+    void* raw_start = load_sym("concord_start");
+    void* raw_set_host = load_sym("concord_set_platform_host");
+    void* raw_adopt_fd = load_sym("concord_adopt_fd");
+    void* raw_open_callback = load_sym("concord_open_callback");
+    void* raw_send = load_sym("concord_send");
+    void* raw_close = load_sym("concord_close");
+    if (!missing.empty()) {
+        g_last_error = "missing required symbol(s) in libconcord.so: " + missing;
+        LOGE("%s", g_last_error.c_str());
         dlclose(lib);
         return false;
     }
     g_lib = lib;
-    fn_start = s_start;
-    fn_set_host = s_set_host;
-    fn_adopt_fd = s_adopt_fd;
-    fn_open_callback = s_open_callback;
-    fn_send = s_send;
-    fn_close = s_close;
+    fn_start = reinterpret_cast<FnConcordStart>(raw_start);
+    fn_set_host = reinterpret_cast<FnConcordSetPlatformHost>(raw_set_host);
+    fn_adopt_fd = reinterpret_cast<FnConcordAdoptFd>(raw_adopt_fd);
+    fn_open_callback = reinterpret_cast<FnConcordOpenCallback>(raw_open_callback);
+    fn_send = reinterpret_cast<FnConcordSend>(raw_send);
+    fn_close = reinterpret_cast<FnConcordClose>(raw_close);
     return true;
 }
 
@@ -862,16 +873,26 @@ Java_com_follow_clash_core_ConcordCore_nativeStart(JNIEnv*, jclass) {
     if (g_started.load()) {
         return JNI_TRUE;
     }
+    g_last_error.clear();
     if (!load_symbols_locked()) {
         return JNI_FALSE;
     }
-    if (fn_start(on_rust_thread_start, nullptr) != 0) {
-        LOGE("concord_start failed");
+    const int32_t rc = fn_start(on_rust_thread_start, nullptr);
+    if (rc != 0) {
+        g_last_error = "concord_start returned " + std::to_string(rc);
+        LOGE("%s", g_last_error.c_str());
         return JNI_FALSE;
     }
+    g_last_error.clear();
     g_started.store(true);
     open_internal_session_locked();
     return JNI_TRUE;
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_follow_clash_core_ConcordCore_nativeLastError(JNIEnv* env, jclass) {
+    std::lock_guard<std::mutex> lock(g_mu);
+    return new_java_string_utf8(env, g_last_error);
 }
 
 JNIEXPORT jboolean JNICALL

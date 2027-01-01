@@ -75,6 +75,16 @@
         </activity>
 
         <activity
+            android:name=".KernelRestartActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:noHistory="true"
+            android:process=":restart"
+            android:taskAffinity="${applicationId}.restart"
+            android:theme="@style/TransparentTheme" />
+
+        <activity
             android:name=".QuickActionActivity"
             android:excludeFromRecents="true"
             android:exported="true"

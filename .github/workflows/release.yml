@@ -274,6 +274,8 @@ jobs:
     name: Verify checks
     needs: [preflight]
     uses: ./.github/workflows/ci.yml
+    with:
+      run_heavy_tests: true
 
   build:
     name: Build ${{ matrix.id }}
@@ -1105,7 +1107,9 @@ jobs:
           fi
 
           readelf_bin="$(ls -d "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-readelf | head -n 1)"
+          nm_bin="$(ls -d "${ANDROID_NDK_HOME}"/toolchains/llvm/prebuilt/*/bin/llvm-nm | head -n 1)"
           test -x "$readelf_bin" || { echo '::error::llvm-readelf not found in NDK' >&2; exit 1; }
+          test -x "$nm_bin" || { echo '::error::llvm-nm not found in NDK' >&2; exit 1; }
           align_tmp="$(mktemp -d)"
           trap 'rm -rf "$align_tmp"' EXIT
 
@@ -1120,6 +1124,7 @@ jobs:
             clash_entries="$(printf '%s\n' "$entries" | sed -nE 's|^lib/([^/]+)/libclash\.so$|\1|p')"
             test -n "$clash_entries" || { echo "::error::No libclash.so found in $(basename "$apk")" >&2; exit 1; }
             for abi in $clash_entries; do
+              abi_libs="$(printf '%s\n' "$entries" | sed -nE "s|^lib/${abi}/([^/]+\.so)$|\1|p" | tr '\n' ' ')"
               for lib in libclash.so libconcord.so libconcord_tsnet.so libconcord_jni.so; do
                 if ! printf '%s\n' "$entries" | grep -Fxq "lib/${abi}/${lib}"; then
                   echo "::error::Missing lib/${abi}/${lib} in $(basename "$apk")" >&2
@@ -1127,9 +1132,9 @@ jobs:
                 fi
                 out_so="${align_tmp}/${abi}-${lib}"
                 unzip -p "$apk" "lib/${abi}/${lib}" > "$out_so"
-                python3 - "$readelf_bin" "$out_so" "$apk" "lib/${abi}/${lib}" "$abi" <<'PY'
+                python3 - "$readelf_bin" "$nm_bin" "$out_so" "$apk" "lib/${abi}/${lib}" "$abi" "$abi_libs" <<'PY'
           import re, subprocess, sys, zipfile
-          readelf, path, apk_path, entry, abi = sys.argv[1:6]
+          readelf, nm, path, apk_path, entry, abi, abi_libs_raw = sys.argv[1:8]
           label = f'{apk_path}:{entry}'
           expected_machine = {
               'arm64-v8a': 'AArch64',
@@ -1152,6 +1157,41 @@ jobs:
               aligns = [int(line.split()[-1], 16) for line in out.splitlines() if line.strip().startswith('LOAD ')]
               if not aligns or any(a < 0x4000 for a in aligns):
                   print(f'::error::16KB alignment check failed for {label}: {[hex(a) for a in aligns]}', file=sys.stderr)
+                  sys.exit(1)
+          system_libs = {
+              'libc.so',
+              'libm.so',
+              'libdl.so',
+              'liblog.so',
+              'libandroid.so',
+              'libz.so',
+              'libstdc++.so',
+              'ld-android.so',
+              'libdl_android.so',
+          }
+          packaged_libs = {item for item in abi_libs_raw.split() if item}
+          dyn = subprocess.check_output([readelf, '-dW', path], text=True, encoding='utf-8')
+          needed = re.findall(r'\(NEEDED\).*\[([^\]]+)\]', dyn)
+          missing_needed = sorted(dep for dep in needed if dep not in system_libs and dep not in packaged_libs)
+          if missing_needed:
+              print(f'::error::Unresolved DT_NEEDED dependencies for {label}: {missing_needed}', file=sys.stderr)
+              sys.exit(1)
+          if entry.endswith('/libconcord.so'):
+              syms_out = subprocess.check_output([nm, '-D', '--defined-only', path], text=True, encoding='utf-8')
+              defined = {line.split()[-1].split('@', 1)[0] for line in syms_out.splitlines() if line.strip()}
+              required = {
+                  'concord_start',
+                  'concord_set_platform_host',
+                  'concord_adopt_fd',
+                  'concord_open_callback',
+                  'concord_send',
+                  'concord_close',
+                  'concord_init_dart_api',
+                  'concord_open',
+              }
+              missing_syms = sorted(required - defined)
+              if missing_syms:
+                  print(f'::error::Missing exported symbols in {label}: {missing_syms}', file=sys.stderr)
                   sys.exit(1)
           PY
               done

@@ -174,8 +174,25 @@ if abi in ('arm64-v8a', 'x86_64'):
         sys.exit(1)
     print(f'16KB align OK: {path} ({[hex(a) for a in aligns]})')
 
+dyn = subprocess.check_output([readelf, '-dW', path], text=True, encoding='utf-8')
+system_libs = {
+    'libc.so',
+    'libm.so',
+    'libdl.so',
+    'liblog.so',
+    'libandroid.so',
+    'libz.so',
+    'libstdc++.so',
+    'ld-android.so',
+    'libdl_android.so',
+}
+needed = re.findall(r'\(NEEDED\).*\[([^\]]+)\]', dyn)
+unexpected = sorted(lib for lib in needed if lib not in system_libs)
+if unexpected:
+    print(f'::error::{path} has unexpected DT_NEEDED dependencies: {unexpected}', file=sys.stderr)
+    sys.exit(1)
+
 if is_core == '1':
-    dyn = subprocess.check_output([readelf, '-dW', path], text=True, encoding='utf-8')
     sm = re.search(r'\(SONAME\).*\[([^\]]+)\]', dyn)
     if not sm or sm.group(1) != 'libconcord.so':
         print(f'::error::{path} SONAME mismatch: expected libconcord.so, got {sm.group(1) if sm else "missing"}', file=sys.stderr)
@@ -189,6 +206,8 @@ if is_core == '1':
         'concord_open_callback',
         'concord_send',
         'concord_close',
+        'concord_init_dart_api',
+        'concord_open',
     }
     missing = sorted(required - defined)
     if missing:

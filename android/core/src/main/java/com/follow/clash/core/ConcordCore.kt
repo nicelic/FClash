@@ -1,6 +1,7 @@
 package com.follow.clash.core
 
 import android.os.ParcelFileDescriptor
+import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import java.net.InetSocketAddress
@@ -8,11 +9,16 @@ import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 
 object ConcordCore {
+    private const val TAG = "ConcordCore"
     private val jniLoaded = AtomicBoolean(false)
     private val started = AtomicBoolean(false)
     private val totalUp = AtomicLong(0L)
     private val totalDown = AtomicLong(0L)
     private val tunFaultGeneration = AtomicLong(0L)
+
+    @Volatile
+    var lastError: String? = null
+        private set
 
     @Volatile
     private var protectCallback: ((Int) -> Boolean)? = null
@@ -30,11 +36,18 @@ object ConcordCore {
         if (jniLoaded.get()) {
             return true
         }
-        return runCatching {
+        return try {
             System.loadLibrary("concord_jni")
             jniLoaded.set(true)
+            lastError = null
             true
-        }.getOrDefault(false)
+        } catch (error: Throwable) {
+            val detail =
+                "loadLibrary(concord_jni) failed: ${error::class.java.simpleName}: ${error.message.orEmpty()}"
+            lastError = detail
+            runCatching { Log.e(TAG, detail, error) }
+            false
+        }
     }
 
     @Synchronized
@@ -47,7 +60,13 @@ object ConcordCore {
         }
         val ok = nativeStart()
         if (ok) {
+            lastError = null
             started.set(true)
+        } else {
+            val detail = runCatching { nativeLastError() }.getOrNull().orEmpty()
+                .ifBlank { "concord_start failed" }
+            lastError = detail
+            runCatching { Log.e(TAG, detail) }
         }
         return ok
     }
@@ -239,6 +258,9 @@ object ConcordCore {
 
     @JvmStatic
     private external fun nativeStart(): Boolean
+
+    @JvmStatic
+    private external fun nativeLastError(): String
 
     @JvmStatic
     private external fun nativeSetPlatformHost(enabled: Boolean): Boolean

@@ -1,10 +1,12 @@
 package com.follow.clash.plugins
 
+import android.app.Activity
 import android.content.Context
-import android.content.Intent
 import android.os.Handler
 import android.os.Looper
 import android.os.Process
+import android.util.Log
+import com.follow.clash.KernelRestartActivity
 import com.follow.clash.ServiceController
 import com.follow.clash.ServiceState
 import com.follow.clash.common.Components
@@ -15,23 +17,29 @@ import com.follow.clash.core.KernelSelector
 import com.follow.clash.models.SharedState
 import com.follow.clash.service.TrafficHistory
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 
-class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
+class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware {
     private lateinit var channel: MethodChannel
     private lateinit var scope: CoroutineScope
     private lateinit var invokeExecutor: ExecutorService
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var activity: Activity? = null
     private var commandRevision = 0
 
     override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
@@ -46,9 +54,26 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         mainHandler.removeCallbacksAndMessages(null)
+        activity = null
         invokeExecutor.shutdownNow()
         scope.cancel()
         ServiceController.setEventListener(null)
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        activity = null
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        activity = binding.activity
+    }
+
+    override fun onDetachedFromActivity() {
+        activity = null
     }
 
     override fun onMethodCall(call: MethodCall, rawResult: MethodChannel.Result) {
@@ -92,11 +117,23 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
 
     private fun initializeConcord(result: MethodChannel.Result) {
         scope.launch {
-            val ok = runCatching { ConcordCore.start() }.getOrDefault(false)
-            if (ok) {
-                result.success("")
-            } else {
-                result.success("Failed to start libconcord.so")
+            val startResult = runCatching { ConcordCore.start() }
+            val error = startResult.exceptionOrNull()
+            when {
+                error != null -> {
+                    val detail =
+                        "Failed to start libconcord.so: ${error::class.java.simpleName}: ${error.message.orEmpty()}"
+                    runCatching { Log.e(TAG, detail, error) }
+                    result.success(detail)
+                }
+
+                startResult.getOrDefault(false) -> result.success("")
+
+                else -> {
+                    val detail = ConcordCore.lastError?.takeIf { it.isNotBlank() }
+                        ?: "Failed to start libconcord.so"
+                    result.success(detail)
+                }
             }
         }
     }
@@ -122,23 +159,38 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
                     ServiceState.requestStop().await()
                 }
             }
-            val saved = KernelSelector.persistKernelSync(GlobalState.application, target)
+            if (!isActive) {
+                return@launch
+            }
+            val app = GlobalState.application
+            val previousKernel = KernelSelector.activeKernel
+            val saved = KernelSelector.persistKernelSync(app, target)
             if (!saved) {
                 result.success(false)
                 return@launch
             }
-            result.success(true)
-            mainHandler.postDelayed({
-                val app = GlobalState.application
-                val launch = app.packageManager.getLaunchIntentForPackage(app.packageName)
-                if (launch != null) {
-                    launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
-                    app.startActivity(launch)
+            var launchDispatched = false
+            try {
+                withContext(Dispatchers.Main.immediate) {
+                    val restartIntent = KernelRestartActivity.createIntent(app, Process.myPid())
+                    val launcher = activity?.takeIf { !it.isFinishing && !it.isDestroyed } ?: app
+                    launcher.startActivity(restartIntent)
+                    launchDispatched = true
                 }
-                Handler(Looper.getMainLooper()).postDelayed({
-                    Process.killProcess(Process.myPid())
-                }, 150L)
-            }, 250L)
+                result.success(true)
+            } catch (error: CancellationException) {
+                if (!launchDispatched) {
+                    KernelSelector.persistKernelSync(app, previousKernel)
+                }
+                throw error
+            } catch (error: Throwable) {
+                val detail = "Failed to launch kernel restart: ${error::class.java.simpleName}: ${error.message.orEmpty()}"
+                runCatching { Log.e(TAG, detail, error) }
+                if (!launchDispatched) {
+                    KernelSelector.persistKernelSync(app, previousKernel)
+                }
+                result.error("RESTART_FAILED", detail, null)
+            }
         }
     }
 
@@ -233,5 +285,9 @@ class ServicePlugin : FlutterPlugin, MethodChannel.MethodCallHandler {
         mainHandler.post {
             channel.invokeMethod("event", value)
         }
+    }
+
+    private companion object {
+        const val TAG = "ServicePlugin"
     }
 }
