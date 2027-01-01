@@ -352,7 +352,7 @@ void main() {
     test('keeps the bound WebDAV account when the backup has none', () async {
       final configMap = configMapOf(buildContainer());
       const dav = DAVProps(uri: 'https://dav.example', user: 'me');
-      final target = buildContainer();
+      final target = buildContainer()..listen(davSettingProvider, (_, _) {});
       target.read(davSettingProvider.notifier).value = dav;
 
       await actionOf(
@@ -369,7 +369,7 @@ void main() {
         mode: AccessControlMode.acceptSelected,
         acceptList: ['com.example.browser'],
       );
-      final target = buildContainer();
+      final target = buildContainer()..listen(vpnSettingProvider, (_, _) {});
       target
           .read(vpnSettingProvider.notifier)
           .update((state) => state.copyWith(accessControlProps: picked));
@@ -442,7 +442,7 @@ void main() {
 
   group('a config with unreadable values', () {
     test('restores the rest without keeping a dropped profile', () async {
-      final container = buildContainer();
+      final container = buildContainer()..listen(appSettingProvider, (_, _) {});
       await testDatabase.profilesDao.putAll([
         _profile(9, 'Pre-existing').copyWith(order: 0),
       ]);

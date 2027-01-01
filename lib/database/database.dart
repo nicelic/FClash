@@ -239,20 +239,16 @@ class Database {
       return;
     }
     _closed = true;
-    for (final controller in [
-      _profilesChanged,
-      _scriptsChanged,
-      _rulesChanged,
-      _proxyGroupsChanged,
-      _clashProvidersChanged,
-      _customProxiesChanged,
-      _proxyDialersChanged,
-      _proxyChainsChanged,
-      _protocolOverridesChanged,
-      _iconSetsChanged,
-    ]) {
-      await controller.close();
-    }
+    await _profilesChanged.close();
+    await _scriptsChanged.close();
+    await _rulesChanged.close();
+    await _proxyGroupsChanged.close();
+    await _clashProvidersChanged.close();
+    await _customProxiesChanged.close();
+    await _proxyDialersChanged.close();
+    await _proxyChainsChanged.close();
+    await _protocolOverridesChanged.close();
+    await _iconSetsChanged.close();
   }
 
   Future<void> deleteProfile(int profileId) async {

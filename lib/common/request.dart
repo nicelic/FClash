@@ -40,7 +40,7 @@ class Request {
 
   ({bool routed, bool insecure, String ua}) syncRoutedState(Uri uri) {
     final read = _read;
-    final ua = globalState.ua;
+    final ua = read == null ? browserUa : globalState.ua;
     if (injectedTransport != null) {
       return (routed: false, insecure: false, ua: ua);
     }

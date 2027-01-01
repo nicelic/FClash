@@ -6,6 +6,7 @@ import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/database/database.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
@@ -186,8 +187,20 @@ class Profiles extends _$Profiles {
     return run;
   }
 
+  @visibleForTesting
+  Future<void> waitForIdle() async {
+    Future<void> current;
+    do {
+      current = _queue;
+      await current;
+    } while (!identical(current, _queue));
+  }
+
   Future<void> _putLatest(Iterable<int> ids) async {
     for (final id in ids) {
+      if (!ref.mounted) {
+        return;
+      }
       if (state.getProfile(id) case final profile?) {
         await database.profiles.put(profile);
       }
@@ -261,6 +274,9 @@ class Profiles extends _$Profiles {
         await _serial(
           () => database.transaction(() async {
             final changes = await body();
+            if (!ref.mounted) {
+              return;
+            }
             final current = state;
             final next = [
               for (final item in current) changes[item.id]?.call(item) ?? item,

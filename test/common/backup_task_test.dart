@@ -130,7 +130,6 @@ void main() {
     const localProvider = ClashProvider(
       id: 4,
       label: 'Local rules',
-      url: 'local.yaml',
       behavior: RuleProviderBehavior.classical,
       format: RuleProviderFormat.yaml,
     );

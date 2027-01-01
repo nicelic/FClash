@@ -205,6 +205,7 @@ void main() {
         }
 
         notifier.put(profile(1, label: 'Away'));
+        await notifier.waitForIdle();
         await pumpEventQueue();
 
         Future<List<String>?> use(int id) async =>
@@ -230,6 +231,7 @@ void main() {
       await pumpEventQueue();
 
       notifier.put(profile(1, label: 'Away'));
+      await notifier.waitForIdle();
       await pumpEventQueue();
 
       Map<String, ProxyProviderOptions> optionsOf(int id) =>
@@ -878,6 +880,7 @@ void main() {
       notifier.put(
         proxy(1).copyWith(definition: {'name': 'Renamed', 'type': 'socks5'}),
       );
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       Future<String?> ruleTarget(int owner) async =>
@@ -930,6 +933,7 @@ void main() {
       notifier.put(
         proxy(1).copyWith(definition: {'name': 'Renamed', 'type': 'socks5'}),
       );
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       const picks = {'Landing': 'Renamed', 'Pool': 'Proxy 1'};
@@ -963,6 +967,7 @@ void main() {
               .single
               .copyWith(currentGroupName: 'Landing'),
         );
+        await profiles.waitForIdle();
         await pumpEventQueue();
 
         final row = (await testDatabase.profilesDao.query().get()).single;
@@ -1014,6 +1019,7 @@ void main() {
         );
 
         providers.put(const ClashProvider(id: 5, label: 'block'));
+        await container.read(profilesProvider.notifier).waitForIdle();
         await pumpEventQueue();
 
         final rule =
@@ -1148,6 +1154,7 @@ void main() {
       );
 
       expect(notifier.put(group(1, 'New')), isTrue);
+      await container.read(profilesProvider.notifier).waitForIdle();
       await pumpEventQueue();
 
       final rules = await testDatabase.rulesDao
