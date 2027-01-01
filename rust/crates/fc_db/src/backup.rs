@@ -141,7 +141,10 @@ pub fn read_backup_zip(
         }
     };
     if version < 0 {
-        return Err(BackendError::new("backup_invalid", "invalid config version"));
+        return Err(BackendError::new(
+            "backup_invalid",
+            "invalid config version",
+        ));
     }
     if version > i64::from(SCHEMA_VERSION) {
         return Err(BackendError::new(
