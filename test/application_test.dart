@@ -141,4 +141,50 @@ void main() {
       );
     }
   });
+
+  test('resolveCachedAppTheme reuses matching entries per brightness', () {
+    final cache = <Brightness, (Object key, ThemeData data)>{};
+    final lightScheme = ColorScheme.fromSeed(seedColor: Colors.blue);
+    final darkScheme = ColorScheme.fromSeed(
+      seedColor: Colors.blue,
+      brightness: Brightness.dark,
+    );
+    const transitions = PageTransitionsTheme();
+    const actionIcons = ActionIconThemeData();
+    const fallback = ['sans-serif'];
+
+    final first = resolveCachedAppTheme(
+      cache: cache,
+      brightness: Brightness.light,
+      scheme: lightScheme,
+      fontFamily: null,
+      fallback: fallback,
+      dynamicColor: null,
+      pageTransitionsTheme: transitions,
+      actionIconTheme: actionIcons,
+    );
+    final second = resolveCachedAppTheme(
+      cache: cache,
+      brightness: Brightness.light,
+      scheme: lightScheme,
+      fontFamily: null,
+      fallback: fallback,
+      dynamicColor: null,
+      pageTransitionsTheme: transitions,
+      actionIconTheme: actionIcons,
+    );
+    final dark = resolveCachedAppTheme(
+      cache: cache,
+      brightness: Brightness.dark,
+      scheme: darkScheme,
+      fontFamily: null,
+      fallback: fallback,
+      dynamicColor: null,
+      pageTransitionsTheme: transitions,
+      actionIconTheme: actionIcons,
+    );
+
+    expect(second, same(first));
+    expect(dark, isNot(same(first)));
+  });
 }

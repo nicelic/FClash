@@ -20,7 +20,8 @@ import 'package:fl_clash/widgets/focus.dart';
 import 'package:fl_clash/widgets/keyboard_inset_hold.dart';
 import 'package:fl_clash/widgets/page_activity.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:flutter/foundation.dart'
+    show defaultTargetPlatform, visibleForTesting;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -94,15 +95,30 @@ class ApplicationState extends ConsumerState<Application> {
       TargetPlatform.macOS: commonSharedXPageTransitions,
     },
   );
-  Object? _lightThemeKey;
-  ThemeData? _cachedLightTheme;
-  Object? _darkThemeKey;
-  ThemeData? _cachedDarkTheme;
+  final Map<Brightness, (Object key, ThemeData data)> _themeCache = {};
   Object? _fallbackKey;
   List<String>? _cachedFallback;
 
   ColorScheme _getAppColorScheme({required Brightness brightness}) {
     return ref.read(genColorSchemeProvider(brightness));
+  }
+
+  ThemeData _resolveTheme(
+    Brightness brightness,
+    String? fontFamily,
+    List<String> fallback,
+    Object? dynamicColor,
+  ) {
+    return resolveCachedAppTheme(
+      cache: _themeCache,
+      brightness: brightness,
+      scheme: _getAppColorScheme(brightness: brightness),
+      fontFamily: fontFamily,
+      fallback: fallback,
+      dynamicColor: dynamicColor,
+      pageTransitionsTheme: _pageTransitionsTheme,
+      actionIconTheme: _actionIconTheme,
+    );
   }
 
   @override
@@ -256,56 +272,27 @@ class ApplicationState extends ConsumerState<Application> {
           platformLocales.join(','),
           themeProps.fontFamily,
         );
-        final fontFamilyFallback = _fallbackKey == nextFallbackKey
-            ? _cachedFallback!
-            : (() {
-                _fallbackKey = nextFallbackKey;
-                return _cachedFallback = appFontFamilyFallback(
-                  platform: defaultTargetPlatform,
-                  locales: [?appLocale, ...platformLocales],
-                  fontFamily: themeProps.fontFamily,
-                );
-              })();
-        final lightScheme = _getAppColorScheme(brightness: Brightness.light);
-        final darkScheme = _getAppColorScheme(brightness: Brightness.dark);
-        final nextLightKey = (
-          lightScheme,
+        if (_fallbackKey != nextFallbackKey) {
+          _fallbackKey = nextFallbackKey;
+          _cachedFallback = appFontFamilyFallback(
+            platform: defaultTargetPlatform,
+            locales: [?appLocale, ...platformLocales],
+            fontFamily: themeProps.fontFamily,
+          );
+        }
+        final fontFamilyFallback = _cachedFallback!;
+        final lightTheme = _resolveTheme(
+          Brightness.light,
           themeProps.fontFamily,
           fontFamilyFallback,
           dynamicColor,
         );
-        final lightTheme = _lightThemeKey == nextLightKey
-            ? _cachedLightTheme!
-            : (() {
-                _lightThemeKey = nextLightKey;
-                return _cachedLightTheme = ThemeData(
-                  useMaterial3: true,
-                  pageTransitionsTheme: _pageTransitionsTheme,
-                  actionIconTheme: _actionIconTheme,
-                  colorScheme: lightScheme,
-                  fontFamily: themeProps.fontFamily,
-                  fontFamilyFallback: fontFamilyFallback,
-                ).withAppShapes;
-              })();
-        final nextDarkKey = (
-          darkScheme,
+        final darkTheme = _resolveTheme(
+          Brightness.dark,
           themeProps.fontFamily,
           fontFamilyFallback,
           dynamicColor,
         );
-        final darkTheme = _darkThemeKey == nextDarkKey
-            ? _cachedDarkTheme!
-            : (() {
-                _darkThemeKey = nextDarkKey;
-                return _cachedDarkTheme = ThemeData(
-                  useMaterial3: true,
-                  pageTransitionsTheme: _pageTransitionsTheme,
-                  actionIconTheme: _actionIconTheme,
-                  colorScheme: darkScheme,
-                  fontFamily: themeProps.fontFamily,
-                  fontFamilyFallback: fontFamilyFallback,
-                ).withAppShapes;
-              })();
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           navigatorKey: globalState.navigatorKey,
@@ -345,4 +332,32 @@ class ApplicationState extends ConsumerState<Application> {
     _autoUpdateScheduler.dispose();
     super.dispose();
   }
+}
+
+@visibleForTesting
+ThemeData resolveCachedAppTheme({
+  required Map<Brightness, (Object key, ThemeData data)> cache,
+  required Brightness brightness,
+  required ColorScheme scheme,
+  required String? fontFamily,
+  required List<String> fallback,
+  required Object? dynamicColor,
+  required PageTransitionsTheme pageTransitionsTheme,
+  required ActionIconThemeData actionIconTheme,
+}) {
+  final key = (scheme, fontFamily, fallback, dynamicColor);
+  final cached = cache[brightness];
+  if (cached != null && cached.$1 == key) {
+    return cached.$2;
+  }
+  final data = ThemeData(
+    useMaterial3: true,
+    pageTransitionsTheme: pageTransitionsTheme,
+    actionIconTheme: actionIconTheme,
+    colorScheme: scheme,
+    fontFamily: fontFamily,
+    fontFamilyFallback: fallback,
+  ).withAppShapes;
+  cache[brightness] = (key, data);
+  return data;
 }
