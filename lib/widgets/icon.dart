@@ -15,42 +15,89 @@ import 'text.dart';
 
 final int _maxCachedIconBytes = system.isAndroid ? 2 << 20 : 4 << 20;
 
-final _iconDecodeExtent = _resolveIconDecodeExtent();
+const _defaultPrecacheLogicalSize = 32.0;
 
-int _resolveIconDecodeExtent() {
-  final view = PlatformDispatcher.instance.views.firstOrNull;
-  final dpr = view?.devicePixelRatio ?? 3.0;
-  final px = (48 * dpr).round();
-  if (px <= 96) {
+int _resolveIconDecodeExtent({required double logicalSize, double? dpr}) {
+  final resolvedDpr =
+      dpr ?? PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio ?? 3.0;
+  final extent = (logicalSize * resolvedDpr).round();
+  if (extent <= 48) {
+    return 48;
+  }
+  if (extent <= 72) {
+    return 72;
+  }
+  if (extent <= 96) {
     return 96;
   }
-  if (px <= 128) {
+  if (extent <= 128) {
     return 128;
   }
-  if (px <= 144) {
+  if (extent <= 144) {
     return 144;
   }
   return 192;
 }
 
-String _iconCacheKey(String src) {
-  var h1 = 0x811c9dc5;
-  var h2 = 5381;
-  for (var i = 0; i < src.length; i++) {
+int _hashSampleRange(String src, int start, int end, int h1, int h2) {
+  var a = h1;
+  var b = h2;
+  for (var i = start; i < end; i++) {
     final c = src.codeUnitAt(i);
-    h1 ^= c;
-    h1 = (h1 * 0x01000193) & 0xffffffff;
-    h2 = ((h2 << 5) + h2 + c) & 0xffffffff;
+    a ^= c;
+    a = (a * 0x01000193) & 0xffffffff;
+    b = ((b << 5) + b + c) & 0xffffffff;
   }
-  return '${src.length}:${h1.toRadixString(16)}:${h2.toRadixString(16)}';
+  return (a << 32) | b;
 }
 
-ImageProvider _iconImage(Uint8List bytes) {
+String _iconCacheKey(String src) {
+  final len = src.length;
+  var h1 = 0x811c9dc5;
+  var h2 = 5381;
+  if (len <= 96) {
+    final mixed = _hashSampleRange(src, 0, len, h1, h2);
+    h1 = (mixed >> 32) & 0xffffffff;
+    h2 = mixed & 0xffffffff;
+  } else {
+    final quarterStart = len >> 2;
+    final midStart = (len >> 1) - 16;
+    var mixed = _hashSampleRange(src, 0, 32, h1, h2);
+    h1 = (mixed >> 32) & 0xffffffff;
+    h2 = mixed & 0xffffffff;
+    mixed = _hashSampleRange(src, quarterStart, quarterStart + 16, h1, h2);
+    h1 = (mixed >> 32) & 0xffffffff;
+    h2 = mixed & 0xffffffff;
+    mixed = _hashSampleRange(src, midStart, midStart + 32, h1, h2);
+    h1 = (mixed >> 32) & 0xffffffff;
+    h2 = mixed & 0xffffffff;
+    mixed = _hashSampleRange(src, len - 32, len, h1, h2);
+    h1 = (mixed >> 32) & 0xffffffff;
+    h2 = mixed & 0xffffffff;
+  }
+  return '$len:${h1.toRadixString(16)}:${h2.toRadixString(16)}';
+}
+
+bool _isBase64DataUri(String src) {
+  if (!src.startsWith('data:')) {
+    return false;
+  }
+  final comma = src.indexOf('base64,');
+  return comma >= 0 && comma <= 64;
+}
+
+ImageProvider _iconImage(
+  Uint8List bytes, {
+  double logicalSize = _defaultPrecacheLogicalSize,
+  double? dpr,
+}) {
+  final extent = _resolveIconDecodeExtent(logicalSize: logicalSize, dpr: dpr);
   return ResizeImage(
     MemoryImage(bytes),
-    width: _iconDecodeExtent,
-    height: _iconDecodeExtent,
+    width: extent,
+    height: extent,
     policy: ResizeImagePolicy.fit,
+    allowUpscaling: false,
   );
 }
 
@@ -108,7 +155,7 @@ void clearIconMemoryCaches() {
 }
 
 Uint8List? _decodeIcon(String src) {
-  if (!src.contains('base64,')) {
+  if (!_isBase64DataUri(src)) {
     return null;
   }
   final key = _iconCacheKey(src);
@@ -248,7 +295,11 @@ class _BytesImage extends StatelessWidget {
             errorBuilder: (_, _, _) => _buildFallback(),
           )
         : Image(
-            image: _iconImage(bytes),
+            image: _iconImage(
+              bytes,
+              logicalSize: size,
+              dpr: MediaQuery.maybeDevicePixelRatioOf(context),
+            ),
             gaplessPlayback: true,
             errorBuilder: (_, _, _) => _buildFallback(),
           );
@@ -278,16 +329,23 @@ set readRemoteIcon(Stream<Uint8List> Function(String src)? value) {
 Stream<Uint8List> _loadRemoteIcon(String src) {
   return _readRemoteIcon(src).map((bytes) {
     final current = _remoteIcons[src];
-    final next = current != null && listEquals(current, bytes)
+    final next =
+        current != null &&
+            (identical(current, bytes) ||
+                (current.lengthInBytes == bytes.lengthInBytes &&
+                    listEquals(current, bytes)))
         ? current
         : bytes;
     return _remoteIcons[src] = next;
   });
 }
 
-Future<void> _decodeAhead(Uint8List bytes) {
+Future<void> _decodeAhead(Uint8List bytes, {required double logicalSize}) {
   final completer = Completer<void>();
-  final stream = _iconImage(bytes).resolve(ImageConfiguration.empty);
+  final stream = _iconImage(
+    bytes,
+    logicalSize: logicalSize,
+  ).resolve(ImageConfiguration.empty);
   late final ImageStreamListener listener;
   void finish() {
     stream.removeListener(listener);
@@ -302,26 +360,33 @@ Future<void> _decodeAhead(Uint8List bytes) {
   return completer.future;
 }
 
-Future<void> precacheTargetIcons(Iterable<String> srcs) async {
+final _precachePool = TaskPool(maxConcurrentIconLoads);
+
+Future<void> precacheTargetIcons(
+  Iterable<String> srcs, {
+  double logicalSize = _defaultPrecacheLogicalSize,
+}) async {
   final pending = srcs
       .toSet()
       .where(
         (src) =>
             src.isNotEmpty &&
-            !src.contains('base64,') &&
+            !_isBase64DataUri(src) &&
             !_remoteIcons.contains(src),
       )
-      .map((src) async {
-        try {
-          await for (final bytes in _loadRemoteIcon(src)) {
-            if (!src.isSvg) {
-              await _decodeAhead(bytes);
+      .map(
+        (src) => _precachePool.run(() async {
+          try {
+            await for (final bytes in _loadRemoteIcon(src)) {
+              if (!src.isSvg) {
+                await _decodeAhead(bytes, logicalSize: logicalSize);
+              }
             }
+          } catch (error) {
+            commonPrint.log('Failed to precache icon $src: $error');
           }
-        } catch (error) {
-          commonPrint.log('Failed to precache icon $src: $error');
-        }
-      });
+        }),
+      );
   await Future.wait(pending);
 }
 

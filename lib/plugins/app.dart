@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fl_clash/common/boot_record.dart';
 import 'package:fl_clash/common/common.dart';
@@ -85,6 +86,19 @@ class App {
   final Map<String, ImageProvider?> _packageIcons = {};
   final Map<String, Future<ImageProvider?>> _packageIconTasks = {};
   final TaskPool _packageIconPool = TaskPool(maxConcurrentIconLoads);
+  int _packageIconCacheEpoch = 0;
+
+  int get _packageIconDecodeExtent {
+    final dpr = PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio;
+    final extent = (40 * (dpr ?? 3.0)).round();
+    if (extent < 48) {
+      return 48;
+    }
+    if (extent > 192) {
+      return 192;
+    }
+    return extent;
+  }
 
   bool hasPackageIcon(String packageName) {
     return _packageIcons.containsKey(packageName);
@@ -98,16 +112,21 @@ class App {
     if (_packageIcons.containsKey(packageName)) {
       return Future.value(_packageIcons[packageName]);
     }
-    return _packageIconTasks[packageName] ??= _loadPackageIcon(packageName);
+    return _packageIconTasks[packageName] ??= _loadPackageIcon(
+      packageName,
+      _packageIconCacheEpoch,
+    );
   }
 
-  Future<ImageProvider?> _loadPackageIcon(String packageName) async {
+  Future<ImageProvider?> _loadPackageIcon(String packageName, int epoch) async {
     var icon = await _requestPackageIcon(packageName);
     if (icon == null && packageName.isNotEmpty) {
       icon = await getPackageIcon('');
     }
-    _packageIcons[packageName] = icon;
-    unawaited(_packageIconTasks.remove(packageName));
+    if (epoch == _packageIconCacheEpoch) {
+      _packageIcons[packageName] = icon;
+      unawaited(_packageIconTasks.remove(packageName));
+    }
     return icon;
   }
 
@@ -121,7 +140,14 @@ class App {
       if (path == null || path.isEmpty) {
         return null;
       }
-      return FileImage(File(path));
+      final extent = _packageIconDecodeExtent;
+      return ResizeImage(
+        FileImage(File(path)),
+        width: extent,
+        height: extent,
+        policy: ResizeImagePolicy.fit,
+        allowUpscaling: false,
+      );
     } catch (error) {
       commonPrint.log('getPackageIcon error: $error');
       return null;
@@ -129,6 +155,7 @@ class App {
   }
 
   void clearPackageIconCache() {
+    _packageIconCacheEpoch++;
     _packageIcons.clear();
     _packageIconTasks.clear();
   }

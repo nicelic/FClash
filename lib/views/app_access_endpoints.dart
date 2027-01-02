@@ -700,14 +700,14 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   void _handleBubbleLongPressStart(Offset globalPosition, String value) {
     _dismissCopyOverlay();
     final overlay = Overlay.of(context, rootOverlay: true);
-    final media = MediaQuery.of(context);
-    final size = media.size;
-    final padding = media.padding;
+    final size = MediaQuery.sizeOf(context);
+    final padding = MediaQuery.paddingOf(context);
+    final textScaler = MediaQuery.textScalerOf(context);
     final copyLabel = context.appLocalizations.accessControlEndpointsCopy;
     final labelPainter = TextPainter(
       text: TextSpan(text: copyLabel, style: context.textTheme.labelLarge),
       textDirection: Directionality.of(context),
-      textScaler: media.textScaler,
+      textScaler: textScaler,
       maxLines: 1,
     )..layout();
     final popupWidth = math.max(

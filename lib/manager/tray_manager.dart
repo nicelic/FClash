@@ -43,7 +43,8 @@ class _TrayManagerState extends ConsumerState<TrayManager> {
     });
     if (system.isMacOS) {
       ref.listenManual(trayDelaysProvider, (prev, next) {
-        if (!const DeepCollectionEquality().equals(prev, next)) {
+        if (!identical(prev, next) &&
+            !const DeepCollectionEquality().equals(prev, next)) {
           _requestUpdate();
         }
       });

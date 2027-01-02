@@ -843,14 +843,16 @@ class _IpRiskScoreBar extends StatelessWidget {
             clipBehavior: Clip.none,
             alignment: Alignment.centerLeft,
             children: [
-              Opacity(
-                opacity: 0.22,
-                child: Container(
-                  height: 6,
-                  decoration: const ShapeDecoration(
-                    gradient: gradient,
-                    shape: AppShape.full,
+              Container(
+                height: 6,
+                decoration: ShapeDecoration(
+                  gradient: LinearGradient(
+                    colors: [
+                      for (final color in gradient.colors)
+                        color.withValues(alpha: color.a * 0.22),
+                    ],
                   ),
+                  shape: AppShape.full,
                 ),
               ),
               ClipRSuperellipse(

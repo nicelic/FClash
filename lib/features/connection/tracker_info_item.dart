@@ -22,6 +22,33 @@ class TimeTickScope extends InheritedWidget {
   }
 }
 
+const _tabularFeatures = [FontFeature.tabularFigures()];
+const _openParenSpan = TextSpan(text: '（');
+const _closeParenSpan = TextSpan(text: '）');
+
+final _zeroSpeedText = 0.networkSpeed.show;
+final _zeroUsageText = 0.trafficUsage.show;
+
+String _formatSpeedText(int bytesPerSec) =>
+    bytesPerSec <= 0 ? _zeroSpeedText : bytesPerSec.networkSpeed.show;
+
+String _formatUsageText(int bytes) =>
+    bytes <= 0 ? _zeroUsageText : bytes.trafficUsage.show;
+
+class _TrackerDisplayCache {
+  final String networkUpper;
+  final String startFull;
+
+  _TrackerDisplayCache(TrackerInfo info)
+    : networkUpper = info.metadata.network.toUpperCase(),
+      startFull = info.start.showFull;
+
+  static final _expando = Expando<_TrackerDisplayCache>();
+
+  static _TrackerDisplayCache of(TrackerInfo info) =>
+      _expando[info] ??= _TrackerDisplayCache(info);
+}
+
 class _LiveTrackerStats extends StatelessWidget {
   final int uploadSpeed;
   final int downloadSpeed;
@@ -40,9 +67,7 @@ class _LiveTrackerStats extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = DefaultTextStyle.of(context).style;
-    final tabular = style.copyWith(
-      fontFeatures: const [FontFeature.tabularFigures()],
-    );
+    final tabular = style.copyWith(fontFeatures: _tabularFeatures);
     final arrowStyle = tabular.copyWith(color: color);
     return Wrap(
       alignment: WrapAlignment.end,
@@ -55,9 +80,9 @@ class _LiveTrackerStats extends StatelessWidget {
             style: tabular,
             children: [
               TextSpan(text: '↑ ', style: arrowStyle),
-              TextSpan(text: '${uploadSpeed.networkSpeed.show}   '),
+              TextSpan(text: '${_formatSpeedText(uploadSpeed)}   '),
               TextSpan(text: '↓ ', style: arrowStyle),
-              TextSpan(text: downloadSpeed.networkSpeed.show),
+              TextSpan(text: _formatSpeedText(downloadSpeed)),
             ],
           ),
           maxLines: 1,
@@ -67,11 +92,12 @@ class _LiveTrackerStats extends StatelessWidget {
           TextSpan(
             style: tabular,
             children: [
-              const TextSpan(text: '（'),
+              _openParenSpan,
               TextSpan(text: '↑ ', style: arrowStyle),
-              TextSpan(text: '${upload.trafficUsage.show} '),
+              TextSpan(text: '${_formatUsageText(upload)} '),
               TextSpan(text: '↓ ', style: arrowStyle),
-              TextSpan(text: '${download.trafficUsage.show}）'),
+              TextSpan(text: _formatUsageText(download)),
+              _closeParenSpan,
             ],
           ),
           maxLines: 1,
@@ -172,14 +198,15 @@ class TrackerInfoItem extends ConsumerWidget {
   }
 
   Widget _buildHeader(BuildContext context) {
+    final display = _TrackerDisplayCache.of(trackerInfo);
     final network = Text(
-      trackerInfo.metadata.network.toUpperCase(),
+      display.networkUpper,
       style: const TextStyle(fontWeight: FontWeight.w500),
     );
     if (!isLive) {
       return RecordHeader(
         trailing: action,
-        children: [RecordTimestamp(trackerInfo.start.showFull), network],
+        children: [RecordTimestamp(display.startFull), network],
       );
     }
     final color = context.colorScheme.onSurfaceVariant;

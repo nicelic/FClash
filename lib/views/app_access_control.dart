@@ -33,8 +33,34 @@ class _AccessEntry {
   final Package? androidPackage;
   final SeenProcessEntry? seenEntry;
   final AppAccessRule? rule;
+  late final String lowerDisplayName = displayName.toLowerCase();
+  late final String trafficLookupKey = _resolveTrafficLookupKey();
+  late final bool lookupByBasename =
+      !isAndroid && effectiveMatchType == AppAccessMatchType.processName;
 
-  const _AccessEntry({
+  String _resolveTrafficLookupKey() {
+    if (isAndroid) {
+      return id;
+    }
+    if (effectiveMatchType == AppAccessMatchType.processName) {
+      final rawName = processName.trim().isNotEmpty
+          ? processName.trim()
+          : (processPath.trim().isNotEmpty
+                ? extractProcessBasename(processPath.trim())
+                : id);
+      return isWindows ? rawName.toLowerCase() : rawName;
+    }
+    return normalizeProcessKey(
+      process: processName,
+      processPath: processPath,
+      matchType: AppAccessMatchType.processPath,
+      isWindows: isWindows,
+    );
+  }
+
+  final bool isWindows;
+
+  _AccessEntry({
     required this.id,
     required this.displayName,
     required this.subtitle,
@@ -42,6 +68,7 @@ class _AccessEntry {
     required this.processPath,
     required this.defaultMatchType,
     this.isAndroid = false,
+    this.isWindows = false,
     this.androidPackage,
     this.seenEntry,
     this.rule,
@@ -83,6 +110,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   List<_AccessEntry> _cachedFilteredEntries = const [];
   ProcessTrafficState? _cachedSortedTrafficState;
   List<_AccessEntry> _cachedSortedEntries = const [];
+  List<int> _cachedTotals = const [];
   final _packagesReclaimer = DeferredReclaimer();
   final _trafficClient = Object();
   final _seenClient = Object();
@@ -780,6 +808,30 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       if (identical(trafficState, _cachedSortedTrafficState)) {
         return _cachedSortedEntries;
       }
+      final cachedSorted = _cachedSortedEntries;
+      if (_cachedTotals.length == cachedSorted.length) {
+        for (var i = 0; i < cachedSorted.length; i++) {
+          _cachedTotals[i] = _lookupEntryTotal(trafficState, cachedSorted[i]);
+        }
+        var ordered = true;
+        for (var i = 0; i < cachedSorted.length - 1; i++) {
+          if (_compareEntries(
+                cachedSorted[i],
+                _cachedTotals[i],
+                cachedSorted[i + 1],
+                _cachedTotals[i + 1],
+                isAndroidAppListMode,
+              ) >
+              0) {
+            ordered = false;
+            break;
+          }
+        }
+        if (ordered) {
+          _cachedSortedTrafficState = trafficState;
+          return cachedSorted;
+        }
+      }
       filtered = List<_AccessEntry>.of(_cachedFilteredEntries);
     } else {
       final configuredRules = config.rulesFor(_platformKey);
@@ -861,6 +913,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
               defaultMatchType: seen.processPath.isNotEmpty
                   ? AppAccessMatchType.processPath
                   : AppAccessMatchType.processName,
+              isWindows: _platformKey == 'windows',
               seenEntry: seen,
               rule: rule,
             ),
@@ -887,6 +940,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
             processPath: rule.processPath,
             defaultMatchType: rule.matchType,
             isAndroid: _isAndroid,
+            isWindows: _platformKey == 'windows',
             rule: rule,
           ),
         );
@@ -910,41 +964,60 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       filtered = List<_AccessEntry>.of(nextFiltered);
     }
 
-    final isWindows = _platformKey == 'windows';
     final totalsById = <String, int>{
       for (final entry in filtered)
-        entry.id: trafficState.lookupTotal(
-          id: entry.id,
-          processName: entry.processName,
-          processPath: entry.processPath,
-          matchType: entry.effectiveMatchType,
-          isAndroid: _isAndroid,
-          isWindows: isWindows,
-        ),
+        entry.id: _lookupEntryTotal(trafficState, entry),
     };
-    filtered.sort((a, b) {
-      final aTotal = totalsById[a.id] ?? 0;
-      final bTotal = totalsById[b.id] ?? 0;
-      if (aTotal != bTotal) {
-        return bTotal.compareTo(aTotal);
-      }
-      final aHasRule = a.action != null;
-      final bHasRule = b.action != null;
-      if (aHasRule != bHasRule) {
-        return aHasRule ? -1 : 1;
-      }
-      if (!isAndroidAppListMode) {
-        final aTime = a.seenEntry?.lastSeenMillis ?? 0;
-        final bTime = b.seenEntry?.lastSeenMillis ?? 0;
-        if (aTime != bTime) {
-          return bTime.compareTo(aTime);
-        }
-      }
-      return a.displayName.compareToLower(b.displayName);
-    });
+    filtered.sort(
+      (a, b) => _compareEntries(
+        a,
+        totalsById[a.id] ?? 0,
+        b,
+        totalsById[b.id] ?? 0,
+        isAndroidAppListMode,
+      ),
+    );
+    _cachedTotals = [
+      for (final entry in filtered) totalsById[entry.id] ?? 0,
+    ];
     _cachedSortedTrafficState = trafficState;
     _cachedSortedEntries = filtered;
     return filtered;
+  }
+
+  int _lookupEntryTotal(ProcessTrafficState state, _AccessEntry entry) {
+    final stats = entry.isAndroid
+        ? state.byKey[entry.id]
+        : entry.lookupByBasename
+        ? (state.byBasename[entry.trafficLookupKey] ??
+              state.byKey[entry.trafficLookupKey])
+        : (state.byKey[entry.trafficLookupKey] ?? state.byKey[entry.id]);
+    return stats?.total ?? 0;
+  }
+
+  int _compareEntries(
+    _AccessEntry a,
+    int aTotal,
+    _AccessEntry b,
+    int bTotal,
+    bool isAndroidAppListMode,
+  ) {
+    if (aTotal != bTotal) {
+      return bTotal.compareTo(aTotal);
+    }
+    final aHasRule = a.action != null;
+    final bHasRule = b.action != null;
+    if (aHasRule != bHasRule) {
+      return aHasRule ? -1 : 1;
+    }
+    if (!isAndroidAppListMode) {
+      final aTime = a.seenEntry?.lastSeenMillis ?? 0;
+      final bTime = b.seenEntry?.lastSeenMillis ?? 0;
+      if (aTime != bTime) {
+        return bTime.compareTo(aTime);
+      }
+    }
+    return a.lowerDisplayName.compareTo(b.lowerDisplayName);
   }
 
   List<CommonPopupMenuItem> _buildMenuItems(
@@ -1569,11 +1642,7 @@ class _AppAccessListItem extends StatelessWidget {
                           selected: entry.action,
                           onSelected: onActionSelected,
                         ),
-                        _ProcessTrafficStats(
-                          entry: entry,
-                          isAndroid: isAndroid,
-                          isWindows: isWindows,
-                        ),
+                        _ProcessTrafficStats(entry: entry),
                       ],
                     ),
                   ),
@@ -1589,27 +1658,19 @@ class _AppAccessListItem extends StatelessWidget {
 
 class _ProcessTrafficStats extends ConsumerWidget {
   final _AccessEntry entry;
-  final bool isAndroid;
-  final bool isWindows;
 
-  const _ProcessTrafficStats({
-    required this.entry,
-    required this.isAndroid,
-    required this.isWindows,
-  });
+  const _ProcessTrafficStats({required this.entry});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final stats = ref.watch(
       processTrafficProvider.select(
-        (state) => state.lookup(
-          id: entry.id,
-          processName: entry.processName,
-          processPath: entry.processPath,
-          matchType: entry.effectiveMatchType,
-          isAndroid: isAndroid,
-          isWindows: isWindows,
-        ),
+        (state) => entry.isAndroid
+            ? state.byKey[entry.id]
+            : entry.lookupByBasename
+            ? (state.byBasename[entry.trafficLookupKey] ??
+                  state.byKey[entry.trafficLookupKey])
+            : (state.byKey[entry.trafficLookupKey] ?? state.byKey[entry.id]),
       ),
     );
     if (stats == null || !stats.hasAny) {

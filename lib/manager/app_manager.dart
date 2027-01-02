@@ -9,6 +9,7 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/ip_quality/ip_risk.dart'
     show clearIpRiskKeepAlive;
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/plugins/app.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/ip_detail.dart' show clearIpDetailKeepAlive;
 import 'package:fl_clash/providers/providers.dart';
@@ -17,6 +18,7 @@ import 'package:fl_clash/views/logs.dart' show clearLogPayloadCache;
 import 'package:fl_clash/widgets/animated_visibility.dart';
 import 'package:fl_clash/widgets/icon.dart';
 import 'package:fl_clash/widgets/inherited.dart';
+import 'package:fl_clash/widgets/line_chart.dart' show clearLineChartCaches;
 import 'package:fl_clash/widgets/sidebar.dart';
 import 'package:fl_clash/widgets/text.dart' show clearEmojiCaches;
 import 'package:flutter/foundation.dart';
@@ -78,15 +80,6 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       _lastGroupIconUrls = urls;
       unawaited(precacheTargetIcons(urls));
     }, fireImmediately: true);
-    if (!system.isAndroid) {
-      ref.listenManual(iconSetsProvider, (_, next) {
-        if (next.value case final iconSets?) {
-          unawaited(
-            precacheTargetIcons(iconSets.map((iconSet) => iconSet.cover)),
-          );
-        }
-      }, fireImmediately: true);
-    }
     ref.listenManual(needUpdateGroupsProvider, (prev, next) {
       if (prev != next) {
         ref.read(proxiesActionProvider.notifier).updateGroupsDebounce();
@@ -151,6 +144,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         .read(requestsProvider.notifier)
         .trimToRecent(backgroundTrimmedHistoryLength);
     clearIconMemoryCaches();
+    app?.clearPackageIconCache();
+    clearLineChartCaches();
     clearLogPayloadCache();
     clearEmojiCaches();
     clearIpDetailKeepAlive();

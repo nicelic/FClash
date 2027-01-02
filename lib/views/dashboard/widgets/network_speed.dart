@@ -33,8 +33,27 @@ class _SpeedColors {
   final Color download;
 }
 
-class NetworkSpeed extends StatelessWidget {
+class NetworkSpeed extends StatefulWidget {
   const NetworkSpeed({super.key});
+
+  @override
+  State<NetworkSpeed> createState() => _NetworkSpeedState();
+}
+
+class _NetworkSpeedState extends State<NetworkSpeed> {
+  final _upValues = <double>[];
+  final _downValues = <double>[];
+
+  void _syncBuffers(FixedList<Traffic> traffics) {
+    final len = traffics.length;
+    _upValues.length = len;
+    _downValues.length = len;
+    for (var i = 0; i < len; i++) {
+      final traffic = traffics[i];
+      _upValues[i] = traffic.up.toDouble();
+      _downValues[i] = traffic.down.toDouble();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -57,6 +76,11 @@ class NetworkSpeed extends StatelessWidget {
       textScaler,
     );
     final headerLeftInset = axisLeftInset + axisWidth + _axisGap;
+    final header = InfoHeader(
+      padding: EdgeInsets.zero,
+      info: Info(label: appLocalizations.networkSpeed, glyph: AppGlyphs.speed),
+    );
+    final gridColor = colorScheme.outlineVariant.withValues(alpha: 0.35);
     return SizedBox(
       height: DashboardWidgetMetrics.heightOf(context, 2),
       child: RepaintBoundary(
@@ -68,13 +92,7 @@ class NetworkSpeed extends StatelessWidget {
             visibilityProvider: appForegroundVisibleProvider,
             useForegroundVisibility: true,
             builder: (_, traffics) {
-              final upValues = <double>[];
-              final downValues = <double>[];
-              for (var i = 0; i < traffics.length; i++) {
-                final traffic = traffics[i];
-                upValues.add(traffic.up.toDouble());
-                downValues.add(traffic.down.toDouble());
-              }
+              _syncBuffers(traffics);
               final latest = traffics.lastOr(const Traffic());
               return Column(
                 children: [
@@ -86,13 +104,6 @@ class NetworkSpeed extends StatelessWidget {
                     ),
                     child: LayoutBuilder(
                       builder: (_, constraints) {
-                        final header = InfoHeader(
-                          padding: EdgeInsets.zero,
-                          info: Info(
-                            label: appLocalizations.networkSpeed,
-                            glyph: AppGlyphs.speed,
-                          ),
-                        );
                         if (constraints.maxWidth >= _wideHeaderBreakpoint) {
                           return Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -139,13 +150,13 @@ class NetworkSpeed extends StatelessWidget {
                       child: LineChart(
                         series: [
                           LineChartSeries(
-                            values: downValues,
+                            values: _downValues,
                             color: colors.download,
                             strokeWidth: 1.7,
                             fill: true,
                           ),
                           LineChartSeries(
-                            values: upValues,
+                            values: _upValues,
                             color: colors.upload,
                             strokeWidth: 1.7,
                             fill: true,
@@ -158,9 +169,7 @@ class NetworkSpeed extends StatelessWidget {
                         axisGap: _axisGap,
                         bottomPadding: verticalInset,
                         axisLabelStyle: axisLabelStyle,
-                        gridColor: colorScheme.outlineVariant.withValues(
-                          alpha: 0.35,
-                        ),
+                        gridColor: gridColor,
                         textScaler: textScaler,
                         textDirection: textDirection,
                       ),

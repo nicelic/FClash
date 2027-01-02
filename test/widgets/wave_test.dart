@@ -87,6 +87,7 @@ void main() {
                 .first,
           )
           .painter;
+      final beforeValue = (before! as WavePainter).animationValue;
 
       await tester.pump(const Duration(milliseconds: 500));
 
@@ -101,10 +102,7 @@ void main() {
           )
           .painter;
 
-      expect(
-        (before! as WavePainter).animationValue,
-        isNot((after! as WavePainter).animationValue),
-      );
+      expect(beforeValue, isNot((after! as WavePainter).animationValue));
     });
 
     testWidgets('disposes its controller without leaking a ticker', (

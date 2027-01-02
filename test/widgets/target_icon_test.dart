@@ -169,7 +169,7 @@ void main() {
       await _pump(tester, const CommonTargetIcon(src: src));
       await tester.pump();
 
-      expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 192);
+      expect(tester.widget<RawImage>(find.byType(RawImage)).image!.width, 96);
       expect(imageCache.currentSize, 1);
     });
 

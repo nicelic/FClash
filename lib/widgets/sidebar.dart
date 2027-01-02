@@ -451,6 +451,13 @@ class _DestinationRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final baseStyle = style ?? DefaultTextStyle.of(context).style;
+    final baseColor = baseStyle.color ?? context.colorScheme.onSurface;
+    final labelStyle = labelOpacity >= 1
+        ? style
+        : baseStyle.copyWith(
+            color: baseColor.withValues(alpha: baseColor.a * labelOpacity),
+          );
     return ClipRect(
       child: OverflowBox(
         alignment: AlignmentDirectional.centerStart,
@@ -462,16 +469,12 @@ class _DestinationRow extends StatelessWidget {
             AnimatedGlyph(glyph: destination.glyph, filled: selected),
             const SizedBox(width: _labelGap),
             Expanded(
-              child: Opacity(
-                opacity: labelOpacity,
-                alwaysIncludeSemantics: true,
-                child: Text(
-                  destination.label,
-                  maxLines: 1,
-                  softWrap: false,
-                  overflow: TextOverflow.ellipsis,
-                  style: style,
-                ),
+              child: Text(
+                destination.label,
+                maxLines: 1,
+                softWrap: false,
+                overflow: TextOverflow.ellipsis,
+                style: labelStyle,
               ),
             ),
             const SizedBox(width: _labelGap),

@@ -33,6 +33,7 @@ final _detailPaint = Paint()
   ..strokeJoin = StrokeJoin.round;
 
 final _hasDetailsCache = Expando<bool>();
+final _hasOverlapCache = Expando<bool>();
 final _solidCutoutCache = Expando<Path>();
 final _hasSolidCutoutCache = Expando<bool>();
 
@@ -40,6 +41,31 @@ bool _hasDetails(Glyph glyph) =>
     _hasDetailsCache[glyph] ??= glyph.shapes.any(
       (shape) => shape.role == GlyphRole.detail,
     );
+
+bool _hasOverlap(Glyph glyph) {
+  final cached = _hasOverlapCache[glyph];
+  if (cached != null) {
+    return cached;
+  }
+  final shapes = glyph.shapes;
+  for (var i = 0; i < shapes.length; i++) {
+    final a = shapes[i];
+    if (a.role == GlyphRole.detail) {
+      continue;
+    }
+    final boundsA = a.bounds.inflate(Glyph.strokeWidth / 2);
+    for (var j = i + 1; j < shapes.length; j++) {
+      final b = shapes[j];
+      if (b.role == GlyphRole.detail) {
+        continue;
+      }
+      if (boundsA.overlaps(b.bounds.inflate(Glyph.strokeWidth / 2))) {
+        return _hasOverlapCache[glyph] = true;
+      }
+    }
+  }
+  return _hasOverlapCache[glyph] = false;
+}
 
 Path? _filledSolidCutout(Glyph glyph) {
   final checked = _hasSolidCutoutCache[glyph];
@@ -98,7 +124,8 @@ class GlyphPainter extends CustomPainter {
         : null;
     final needsLayer =
         (cut && detailScale > 0 && solidCutout == null) ||
-        (color.a < 1 && (fill > 0 || glyph.shapes.length > 1));
+        (color.a < 1 &&
+            (fill > 0 || (glyph.shapes.length > 1 && _hasOverlap(glyph))));
     final paintColor = needsLayer ? color.withValues(alpha: 1) : color;
     _strokePaint
       ..color = paintColor

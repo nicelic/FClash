@@ -68,7 +68,11 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
             trackerInfos,
             platformMaxRequestsLength,
           );
-    if (_searchTexts.isNotEmpty) {
+    if (value.query.isEmpty) {
+      if (_searchTexts.isNotEmpty) {
+        _searchTexts.clear();
+      }
+    } else if (_searchTexts.length > nextList.length) {
       final liveIds = {for (final item in nextList) item.id};
       _searchTexts.removeWhere((id, _) => !liveIds.contains(id));
     }

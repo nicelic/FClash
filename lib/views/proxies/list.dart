@@ -104,6 +104,9 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
     required int rowIndex,
     required int columns,
     required ProxyCardType cardType,
+    required String? resolvedTestUrl,
+    required Map<String, Group> groupsByName,
+    required int? profileId,
   }) {
     final groupName = group.name;
     final enterAnimated = _enterGroupName == groupName;
@@ -122,6 +125,9 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
         height: getItemHeight(cardType),
         child: ProxyCard(
           testUrl: group.testUrl,
+          resolvedTestUrl: resolvedTestUrl,
+          isGroup: groupsByName.containsKey(proxy.name),
+          profileId: profileId,
           type: cardType,
           groupType: group.type,
           key: ValueKey('$groupName.${proxy.name}'),
@@ -159,6 +165,9 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
     required Set<String> currentUnfoldSet,
     required int columns,
     required ProxyCardType cardType,
+    required String? resolvedTestUrl,
+    required Map<String, Group> groupsByName,
+    required int? profileId,
   }) {
     final groupName = group.name;
     final isExpand = currentUnfoldSet.contains(groupName);
@@ -199,6 +208,9 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                   rowIndex: index,
                   columns: columns,
                   cardType: cardType,
+                  resolvedTestUrl: resolvedTestUrl,
+                  groupsByName: groupsByName,
+                  profileId: profileId,
                 );
               },
               childCount: rowCount,
@@ -296,6 +308,13 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
       builder: (_, ref, _) {
         final state = ref.watch(proxiesListStateProvider);
         ref.watch(themeSettingProvider.select((state) => state.textScale));
+        final profileId = ref.watch(currentProfileIdProvider);
+        final groupsByName = ref.watch(groupsByNameProvider);
+        final testUrlSetting = ref.watch(
+          appSettingProvider.select(
+            (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
+          ),
+        );
         final proxiesLayout = ref.watch(
           proxiesStyleSettingProvider.select((state) => state.layout),
         );
@@ -345,6 +364,13 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
                         currentUnfoldSet: state.currentUnfoldSet,
                         columns: columns,
                         cardType: state.proxyCardType,
+                        resolvedTestUrl: testUrlSetting.override
+                            ? testUrlSetting.testUrl
+                            : group.testUrl.takeFirstValid([
+                                testUrlSetting.testUrl,
+                              ]),
+                        groupsByName: groupsByName,
+                        profileId: profileId,
                       ),
                     SliverToBoxAdapter(
                       child: SizedBox(

@@ -100,10 +100,25 @@ Map<HotAction, HotKeyAction> _trayHotKeys(Ref ref) {
 
 /// Measured delays of the proxies the tray lists, by group and then proxy
 /// name. Resolved like a proxy card, so a nested group shows its selection.
+bool _sameIntMap(Map<String, int>? a, Map<String, int> b) {
+  if (a == null || a.length != b.length) {
+    return false;
+  }
+  for (final entry in b.entries) {
+    if (a[entry.key] != entry.value) {
+      return false;
+    }
+  }
+  return true;
+}
+
+final _trayDelaysCache = Expando<Map<String, Map<String, int>>>();
+
 @riverpod
 Map<String, Map<String, int>> trayDelays(Ref ref) {
   final delayMap = ref.watch(delayDataSourceProvider);
   if (delayMap.isEmpty) {
+    _trayDelaysCache[ref] = const {};
     return const {};
   }
   final groups = ref.watch(currentGroupsStateProvider).value;
@@ -114,8 +129,10 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
       (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
     ),
   );
+  final previous = _trayDelaysCache[ref] ?? const <String, Map<String, int>>{};
   final realStates = <String, SelectedProxyState>{};
   final delays = <String, Map<String, int>>{};
+  var changed = false;
   for (final group in groups) {
     final testUrl = setting.override
         ? setting.testUrl
@@ -136,11 +153,22 @@ Map<String, Map<String, int>> trayDelays(Ref ref) {
         groupDelays[proxy.name] = delay;
       }
     }
+    final prevGroup = previous[group.name];
     if (groupDelays.isNotEmpty) {
-      delays[group.name] = groupDelays;
+      if (_sameIntMap(prevGroup, groupDelays)) {
+        delays[group.name] = prevGroup!;
+      } else {
+        delays[group.name] = groupDelays;
+        changed = true;
+      }
+    } else if (prevGroup != null) {
+      changed = true;
     }
   }
-  return delays;
+  if (!changed && delays.length == previous.length) {
+    return previous;
+  }
+  return _trayDelaysCache[ref] = delays;
 }
 
 @riverpod

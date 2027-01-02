@@ -20,6 +20,31 @@ pub enum SortOrder {
     TrafficAsc,
 }
 
+#[derive(Debug, Clone, Default, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TrackerMetadata {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub network: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sniff_host: Option<String>,
+    #[serde(default, rename = "destinationIP", skip_serializing_if = "Option::is_none")]
+    pub destination_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub destination_port: Option<String>,
+    #[serde(default, rename = "sourceIP", skip_serializing_if = "Option::is_none")]
+    pub source_ip: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_port: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub process_path: Option<String>,
+    #[serde(flatten, default, skip_serializing_if = "HashMap::is_empty")]
+    pub other: HashMap<String, serde_json::Value>,
+}
+
 #[derive(Debug, Clone, Deserialize, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TrackerItem {
@@ -42,9 +67,9 @@ pub struct TrackerItem {
     pub rule: String,
     #[serde(default)]
     pub rule_payload: String,
-    #[serde(default)]
-    pub metadata: serde_json::Value,
-    #[serde(flatten)]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub metadata: Option<TrackerMetadata>,
+    #[serde(flatten, default, skip_serializing_if = "HashMap::is_empty")]
     pub extra: HashMap<String, serde_json::Value>,
 }
 
@@ -433,19 +458,20 @@ fn matches_query(item: &TrackerItem, lower_query: &str) -> bool {
     {
         return true;
     }
-    if let Some(obj) = item.metadata.as_object() {
-        for key in [
-            "host",
-            "sniffHost",
-            "destinationIP",
-            "process",
-            "processPath",
-            "sourceIP",
-        ] {
-            if let Some(val) = obj.get(key).and_then(|v| v.as_str()) {
-                if val.to_ascii_lowercase().contains(lower_query) {
-                    return true;
-                }
+    if let Some(meta) = &item.metadata {
+        for val in [
+            meta.host.as_deref(),
+            meta.sniff_host.as_deref(),
+            meta.destination_ip.as_deref(),
+            meta.process.as_deref(),
+            meta.process_path.as_deref(),
+            meta.source_ip.as_deref(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if val.to_ascii_lowercase().contains(lower_query) {
+                return true;
             }
         }
     }
@@ -663,7 +689,7 @@ pub fn decode_binary_tracker_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
             chains: Vec::new(),
             rule: String::new(),
             rule_payload: String::new(),
-            metadata: serde_json::Value::Null,
+            metadata: None,
             extra: HashMap::new(),
         });
     }
@@ -751,7 +777,10 @@ mod tests {
             chains: vec!["Proxy".to_string()],
             rule: "Match".to_string(),
             rule_payload: String::new(),
-            metadata: serde_json::json!({"host": "example.com"}),
+            metadata: Some(TrackerMetadata {
+                host: Some("example.com".to_string()),
+                ..Default::default()
+            }),
             extra: HashMap::new(),
         }
     }

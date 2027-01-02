@@ -61,7 +61,7 @@ class LogListController extends ValueNotifier<LogsState> {
 }
 
 void clearLogPayloadCache() {
-  LogItem._parsedPayloads.clear();
+  LogItem._parsedPayloads = Expando<LogPayload>();
 }
 
 class LogsView extends ConsumerStatefulWidget {
@@ -297,19 +297,10 @@ class _LogsViewState extends ConsumerState<LogsView>
 }
 
 class LogItem extends StatelessWidget {
-  static const _payloadCacheLimit = 256;
-  static final Map<String, LogPayload> _parsedPayloads = {};
+  static var _parsedPayloads = Expando<LogPayload>();
 
-  static LogPayload _parsePayload(String raw) {
-    final cached = _parsedPayloads.remove(raw);
-    if (cached != null) {
-      return _parsedPayloads[raw] = cached;
-    }
-    final parsed = LogPayload.parse(raw);
-    while (_parsedPayloads.length >= _payloadCacheLimit) {
-      _parsedPayloads.remove(_parsedPayloads.keys.first);
-    }
-    return _parsedPayloads[raw] = parsed;
+  static LogPayload _parsePayload(Log log) {
+    return _parsedPayloads[log] ??= LogPayload.parse(log.payload);
   }
 
   final Log log;
@@ -325,7 +316,7 @@ class LogItem extends StatelessWidget {
       LogLevel.info => RecordTone.neutral,
       LogLevel.debug || LogLevel.silent => RecordTone.muted,
     };
-    final payload = _parsePayload(log.payload);
+    final payload = _parsePayload(log);
     return RecordListItem(
       tone: tone,
       onTap: () {},

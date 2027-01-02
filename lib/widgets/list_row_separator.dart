@@ -31,6 +31,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
         color: _color(context),
         textDirection: Directionality.of(context),
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
+        isScrolling: Scrollable.maybeOf(context)?.position.isScrollingNotifier,
       );
 
   @override
@@ -45,7 +46,8 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
       ..endIndent = endIndent
       ..color = _color(context)
       ..textDirection = Directionality.of(context)
-      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+      ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
+      ..isScrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
     // A reorder hands a row a new neighbour below without changing any of
     // its own properties.
     if (separated) {
@@ -145,23 +147,48 @@ class _RenderListRowSeparator extends RenderProxyBox {
     required Color color,
     required TextDirection textDirection,
     required double devicePixelRatio,
+    required ValueListenable<bool>? isScrolling,
   }) : _separated = separated,
        _emphasized = emphasized,
        _states = states,
        _endIndent = endIndent,
        _color = color,
        _textDirection = textDirection,
-       _devicePixelRatio = devicePixelRatio {
+       _devicePixelRatio = devicePixelRatio,
+       _isScrolling = isScrolling {
     _highlighted = _resolveHighlighted();
   }
 
   static const _maxSearchDepth = 32;
+  static final Paint _separatorPaint = Paint();
 
   _RenderListRowSeparatorStart? _start;
   late bool _highlighted;
   double? _paintedOverhang;
-  double? _settlingOverhang;
   bool _realignRequested = false;
+  bool _wasScrolling = false;
+  ValueListenable<bool>? _isScrolling;
+
+  set isScrolling(ValueListenable<bool>? value) {
+    if (identical(_isScrolling, value)) {
+      return;
+    }
+    if (attached) {
+      _isScrolling?.removeListener(_handleScrollChange);
+      value?.addListener(_handleScrollChange);
+    }
+    _isScrolling = value;
+    _wasScrolling = value?.value ?? false;
+  }
+
+  void _handleScrollChange() {
+    final scrolling = _isScrolling?.value ?? false;
+    final settled = _wasScrolling && !scrolling;
+    _wasScrolling = scrolling;
+    if (settled && _separated && !_highlighted) {
+      _PixelRealignment.schedule(this);
+    }
+  }
 
   bool _separated;
 
@@ -303,13 +330,15 @@ class _RenderListRowSeparator extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _states.addListener(_updateHighlighted);
+    _isScrolling?.addListener(_handleScrollChange);
+    _wasScrolling = _isScrolling?.value ?? false;
     _highlighted = _resolveHighlighted();
-    _PixelRealignment.watch(this);
   }
 
   @override
   void detach() {
-    _PixelRealignment.unwatch(this);
+    _PixelRealignment.cancel(this);
+    _isScrolling?.removeListener(_handleScrollChange);
     _states.removeListener(_updateHighlighted);
     super.detach();
   }
@@ -329,39 +358,32 @@ class _RenderListRowSeparator extends RenderProxyBox {
   /// Returns whether the row needs another frame, either to see it stop
   /// moving or to repaint: this runs after the frame has painted, when a
   /// [markNeedsPaint] no longer schedules one.
-  bool _realign() {
+  void _realign() {
+    if (!attached || !_separated || _highlighted) {
+      return;
+    }
     final painted = _paintedOverhang;
     if (painted == null) {
-      return false;
+      return;
     }
     final overhang = _pixelOverhang();
-    if (overhang == null) {
-      return false;
-    }
-    bool same(double? other) =>
-        other != null && (overhang - other).abs() < 0.01;
-    if (same(painted)) {
-      _settlingOverhang = null;
-      return false;
-    }
-    if (!same(_settlingOverhang)) {
-      _settlingOverhang = overhang;
-      return true;
+    if (overhang == null || (overhang - painted).abs() < 0.01) {
+      return;
     }
     if (_realignRequested) {
-      return false;
+      return;
     }
     _realignRequested = true;
     markNeedsPaint();
-    return true;
   }
 
   @override
   void performLayout() {
     super.performLayout();
-    // A lazily built row arrives below a row that has already painted.
     if (_highlighted) {
       _neighbour(below: false)?.markNeedsPaint();
+    } else if (_separated) {
+      _PixelRealignment.schedule(this);
     }
   }
 
@@ -392,40 +414,40 @@ class _RenderListRowSeparator extends RenderProxyBox {
     final overhang = _pixelOverhang() ?? 0;
     _paintedOverhang = overhang;
     final bottom = size.height - overhang / _devicePixelRatio;
+    _separatorPaint.color = _color;
     context.canvas.drawRect(
       Rect.fromLTRB(left, bottom - _thickness, right, bottom).shift(offset),
-      Paint()..color = _color,
+      _separatorPaint,
     );
   }
 }
 
-/// Scrolling, sheets and transitions move a painted row without repainting
-/// it, which can leave its line between device pixels. Once nothing is moving
-/// any more, a row whose line drifted off the pixel grid paints again.
+/// Schedules a single post-frame realignment pass after layout or scroll end
+/// so idle frames and unrelated animations never walk mounted rows.
 abstract final class _PixelRealignment {
-  static final _rows = <_RenderListRowSeparator>{};
-  static var _listening = false;
+  static final _dirty = <_RenderListRowSeparator>{};
+  static var _scheduled = false;
 
-  static void watch(_RenderListRowSeparator row) {
-    _rows.add(row);
-    if (!_listening) {
-      _listening = true;
-      SchedulerBinding.instance.addPersistentFrameCallback(_check);
-    }
-  }
-
-  static void unwatch(_RenderListRowSeparator row) => _rows.remove(row);
-
-  static void _check(Duration _) {
-    if (_rows.isEmpty || SchedulerBinding.instance.hasScheduledFrame) {
+  static void schedule(_RenderListRowSeparator row) {
+    _dirty.add(row);
+    if (_scheduled) {
       return;
     }
-    var needsFrame = false;
-    for (final row in _rows) {
-      needsFrame = row._realign() || needsFrame;
+    _scheduled = true;
+    SchedulerBinding.instance.addPostFrameCallback(_flush);
+  }
+
+  static void cancel(_RenderListRowSeparator row) => _dirty.remove(row);
+
+  static void _flush(Duration _) {
+    _scheduled = false;
+    if (_dirty.isEmpty) {
+      return;
     }
-    if (needsFrame) {
-      SchedulerBinding.instance.scheduleFrame();
+    final pending = _dirty.toList(growable: false);
+    _dirty.clear();
+    for (final row in pending) {
+      row._realign();
     }
   }
 }

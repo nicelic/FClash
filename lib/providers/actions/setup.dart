@@ -175,6 +175,11 @@ class SetupAction extends _$SetupAction {
       _stopRuntimeTicker();
       return;
     }
+    if (nextMode == _TrafficTickerMode.foreground &&
+        _isDashboardShown &&
+        ref.read(appForegroundVisibleProvider)) {
+      _updateRunTime();
+    }
     final previousMode = _trafficTickerModeActive;
     if (previousMode == nextMode &&
         (_runtimeTimer != null || _nativeSyncInFlight)) {
@@ -282,7 +287,12 @@ class SetupAction extends _$SetupAction {
       );
       return;
     }
-    _updateRunTime();
+    final needsStateFlip =
+        (ref.read(runTimeProvider) == null) != (_startTime == null);
+    if (needsStateFlip ||
+        (_isDashboardShown && ref.read(appForegroundVisibleProvider))) {
+      _updateRunTime();
+    }
     unawaited(ref.read(commonActionProvider.notifier).updateTraffic());
   }
 

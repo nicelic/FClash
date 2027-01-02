@@ -1,9 +1,42 @@
-import 'dart:collection' show UnmodifiableListView;
+import 'dart:collection' show ListBase;
 import 'dart:math' as math;
 
+const _chunkSize = 64;
+const _chunkMask = _chunkSize - 1;
+const _chunkShift = 6;
+
+final class _ChunkedListView<T> extends ListBase<T> {
+  _ChunkedListView(this._chunks, this._headOffset, this._length);
+
+  final List<List<T?>> _chunks;
+  final int _headOffset;
+  final int _length;
+
+  @override
+  int get length => _length;
+
+  @override
+  set length(int newLength) {
+    throw UnsupportedError('Cannot change the length of an unmodifiable list');
+  }
+
+  @override
+  T operator [](int index) {
+    if (index < 0 || index >= _length) {
+      throw RangeError.index(index, this, 'index', null, _length);
+    }
+    final pos = _headOffset + index;
+    return _chunks[pos >> _chunkShift][pos & _chunkMask] as T;
+  }
+
+  @override
+  void operator []=(int index, T value) {
+    throw UnsupportedError('Cannot modify an unmodifiable list');
+  }
+}
+
 class _RingBuffer<T> {
-  _RingBuffer(this.capacity, [Iterable<T>? initial])
-    : _slots = List<T?>.filled(capacity, null) {
+  _RingBuffer(this.capacity, [Iterable<T>? initial]) {
     if (initial != null) {
       for (final item in initial) {
         add(item);
@@ -12,45 +45,60 @@ class _RingBuffer<T> {
   }
 
   final int capacity;
-  final List<T?> _slots;
-  int _head = 0;
+  final List<List<T?>> _chunks = [];
+  int _headOffset = 0;
   int _length = 0;
+  bool _tailShared = false;
 
   int get length => _length;
 
   void add(T item) {
-    if (_length < capacity) {
-      _slots[(_head + _length) % capacity] = item;
-      _length++;
-      return;
+    if (_length == capacity) {
+      _headOffset++;
+      _length--;
+      if (_headOffset == _chunkSize) {
+        _chunks.removeAt(0);
+        _headOffset = 0;
+      }
     }
-    _slots[_head] = item;
-    _head = (_head + 1) % capacity;
+    final writePos = _headOffset + _length;
+    final chunkIdx = writePos >> _chunkShift;
+    final slot = writePos & _chunkMask;
+    if (chunkIdx >= _chunks.length) {
+      _chunks.add(List<T?>.filled(_chunkSize, null));
+      _tailShared = false;
+    } else if (_tailShared) {
+      _chunks[chunkIdx] = List<T?>.of(_chunks[chunkIdx], growable: false);
+      _tailShared = false;
+    }
+    _chunks[chunkIdx][slot] = item;
+    _length++;
   }
 
   void clear() {
-    _slots.fillRange(0, capacity, null);
-    _head = 0;
+    _chunks.clear();
+    _headOffset = 0;
     _length = 0;
+    _tailShared = false;
   }
 
   T operator [](int index) {
     if (index < 0 || index >= _length) {
       throw RangeError.index(index, this, 'index', null, _length);
     }
-    return _slots[(_head + index) % capacity] as T;
+    final pos = _headOffset + index;
+    return _chunks[pos >> _chunkShift][pos & _chunkMask] as T;
   }
 
   List<T> toUnmodifiableList() {
     if (_length == 0) {
       return const [];
     }
-    return UnmodifiableListView<T>(
-      List<T>.generate(
-        _length,
-        (i) => _slots[(_head + i) % capacity] as T,
-        growable: false,
-      ),
+    _tailShared = true;
+    return _ChunkedListView<T>(
+      List<List<T?>>.of(_chunks, growable: false),
+      _headOffset,
+      _length,
     );
   }
 

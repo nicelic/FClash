@@ -81,23 +81,18 @@ class CoreController {
     final homePath = await appPath.homeDirPath;
     const geoFileNameList = [MMDB, GEOIP, GEOSITE, ASN];
     try {
-      final pending = <({File file, Uint8List bytes})>[];
       for (final geoFileName in geoFileNameList) {
         final geoFile = File(join(homePath, geoFileName));
         if (await geoFile.exists()) {
           continue;
         }
         final data = await rootBundle.load('assets/data/$geoFileName');
-        pending.add((
-          file: geoFile,
-          bytes: data.buffer.asUint8List(
-            data.offsetInBytes,
-            data.lengthInBytes,
-          ),
-        ));
-      }
-      for (final item in pending) {
-        await item.file.safeWriteAsBytes(item.bytes);
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        await geoFile.safeWriteAsBytes(bytes);
+        rootBundle.evict('assets/data/$geoFileName');
       }
     } catch (e) {
       commonPrint.log(

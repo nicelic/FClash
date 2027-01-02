@@ -24,11 +24,46 @@ class _WaveViewState extends State<WaveView>
     with SingleTickerProviderStateMixin {
   late AnimationController _controller;
 
+  late WavePainter _painter;
+
   @override
   void initState() {
     super.initState();
-    _controller = AnimationController(vsync: this, duration: widget.duration)
-      ..repeat();
+    _controller = AnimationController(vsync: this, duration: widget.duration);
+    _painter = _createPainter();
+  }
+
+  WavePainter _createPainter() => WavePainter(
+    animation: _controller,
+    waveAmplitude: widget.waveAmplitude,
+    waveFrequency: widget.waveFrequency,
+    waveColor: widget.waveColor,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.stop();
+    } else if (!_controller.isAnimating) {
+      _controller.repeat();
+    }
+  }
+
+  @override
+  void didUpdateWidget(covariant WaveView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.duration != oldWidget.duration) {
+      _controller.duration = widget.duration;
+      if (_controller.isAnimating) {
+        _controller.repeat();
+      }
+    }
+    if (widget.waveAmplitude != oldWidget.waveAmplitude ||
+        widget.waveFrequency != oldWidget.waveFrequency ||
+        widget.waveColor != oldWidget.waveColor) {
+      _painter = _createPainter();
+    }
   }
 
   @override
@@ -39,31 +74,15 @@ class _WaveViewState extends State<WaveView>
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (_, constraints) {
-        return RepaintBoundary(
-          child: AnimatedBuilder(
-            animation: _controller,
-            builder: (context, child) {
-              return CustomPaint(
-                painter: WavePainter(
-                  animationValue: _controller.value,
-                  waveAmplitude: widget.waveAmplitude,
-                  waveFrequency: widget.waveFrequency,
-                  waveColor: widget.waveColor,
-                ),
-                size: Size(constraints.maxWidth, constraints.maxHeight),
-              );
-            },
-          ),
-        );
-      },
+    return RepaintBoundary(
+      child: CustomPaint(painter: _painter, size: Size.infinite),
     );
   }
 }
 
 class WavePainter extends CustomPainter {
-  final double animationValue;
+  final Animation<double>? animation;
+  final double _animationValue;
   final double waveAmplitude;
   final double waveFrequency;
   final Color waveColor;
@@ -74,12 +93,16 @@ class WavePainter extends CustomPainter {
   static const int _samplePoints = 40;
   static const double _twoPi = 2 * pi;
 
+  double get animationValue => animation?.value ?? _animationValue;
+
   WavePainter({
-    required this.animationValue,
+    this.animation,
+    double animationValue = 0,
     required this.waveAmplitude,
     required this.waveFrequency,
     required this.waveColor,
-  }) {
+  }) : _animationValue = animationValue,
+       super(repaint: animation) {
     _paint = Paint()
       ..color = waveColor
       ..style = PaintingStyle.fill;
@@ -113,7 +136,8 @@ class WavePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant WavePainter oldDelegate) {
-    return oldDelegate.animationValue != animationValue ||
+    return oldDelegate.animation != animation ||
+        oldDelegate._animationValue != _animationValue ||
         oldDelegate.waveAmplitude != waveAmplitude ||
         oldDelegate.waveFrequency != waveFrequency ||
         oldDelegate.waveColor != waveColor;

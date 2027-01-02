@@ -111,6 +111,8 @@ class _CommonCircleLoadingState extends State<CommonCircleLoading>
 
   var _currentMorphIndex = 0;
   var _morphRotationTargetAngle = _quarterRotation;
+  var _animationsDisabled = false;
+  var _morphGeneration = 0;
   Timer? _morphPause;
 
   @override
@@ -120,16 +122,40 @@ class _CommonCircleLoadingState extends State<CommonCircleLoading>
     _globalRotationController = AnimationController(
       duration: _globalRotationDuration,
       vsync: this,
-    )..repeat();
+    );
     _animation = Listenable.merge([
       _morphController,
       _globalRotationController,
     ]);
-    unawaited(_runMorphLoop());
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final disabled = context.disableAnimations;
+    if (disabled == _animationsDisabled &&
+        (_animationsDisabled || _globalRotationController.isAnimating)) {
+      return;
+    }
+    _animationsDisabled = disabled;
+    if (disabled) {
+      _morphGeneration++;
+      _morphPause?.cancel();
+      _morphPause = null;
+      _globalRotationController.stop();
+      _morphController.stop();
+      return;
+    }
+    if (!_globalRotationController.isAnimating) {
+      _globalRotationController.repeat();
+    }
+    final generation = ++_morphGeneration;
+    unawaited(_runMorphLoop(generation));
   }
 
   @override
   void dispose() {
+    _morphGeneration++;
     _morphPause?.cancel();
     _morphController.dispose();
     _globalRotationController.dispose();
@@ -276,8 +302,8 @@ class _CommonCircleLoadingState extends State<CommonCircleLoading>
     return CommonCircleLoading.defaultDimension;
   }
 
-  Future<void> _runMorphLoop() async {
-    while (mounted) {
+  Future<void> _runMorphLoop(int generation) async {
+    while (mounted && !_animationsDisabled && generation == _morphGeneration) {
       final startedAt = DateTime.now();
       try {
         await _morphController.animateWith(_morphAnimation).orCancel;
@@ -285,13 +311,21 @@ class _CommonCircleLoadingState extends State<CommonCircleLoading>
         return;
       }
 
+      if (!mounted || _animationsDisabled || generation != _morphGeneration) {
+        return;
+      }
       final elapsed = DateTime.now().difference(startedAt);
       if (elapsed < _morphInterval) {
         final paused = Completer<void>();
-        _morphPause = Timer(_morphInterval - elapsed, paused.complete);
+        _morphPause = Timer(_morphInterval - elapsed, () {
+          if (!paused.isCompleted) {
+            paused.complete();
+          }
+        });
         await paused.future;
+        _morphPause = null;
       }
-      if (!mounted) {
+      if (!mounted || _animationsDisabled || generation != _morphGeneration) {
         return;
       }
 

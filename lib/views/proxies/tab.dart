@@ -362,6 +362,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                           group: group,
                           columns: columns,
                           cardType: state.proxyCardType,
+                          profileId: profileId,
                         ),
                     ],
                   );
@@ -383,6 +384,7 @@ class ProxyGroupView extends ConsumerWidget {
   final bool shrinkWrap;
   final double topPadding;
   final PageStorageKey<String>? pageStorageKey;
+  final int? profileId;
 
   const ProxyGroupView({
     super.key,
@@ -393,6 +395,7 @@ class ProxyGroupView extends ConsumerWidget {
     this.shrinkWrap = false,
     this.topPadding = 16,
     this.pageStorageKey,
+    this.profileId,
   });
 
   PageStorageKey<String> _getPageStorageKey(WidgetRef ref) {
@@ -410,6 +413,9 @@ class ProxyGroupView extends ConsumerWidget {
     final proxies = group.all;
     final bottomInset = BottomInsetScope.of(context);
     final reserveProxyRow = ref.watch(isMobileViewProvider);
+    final resolvedProfileId = profileId ?? ref.watch(currentProfileIdProvider);
+    final resolvedTestUrl = ref.watch(realTestUrlProvider(group.testUrl));
+    final groupsByName = ref.watch(groupsByNameProvider);
     return CommonScrollBar(
       controller: controller,
       thumbVisibility: true,
@@ -438,6 +444,9 @@ class ProxyGroupView extends ConsumerWidget {
           final proxy = proxies[index];
           return ProxyCard(
             testUrl: group.testUrl,
+            resolvedTestUrl: resolvedTestUrl,
+            isGroup: groupsByName.containsKey(proxy.name),
+            profileId: resolvedProfileId,
             groupType: group.type,
             type: cardType,
             proxy: proxy,

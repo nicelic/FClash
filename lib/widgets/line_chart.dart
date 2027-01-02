@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +17,8 @@ class LineChartSeries {
   final double strokeWidth;
   final bool fill;
 }
+
+void clearLineChartCaches() => _LineChartPainter.clearCaches();
 
 class LineChart extends StatefulWidget {
   const LineChart({
@@ -264,6 +267,19 @@ class _LineChartPainter extends CustomPainter {
   >
   _tickCache = {};
   static final Map<(Rect, Color), Shader> _fillShaderCache = {};
+  static final List<Path> _strokePaths = [];
+  static final Path _areaPath = Path();
+  static final Float64List _tickYs = Float64List(4);
+
+  static void clearCaches() {
+    for (final painters in _tickCache.values) {
+      for (final painter in painters) {
+        painter.dispose();
+      }
+    }
+    _tickCache.clear();
+    _fillShaderCache.clear();
+  }
 
   static List<TextPainter> _cachedTickPainters(
     double minValue,
@@ -377,16 +393,15 @@ class _LineChartPainter extends CustomPainter {
     if (plotHeight <= 0) {
       return;
     }
-    final tickYs = [
-      topY,
-      topY + plotHeight / 3,
-      topY + plotHeight * 2 / 3,
-      baseline,
-    ];
+    _tickYs[0] = topY;
+    _tickYs[1] = topY + plotHeight / 3;
+    _tickYs[2] = topY + plotHeight * 2 / 3;
+    _tickYs[3] = baseline;
 
     if (gridColor != null) {
       _gridPaint.color = gridColor!;
-      for (final y in tickYs) {
+      for (var i = 0; i < 4; i++) {
+        final y = _tickYs[i];
         canvas.drawLine(
           Offset(plotLeft, y),
           Offset(size.width, y),
@@ -400,7 +415,7 @@ class _LineChartPainter extends CustomPainter {
         final painter = painters[i];
         painter.paint(
           canvas,
-          Offset(axisWidth - painter.width, tickYs[i] - painter.height / 2),
+          Offset(axisWidth - painter.width, _tickYs[i] - painter.height / 2),
         );
       }
     }
@@ -408,51 +423,56 @@ class _LineChartPainter extends CustomPainter {
     if (series.isEmpty) {
       return;
     }
+    while (_strokePaths.length < series.length) {
+      _strokePaths.add(Path());
+    }
     final step = plotWidth / (capacity - 1);
-    final paths = [
-      for (var s = 0; s < series.length; s++)
-        _buildPath(
-          windows[s],
-          plotStart,
-          step,
-          minValue,
-          range,
-          baseline,
-          plotHeight,
-        ),
-    ];
     final fillRect = Rect.fromLTWH(plotStart, topY, plotWidth, plotHeight);
 
     for (var s = 0; s < series.length; s++) {
-      final spec = series[s];
-      final path = paths[s];
       final values = windows[s];
-      if (!spec.fill || path == null || values.length < 2) {
+      if (values.isEmpty) {
+        continue;
+      }
+      final path = _buildPathInto(
+        _strokePaths[s],
+        values,
+        plotStart,
+        step,
+        minValue,
+        range,
+        baseline,
+        plotHeight,
+      );
+      final spec = series[s];
+      if (!spec.fill || values.length < 2) {
         continue;
       }
       final firstX = plotStart + (capacity - values.length) * step;
-      final area = Path.from(path)
+      _areaPath
+        ..reset()
+        ..addPath(path, Offset.zero)
         ..lineTo(plotEnd, baseline)
         ..lineTo(firstX, baseline)
         ..close();
       _fillPaint.shader = _cachedFillShader(fillRect, spec.color);
-      canvas.drawPath(area, _fillPaint);
+      canvas.drawPath(_areaPath, _fillPaint);
     }
 
     for (var s = 0; s < series.length; s++) {
-      final path = paths[s];
-      if (path == null) {
+      if (windows[s].isEmpty) {
         continue;
       }
       final spec = series[s];
       _strokePaint
         ..color = spec.color
         ..strokeWidth = spec.strokeWidth;
-      canvas.drawPath(path, _strokePaint);
+      canvas.drawPath(_strokePaths[s], _strokePaint);
     }
   }
 
-  Path? _buildPath(
+  Path _buildPathInto(
+    Path path,
     List<double> values,
     double plotStart,
     double step,
@@ -461,13 +481,12 @@ class _LineChartPainter extends CustomPainter {
     double baseline,
     double plotHeight,
   ) {
-    if (values.isEmpty) {
-      return null;
-    }
     final startIndex = capacity - values.length;
     final firstX = plotStart + startIndex * step;
     final firstY = _yFor(values[0], minValue, range, baseline, plotHeight);
-    final path = Path()..moveTo(firstX, firstY);
+    path
+      ..reset()
+      ..moveTo(firstX, firstY);
     if (values.length == 1) {
       path.lineTo(firstX, firstY);
       return path;

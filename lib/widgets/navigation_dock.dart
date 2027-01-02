@@ -420,33 +420,68 @@ class _DockTrailing extends StatelessWidget {
   }
 }
 
-class _SlotMaterialize extends StatelessWidget {
+class _SlotMaterialize extends StatefulWidget {
   const _SlotMaterialize({required this.animation, required this.child});
 
   final Animation<double> animation;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: animation,
-      builder: (context, child) {
-        final t = animation.value;
-        final entering = animation.status != AnimationStatus.reverse;
-        final scale = entering
-            ? lerpDouble(_slotEnterScale, 1, _slotPopCurve.transform(t))!
-            : lerpDouble(_slotExitScale, 1, Curves.easeOutCubic.transform(t))!;
-        final reveal = entering
-            ? _slotRevealCurve.transform(t)
-            : Curves.easeOut.transform(t);
-        return Opacity(
-          opacity: reveal,
-          child: Transform.scale(scale: scale, child: child),
-        );
-      },
-      child: child,
+  State<_SlotMaterialize> createState() => _SlotMaterializeState();
+}
+
+class _SlotMaterializeState extends State<_SlotMaterialize> {
+  late _SlotMappedAnimation _opacity;
+  late _SlotMappedAnimation _scale;
+
+  @override
+  void initState() {
+    super.initState();
+    _bindAnimations();
+  }
+
+  @override
+  void didUpdateWidget(covariant _SlotMaterialize oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.animation != widget.animation) {
+      _bindAnimations();
+    }
+  }
+
+  void _bindAnimations() {
+    _opacity = _SlotMappedAnimation(
+      parent: widget.animation,
+      map: (t, entering) => entering
+          ? _slotRevealCurve.transform(t)
+          : Curves.easeOut.transform(t),
+    );
+    _scale = _SlotMappedAnimation(
+      parent: widget.animation,
+      map: (t, entering) => entering
+          ? lerpDouble(_slotEnterScale, 1, _slotPopCurve.transform(t))!
+          : lerpDouble(_slotExitScale, 1, Curves.easeOutCubic.transform(t))!,
     );
   }
+
+  @override
+  Widget build(BuildContext context) {
+    return FadeTransition(
+      opacity: _opacity,
+      child: ScaleTransition(scale: _scale, child: widget.child),
+    );
+  }
+}
+
+class _SlotMappedAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _SlotMappedAnimation({required this.parent, required this.map});
+
+  @override
+  final Animation<double> parent;
+  final double Function(double t, bool entering) map;
+
+  @override
+  double get value => map(parent.value, parent.status != AnimationStatus.reverse);
 }
 
 /// Grows under a press and stretches after a dragging finger, springing back

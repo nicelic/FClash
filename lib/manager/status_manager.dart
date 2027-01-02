@@ -453,6 +453,7 @@ class _MessageCard extends StatefulWidget {
 class _MessageCardState extends State<_MessageCard>
     with SingleTickerProviderStateMixin {
   late final AnimationController _drag;
+  late final Animation<double> _opacity;
   double _width = 0;
   bool _leaving = false;
 
@@ -462,6 +463,7 @@ class _MessageCardState extends State<_MessageCard>
   void initState() {
     super.initState();
     _drag = AnimationController.unbounded(vsync: this);
+    _opacity = _DragFadeAnimation(parent: _drag, widthOf: () => _width);
   }
 
   @override
@@ -522,15 +524,11 @@ class _MessageCardState extends State<_MessageCard>
       padding: const EdgeInsets.only(left: 8, right: 8, top: 2, bottom: 8),
       child: AnimatedBuilder(
         animation: _drag,
-        builder: (_, child) {
-          final offset = _drag.value;
-          final progress = _width > 0 ? offset.abs() / _width : 0.0;
-          return Transform.translate(
-            offset: Offset(offset, 0),
-            child: Opacity(opacity: 1 - progress.clamp(0.0, 1.0), child: child),
-          );
-        },
-        child: GestureDetector(
+        builder: (_, child) =>
+            Transform.translate(offset: Offset(_drag.value, 0), child: child),
+        child: FadeTransition(
+          opacity: _opacity,
+          child: GestureDetector(
           onHorizontalDragStart: _handleDragStart,
           onHorizontalDragUpdate: _handleDragUpdate,
           onHorizontalDragEnd: (details) {
@@ -567,8 +565,25 @@ class _MessageCardState extends State<_MessageCard>
             ),
           ),
         ),
+        ),
       ),
     );
+  }
+}
+
+class _DragFadeAnimation extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _DragFadeAnimation({required this.parent, required this.widthOf});
+
+  @override
+  final Animation<double> parent;
+  final double Function() widthOf;
+
+  @override
+  double get value {
+    final width = widthOf();
+    final progress = width > 0 ? parent.value.abs() / width : 0.0;
+    return 1 - progress.clamp(0.0, 1.0);
   }
 }
 

@@ -134,7 +134,22 @@ extension StringExtension on String {
     if (startsWith('data:')) {
       return startsWith('data:image/svg+xml');
     }
-    return (Uri.tryParse(this)?.path ?? this).toLowerCase().endsWith('.svg');
+    final queryIndex = indexOf('?');
+    final fragmentIndex = indexOf('#');
+    var end = length;
+    if (queryIndex >= 0 && queryIndex < end) {
+      end = queryIndex;
+    }
+    if (fragmentIndex >= 0 && fragmentIndex < end) {
+      end = fragmentIndex;
+    }
+    if (end < 4) {
+      return false;
+    }
+    return codeUnitAt(end - 4) == 0x2E &&
+        (codeUnitAt(end - 3) | 0x20) == 0x73 &&
+        (codeUnitAt(end - 2) | 0x20) == 0x76 &&
+        (codeUnitAt(end - 1) | 0x20) == 0x67;
   }
 
   bool get isRegex {

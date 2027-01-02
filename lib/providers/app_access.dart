@@ -643,8 +643,12 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   Timer? _emitTimer;
   Timer? _persistTimer;
   final Map<String, SeenProcessEntry> _entries = {};
+  final Map<String, ({int delta, int lastSeen, String process, String path})>
+  _pendingHits = {};
   final Set<int> _recentConnHashes = {};
   final Set<String> _dirtyUpsertKeys = {};
+  List<SeenProcessEntry> _lastEmitted = const [];
+  var _entriesOrderDirty = true;
   final Set<String> _removedBeforeLoad = {};
   final Set<String> _protectedOnClear = {};
   final Map<String, int> _suppressedTotals = {};
@@ -723,7 +727,10 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       }
       if (_loaded) {
         _entries.clear();
+        _pendingHits.clear();
         _dirtyUpsertKeys.clear();
+        _lastEmitted = const [];
+        _entriesOrderDirty = true;
         _loaded = false;
         _dirtyEmit = false;
         state = const [];
@@ -912,7 +919,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       manual: true,
     );
     _entries[key] = next;
+    _pendingHits.remove(key);
     _dirtyUpsertKeys.add(key);
+    _entriesOrderDirty = true;
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
     return next;
@@ -937,7 +946,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       unawaited(_ensureLoaded());
     }
     if (_entries.remove(key) == null) return;
+    _pendingHits.remove(key);
     _dirtyUpsertKeys.remove(key);
+    _entriesOrderDirty = true;
     _needsFullReplace = true;
     _recordSuppressedTotal(key, ref.read(processTrafficProvider));
     _emitNow();
@@ -965,8 +976,10 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     for (final key in removedKeys) {
       _recordSuppressedTotal(key, traffic);
       _entries.remove(key);
+      _pendingHits.remove(key);
       _dirtyUpsertKeys.remove(key);
     }
+    _entriesOrderDirty = true;
     _needsFullReplace = true;
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
@@ -1104,30 +1117,63 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
         lastSeenMillis: nowMillis,
       );
       _dirtyUpsertKeys.add(key);
+      _entriesOrderDirty = true;
       return (changed: true, isNew: true);
     }
-    _entries[key] = existing.copyWith(
-      process: existing.process.isNotEmpty
-          ? existing.process
-          : process.isNotEmpty
-          ? process
-          : extractProcessBasename(processPath),
-      processPath: system.isAndroid
+    final pending = _pendingHits[key];
+    _pendingHits[key] = (
+      delta: (pending?.delta ?? 0) + 1,
+      lastSeen: nowMillis >= (pending?.lastSeen ?? existing.lastSeenMillis)
+          ? nowMillis
+          : (pending?.lastSeen ?? existing.lastSeenMillis),
+      process: pending != null && pending.process.isNotEmpty
+          ? pending.process
+          : process,
+      path: system.isAndroid
           ? ''
-          : (existing.processPath.isNotEmpty
-                ? existing.processPath
+          : (pending != null && pending.path.isNotEmpty
+                ? pending.path
                 : processPath),
-      lastSeenMillis: nowMillis,
-      hitCount: existing.hitCount + 1,
     );
-    _dirtyUpsertKeys.add(key);
+    _entriesOrderDirty = true;
     return (changed: true, isNew: false);
+  }
+
+  void _materializePendingHits() {
+    if (_pendingHits.isEmpty) {
+      return;
+    }
+    for (final item in _pendingHits.entries) {
+      final key = item.key;
+      final existing = _entries[key];
+      if (existing == null) {
+        continue;
+      }
+      final hit = item.value;
+      _entries[key] = existing.copyWith(
+        process: existing.process.isNotEmpty
+            ? existing.process
+            : hit.process.isNotEmpty
+            ? hit.process
+            : extractProcessBasename(hit.path),
+        processPath: system.isAndroid
+            ? ''
+            : (existing.processPath.isNotEmpty
+                  ? existing.processPath
+                  : hit.path),
+        lastSeenMillis: hit.lastSeen,
+        hitCount: existing.hitCount + hit.delta,
+      );
+      _dirtyUpsertKeys.add(key);
+    }
+    _pendingHits.clear();
   }
 
   void _trimIfNeeded() {
     if (_entries.length <= _maxAutoSeenProcesses) {
       return;
     }
+    _materializePendingHits();
     final autoEntries = _entries.values.where((entry) => !entry.manual).toList()
       ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
     if (autoEntries.length <= _maxAutoSeenProcesses) {
@@ -1135,8 +1181,10 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     for (final stale in autoEntries.skip(_maxAutoSeenProcesses)) {
       _entries.remove(stale.key);
+      _pendingHits.remove(stale.key);
       _dirtyUpsertKeys.remove(stale.key);
     }
+    _entriesOrderDirty = true;
     _needsFullReplace = true;
   }
 
@@ -1176,8 +1224,17 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
 
   void _emit() {
     _dirtyEmit = false;
+    final hadPending = _pendingHits.isNotEmpty;
+    _materializePendingHits();
+    if (!hadPending &&
+        !_entriesOrderDirty &&
+        _lastEmitted.length == _entries.length) {
+      return;
+    }
+    _entriesOrderDirty = false;
     final list = _entries.values.toList()
       ..sort((a, b) => b.lastSeenMillis.compareTo(a.lastSeenMillis));
+    _lastEmitted = list;
     state = list;
   }
 
@@ -1196,6 +1253,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   }
 
   void _flushPersistSync() {
+    _materializePendingHits();
     _dirtyDisk = false;
     if (_needsFullReplace) {
       if (!_loaded) {
@@ -1233,6 +1291,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     if (!ref.mounted || !_dirtyDisk) {
       return;
     }
+    _materializePendingHits();
     if (_needsFullReplace) {
       if (!_loaded) {
         unawaited(_ensureLoaded());

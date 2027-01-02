@@ -413,20 +413,25 @@ class _PillChoiceButton extends StatelessWidget {
               : colorScheme.onPrimaryContainer)
         : colorScheme.onSurfaceVariant;
     final enabled = onTap != null;
-    return Opacity(
-      opacity: enabled ? 1 : 0.45,
-      child: DecoratedBox(
-        decoration: ShapeDecoration(color: bgColor, shape: AppShape.full),
-        child: Material(
-          color: Colors.transparent,
-          child: InkWell(
-            customBorder: AppShape.full,
-            onTap: onTap,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              child: Text(
-                label,
-                style: context.textTheme.labelMedium?.copyWith(color: fgColor),
+    final effectiveBg = enabled
+        ? bgColor
+        : bgColor.withValues(alpha: bgColor.a * 0.45);
+    final effectiveFg = enabled
+        ? fgColor
+        : fgColor.withValues(alpha: fgColor.a * 0.45);
+    return DecoratedBox(
+      decoration: ShapeDecoration(color: effectiveBg, shape: AppShape.full),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          customBorder: AppShape.full,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+            child: Text(
+              label,
+              style: context.textTheme.labelMedium?.copyWith(
+                color: effectiveFg,
               ),
             ),
           ),

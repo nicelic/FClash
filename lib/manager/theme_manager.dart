@@ -84,24 +84,38 @@ class ThemeManager extends ConsumerWidget {
   static Measure? _lastMeasure;
 }
 
-class _AppMediaQuery extends StatelessWidget {
+class _AppMediaQuery extends StatefulWidget {
   const _AppMediaQuery({required this.textScaler, required this.child});
 
   final TextScaler textScaler;
   final Widget child;
 
   @override
+  State<_AppMediaQuery> createState() => _AppMediaQueryState();
+}
+
+class _AppMediaQueryState extends State<_AppMediaQuery> {
+  MediaQueryData? _lastInput;
+  TextScaler? _lastScaler;
+  MediaQueryData? _lastOutput;
+
+  @override
   Widget build(BuildContext context) {
     final data = MediaQuery.of(context);
-    final padding = data.padding;
-    return MediaQuery(
-      data: data.copyWith(
-        textScaler: textScaler,
-        padding: padding.copyWith(
-          top: padding.top > data.size.height * 0.3 ? 20.0 : padding.top,
-        ),
-      ),
-      child: child,
-    );
+    if (!identical(data, _lastInput) || widget.textScaler != _lastScaler) {
+      final padding = data.padding;
+      final clampTop = padding.top > data.size.height * 0.3;
+      final next =
+          !clampTop && data.textScaler == widget.textScaler
+              ? data
+              : data.copyWith(
+                  textScaler: widget.textScaler,
+                  padding: clampTop ? padding.copyWith(top: 20.0) : padding,
+                );
+      _lastInput = data;
+      _lastScaler = widget.textScaler;
+      _lastOutput = next;
+    }
+    return MediaQuery(data: _lastOutput!, child: widget.child);
   }
 }

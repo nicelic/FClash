@@ -449,9 +449,19 @@ class _PillConfigItem<T> extends StatelessWidget {
                       spacing: 12,
                       runSpacing: 8,
                       children: [
-                        Opacity(
-                          opacity: enabled ? 1 : 0.45,
-                          child: Text(title, style: context.listTitleStyle),
+                        Text(
+                          title,
+                          style: enabled
+                              ? context.listTitleStyle
+                              : context.listTitleStyle?.copyWith(
+                                  color: context.listTitleStyle?.color
+                                      ?.withValues(
+                                        alpha:
+                                            (context.listTitleStyle?.color?.a ??
+                                                1) *
+                                            0.45,
+                                      ),
+                                ),
                         ),
                         PillChoiceGroup<T>(
                           selected: selected,
