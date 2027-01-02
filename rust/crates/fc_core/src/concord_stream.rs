@@ -349,10 +349,34 @@ impl ConcordStreamEngine {
         self.pending_added_ids.clear();
         self.pending_updates.clear();
         self.pending_closed_ids.clear();
+        self.shrink_if_sparse();
         self.delta_session_active = false;
         self.current_traffic = TrafficSample::default();
         self.total_traffic = TrafficSample::default();
         self.epoch = self.epoch.saturating_add(1);
+    }
+
+    fn shrink_if_sparse(&mut self) {
+        if self.connections.capacity() > 256
+            && self.connections.len() * 4 <= self.connections.capacity()
+        {
+            self.connections.shrink_to_fit();
+        }
+        if self.pending_added_ids.capacity() > 256
+            && self.pending_added_ids.len() * 4 <= self.pending_added_ids.capacity()
+        {
+            self.pending_added_ids.shrink_to_fit();
+        }
+        if self.pending_updates.capacity() > 256
+            && self.pending_updates.len() * 4 <= self.pending_updates.capacity()
+        {
+            self.pending_updates.shrink_to_fit();
+        }
+        if self.pending_closed_ids.capacity() > 256
+            && self.pending_closed_ids.len() * 4 <= self.pending_closed_ids.capacity()
+        {
+            self.pending_closed_ids.shrink_to_fit();
+        }
     }
 
     pub fn reset_traffic(&mut self) {
@@ -538,6 +562,7 @@ impl ConcordStreamEngine {
             })
         };
 
+        self.shrink_if_sparse();
         ConcordBatchResult {
             epoch: self.epoch,
             newly_opened,

@@ -63,6 +63,9 @@ const (
 	clearEffectMethod              CoreMethod = "clearEffect"
 	watchRouteMethod               CoreMethod = "watchRoute"
 	setHostActiveMethod            CoreMethod = "setHostActive"
+	setRequestsStreamEnabledMethod CoreMethod = "setRequestsStreamEnabled"
+	getRequestCountMethod          CoreMethod = "getRequestCount"
+	flushDnsCacheMethod            CoreMethod = "flushDnsCache"
 )
 
 type MessageType string

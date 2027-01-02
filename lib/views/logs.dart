@@ -48,6 +48,16 @@ class LogListController extends ValueNotifier<LogsState> {
     }
     value = value.copyWith(logs: const []);
   }
+
+  void trimToRecent(int count) {
+    if (value.logs.length <= count) {
+      return;
+    }
+    final start = value.logs.length - count;
+    value = value.copyWith(
+      logs: List<Log>.unmodifiable(value.logs.sublist(start)),
+    );
+  }
 }
 
 void clearLogPayloadCache() {
@@ -131,17 +141,18 @@ class _LogsViewState extends ConsumerState<LogsView>
       _reclaimer.cancel();
       return;
     }
-    if ((_isTabActive && _isVisible) ||
-        !_listController.value.autoScrollToEnd) {
+    if (_isTabActive && _isVisible) {
       return;
     }
     _reclaimer.schedule(() {
-      if (!mounted ||
-          (_isTabActive && _isVisible) ||
-          !_listController.value.autoScrollToEnd) {
+      if (!mounted || (_isTabActive && _isVisible)) {
         return;
       }
-      _listController.clearItems();
+      if (_listController.value.autoScrollToEnd) {
+        _listController.clearItems();
+      } else {
+        _listController.trimToRecent(backgroundTrimmedHistoryLength);
+      }
     });
   }
 

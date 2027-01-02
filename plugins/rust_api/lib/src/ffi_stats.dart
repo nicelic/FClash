@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:ffi' as ffi;
+import 'dart:isolate';
 import 'dart:typed_data';
 
 import 'ffi_common.dart';
@@ -37,6 +39,8 @@ final class RustStatsFfi {
   final RustBufPool _buf;
   final _UnaryIntDart _open;
   final _VoidDart _close;
+  final _VoidDart _flush;
+  final _VoidDart _releaseEndpointsSession;
   final _UnarySliceDart _queryEndpoints;
   final _ResetEpDart _resetEndpoints;
   final _QueryTrDart _queryTraffic;
@@ -52,6 +56,12 @@ final class RustStatsFfi {
       ),
       _close = lib.lookupFunction<_VoidNative, _VoidDart>(
         'flclash_stats_close',
+      ),
+      _flush = lib.lookupFunction<_VoidNative, _VoidDart>(
+        'flclash_stats_flush',
+      ),
+      _releaseEndpointsSession = lib.lookupFunction<_VoidNative, _VoidDart>(
+        'flclash_stats_endpoints_release_session',
       ),
       _queryEndpoints = lib.lookupFunction<_UnarySliceNative, _UnarySliceDart>(
         'flclash_stats_endpoints_query',
@@ -108,11 +118,105 @@ final class RustStatsFfi {
     return bridge;
   }
 
+  Isolate? _endpointIsolate;
+  ReceivePort? _endpointReplyPort;
+  StreamSubscription<Object?>? _endpointReplySub;
+  SendPort? _endpointSendPort;
+  Future<SendPort?>? _endpointStarting;
+  int _endpointReqId = 0;
+  final Map<int, Completer<Map<String, Object?>?>> _endpointPending = {};
+
   bool open(String dbPath) {
     return _buf.withUtf8(dbPath, (ptr, len) => _open(ptr, len) == 0);
   }
 
-  void close() => _close();
+  void flush() => _flush();
+
+  void close() {
+    releaseEndpointsSession();
+    _close();
+  }
+
+  void releaseEndpointsSession() {
+    _stopEndpointWorker();
+    _releaseEndpointsSession();
+  }
+
+  Future<Map<String, Object?>?> queryEndpointsSnapshotAsync(
+    Map<String, Object?> request,
+  ) async {
+    final port = await _ensureEndpointWorker();
+    if (port == null) {
+      return queryEndpointsSnapshot(request);
+    }
+    final id = ++_endpointReqId;
+    final completer = Completer<Map<String, Object?>?>();
+    _endpointPending[id] = completer;
+    port.send((id, request));
+    return completer.future;
+  }
+
+  Future<SendPort?> _ensureEndpointWorker() {
+    final active = _endpointSendPort;
+    if (active != null) {
+      return Future.value(active);
+    }
+    final starting = _endpointStarting;
+    if (starting != null) {
+      return starting;
+    }
+    final future = _spawnEndpointWorker();
+    _endpointStarting = future;
+    return future;
+  }
+
+  Future<SendPort?> _spawnEndpointWorker() async {
+    final readyPort = ReceivePort();
+    final replyPort = ReceivePort();
+    try {
+      final isolate = await Isolate.spawn<_StatsWorkerInit>(
+        _statsEndpointWorkerMain,
+        (readyPort.sendPort, replyPort.sendPort),
+        debugName: 'fc-stats-reader',
+      );
+      final sendPort = await readyPort.first as SendPort;
+      readyPort.close();
+      _endpointIsolate = isolate;
+      _endpointReplyPort = replyPort;
+      _endpointSendPort = sendPort;
+      _endpointReplySub = replyPort.listen((message) {
+        if (message is (int, Map<String, Object?>?)) {
+          _endpointPending.remove(message.$1)?.complete(message.$2);
+        }
+      });
+      return sendPort;
+    } catch (_) {
+      readyPort.close();
+      replyPort.close();
+      return null;
+    } finally {
+      _endpointStarting = null;
+    }
+  }
+
+  void _stopEndpointWorker() {
+    _endpointStarting = null;
+    _endpointSendPort = null;
+    _endpointReplySub?.cancel();
+    _endpointReplySub = null;
+    _endpointReplyPort?.close();
+    _endpointReplyPort = null;
+    _endpointIsolate?.kill(priority: Isolate.immediate);
+    _endpointIsolate = null;
+    if (_endpointPending.isNotEmpty) {
+      for (final completer in _endpointPending.values) {
+        if (!completer.isCompleted) {
+          completer.complete(null);
+        }
+      }
+      _endpointPending.clear();
+    }
+  }
 
   Map<String, Object?>? queryEndpointsSnapshot(Map<String, Object?> request) {
     final text = _buf.withUtf8(
@@ -169,4 +273,19 @@ final class RustStatsFfi {
     frame.setRange(8, 8 + body.length, body);
     _buf.withBytes(frame, (ptr, len) => _onStatsFrame(ptr, len));
   }
+}
+
+typedef _StatsWorkerInit = (SendPort ready, SendPort replies);
+
+void _statsEndpointWorkerMain(_StatsWorkerInit init) {
+  final commands = ReceivePort();
+  init.$1.send(commands.sendPort);
+  commands.listen((message) {
+    if (message is (int, Map<String, Object?>)) {
+      final result = RustStatsFfi.maybeInstance?.queryEndpointsSnapshot(
+        message.$2,
+      );
+      init.$2.send((message.$1, result));
+    }
+  });
 }

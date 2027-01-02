@@ -278,6 +278,9 @@ var methodHandlers = map[CoreMethod]methodHandler{
 	compileRuleSetMethod:           withFallible(handleCompileRuleSet),
 	clearEffectMethod:              withMessage(handleClearEffect),
 	setHostActiveMethod:            withArguments(handleSetHostActive),
+	setRequestsStreamEnabledMethod: withArguments(handleSetRequestsStreamEnabled),
+	getRequestCountMethod:          withoutArguments(handleGetRequestCount),
+	flushDnsCacheMethod:            acknowledged(handleFlushDnsCache),
 }
 
 func watchRouteHandler(call *MethodCall) (any, error) {

@@ -1,5 +1,6 @@
 use redb::{Database, ReadableTable, ReadableTableMetadata, TableDefinition};
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 
 const MAX_TRAFFIC_ENTRIES: usize = 65_535;
 const MAX_RESET_DAYS: i32 = 3_650;
@@ -151,6 +152,80 @@ fn bump_rev(sys: &mut redb::Table<&str, &[u8]>) -> Result<u64, String> {
     Ok(next)
 }
 
+pub fn ingest_in_txn(
+    txn: &redb::WriteTransaction,
+    deltas: &[TrafficDelta],
+    now_millis: i64,
+    windows_case_insensitive: bool,
+) -> Result<usize, String> {
+    if deltas.is_empty() {
+        return Ok(0);
+    }
+    let mut applied = 0usize;
+    let mut sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
+    let mut totals = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
+    let cycle_start = sys
+        .get("cycle_start")
+        .ok()
+        .flatten()
+        .map_or(0, |g| decode_i64(g.value()));
+    let reset_days = sys
+        .get("reset_days")
+        .ok()
+        .flatten()
+        .map_or(0, |g| decode_i32(g.value()));
+    let mut changed =
+        maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
+    let mut total_count = totals.len().map_err(|e| e.to_string())? as usize;
+    if changed && reset_days > 0 && cycle_start > 0 {
+        total_count = 0;
+    }
+
+    for delta in deltas {
+        if delta.direct_up == 0
+            && delta.direct_down == 0
+            && delta.proxy_up == 0
+            && delta.proxy_down == 0
+        {
+            continue;
+        }
+        let trimmed = delta.process_key.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let key = if windows_case_insensitive {
+            trimmed.to_lowercase()
+        } else {
+            trimmed.to_string()
+        };
+        let current = totals
+            .get(key.as_str())
+            .map_err(|e| e.to_string())?
+            .and_then(|g| decode_counters(g.value()));
+        if current.is_none() && total_count >= MAX_TRAFFIC_ENTRIES {
+            continue;
+        }
+        let mut vals = current.unwrap_or([0; 4]);
+        vals[0] = vals[0].saturating_add(delta.direct_up);
+        vals[1] = vals[1].saturating_add(delta.direct_down);
+        vals[2] = vals[2].saturating_add(delta.proxy_up);
+        vals[3] = vals[3].saturating_add(delta.proxy_down);
+        let encoded = encode_counters(vals);
+        totals
+            .insert(key.as_str(), encoded.as_slice())
+            .map_err(|e| e.to_string())?;
+        if current.is_none() {
+            total_count += 1;
+        }
+        applied += 1;
+        changed = true;
+    }
+    if changed {
+        let _ = bump_rev(&mut sys)?;
+    }
+    Ok(applied)
+}
+
 pub fn ingest(
     db: &Database,
     deltas: &[TrafficDelta],
@@ -161,77 +236,39 @@ pub fn ingest(
         return Ok(0);
     }
     let txn = db.begin_write().map_err(|e| e.to_string())?;
-    let mut applied = 0usize;
-    {
-        let mut sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
-        let mut totals = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
-        let cycle_start = sys
-            .get("cycle_start")
-            .ok()
-            .flatten()
-            .map_or(0, |g| decode_i64(g.value()));
-        let reset_days = sys
-            .get("reset_days")
-            .ok()
-            .flatten()
-            .map_or(0, |g| decode_i32(g.value()));
-        let mut changed =
-            maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
-
-        for delta in deltas {
-            if delta.direct_up == 0
-                && delta.direct_down == 0
-                && delta.proxy_up == 0
-                && delta.proxy_down == 0
-            {
-                continue;
-            }
-            let trimmed = delta.process_key.trim();
-            if trimmed.is_empty() {
-                continue;
-            }
-            let key = if windows_case_insensitive {
-                trimmed.to_lowercase()
-            } else {
-                trimmed.to_string()
-            };
-            let current = totals
-                .get(key.as_str())
-                .map_err(|e| e.to_string())?
-                .and_then(|g| decode_counters(g.value()));
-            if current.is_none()
-                && totals.len().map_err(|e| e.to_string())? as usize >= MAX_TRAFFIC_ENTRIES
-            {
-                continue;
-            }
-            let mut vals = current.unwrap_or([0; 4]);
-            vals[0] = vals[0].saturating_add(delta.direct_up);
-            vals[1] = vals[1].saturating_add(delta.direct_down);
-            vals[2] = vals[2].saturating_add(delta.proxy_up);
-            vals[3] = vals[3].saturating_add(delta.proxy_down);
-            let encoded = encode_counters(vals);
-            totals
-                .insert(key.as_str(), encoded.as_slice())
-                .map_err(|e| e.to_string())?;
-            applied += 1;
-            changed = true;
-        }
-        if changed {
-            let _ = bump_rev(&mut sys)?;
-        }
-    }
+    let applied = ingest_in_txn(&txn, deltas, now_millis, windows_case_insensitive)?;
     txn.commit().map_err(|e| e.to_string())?;
     Ok(applied)
 }
 
 pub fn query_since(db: &Database, since_rev: u64) -> Result<TrafficSnapshot, String> {
+    let empty = HashMap::new();
+    query_since_with_overlay(db, since_rev, 0, &empty)
+}
+
+pub fn query_since_with_overlay(
+    db: &Database,
+    since_rev: u64,
+    overlay_rev: u64,
+    overlay: &HashMap<String, [u64; 4]>,
+) -> Result<TrafficSnapshot, String> {
     let txn = db.begin_read().map_err(|e| e.to_string())?;
     let sys = txn.open_table(TRAFFIC_SYS).map_err(|e| e.to_string())?;
-    let rev = sys
+    let db_rev = sys
         .get("rev")
         .ok()
         .flatten()
         .map_or(1, |g| decode_u64(g.value(), 1));
+    let rev = if overlay.is_empty() {
+        db_rev
+    } else {
+        let mut h = 14_695_981_039_346_656_037u64;
+        for b in db_rev.to_le_bytes().into_iter().chain(overlay_rev.to_le_bytes()) {
+            h ^= u64::from(b);
+            h = h.wrapping_mul(1_099_511_628_211);
+        }
+        h.max(1)
+    };
     let cycle_start_millis = sys
         .get("cycle_start")
         .ok()
@@ -253,16 +290,44 @@ pub fn query_since(db: &Database, since_rev: u64) -> Result<TrafficSnapshot, Str
     }
     let totals = txn.open_table(TRAFFIC_TOTALS).map_err(|e| e.to_string())?;
     let mut items = Vec::new();
+    let mut seen = if overlay.is_empty() {
+        None
+    } else {
+        Some(std::collections::HashSet::with_capacity(overlay.len()))
+    };
     for item in totals.iter().map_err(|e| e.to_string())? {
         let (k, v) = item.map_err(|e| e.to_string())?;
-        if let Some(vals) = decode_counters(v.value()) {
+        let key_str = k.value();
+        if let Some(mut vals) = decode_counters(v.value()) {
+            if let Some(extra) = overlay.get(key_str) {
+                vals[0] = vals[0].saturating_add(extra[0]);
+                vals[1] = vals[1].saturating_add(extra[1]);
+                vals[2] = vals[2].saturating_add(extra[2]);
+                vals[3] = vals[3].saturating_add(extra[3]);
+                if let Some(set) = seen.as_mut() {
+                    set.insert(key_str.to_string());
+                }
+            }
             items.push(TrafficItem {
-                key: k.value().to_string(),
+                key: key_str.to_string(),
                 direct_up: vals[0],
                 direct_down: vals[1],
                 proxy_up: vals[2],
                 proxy_down: vals[3],
             });
+        }
+    }
+    if let Some(set) = seen {
+        for (key, vals) in overlay {
+            if !set.contains(key) && items.len() < MAX_TRAFFIC_ENTRIES {
+                items.push(TrafficItem {
+                    key: key.clone(),
+                    direct_up: vals[0],
+                    direct_down: vals[1],
+                    proxy_up: vals[2],
+                    proxy_down: vals[3],
+                });
+            }
         }
     }
     items.sort_by(|a, b| {

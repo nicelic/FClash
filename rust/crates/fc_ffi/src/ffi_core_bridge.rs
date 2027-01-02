@@ -2,22 +2,24 @@ use crate::ffi_common::FfiSlice;
 use crate::live::connections::{ConnectionStore, ConnectionsDelta, SortOrder};
 use crate::live::log_parse::parse_log_payload;
 use crate::panic_guard::{guard_i32, guard_i64, guard_ptr, guard_slice, guard_unit};
-use crate::stats::{endpoints, traffic};
+use crate::stats::{endpoints, traffic, write_buffer::WriteBehindBuffer};
 use fc_core::concord_stream::ConcordStatsDelta;
 use fc_db::write_center::{run_write_in, WriteDomain};
 use redb::Database;
 use serde::Deserialize;
 use std::ffi::c_void;
 use std::path::Path;
-use std::sync::mpsc::{self, SyncSender};
+use std::sync::mpsc::{self, RecvTimeoutError, SyncSender};
 use std::sync::{Arc, Mutex, OnceLock, RwLock};
 use std::thread;
+use std::time::Instant;
 
 const STATS_QUEUE_CAPACITY: usize = 1024;
 
 struct StatsHandle {
     path: String,
     db: Arc<Database>,
+    buffer: Arc<Mutex<WriteBehindBuffer>>,
     lifecycle: RwLock<bool>,
 }
 
@@ -27,6 +29,9 @@ enum StatsCmd {
         reply: SyncSender<i32>,
     },
     Close {
+        reply: SyncSender<()>,
+    },
+    Flush {
         reply: SyncSender<()>,
     },
     Ingest(StatsDeltaPayload),
@@ -66,22 +71,88 @@ fn close_handle(handle: Arc<StatsHandle>) {
     drop(handle);
 }
 
-fn with_active_stats_handle<T, F>(f: F) -> Option<T>
+fn with_active_stats_runtime<T, F>(f: F) -> Option<T>
 where
-    F: FnOnce(&Database) -> Option<T>,
+    F: FnOnce(&StatsHandle) -> Option<T>,
 {
     let handle = stats_handle_clone()?;
     let closed = handle.lifecycle.read().ok()?;
     if *closed {
         return None;
     }
-    f(&handle.db)
+    f(&handle)
+}
+
+fn with_active_stats_handle<T, F>(f: F) -> Option<T>
+where
+    F: FnOnce(&Database) -> Option<T>,
+{
+    with_active_stats_runtime(|handle| f(&handle.db))
+}
+
+fn flush_active_handle() {
+    run_write_in(WriteDomain::Stats, || {
+        let _ = with_active_stats_runtime(|handle| {
+            let batch = handle.buffer.lock().ok()?.take_batch(Instant::now())?;
+            let committed = handle.db.begin_write().map_err(|e| e.to_string()).and_then(
+                |txn| {
+                    if !batch.traffic.is_empty() {
+                        let _ = traffic::ingest_in_txn(
+                            &txn,
+                            &batch.traffic,
+                            batch.now_millis,
+                            batch.windows_ci,
+                        )?;
+                    }
+                    if !batch.endpoints.is_empty() {
+                        let _ = endpoints::ingest_in_txn(
+                            &txn,
+                            &batch.endpoints,
+                            batch.windows_ci,
+                        )?;
+                    }
+                    txn.commit().map_err(|e| e.to_string())
+                },
+            );
+            if let Ok(mut buf) = handle.buffer.lock() {
+                if committed.is_ok() {
+                    buf.finish_in_flight();
+                } else {
+                    buf.restore_in_flight();
+                }
+            }
+            Some(())
+        });
+    });
 }
 
 fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
-    for cmd in rx {
+    loop {
+        let next_delay = stats_handle_clone()
+            .and_then(|h| {
+                h.buffer
+                    .lock()
+                    .ok()
+                    .and_then(|b| b.next_flush_delay(Instant::now()))
+            });
+        let cmd = match next_delay {
+            Some(delay) => match rx.recv_timeout(delay) {
+                Ok(cmd) => cmd,
+                Err(RecvTimeoutError::Timeout) => {
+                    flush_active_handle();
+                    continue;
+                }
+                Err(RecvTimeoutError::Disconnected) => break,
+            },
+            None => match rx.recv() {
+                Ok(cmd) => cmd,
+                Err(_) => break,
+            },
+        };
         match cmd {
             StatsCmd::Open { path, reply } => {
+                flush_active_handle();
+                endpoints::release_active_session();
                 let code = run_write_in(WriteDomain::Stats, || {
                     let prev = {
                         let Ok(mut guard) = stats_db().lock() else {
@@ -107,6 +178,7 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
                     let handle = Arc::new(StatsHandle {
                         path,
                         db: Arc::new(db),
+                        buffer: Arc::new(Mutex::new(WriteBehindBuffer::new())),
                         lifecycle: RwLock::new(false),
                     });
                     if let Ok(mut guard) = stats_db().lock() {
@@ -119,6 +191,8 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
                 let _ = reply.send(code);
             }
             StatsCmd::Close { reply } => {
+                flush_active_handle();
+                endpoints::release_active_session();
                 run_write_in(WriteDomain::Stats, || {
                     let prev = stats_db().lock().ok().and_then(|mut guard| guard.take());
                     if let Some(old) = prev {
@@ -127,30 +201,46 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
                 });
                 let _ = reply.send(());
             }
+            StatsCmd::Flush { reply } => {
+                flush_active_handle();
+                let _ = reply.send(());
+            }
             StatsCmd::Ingest(payload) => {
-                run_write_in(WriteDomain::Stats, || {
-                    let _ = with_active_stats_handle(|db| {
-                        if !payload.traffic.is_empty() {
-                            let _ = traffic::ingest(
-                                db,
-                                &payload.traffic,
-                                payload.now_millis,
-                                payload.windows_ci,
-                            );
-                        }
-                        if !payload.endpoints.is_empty() {
-                            let _ = endpoints::ingest(db, &payload.endpoints, payload.windows_ci);
-                        }
-                        Some(())
-                    });
-                });
+                let needs_flush = with_active_stats_runtime(|handle| {
+                    handle.buffer.lock().ok().map(|mut buf| {
+                        buf.push(
+                            payload.now_millis,
+                            payload.windows_ci,
+                            &payload.traffic,
+                            &payload.endpoints,
+                        )
+                    })
+                })
+                .unwrap_or(false);
+                if needs_flush {
+                    flush_active_handle();
+                }
             }
             StatsCmd::EndpointsReset { req, reply } => {
                 let epoch = run_write_in(WriteDomain::Stats, || {
-                    with_active_stats_handle(|db| {
-                        endpoints::reset(db, &req.key, &req.match_type, req.is_windows, req.all)
-                            .ok()
-                            .map(|v| v as i64)
+                    with_active_stats_runtime(|handle| {
+                        if let Ok(mut buf) = handle.buffer.lock() {
+                            buf.discard_endpoints_matching(
+                                &req.key,
+                                &req.match_type,
+                                req.is_windows,
+                                req.all,
+                            );
+                        }
+                        endpoints::reset(
+                            &handle.db,
+                            &req.key,
+                            &req.match_type,
+                            req.is_windows,
+                            req.all,
+                        )
+                        .ok()
+                        .map(|v| v as i64)
                     })
                     .unwrap_or(-1)
                 });
@@ -161,6 +251,7 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
                 now_millis,
                 reply,
             } => {
+                flush_active_handle();
                 let bytes = run_write_in(WriteDomain::Stats, || {
                     with_active_stats_handle(|db| {
                         traffic::set_reset_days(db, reset_days, now_millis)
@@ -173,8 +264,11 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
             }
             StatsCmd::TrafficReset { now_millis, reply } => {
                 let bytes = run_write_in(WriteDomain::Stats, || {
-                    with_active_stats_handle(|db| {
-                        traffic::reset(db, now_millis)
+                    with_active_stats_runtime(|handle| {
+                        if let Ok(mut buf) = handle.buffer.lock() {
+                            buf.discard_traffic_all();
+                        }
+                        traffic::reset(&handle.db, now_millis)
                             .ok()
                             .and_then(|snap| serde_json::to_vec(&snap).ok())
                     })
@@ -184,6 +278,7 @@ fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
             }
         }
     }
+    flush_active_handle();
 }
 
 fn stats_worker_ensure() -> Option<&'static SyncSender<StatsCmd>> {
@@ -440,6 +535,24 @@ pub extern "C" fn flclash_stats_close() {
     });
 }
 
+#[no_mangle]
+pub extern "C" fn flclash_stats_flush() {
+    guard_unit(|| {
+        let Some(tx) = stats_worker_existing() else {
+            return;
+        };
+        let (reply_tx, reply_rx) = mpsc::sync_channel(1);
+        if tx.send(StatsCmd::Flush { reply: reply_tx }).is_ok() {
+            let _ = reply_rx.recv();
+        }
+    });
+}
+
+#[no_mangle]
+pub extern "C" fn flclash_stats_endpoints_release_session() {
+    guard_unit(endpoints::release_active_session);
+}
+
 enum StatsReadResult {
     Closed,
     Ok(Vec<u8>),
@@ -457,11 +570,23 @@ pub unsafe extern "C" fn flclash_stats_endpoints_query(ptr: *const u8, len: usiz
         ) else {
             return FfiSlice::empty();
         };
-        let outcome = with_active_stats_handle(|db| match endpoints::query_snapshot(db, &req) {
-            Ok(snap) => {
-                Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok))
+        let target_key =
+            endpoints::normalize_target_key_pub(&req.key, &req.match_type, req.is_windows);
+        let outcome = with_active_stats_runtime(|handle| {
+            let (overlay_rev, overlay) = handle
+                .buffer
+                .lock()
+                .ok()
+                .map(|buf| {
+                    buf.collect_endpoints_overlay_for(&target_key, &req.match_type, req.is_windows)
+                })
+                .unwrap_or_default();
+            match endpoints::query_snapshot_with_overlay(&handle.db, &req, overlay_rev, &overlay) {
+                Ok(snap) => Some(
+                    serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok),
+                ),
+                Err(_) => Some(StatsReadResult::Error),
             }
-            Err(_) => Some(StatsReadResult::Error),
         })
         .unwrap_or(StatsReadResult::Closed);
         match outcome {
@@ -524,11 +649,19 @@ pub unsafe extern "C" fn flclash_stats_endpoints_reset(ptr: *const u8, len: usiz
 #[no_mangle]
 pub extern "C" fn flclash_stats_traffic_query(since_rev: u64) -> FfiSlice {
     guard_slice(|| {
-        let outcome = with_active_stats_handle(|db| match traffic::query_since(db, since_rev) {
-            Ok(snap) => {
-                Some(serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok))
+        let outcome = with_active_stats_runtime(|handle| {
+            let (overlay_rev, overlay) = handle
+                .buffer
+                .lock()
+                .ok()
+                .map(|buf| buf.collect_traffic_overlay())
+                .unwrap_or_default();
+            match traffic::query_since_with_overlay(&handle.db, since_rev, overlay_rev, &overlay) {
+                Ok(snap) => Some(
+                    serde_json::to_vec(&snap).map_or(StatsReadResult::Error, StatsReadResult::Ok),
+                ),
+                Err(_) => Some(StatsReadResult::Error),
             }
-            Err(_) => Some(StatsReadResult::Error),
         })
         .unwrap_or(StatsReadResult::Closed);
         match outcome {

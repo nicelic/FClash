@@ -110,10 +110,22 @@ impl ConnectionStore {
     pub fn clear(&mut self) {
         self.entries.clear();
         self.active_speed_ids.clear();
+        self.shrink_if_sparse();
         self.last_epoch = 0;
         self.last_delta_at_us = None;
         self.sorted_cache = None;
         self.version = self.version.wrapping_add(1);
+    }
+
+    fn shrink_if_sparse(&mut self) {
+        if self.entries.capacity() > 256 && self.entries.len() * 4 <= self.entries.capacity() {
+            self.entries.shrink_to_fit();
+        }
+        if self.active_speed_ids.capacity() > 256
+            && self.active_speed_ids.len() * 4 <= self.active_speed_ids.capacity()
+        {
+            self.active_speed_ids.shrink_to_fit();
+        }
     }
 
     pub fn apply_delta(&mut self, delta: ConnectionsDelta, now_us: i64, rebaseline: bool) -> bool {
@@ -225,6 +237,7 @@ impl ConnectionStore {
             }
         }
         if changed {
+            self.shrink_if_sparse();
             self.sorted_cache = None;
             self.version = self.version.wrapping_add(1);
         }

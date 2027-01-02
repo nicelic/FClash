@@ -419,6 +419,20 @@ class IpCacheStore {
     await _persist();
   }
 
+  void clearMemoryCache() {
+    if (_persistDirty) {
+      unawaited(_persist().whenComplete(() {
+        if (!_persistDirty) {
+          _entries = null;
+          _loadFuture = null;
+        }
+      }));
+      return;
+    }
+    _entries = null;
+    _loadFuture = null;
+  }
+
   Future<void> deleteRisk(String ip) async {
     final entries = await _load();
     entries.remove(_riskKey(ip));

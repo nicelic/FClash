@@ -168,6 +168,8 @@ CREATE TABLE IF NOT EXISTS seen_processes (
     payload_json TEXT NOT NULL,
     last_seen_ms INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS idx_seen_processes_last_seen
+    ON seen_processes(last_seen_ms DESC);
 
 PRAGMA user_version = 1;
 ";

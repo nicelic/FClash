@@ -116,6 +116,10 @@ IpDetail _parseIpDetail(String parserKey, Map<String, dynamic> data) {
 
 final _ipDetailKeepAlive = BoundedKeepAliveCache<IpDetailQuery>(100);
 
+void clearIpDetailKeepAlive() {
+  _ipDetailKeepAlive.clear();
+}
+
 final ipDetailProvider = FutureProvider.autoDispose
     .family<IpDetail, IpDetailQuery>((ref, query) async {
       final cancelSignal = CancelSignal();

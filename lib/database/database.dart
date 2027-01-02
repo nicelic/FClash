@@ -371,6 +371,20 @@ class Database {
     ];
   }
 
+  Future<void> seenProcessesUpsertBatch(
+    List<Map<String, dynamic>> items, {
+    int maxEntries = 65535,
+  }) => runSerial(() async {
+    if (items.isEmpty) {
+      return;
+    }
+    final bridge = await _bridge;
+    await bridge.seenProcessesUpsertBatchJson(
+      itemsJson: json.encode(items),
+      maxEntries: maxEntries,
+    );
+  });
+
   Future<void> seenProcessesReplaceAll(
     List<Map<String, dynamic>> items, {
     int maxEntries = 65535,

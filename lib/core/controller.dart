@@ -220,6 +220,15 @@ class CoreController {
 
   Future<bool> setHostActive(bool active) => _interface.setHostActive(active);
 
+  Future<bool> setRequestsStreamEnabled(bool enabled) =>
+      _interface.setRequestsStreamEnabled(enabled);
+
+  Future<int> getRequestCount() => _interface.getRequestCount();
+
+  Future<void> flushDnsCache() async {
+    await _interface.flushDnsCache();
+  }
+
   Future<List<Group>> getProxiesGroups({
     required ProxiesSortType sortType,
     required DelayMap delayMap,
@@ -295,6 +304,10 @@ class CoreController {
     ResetProcessEndpointsRequest request,
   ) async {
     return _interface.resetProcessEndpoints(request);
+  }
+
+  void releaseProcessEndpointsSession() {
+    _interface.releaseProcessEndpointsSession();
   }
 
   Future<int> getConnectionCount() async {

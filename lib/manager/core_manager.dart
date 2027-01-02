@@ -8,6 +8,7 @@ import 'package:fl_clash/providers/action.dart';
 import 'package:fl_clash/providers/app.dart';
 import 'package:fl_clash/providers/app_access.dart';
 import 'package:fl_clash/providers/config.dart';
+import 'package:fl_clash/providers/connection.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:fl_clash/providers/route_state.dart';
 import 'package:fl_clash/providers/state.dart';
@@ -65,12 +66,29 @@ class _CoreContainerState extends ConsumerState<CoreManager>
         _syncLogStream();
       }
     });
+    ref.listenManual(requestsStreamActiveProvider, (prev, next) {
+      if (prev != next) {
+        _syncRequestsStream();
+      }
+    });
     // Every Core process starts without a log stream.
     ref.listenManual(coreStatusProvider, (prev, next) {
       if (next == CoreStatus.connected && prev != CoreStatus.connected) {
         _syncLogStream();
+        _syncRequestsStream();
       }
     }, fireImmediately: true);
+  }
+
+  void _syncRequestsStream() {
+    if (ref.read(coreStatusProvider) != CoreStatus.connected) {
+      return;
+    }
+    unawaited(
+      _core
+          .setRequestsStreamEnabled(ref.read(requestsStreamActiveProvider))
+          .then<void>((_) {}, onError: (_) {}),
+    );
   }
 
   void _syncLogStream() {

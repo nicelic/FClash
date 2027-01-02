@@ -276,6 +276,10 @@ Future<IpRiskReport> fetchIpRisk(
 
 final _ipRiskKeepAlive = BoundedKeepAliveCache<String>(100);
 
+void clearIpRiskKeepAlive() {
+  _ipRiskKeepAlive.clear();
+}
+
 final ipRiskProvider = FutureProvider.autoDispose.family<IpRiskReport, String>((
   ref,
   ip,

@@ -9,11 +9,37 @@ import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/features/connection/tracker_speed_ranker.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/app.dart';
-import 'package:fl_clash/providers/app_access.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/providers/core.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+final requestsStreamActiveProvider =
+    NotifierProvider<RequestsStreamActiveStore, bool>(
+      RequestsStreamActiveStore.new,
+    );
+
+class RequestsStreamActiveStore extends Notifier<bool> {
+  final _clients = <Object>{};
+
+  @override
+  bool build() => false;
+
+  void setActive(Object client, bool active) {
+    final changed = active ? _clients.add(client) : _clients.remove(client);
+    if (!changed) {
+      return;
+    }
+    final next = _clients.isNotEmpty;
+    if (state != next) {
+      state = next;
+    }
+  }
+
+  void release(Object client) {
+    setActive(client, false);
+  }
+}
 
 final connectionStoreProvider =
     NotifierProvider<ConnectionStore, ConnectionStoreState>(
@@ -282,9 +308,6 @@ class ConnectionStore extends Notifier<ConnectionStoreState>
         _lastPollFinishedAt = _monotonicNow();
         _needsSpeedRebaseline = false;
         if (update.changed) {
-          ref
-              .read(seenProcessesProvider.notifier)
-              .recordTrackerInfos(update.trackerInfos);
           state = state.copyWith(trackerInfos: update.trackerInfos);
         }
       }

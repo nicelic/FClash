@@ -50,6 +50,9 @@ enum CoreMethod {
   updateDns,
   watchRoute,
   setHostActive,
+  setRequestsStreamEnabled,
+  getRequestCount,
+  flushDnsCache,
 }
 
 class CoreMethodCall {

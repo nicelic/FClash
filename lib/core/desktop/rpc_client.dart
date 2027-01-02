@@ -30,6 +30,8 @@ const _nonExtendingMethods = {
   CoreMethod.getTraffic,
   CoreMethod.getTotalTraffic,
   CoreMethod.setHostActive,
+  CoreMethod.setRequestsStreamEnabled,
+  CoreMethod.getRequestCount,
 };
 
 final _requestEncoder = JsonUtf8Encoder();

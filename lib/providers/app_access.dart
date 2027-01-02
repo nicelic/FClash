@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:collection';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
@@ -20,7 +19,7 @@ import 'database.dart';
 import 'state.dart';
 
 const _maxAutoSeenProcesses = 65535;
-const _maxSeenConnectionIds = 65535;
+const _maxRecentConnHashes = 4096;
 const _seenEmitInterval = Duration(seconds: 1);
 const _seenPersistInterval = Duration(seconds: 30);
 const _seenManualPersistDelay = Duration(milliseconds: 500);
@@ -103,6 +102,38 @@ class _SeenProcessesDbStore {
         exists: false,
       );
     }
+  }
+
+  Future<bool> upsertBatch(List<SeenProcessEntry> entries) {
+    final completer = Completer<bool>();
+    final rows = [
+      for (final entry in entries)
+        <String, dynamic>{
+          'processKey': entry.key,
+          'payloadJson': json.encode(entry.toJson()),
+          'lastSeenMs': entry.lastSeenMillis,
+        },
+    ];
+    _writeQueue.run(() async {
+      if (!AppPath.isInitialized) {
+        completer.complete(false);
+        return;
+      }
+      try {
+        await db.database.seenProcessesUpsertBatch(
+          rows,
+          maxEntries: _maxAutoSeenProcesses,
+        );
+        completer.complete(true);
+      } catch (error) {
+        commonPrint.log(
+          'upsert seen processes failed: ${compactError(error)}',
+          logLevel: LogLevel.warning,
+        );
+        completer.complete(false);
+      }
+    });
+    return completer.future;
   }
 
   Future<bool> save(
@@ -585,19 +616,35 @@ class AppAccessDisplayFilterStore extends Notifier<AppAccessDisplayFilter> {
   }
 }
 
+int _hashConnectionId(String value) {
+  var h1 = 0x811c9dc5;
+  var h2 = 0x01000193;
+  for (var i = 0; i < value.length; i++) {
+    final unit = value.codeUnitAt(i);
+    h1 = ((h1 ^ unit) * 0x01000193) & 0xffffffff;
+    h2 = ((h2 ^ (unit + i)) * 0x85ebca6b) & 0xffffffff;
+  }
+  return (h1 << 32) | h2;
+}
+
+// Keep Dart off the full 65k table when Access Control is closed: background
+// flushes persist dirty keys only and evict them once written.
 class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     with WidgetsBindingObserver {
   final _dbStore = _SeenProcessesDbStore();
+  final _reclaimer = DeferredReclaimer();
   var _loaded = false;
   var _loading = false;
   var _clearedBeforeLoad = false;
   var _dirtyDisk = false;
   var _dirtyEmit = false;
+  var _needsFullReplace = false;
   final _clients = <Object, bool>{};
   Timer? _emitTimer;
   Timer? _persistTimer;
   final Map<String, SeenProcessEntry> _entries = {};
-  final LinkedHashMap<String, String> _seenConnectionIds = LinkedHashMap();
+  final Set<int> _recentConnHashes = {};
+  final Set<String> _dirtyUpsertKeys = {};
   final Set<String> _removedBeforeLoad = {};
   final Set<String> _protectedOnClear = {};
   final Map<String, int> _suppressedTotals = {};
@@ -609,23 +656,16 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     WidgetsBinding.instance.addObserver(this);
     ref.onDispose(() {
       WidgetsBinding.instance.removeObserver(this);
+      _reclaimer.cancel();
       _emitTimer?.cancel();
       _emitTimer = null;
       _persistTimer?.cancel();
       _persistTimer = null;
       _persistFastScheduled = false;
       if (_dirtyDisk) {
-        _dirtyDisk = false;
-        unawaited(
-          _dbStore.save(
-            _entries.values.toList(),
-            suppressedCycleStartMillis: _suppressedCycleStartMillis,
-            suppressedTotals: _suppressedTotals,
-          ),
-        );
+        _flushPersistSync();
       }
     });
-    unawaited(_load());
     return const [];
   }
 
@@ -634,6 +674,8 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   void attach(Object client, {required bool active}) {
     _clients[client] = active;
     if (active) {
+      _reclaimer.cancel();
+      unawaited(_ensureLoaded());
       _scheduleWakeEmit();
     }
   }
@@ -644,10 +686,13 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     _clients[client] = active;
     if (active) {
+      _reclaimer.cancel();
+      unawaited(_ensureLoaded());
       _scheduleWakeEmit();
     } else if (!_hasActiveClient) {
       _emitTimer?.cancel();
       _emitTimer = null;
+      _scheduleReclaim();
     }
   }
 
@@ -656,7 +701,34 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     if (!_hasActiveClient) {
       _emitTimer?.cancel();
       _emitTimer = null;
+      _scheduleReclaim();
     }
+  }
+
+  void _scheduleReclaim() {
+    if (!_loaded && _recentConnHashes.isEmpty) {
+      return;
+    }
+    _reclaimer.schedule(() {
+      if (!ref.mounted || _hasActiveClient || _loading) {
+        return;
+      }
+      _recentConnHashes.clear();
+      if (_dirtyDisk) {
+        _flushPersist();
+        if (!_hasActiveClient) {
+          _scheduleReclaim();
+        }
+        return;
+      }
+      if (_loaded) {
+        _entries.clear();
+        _dirtyUpsertKeys.clear();
+        _loaded = false;
+        _dirtyEmit = false;
+        state = const [];
+      }
+    });
   }
 
   void _scheduleWakeEmit() {
@@ -678,6 +750,13 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
         state == AppLifecycleState.detached) {
       _flushPersist();
     }
+  }
+
+  Future<void> _ensureLoaded() {
+    if (_loaded || _loading) {
+      return Future.value();
+    }
+    return _load();
   }
 
   Future<void> _load() async {
@@ -758,6 +837,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       DateTime.now().millisecondsSinceEpoch,
     );
     if (!result.changed) return;
+    if (result.isNew) {
+      _trimIfNeeded();
+    }
     _emitIfActive(immediate: result.isNew);
     if (result.isNew) {
       _schedulePersist(delay: _seenManualPersistDelay);
@@ -780,6 +862,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       }
     }
     if (!changed) return;
+    if (hasNew) {
+      _trimIfNeeded();
+    }
     _emitIfActive(immediate: hasNew);
     if (hasNew) {
       _schedulePersist(delay: _seenManualPersistDelay);
@@ -827,6 +912,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       manual: true,
     );
     _entries[key] = next;
+    _dirtyUpsertKeys.add(key);
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
     return next;
@@ -846,22 +932,26 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
   }
 
   void removeByKey(String key) {
-    if (_loading) {
+    if (!_loaded) {
       _removedBeforeLoad.add(key);
+      unawaited(_ensureLoaded());
     }
     if (_entries.remove(key) == null) return;
+    _dirtyUpsertKeys.remove(key);
+    _needsFullReplace = true;
     _recordSuppressedTotal(key, ref.read(processTrafficProvider));
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
   }
 
   void clearUnconfigured(Set<String> protectedKeys) {
-    if (_loading) {
+    if (!_loaded) {
       _clearedBeforeLoad = true;
       _protectedOnClear
         ..clear()
         ..addAll(protectedKeys);
       _removedBeforeLoad.clear();
+      unawaited(_ensureLoaded());
     }
     final traffic = ref.read(processTrafficProvider);
     final removedKeys = <String>[
@@ -875,7 +965,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     for (final key in removedKeys) {
       _recordSuppressedTotal(key, traffic);
       _entries.remove(key);
+      _dirtyUpsertKeys.remove(key);
     }
+    _needsFullReplace = true;
     _emitNow();
     _schedulePersist(delay: _seenManualPersistDelay);
   }
@@ -893,6 +985,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     } else {
       _suppressedCycleStartMillis = 0;
     }
+    _needsFullReplace = true;
     _schedulePersist(delay: _seenManualPersistDelay);
   }
 
@@ -951,6 +1044,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
         processPath: processPath,
         lastSeenMillis: nowMillis,
       );
+      _dirtyUpsertKeys.add(key);
       added = true;
     }
     if (added) {
@@ -958,6 +1052,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       _emitIfActive(immediate: true);
       _schedulePersist(delay: _seenManualPersistDelay);
     } else if (suppressedChanged) {
+      _needsFullReplace = true;
       _schedulePersist();
     }
   }
@@ -967,9 +1062,12 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     int nowMillis,
   ) {
     final connectionId = trackerInfo.id;
-    if (connectionId.isNotEmpty &&
-        _seenConnectionIds.containsKey(connectionId)) {
-      return (changed: false, isNew: false);
+    int? connHash;
+    if (connectionId.isNotEmpty) {
+      connHash = _hashConnectionId(connectionId);
+      if (_recentConnHashes.contains(connHash)) {
+        return (changed: false, isNew: false);
+      }
     }
     final metadata = trackerInfo.metadata;
     final process = metadata.process.trim();
@@ -988,11 +1086,11 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     if (key.isEmpty) {
       return (changed: false, isNew: false);
     }
-    if (connectionId.isNotEmpty) {
-      while (_seenConnectionIds.length >= _maxSeenConnectionIds) {
-        _seenConnectionIds.remove(_seenConnectionIds.keys.first);
+    if (connHash != null) {
+      while (_recentConnHashes.length >= _maxRecentConnHashes) {
+        _recentConnHashes.remove(_recentConnHashes.first);
       }
-      _seenConnectionIds[connectionId] = key;
+      _recentConnHashes.add(connHash);
     }
     final existing = _entries[key];
     if (existing == null) {
@@ -1005,7 +1103,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
         processPath: system.isAndroid ? '' : processPath,
         lastSeenMillis: nowMillis,
       );
-      _trimIfNeeded();
+      _dirtyUpsertKeys.add(key);
       return (changed: true, isNew: true);
     }
     _entries[key] = existing.copyWith(
@@ -1022,6 +1120,7 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
       lastSeenMillis: nowMillis,
       hitCount: existing.hitCount + 1,
     );
+    _dirtyUpsertKeys.add(key);
     return (changed: true, isNew: false);
   }
 
@@ -1036,7 +1135,9 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     }
     for (final stale in autoEntries.skip(_maxAutoSeenProcesses)) {
       _entries.remove(stale.key);
+      _dirtyUpsertKeys.remove(stale.key);
     }
+    _needsFullReplace = true;
   }
 
   void _emitIfActive({required bool immediate}) {
@@ -1094,6 +1195,37 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     _persistTimer ??= Timer(delay, _flushPersist);
   }
 
+  void _flushPersistSync() {
+    _dirtyDisk = false;
+    if (_needsFullReplace) {
+      if (!_loaded) {
+        _dirtyDisk = true;
+        return;
+      }
+      _needsFullReplace = false;
+      _dirtyUpsertKeys.clear();
+      unawaited(
+        _dbStore.save(
+          _entries.values.toList(),
+          suppressedCycleStartMillis: _suppressedCycleStartMillis,
+          suppressedTotals: _suppressedTotals,
+        ),
+      );
+      return;
+    }
+    if (_dirtyUpsertKeys.isEmpty) {
+      return;
+    }
+    final batch = <SeenProcessEntry>[
+      for (final key in _dirtyUpsertKeys)
+        if (_entries[key] != null) _entries[key]!,
+    ];
+    _dirtyUpsertKeys.clear();
+    if (batch.isNotEmpty) {
+      unawaited(_dbStore.upsertBatch(batch));
+    }
+  }
+
   void _flushPersist() {
     _persistTimer?.cancel();
     _persistTimer = null;
@@ -1101,19 +1233,72 @@ class SeenProcessesStore extends Notifier<List<SeenProcessEntry>>
     if (!ref.mounted || !_dirtyDisk) {
       return;
     }
+    if (_needsFullReplace) {
+      if (!_loaded) {
+        unawaited(_ensureLoaded());
+        return;
+      }
+      _dirtyDisk = false;
+      _needsFullReplace = false;
+      _dirtyUpsertKeys.clear();
+      unawaited(
+        _dbStore
+            .save(
+              _entries.values.toList(),
+              suppressedCycleStartMillis: _suppressedCycleStartMillis,
+              suppressedTotals: _suppressedTotals,
+            )
+            .then((saved) {
+              if (!saved) {
+                _dirtyDisk = true;
+                _needsFullReplace = true;
+              }
+            }),
+      );
+      return;
+    }
+    if (_dirtyUpsertKeys.isEmpty) {
+      _dirtyDisk = false;
+      return;
+    }
     _dirtyDisk = false;
+    final batch = <SeenProcessEntry>[
+      for (final key in _dirtyUpsertKeys)
+        if (_entries[key] != null) _entries[key]!,
+    ];
+    _dirtyUpsertKeys.clear();
+    if (batch.isEmpty) {
+      return;
+    }
+    final sentTimestamps = <String, int>{
+      for (final entry in batch) entry.key: entry.lastSeenMillis,
+    };
     unawaited(
-      _dbStore
-          .save(
-            _entries.values.toList(),
-            suppressedCycleStartMillis: _suppressedCycleStartMillis,
-            suppressedTotals: _suppressedTotals,
-          )
-          .then((saved) {
-            if (!saved) {
-              _dirtyDisk = true;
+      _dbStore.upsertBatch(batch).then((saved) {
+        if (!saved) {
+          _dirtyDisk = true;
+          for (final entry in batch) {
+            if (_entries.containsKey(entry.key)) {
+              _dirtyUpsertKeys.add(entry.key);
             }
-          }),
+          }
+          return;
+        }
+        if (!ref.mounted || _hasActiveClient || _loaded) {
+          return;
+        }
+        for (final item in sentTimestamps.entries) {
+          if (_dirtyUpsertKeys.contains(item.key)) {
+            continue;
+          }
+          final current = _entries[item.key];
+          if (current != null &&
+              !current.manual &&
+              current.lastSeenMillis == item.value) {
+            _entries.remove(item.key);
+          }
+        }
+      }),
     );
   }
 }

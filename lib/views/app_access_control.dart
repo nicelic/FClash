@@ -81,6 +81,9 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   var _iconCacheEpoch = 0;
   Object? _cachedEntriesKey;
   List<_AccessEntry> _cachedFilteredEntries = const [];
+  ProcessTrafficState? _cachedSortedTrafficState;
+  List<_AccessEntry> _cachedSortedEntries = const [];
+  final _packagesReclaimer = DeferredReclaimer();
   final _trafficClient = Object();
   final _seenClient = Object();
   late final ProcessTrafficStore _trafficStore;
@@ -132,6 +135,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _packagesReclaimer.cancel();
     if (_registered) {
       _trafficStore.detach(_trafficClient);
       _seenStore.detach(_seenClient);
@@ -151,6 +155,16 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
 
   void _syncStores() {
     final hibernate = !_isTabActive;
+    if (_isTabActive && _isRouteVisible) {
+      _packagesReclaimer.cancel();
+    } else if (_isAndroid && hibernate) {
+      _packagesReclaimer.schedule(() {
+        if (!mounted || _isTabActive || !_isAndroid) {
+          return;
+        }
+        ref.read(packagesProvider.notifier).value = const [];
+      });
+    }
     if (!_registered) {
       _registered = true;
       _trafficStore.attach(
@@ -761,7 +775,11 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       displayFilter,
     );
     final List<_AccessEntry> filtered;
+    final trafficState = ref.watch(processTrafficProvider);
     if (cacheKey == _cachedEntriesKey) {
+      if (identical(trafficState, _cachedSortedTrafficState)) {
+        return _cachedSortedEntries;
+      }
       filtered = List<_AccessEntry>.of(_cachedFilteredEntries);
     } else {
       final configuredRules = config.rulesFor(_platformKey);
@@ -892,7 +910,6 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       filtered = List<_AccessEntry>.of(nextFiltered);
     }
 
-    final trafficState = ref.watch(processTrafficProvider);
     final isWindows = _platformKey == 'windows';
     final totalsById = <String, int>{
       for (final entry in filtered)
@@ -925,6 +942,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
       }
       return a.displayName.compareToLower(b.displayName);
     });
+    _cachedSortedTrafficState = trafficState;
+    _cachedSortedEntries = filtered;
     return filtered;
   }
 

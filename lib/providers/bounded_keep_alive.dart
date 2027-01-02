@@ -22,4 +22,15 @@ class BoundedKeepAliveCache<K> {
       _closers.remove(key);
     }
   }
+
+  void clear() {
+    if (_closers.isEmpty) {
+      return;
+    }
+    final pending = List<void Function()>.of(_closers.values);
+    _closers.clear();
+    for (final close in pending) {
+      close();
+    }
+  }
 }

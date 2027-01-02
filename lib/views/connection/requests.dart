@@ -23,6 +23,8 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     with RouteMotionHoldMixin<RequestsView> {
   final _listController = TrackerInfoListController();
   final _reclaimer = DeferredReclaimer();
+  final _streamClient = Object();
+  late final RequestsStreamActiveStore _streamStore;
   late final ScrollController _scrollController;
   late final _physics = FollowEndScrollPhysics(
     isFollowing: () => _listController.value.autoScrollToEnd,
@@ -35,16 +37,19 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   @override
   void initState() {
     super.initState();
+    _streamStore = ref.read(requestsStreamActiveProvider.notifier);
     _isVisible = ref.read(appVisibleProvider);
     _scrollController =
         widget.scrollController ??
         sheetScrollController(context, initialScrollOffset: double.maxFinite);
     _listController.setTrackerInfos(ref.read(requestsProvider).list);
+    _syncStreamActive();
     ref.listenManual(appVisibleProvider, (_, next) {
       if (_isVisible == next) {
         return;
       }
       _isVisible = next;
+      _syncStreamActive();
       if (next) {
         if (_isTabActive) {
           _reclaimer.cancel();
@@ -64,6 +69,10 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     });
   }
 
+  void _syncStreamActive() {
+    _streamStore.setActive(_streamClient, _isPageActive && _isVisible);
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -74,6 +83,7 @@ class _RequestsViewState extends ConsumerState<RequestsView>
     }
     _isTabActive = isTabActive;
     _isPageActive = isPageActive;
+    _syncStreamActive();
     if (_isPageActive && _isVisible) {
       _reclaimer.cancel();
       if (_pendingRefresh) {
@@ -91,22 +101,24 @@ class _RequestsViewState extends ConsumerState<RequestsView>
       _reclaimer.cancel();
       return;
     }
-    if ((_isTabActive && _isVisible) ||
-        !_listController.value.autoScrollToEnd) {
+    if (_isTabActive && _isVisible) {
       return;
     }
     _reclaimer.schedule(() {
-      if (!mounted ||
-          (_isTabActive && _isVisible) ||
-          !_listController.value.autoScrollToEnd) {
+      if (!mounted || (_isTabActive && _isVisible)) {
         return;
       }
-      _listController.clearItems();
+      if (_listController.value.autoScrollToEnd) {
+        _listController.clearItems();
+      } else {
+        _listController.trimToRecent(backgroundTrimmedHistoryLength);
+      }
     });
   }
 
   @override
   void dispose() {
+    _streamStore.release(_streamClient);
     _reclaimer.cancel();
     throttler.cancel(FunctionTag.requests);
     _listController.dispose();

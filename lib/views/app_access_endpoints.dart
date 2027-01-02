@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/core/controller.dart';
 import 'package:fl_clash/core/method.dart';
 import 'package:fl_clash/core/process_endpoints.dart';
 import 'package:fl_clash/enum/enum.dart';
@@ -79,12 +80,89 @@ class AppAccessEndpointsView extends ConsumerStatefulWidget {
       _AppAccessEndpointsViewState();
 }
 
+/// Keeps at most three loaded segments `[prev, cur, next]` for the open app.
+/// Advancing drops the stale outer segment and promotes the cached neighbor.
+final class _EndpointWindowCache {
+  ProcessEndpointsSnapshot? _prev;
+  ProcessEndpointsSnapshot? _cur;
+  ProcessEndpointsSnapshot? _next;
+
+  bool hasPage(int page) {
+    return _prev?.page == page || _cur?.page == page || _next?.page == page;
+  }
+
+  void clear() {
+    _prev = null;
+    _cur = null;
+    _next = null;
+  }
+
+  ProcessEndpointsSnapshot? slideTo(int targetPage) {
+    final cur = _cur;
+    if (cur?.page == targetPage) {
+      return cur;
+    }
+    final next = _next;
+    if (next?.page == targetPage) {
+      _prev = cur;
+      _cur = next;
+      _next = null;
+      return next;
+    }
+    final prev = _prev;
+    if (prev?.page == targetPage) {
+      _next = cur;
+      _cur = prev;
+      _prev = null;
+      return prev;
+    }
+    clear();
+    return null;
+  }
+
+  void storeCur(ProcessEndpointsSnapshot snapshot) {
+    final prevCur = _cur;
+    if (prevCur != null && prevCur.rev != snapshot.rev) {
+      clear();
+    } else if (prevCur != null && prevCur.page != snapshot.page) {
+      if (snapshot.page == prevCur.page + 1) {
+        _prev = prevCur;
+        if (_next?.page != snapshot.page + 1) {
+          _next = null;
+        }
+      } else if (snapshot.page == prevCur.page - 1) {
+        _next = prevCur;
+        if (_prev?.page != snapshot.page - 1) {
+          _prev = null;
+        }
+      } else {
+        clear();
+      }
+    }
+    _cur = snapshot;
+  }
+
+  void storeNeighbor(ProcessEndpointsSnapshot snapshot) {
+    final cur = _cur;
+    if (cur == null || snapshot.rev != cur.rev) {
+      return;
+    }
+    if (snapshot.page == cur.page - 1) {
+      _prev = snapshot;
+    } else if (snapshot.page == cur.page + 1) {
+      _next = snapshot;
+    }
+  }
+}
+
 class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     with RouteSettledMixin<AppAccessEndpointsView>, WidgetsBindingObserver {
   final _pageInputController = TextEditingController();
   final _pageInputFocusNode = FocusNode();
 
   final _reclaimer = DeferredReclaimer();
+  final _windowCache = _EndpointWindowCache();
+  late final CoreController _core;
   Timer? _pollTimer;
   Timer? _resizeTimer;
   Timer? _copyDismissTimer;
@@ -95,9 +173,12 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   var _isRouteVisible = true;
   var _isTabActive = true;
   var _fetchInFlight = false;
+  var _prefetchInFlight = false;
   var _forceRefreshQueued = false;
   var _pollGeneration = 0;
   var _hasLoadedOnce = false;
+  var _hasNavigatedPages = false;
+  var _lastSlideDirection = 1;
   var _suppressNextBlurCommit = false;
 
   var _searchQuery = '';
@@ -127,6 +208,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   @override
   void initState() {
     super.initState();
+    _core = ref.read(coreHandlerProvider);
     WidgetsBinding.instance.addObserver(this);
     _allowsPolling = allowsLivePolling(
       WidgetsBinding.instance.lifecycleState,
@@ -139,9 +221,30 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
   }
 
   @override
+  void didUpdateWidget(covariant AppAccessEndpointsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.targetKey != widget.targetKey ||
+        oldWidget.matchType != widget.matchType ||
+        oldWidget.isWindows != widget.isWindows) {
+      _pollGeneration++;
+      _windowCache.clear();
+      _core.releaseProcessEndpointsSession();
+      _hasLoadedOnce = false;
+      _hasNavigatedPages = false;
+      _lastSlideDirection = 1;
+      _currentPage = 1;
+      _pageInputController.clear();
+      _snapshot = const ProcessEndpointsSnapshot();
+      _requestFullFetch();
+    }
+  }
+
+  @override
   void dispose() {
     _dismissCopyOverlay();
     _reclaimer.cancel();
+    _windowCache.clear();
+    _core.releaseProcessEndpointsSession();
     _pollTimer?.cancel();
     _pollTimer = null;
     _resizeTimer?.cancel();
@@ -219,7 +322,11 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     if (!mounted || _shouldPoll || !_shouldReclaimSnapshot) {
       return;
     }
+    _pollGeneration++;
     _hasLoadedOnce = false;
+    _hasNavigatedPages = false;
+    _windowCache.clear();
+    _core.releaseProcessEndpointsSession();
     _snapshot = const ProcessEndpointsSnapshot();
   }
 
@@ -273,9 +380,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     final requestedQuery = _searchQuery.trim();
     final requestedSort = _sortOrder;
     try {
-      final result = await ref
-          .read(coreHandlerProvider)
-          .getProcessEndpoints(
+      final result = await _core.getProcessEndpoints(
             ProcessEndpointsRequest(
               key: widget.targetKey,
               matchType: _matchTypeWire,
@@ -301,6 +406,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       final hadJumpedInput =
           !_pageInputFocusNode.hasFocus &&
           _pageInputController.text.trim().isNotEmpty;
+      _windowCache.storeCur(result);
       setState(() {
         _hasLoadedOnce = true;
         _snapshot = result;
@@ -309,6 +415,12 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
           _pageInputController.text = '${result.page}';
         }
       });
+      if (_hasNavigatedPages) {
+        _maybePrefetchNeighbor(
+          direction: _lastSlideDirection,
+          generation: generation,
+        );
+      }
     } catch (error) {
       commonPrint.log(
         'getProcessEndpoints error: $error',
@@ -353,8 +465,86 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
         return;
       }
       _lastRequestedMetrics = _layoutMetrics;
+      _windowCache.clear();
+      _hasNavigatedPages = false;
       _requestFullFetch();
     });
+  }
+
+  void _maybePrefetchNeighbor({
+    required int direction,
+    required int generation,
+  }) {
+    final metrics = _layoutMetrics;
+    if (metrics == null ||
+        _prefetchInFlight ||
+        !_shouldPoll ||
+        _snapshot.rev == 0) {
+      return;
+    }
+    final candidate = _currentPage + direction;
+    if (candidate < 1 ||
+        candidate > _snapshot.totalPages ||
+        _windowCache.hasPage(candidate)) {
+      return;
+    }
+    _prefetchInFlight = true;
+    final expectedRev = _snapshot.rev;
+    final requestedQuery = _searchQuery.trim();
+    final requestedSort = _sortOrder;
+    unawaited(() async {
+      try {
+        final result = await _core.getProcessEndpoints(
+          ProcessEndpointsRequest(
+            key: widget.targetKey,
+            matchType: _matchTypeWire,
+            isWindows: widget.isWindows,
+            query: requestedQuery,
+            sort: requestedSort,
+            page: candidate,
+            sinceRev: 0,
+            layout: metrics,
+          ),
+        );
+        if (!mounted ||
+            generation != _pollGeneration ||
+            result == null ||
+            result.unchanged ||
+            result.rev != expectedRev) {
+          return;
+        }
+        _windowCache.storeNeighbor(result);
+      } catch (_) {
+      } finally {
+        _prefetchInFlight = false;
+      }
+    }());
+  }
+
+  void _navigateToPage(int target) {
+    final previousPage = _currentPage;
+    if (target == previousPage) {
+      return;
+    }
+    _hasNavigatedPages = true;
+    _lastSlideDirection = target > previousPage ? 1 : -1;
+    final promoted = _windowCache.slideTo(target);
+    if (promoted != null && promoted.rev == _snapshot.rev) {
+      setState(() {
+        _currentPage = promoted.page;
+        _snapshot = promoted;
+      });
+      _maybePrefetchNeighbor(
+        direction: _lastSlideDirection,
+        generation: _pollGeneration,
+      );
+      _schedulePoll();
+      return;
+    }
+    setState(() {
+      _currentPage = target;
+    });
+    _requestFullFetch();
   }
 
   void _handleSearch(String value) {
@@ -362,6 +552,8 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       return;
     }
     _dismissCopyOverlay();
+    _windowCache.clear();
+    _hasNavigatedPages = false;
     setState(() {
       _searchQuery = value;
       _currentPage = 1;
@@ -375,6 +567,8 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       return;
     }
     _dismissCopyOverlay();
+    _windowCache.clear();
+    _hasNavigatedPages = false;
     setState(() {
       _sortOrder = order;
       _currentPage = 1;
@@ -415,10 +609,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       return;
     }
     _dismissCopyOverlay();
-    setState(() {
-      _currentPage = target;
-    });
-    _requestFullFetch();
+    _navigateToPage(target);
   }
 
   void _goToPage(int page) {
@@ -432,10 +623,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     if (target == _currentPage) {
       return;
     }
-    setState(() {
-      _currentPage = target;
-    });
-    _requestFullFetch();
+    _navigateToPage(target);
   }
 
   Future<void> _handleClearProcessData() async {
@@ -454,9 +642,7 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     }
     bool cleared = false;
     try {
-      cleared = await ref
-          .read(coreHandlerProvider)
-          .resetProcessEndpoints(
+      cleared = await _core.resetProcessEndpoints(
             ResetProcessEndpointsRequest(
               key: widget.targetKey,
               matchType: _matchTypeWire,
@@ -474,6 +660,8 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
       return;
     }
     _pollGeneration++;
+    _windowCache.clear();
+    _hasNavigatedPages = false;
     setState(() {
       _currentPage = 1;
       _pageInputController.clear();

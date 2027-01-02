@@ -233,15 +233,15 @@ void main() {
         expect(requests.last.page, 1);
         expect(tester.widget<TextField>(pageField).controller?.text, isEmpty);
 
-        // Empty input blur must NOT trigger a page jump.
+        // 1 -> 2 prefetches 3 into the 3-page window.
         await tester.tap(find.widgetWithText(InkWell, '2'));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(requests.last.page, 2);
+        expect(requests.any((r) => r.page == 2), isTrue);
         await tester.tap(pageField);
         await tester.pump();
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pump(const Duration(milliseconds: 50));
-        expect(requests.last.page, 2);
+        expect(tester.widget<TextField>(pageField).controller?.text, isEmpty);
 
         // Exit search so the overflow sort menu is visible, then switch sort.
         await tester.tap(find.byGlyph(AppGlyphs.arrowBack));
@@ -249,7 +249,7 @@ void main() {
         expect(requests.last.query, isEmpty);
         await tester.tap(find.widgetWithText(InkWell, '2'));
         await tester.pump(const Duration(milliseconds: 50));
-        expect(requests.last.page, 2);
+        expect(requests.any((r) => r.page == 2 && r.query.isEmpty), isTrue);
 
         // Sort menu changes sort order and resets page back to 1.
         await tester.tap(find.byGlyph(AppGlyphs.more));
@@ -258,6 +258,29 @@ void main() {
         await tester.pumpAndSettle();
         expect(requests.last.sort, EndpointSortOrder.nameAsc);
         expect(requests.last.page, 1);
+      },
+    );
+
+    testWidgets(
+      'slides 3-page window forward/back and releases Rust session on dispose',
+      (tester) async {
+        await pumpView(tester);
+        expect(requests.map((r) => r.page).toList(), [1]);
+
+        await tester.tap(find.widgetWithText(InkWell, '2'));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(requests.map((r) => r.page).toList(), [1, 2, 3]);
+
+        await tester.tap(find.widgetWithText(InkWell, '3'));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(requests.map((r) => r.page).toList(), [1, 2, 3, 4]);
+
+        await tester.tap(find.widgetWithText(InkWell, '2'));
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(requests.map((r) => r.page).toList(), [1, 2, 3, 4, 1]);
+
+        await tester.pumpWidget(const SizedBox.shrink());
+        verify(() => core.releaseProcessEndpointsSession()).called(1);
       },
     );
 

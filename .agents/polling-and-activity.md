@@ -25,16 +25,19 @@ Go STW throttle. It must not slow standard 1s live data polling while the deskto
 | --- | --- | --- | --- |
 | Live connections (`lib/providers/connection.dart`) | `1s` (focused and desktop unfocused) | Stop timer and release Go delta session immediately | `DeferredReclaimer` clears `trackerInfos` and `_ranker` after `backgroundReclaimDelay` |
 | Dashboard connections card (`lib/views/dashboard/widgets/connections.dart`) | `1s` (`getConnectionCount`) | Stop timer | None (single `int`) |
-| Process IP/domain endpoints (`lib/views/app_access_endpoints.dart`) | `1s` | Stop timer (gated by `didChangeDependencies` and `routeSettled`) | `DeferredReclaimer` resets `_snapshot` and `_hasLoadedOnce` on tab switch or app hide |
-| Process traffic stats (`lib/providers/app_access.dart`) | `1s` | Stop timer, keep `rev` for `sinceRev` catch-up | `DeferredReclaimer` clears `byKey`/`byBasename` and resets `rev` to `0` |
-| Seen processes list (`lib/providers/app_access.dart`) | `1s` coalesced emit (new process immediate) | Stop UI emit; keep recording in memory with `30s` disk flush | Retained (capped at 500, persisted source) |
-| Requests & logs views (`lib/views/connection/requests.dart`, `lib/views/logs.dart`) | Event push + `300ms` UI throttle | Cancel throttler, set `_pendingRefresh` | `DeferredReclaimer` clears list (and request search cache) when `autoScrollToEnd` is on |
+| Process IP/domain endpoints (`lib/views/app_access_endpoints.dart`) | `1s` (lazy worker isolate, 3-page window) | Stop timer (gated by `didChangeDependencies` and `routeSettled`) | `DeferredReclaimer` and `dispose()` clear 3-page cache and release Rust single-slot session |
+| Process traffic stats (`lib/providers/app_access.dart`) | `1s` (with write-behind overlay) | Stop timer, keep `rev` for `sinceRev` catch-up | `DeferredReclaimer` clears `byKey`/`byBasename` and resets `rev` to `0` |
+| Seen processes list (`lib/providers/app_access.dart`) | `1s` coalesced emit while open | Lazy-loaded; background flushes dirty upserts only and evicts flushed auto entries | Retained on disk (`65,535` cap, indexed by `last_seen_ms`); UI cleared on reclaim |
+| Requests & logs views (`lib/views/connection/requests.dart`, `lib/views/logs.dart`) | Event push + `300ms` UI throttle (`RequestMessage` gated by `RequestsView`) | Cancel throttler, set `_pendingRefresh` | `DeferredReclaimer` clears list when `autoScrollToEnd` is on, trims to `150` otherwise |
 | Dashboard speed & total traffic (`lib/providers/actions/setup.dart`, `common.dart`) | `1s` | Desktop samples into 30-point ring buffer; Android relies on native `TrafficHistory` | None |
 | Android notification (`NotificationModule.kt`) | `1s` | Paused while screen is off (`5s` Doze check), resumes on screen on/unlock | None |
 | macOS tray title (`lib/manager/tray_manager.dart`, `lib/common/tray.dart`) | `1s` when enabled | Stays live regardless of route or window visibility | None |
 | Linux / Windows tray | No speed title shown | Icon/menu updates only | None |
 | Dashboard memory card (`lib/views/dashboard/widgets/memory_info.dart`) | `2s` focused / `10s` unfocused (Go stats `6s`) | Stops when off-page (stays live while detail sheet is open) | None |
-| Go `core/request_poll.go` / `core/message.go` | `500ms` / `16ms` batch | Slows to `2s` / `250ms` when `!hostActive` or no listener | Feeds traffic & endpoint trackers in background |
+| Go `core/request_poll.go` / `core/message.go` | `500ms` / `16ms` batch | Slows to `2s` / `250ms` when `!hostActive` or no listener | Feeds traffic & endpoint trackers in background; `RequestMessage` gated by `RequestsView` |
+
+See [.agents/stats-memory-budget.md](stats-memory-budget.md) for the `2 MB` stats budget, write-behind flush rules,
+and single-slot endpoint session invariants.
 
 ## Deferred Reclamation Contract
 

@@ -40,6 +40,8 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
 
   bool _initialized = false;
   bool _hostActive = true;
+  bool _requestsStreamEnabled = false;
+  int _totalSeenRequests = 0;
   bool _logWanted = false;
   bool _routeWanted = false;
   int _lastStateSeq = 0;
@@ -294,16 +296,19 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
           resync: false,
         );
         if (newlyOpened.isNotEmpty) {
-          coreEventManager.sendEvents([
-            for (final info in newlyOpened)
-              CoreEvent(
-                type: CoreEventType.request,
-                data: <String, dynamic>{
-                  ...info.toJson(),
-                  'metadata': info.metadata.toJson(),
-                },
-              ),
-          ]);
+          _totalSeenRequests += newlyOpened.length;
+          if (_requestsStreamEnabled) {
+            coreEventManager.sendEvents([
+              for (final info in newlyOpened)
+                CoreEvent(
+                  type: CoreEventType.request,
+                  data: <String, dynamic>{
+                    ...info.toJson(),
+                    'metadata': info.metadata.toJson(),
+                  },
+                ),
+            ]);
+          }
         }
         if (gen == _connWatchGen) {
           rpc.sendCredit(batch.sub, 1);
@@ -1547,6 +1552,18 @@ abstract class ConcordCoreAdapter extends CoreHandlerInterface {
     }
     return active;
   }
+
+  @override
+  Future<bool> setRequestsStreamEnabled(bool enabled) async {
+    _requestsStreamEnabled = enabled;
+    return enabled;
+  }
+
+  @override
+  Future<int> getRequestCount() async => _totalSeenRequests;
+
+  @override
+  FutureOr<void> flushDnsCache() {}
 
   @override
   Future<String> clearEffect(int profileId) async {

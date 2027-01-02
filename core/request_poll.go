@@ -15,12 +15,24 @@ const (
 )
 
 var (
-	hostActive        atomic.Bool
-	requestPollWakeCh = make(chan struct{}, 1)
+	hostActive            atomic.Bool
+	requestsStreamEnabled atomic.Bool
+	totalSeenRequests     atomic.Uint64
+	requestPollWakeCh     = make(chan struct{}, 1)
 )
 
 func init() {
 	hostActive.Store(true)
+	requestsStreamEnabled.Store(true)
+}
+
+func handleSetRequestsStreamEnabled(enabled bool) bool {
+	requestsStreamEnabled.Store(enabled)
+	return enabled
+}
+
+func handleGetRequestCount() uint64 {
+	return totalSeenRequests.Load()
 }
 
 func isHostActive() bool {
@@ -134,8 +146,10 @@ func pollRequestsWithBuffers(
 		current[id] = struct{}{}
 		samples = append(samples, processTrafficSample{id: id, info: info})
 		if _, existed := seen[id]; !existed {
+			totalSeenRequests.Add(1)
 			notifyProbeRoute(tracker)
-			if hasListener {
+			// Gating RequestMessage leaves stats collection below running.
+			if hasListener && requestsStreamEnabled.Load() {
 				sendMessage(RequestMessage, CompactTrackerInfo{TrackerInfo: info})
 			}
 		}
@@ -171,8 +185,9 @@ func pollRequestsWithUUIDBuffers(
 		current[key] = id
 		samples = append(samples, processTrafficSample{id: id, info: info})
 		if !existed {
+			totalSeenRequests.Add(1)
 			notifyProbeRoute(tracker)
-			if hasListener {
+			if hasListener && requestsStreamEnabled.Load() {
 				sendMessage(RequestMessage, CompactTrackerInfo{TrackerInfo: info})
 			}
 		}

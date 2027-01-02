@@ -161,6 +161,10 @@ func handleForceGC() {
 	debug.FreeOSMemory()
 }
 
+func handleFlushDnsCache() {
+	resolver.ClearCache()
+}
+
 // mihomo loads providers without waiting for them, so its own GC misses their decode buffers.
 var (
 	loadReleaseDelay  = 2 * time.Second

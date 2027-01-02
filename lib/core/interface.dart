@@ -89,6 +89,12 @@ mixin CoreInterface {
 
   Future<bool> setHostActive(bool active) async => active;
 
+  Future<bool> setRequestsStreamEnabled(bool enabled) async => enabled;
+
+  Future<int> getRequestCount() async => 0;
+
+  FutureOr<void> flushDnsCache() {}
+
   FutureOr<CoreMemoryStats?> getMemoryStats();
 
   FutureOr<void> resetTraffic();
@@ -118,6 +124,8 @@ mixin CoreInterface {
   );
 
   FutureOr<bool> resetProcessEndpoints(ResetProcessEndpointsRequest request);
+
+  void releaseProcessEndpointsSession() {}
 
   FutureOr<int> getConnectionCount();
 
@@ -554,11 +562,16 @@ abstract class CoreHandlerInterface with CoreInterface {
     if (stats == null) {
       return const ProcessEndpointsSnapshot();
     }
-    final data = stats.queryEndpointsSnapshot(request.toJson());
+    final data = await stats.queryEndpointsSnapshotAsync(request.toJson());
     if (data == null) {
       return null;
     }
     return ProcessEndpointsSnapshot.fromJson(data);
+  }
+
+  @override
+  void releaseProcessEndpointsSession() {
+    RustStatsFfi.maybeInstance?.releaseEndpointsSession();
   }
 
   @override
@@ -655,6 +668,28 @@ abstract class CoreHandlerInterface with CoreInterface {
 
   @override
   FutureOr<void> stopLog() => _invokeUnobserved(CoreMethod.stopLog);
+
+  @override
+  FutureOr<void> flushDnsCache() => _invokeUnobserved(CoreMethod.flushDnsCache);
+
+  @override
+  Future<bool> setRequestsStreamEnabled(bool enabled) async {
+    return await _invokeMethod<bool>(
+          method: CoreMethod.setRequestsStreamEnabled,
+          arguments: enabled,
+          timeout: _pollTimeout,
+        ) ??
+        enabled;
+  }
+
+  @override
+  Future<int> getRequestCount() async {
+    return await _invokeMethod<int>(
+          method: CoreMethod.getRequestCount,
+          timeout: _pollTimeout,
+        ) ??
+        0;
+  }
 
   /// For calls whose callers never wait on them, so a Core that is gone or
   /// restarting cannot surface as an unhandled asynchronous error.

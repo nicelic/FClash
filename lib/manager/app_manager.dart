@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:fl_clash/common/auto_update.dart';
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/ip_info_cache.dart' show ipCacheStore;
 import 'package:fl_clash/common/system_dns.dart';
 import 'package:fl_clash/core/desktop/memory_trim.dart';
 import 'package:fl_clash/enum/enum.dart';
+import 'package:fl_clash/features/ip_quality/ip_risk.dart'
+    show clearIpRiskKeepAlive;
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
+import 'package:fl_clash/providers/ip_detail.dart' show clearIpDetailKeepAlive;
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
 import 'package:fl_clash/views/logs.dart' show clearLogPayloadCache;
@@ -16,8 +20,9 @@ import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/sidebar.dart';
 import 'package:fl_clash/widgets/text.dart' show clearEmojiCaches;
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:rust_api/rust_api.dart';
 
 class AppStateManager extends ConsumerStatefulWidget {
   final Widget child;
@@ -148,23 +153,36 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
     clearIconMemoryCaches();
     clearLogPayloadCache();
     clearEmojiCaches();
+    clearIpDetailKeepAlive();
+    clearIpRiskKeepAlive();
+    ipCacheStore.clearMemoryCache();
+    RustStatsFfi.maybeInstance?.flush();
     service?.releaseIdleWorker();
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();
     imageCache.clearLiveImages();
 
     final now = DateTime.now();
-    if (ref.read(coreStatusProvider) == CoreStatus.connected &&
-        (_lastBackgroundCoreGcAt == null ||
-            now.difference(_lastBackgroundCoreGcAt!) >=
-                _backgroundCoreGcCooldown)) {
-      _lastBackgroundCoreGcAt = now;
-      unawaited(
-        ref
-            .read(coreHandlerProvider)
-            .requestGc()
-            .then<void>((_) {}, onError: (_) {}),
-      );
+    if (ref.read(coreStatusProvider) == CoreStatus.connected) {
+      if (!trimWorkingSet) {
+        unawaited(
+          ref
+              .read(coreHandlerProvider)
+              .flushDnsCache()
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
+      if (_lastBackgroundCoreGcAt == null ||
+          now.difference(_lastBackgroundCoreGcAt!) >=
+              _backgroundCoreGcCooldown) {
+        _lastBackgroundCoreGcAt = now;
+        unawaited(
+          ref
+              .read(coreHandlerProvider)
+              .requestGc()
+              .then<void>((_) {}, onError: (_) {}),
+        );
+      }
     }
     if (trimWorkingSet && system.isWindows) {
       trimWindowsWorkingSet(now: now);
@@ -227,6 +245,11 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   @override
   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
     _updateVisible(state);
+    if (state == AppLifecycleState.hidden ||
+        state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      RustStatsFfi.maybeInstance?.flush();
+    }
     if (state == AppLifecycleState.resumed) {
       notifyAutoUpdateAppResumed();
       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());

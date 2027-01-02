@@ -88,14 +88,17 @@ func emitStatsFrame(frame []byte) {
 }
 
 type processStatsCollector struct {
-	mu         sync.Mutex
-	cursors    map[string]statsCursor
-	pollStamp  uint64
-	osName     string
-	now        func() time.Time
-	lookupType func(name string) (constant.AdapterType, bool)
-	emit       func(frame []byte)
+	mu          sync.Mutex
+	cursors     map[string]statsCursor
+	peakCursors int
+	pollStamp   uint64
+	osName      string
+	now         func() time.Time
+	lookupType  func(name string) (constant.AdapterType, bool)
+	emit        func(frame []byte)
 }
+
+const statsCursorShrinkMinLen = 256
 
 func newProcessStatsCollector() *processStatsCollector {
 	return &processStatsCollector{
@@ -324,6 +327,18 @@ func (c *processStatsCollector) poll(
 			delete(c.cursors, id)
 		}
 	}
+	// Go map deletes keep bucket memory until reallocated; compact after spikes.
+	n := len(c.cursors)
+	if n > c.peakCursors {
+		c.peakCursors = n
+	} else if c.peakCursors >= statsCursorShrinkMinLen && n*4 <= c.peakCursors {
+		compacted := make(map[string]statsCursor, n)
+		for id, cur := range c.cursors {
+			compacted[id] = cur
+		}
+		c.cursors = compacted
+		c.peakCursors = n
+	}
 	windowsCI := c.osName == "windows"
 	emitFn := c.emit
 	c.mu.Unlock()
@@ -370,6 +385,7 @@ func (c *processStatsCollector) flushSync() {
 
 func (c *processStatsCollector) resetMemory() {
 	c.mu.Lock()
-	clear(c.cursors)
+	c.cursors = make(map[string]statsCursor)
+	c.peakCursors = 0
 	c.mu.Unlock()
 }

@@ -91,6 +91,19 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
     value = value.copyWith(trackerInfos: const []);
   }
 
+  void trimToRecent(int count) {
+    _searchTexts.clear();
+    if (value.trackerInfos.length <= count) {
+      return;
+    }
+    final start = value.trackerInfos.length - count;
+    value = value.copyWith(
+      trackerInfos: List<TrackerInfo>.unmodifiable(
+        value.trackerInfos.sublist(start),
+      ),
+    );
+  }
+
   void clearSearchCache() {
     _searchTexts.clear();
   }
