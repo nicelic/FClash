@@ -748,7 +748,9 @@ final class HelperCoreLease implements GracefulCoreProcessLease {
     final stopwatch = Stopwatch()..start();
     while (stopwatch.elapsed < timeout) {
       final remaining = timeout - stopwatch.elapsed;
-      final step = remaining < _exitPollInterval ? remaining : _exitPollInterval;
+      final step = remaining < _exitPollInterval
+          ? remaining
+          : _exitPollInterval;
       await Future<void>.delayed(step);
       if (!await _livenessProbe(pid)) {
         return true;

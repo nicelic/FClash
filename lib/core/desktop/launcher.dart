@@ -64,10 +64,7 @@ final class DirectCoreLease implements GracefulCoreProcessLease {
   DirectCoreLease({required this.sessionId, required Process process})
     : _process = process {
     unawaited(
-      _process.exitCode.then<void>(
-        (_) => _exited = true,
-        onError: (_) {},
-      ),
+      _process.exitCode.then<void>((_) => _exited = true, onError: (_) {}),
     );
   }
 

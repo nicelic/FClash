@@ -605,30 +605,36 @@ void main() {
     ]);
   });
 
-  test('HelperCoreLease waits for process exit when gracefulDisconnect is on', () async {
-    var checks = 0;
-    final lease = HelperCoreLease(
-      sessionId: _sessionId,
-      pid: 99,
-      client: _client(_ResponseAdapter((_) => _jsonResponse({}))),
-      gracefulDisconnect: true,
-      livenessProbe: (_) async => ++checks < 2,
-    );
+  test(
+    'HelperCoreLease waits for process exit when gracefulDisconnect is on',
+    () async {
+      var checks = 0;
+      final lease = HelperCoreLease(
+        sessionId: _sessionId,
+        pid: 99,
+        client: _client(_ResponseAdapter((_) => _jsonResponse({}))),
+        gracefulDisconnect: true,
+        livenessProbe: (_) async => ++checks < 2,
+      );
 
-    expect(lease.prefersTransportDisconnectBeforeStop, isTrue);
-    expect(lease.releaseLeaseAfterExit, isTrue);
-    expect(await lease.waitForExit(const Duration(seconds: 1)), isTrue);
-    expect(checks, 2);
+      expect(lease.prefersTransportDisconnectBeforeStop, isTrue);
+      expect(lease.releaseLeaseAfterExit, isTrue);
+      expect(await lease.waitForExit(const Duration(seconds: 1)), isTrue);
+      expect(checks, 2);
 
-    final stuck = HelperCoreLease(
-      sessionId: _sessionId,
-      pid: 99,
-      client: _client(_ResponseAdapter((_) => _jsonResponse({}))),
-      gracefulDisconnect: true,
-      livenessProbe: (_) async => true,
-    );
-    expect(await stuck.waitForExit(const Duration(milliseconds: 20)), isFalse);
-  });
+      final stuck = HelperCoreLease(
+        sessionId: _sessionId,
+        pid: 99,
+        client: _client(_ResponseAdapter((_) => _jsonResponse({}))),
+        gracefulDisconnect: true,
+        livenessProbe: (_) async => true,
+      );
+      expect(
+        await stuck.waitForExit(const Duration(milliseconds: 20)),
+        isFalse,
+      );
+    },
+  );
 
   test('launcher resolver never probes Helper without one installed', () async {
     final direct = FakeLauncher(owner: CoreProcessOwner.direct, pid: 1);

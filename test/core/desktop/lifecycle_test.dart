@@ -778,50 +778,47 @@ void main() {
     },
   );
 
-  test(
-    'graceful helper lease releases Helper after EOF exit',
-    () async {
-      final transports = <FakeDesktopCoreTransport>[];
-      final lease = _FakeGracefulLease(
-        owner: CoreProcessOwner.helper,
-        pid: 42,
-        releaseLeaseAfterExit: true,
-      );
-      final launcher = _StaticGracefulLauncher(lease);
-      final lifecycle = DesktopCoreLifecycle(
-        transportFactory: () {
-          final transport = FakeDesktopCoreTransport(
-            address: 'test-address-${transports.length + 1}',
-          );
-          transports.add(transport);
-          return transport;
-        },
-        launcherResolver: MutableLauncherResolver(launcher),
-        sessionIdFactory: () => _sessionId,
-        verifyPeerPid: true,
-        timeouts: const DesktopCoreTimeouts(
-          ready: Duration(seconds: 1),
-          connection: Duration(seconds: 1),
-          disconnection: Duration(seconds: 1),
-        ),
-      );
-      final start = lifecycle.start();
-      transports.single.ready();
-      await launcher.started;
-      transports.single.connect(pid: 42, generation: 1);
-      await start;
+  test('graceful helper lease releases Helper after EOF exit', () async {
+    final transports = <FakeDesktopCoreTransport>[];
+    final lease = _FakeGracefulLease(
+      owner: CoreProcessOwner.helper,
+      pid: 42,
+      releaseLeaseAfterExit: true,
+    );
+    final launcher = _StaticGracefulLauncher(lease);
+    final lifecycle = DesktopCoreLifecycle(
+      transportFactory: () {
+        final transport = FakeDesktopCoreTransport(
+          address: 'test-address-${transports.length + 1}',
+        );
+        transports.add(transport);
+        return transport;
+      },
+      launcherResolver: MutableLauncherResolver(launcher),
+      sessionIdFactory: () => _sessionId,
+      verifyPeerPid: true,
+      timeouts: const DesktopCoreTimeouts(
+        ready: Duration(seconds: 1),
+        connection: Duration(seconds: 1),
+        disconnection: Duration(seconds: 1),
+      ),
+    );
+    final start = lifecycle.start();
+    transports.single.ready();
+    await launcher.started;
+    transports.single.connect(pid: 42, generation: 1);
+    await start;
 
-      final stop = lifecycle.stop();
-      await lease.waitStarted;
-      expect(transports.first.closeCount, 1);
-      lease.exitGate.complete(true);
-      await stop;
+    final stop = lifecycle.stop();
+    await lease.waitStarted;
+    expect(transports.first.closeCount, 1);
+    lease.exitGate.complete(true);
+    await stop;
 
-      expect(lease.stopCount, 1);
-      expect(lifecycle.state, isA<DesktopCoreIdle>());
-      await lifecycle.close();
-    },
-  );
+    expect(lease.stopCount, 1);
+    expect(lifecycle.state, isA<DesktopCoreIdle>());
+    await lifecycle.close();
+  });
 
   test(
     'graceful lease falls back to stop when waitForExit times out',
