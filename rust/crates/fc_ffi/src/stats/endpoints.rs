@@ -2,7 +2,6 @@ use redb::{Database, ReadableTable, ReadableTableMetadata, TableDefinition};
 use serde::{Deserialize, Serialize};
 use std::cmp::Ordering;
 use std::collections::{BinaryHeap, HashMap, HashSet};
-use std::ops::Bound;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
 
@@ -1182,10 +1181,7 @@ fn stream_single_proc_kind(
             let iter = if desc {
                 if let Some(anchor_key) = range_end_key.as_ref() {
                     table
-                        .range((
-                            Bound::Included(bucket_start.as_slice()),
-                            Bound::Included(anchor_key.as_slice()),
-                        ))
+                        .range(bucket_start.as_slice()..=anchor_key.as_slice())
                         .map_err(|e| e.to_string())?
                 } else {
                     table
@@ -1194,10 +1190,7 @@ fn stream_single_proc_kind(
                 }
             } else if let Some(anchor_key) = range_end_key.as_ref() {
                 table
-                    .range((
-                        Bound::Included(anchor_key.as_slice()),
-                        Bound::Excluded(bucket_end.as_slice()),
-                    ))
+                    .range(anchor_key.as_slice()..bucket_end.as_slice())
                     .map_err(|e| e.to_string())?
             } else {
                 table
@@ -1247,10 +1240,7 @@ fn stream_single_proc_kind(
             let iter = if desc {
                 if let Some(anchor_key) = range_end_key.as_ref() {
                     table
-                        .range((
-                            Bound::Included(bucket_start.as_slice()),
-                            Bound::Included(anchor_key.as_slice()),
-                        ))
+                        .range(bucket_start.as_slice()..=anchor_key.as_slice())
                         .map_err(|e| e.to_string())?
                 } else {
                     table
@@ -1259,10 +1249,7 @@ fn stream_single_proc_kind(
                 }
             } else if let Some(anchor_key) = range_end_key.as_ref() {
                 table
-                    .range((
-                        Bound::Included(anchor_key.as_slice()),
-                        Bound::Excluded(bucket_end.as_slice()),
-                    ))
+                    .range(anchor_key.as_slice()..bucket_end.as_slice())
                     .map_err(|e| e.to_string())?
             } else {
                 table
@@ -1312,10 +1299,7 @@ fn stream_single_proc_kind(
             let iter = if desc {
                 if let Some(anchor_key) = range_end_key.as_ref() {
                     entries
-                        .range((
-                            Bound::Included(bucket_start.as_slice()),
-                            Bound::Included(anchor_key.as_slice()),
-                        ))
+                        .range(bucket_start.as_slice()..=anchor_key.as_slice())
                         .map_err(|e| e.to_string())?
                 } else {
                     entries
@@ -1324,10 +1308,7 @@ fn stream_single_proc_kind(
                 }
             } else if let Some(anchor_key) = range_end_key.as_ref() {
                 entries
-                    .range((
-                        Bound::Included(anchor_key.as_slice()),
-                        Bound::Excluded(bucket_end.as_slice()),
-                    ))
+                    .range(anchor_key.as_slice()..bucket_end.as_slice())
                     .map_err(|e| e.to_string())?
             } else {
                 entries
