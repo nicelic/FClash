@@ -840,6 +840,7 @@ void main() {
       'geosite': 'https://s',
     });
 
+    await adapter.setRequestsStreamEnabled(true);
     final connSub = subsByMethod['connection.watch']!;
     channel.emitBatch(connSub, const [
       {

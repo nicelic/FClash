@@ -26,6 +26,9 @@ class RequestsStreamActiveStore extends Notifier<bool> {
   bool build() => false;
 
   void setActive(Object client, bool active) {
+    if (!ref.mounted) {
+      return;
+    }
     final changed = active ? _clients.add(client) : _clients.remove(client);
     if (!changed) {
       return;

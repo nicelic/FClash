@@ -31,7 +31,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
         color: _color(context),
         textDirection: Directionality.of(context),
         devicePixelRatio: MediaQuery.devicePixelRatioOf(context),
-        isScrolling: Scrollable.maybeOf(context)?.position.isScrollingNotifier,
+        scrollPosition: Scrollable.maybeOf(context)?.position,
       );
 
   @override
@@ -47,7 +47,7 @@ class _ListRowSeparator extends SingleChildRenderObjectWidget {
       ..color = _color(context)
       ..textDirection = Directionality.of(context)
       ..devicePixelRatio = MediaQuery.devicePixelRatioOf(context)
-      ..isScrolling = Scrollable.maybeOf(context)?.position.isScrollingNotifier;
+      ..scrollPosition = Scrollable.maybeOf(context)?.position;
     // A reorder hands a row a new neighbour below without changing any of
     // its own properties.
     if (separated) {
@@ -147,7 +147,7 @@ class _RenderListRowSeparator extends RenderProxyBox {
     required Color color,
     required TextDirection textDirection,
     required double devicePixelRatio,
-    required ValueListenable<bool>? isScrolling,
+    required ScrollPosition? scrollPosition,
   }) : _separated = separated,
        _emphasized = emphasized,
        _states = states,
@@ -155,7 +155,7 @@ class _RenderListRowSeparator extends RenderProxyBox {
        _color = color,
        _textDirection = textDirection,
        _devicePixelRatio = devicePixelRatio,
-       _isScrolling = isScrolling {
+       _scrollPosition = scrollPosition {
     _highlighted = _resolveHighlighted();
   }
 
@@ -166,26 +166,27 @@ class _RenderListRowSeparator extends RenderProxyBox {
   late bool _highlighted;
   double? _paintedOverhang;
   bool _realignRequested = false;
-  bool _wasScrolling = false;
-  ValueListenable<bool>? _isScrolling;
+  ScrollPosition? _scrollPosition;
 
-  set isScrolling(ValueListenable<bool>? value) {
-    if (identical(_isScrolling, value)) {
+  set scrollPosition(ScrollPosition? value) {
+    if (identical(_scrollPosition, value)) {
       return;
     }
     if (attached) {
-      _isScrolling?.removeListener(_handleScrollChange);
+      _scrollPosition?.removeListener(_handleScrollChange);
+      _scrollPosition?.isScrollingNotifier.removeListener(_handleScrollChange);
       value?.addListener(_handleScrollChange);
+      value?.isScrollingNotifier.addListener(_handleScrollChange);
     }
-    _isScrolling = value;
-    _wasScrolling = value?.value ?? false;
+    _scrollPosition = value;
   }
 
   void _handleScrollChange() {
-    final scrolling = _isScrolling?.value ?? false;
-    final settled = _wasScrolling && !scrolling;
-    _wasScrolling = scrolling;
-    if (settled && _separated && !_highlighted) {
+    final pos = _scrollPosition;
+    if (pos == null) {
+      return;
+    }
+    if (!pos.isScrollingNotifier.value && _separated && !_highlighted) {
       _PixelRealignment.schedule(this);
     }
   }
@@ -330,15 +331,16 @@ class _RenderListRowSeparator extends RenderProxyBox {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     _states.addListener(_updateHighlighted);
-    _isScrolling?.addListener(_handleScrollChange);
-    _wasScrolling = _isScrolling?.value ?? false;
+    _scrollPosition?.addListener(_handleScrollChange);
+    _scrollPosition?.isScrollingNotifier.addListener(_handleScrollChange);
     _highlighted = _resolveHighlighted();
   }
 
   @override
   void detach() {
     _PixelRealignment.cancel(this);
-    _isScrolling?.removeListener(_handleScrollChange);
+    _scrollPosition?.removeListener(_handleScrollChange);
+    _scrollPosition?.isScrollingNotifier.removeListener(_handleScrollChange);
     _states.removeListener(_updateHighlighted);
     super.detach();
   }

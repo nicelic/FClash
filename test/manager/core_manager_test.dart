@@ -92,6 +92,9 @@ _MockCoreHandlerInterface _coreInterface() {
   final coreInterface = _MockCoreHandlerInterface();
   when(() => coreInterface.startLog()).thenAnswer((_) {});
   when(() => coreInterface.stopLog()).thenAnswer((_) {});
+  when(
+    () => coreInterface.setRequestsStreamEnabled(any()),
+  ).thenAnswer((_) async => true);
   return coreInterface;
 }
 
@@ -177,6 +180,9 @@ void main() {
   ) async {
     final coreInterface = _MockCoreHandlerInterface();
     when(() => coreInterface.stopLog()).thenAnswer((_) {});
+    when(
+      () => coreInterface.setRequestsStreamEnabled(any()),
+    ).thenAnswer((_) async => true);
     final container = ProviderContainer(
       overrides: [
         coreHandlerProvider.overrideWithValue(

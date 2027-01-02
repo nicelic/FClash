@@ -46,19 +46,12 @@ bool _hasOverlap(Glyph glyph) {
   if (cached != null) {
     return cached;
   }
+  const margin = Glyph.strokeWidth / 2 + 0.5;
   final shapes = glyph.shapes;
   for (var i = 0; i < shapes.length; i++) {
-    final a = shapes[i];
-    if (a.role == GlyphRole.detail) {
-      continue;
-    }
-    final boundsA = a.bounds.inflate(Glyph.strokeWidth / 2);
+    final boundsA = shapes[i].bounds.inflate(margin);
     for (var j = i + 1; j < shapes.length; j++) {
-      final b = shapes[j];
-      if (b.role == GlyphRole.detail) {
-        continue;
-      }
-      if (boundsA.overlaps(b.bounds.inflate(Glyph.strokeWidth / 2))) {
+      if (boundsA.overlaps(shapes[j].bounds.inflate(margin))) {
         return _hasOverlapCache[glyph] = true;
       }
     }

@@ -70,7 +70,18 @@ class _RequestsViewState extends ConsumerState<RequestsView>
   }
 
   void _syncStreamActive() {
-    _streamStore.setActive(_streamClient, _isPageActive && _isVisible);
+    final active = _isPageActive && _isVisible;
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      _streamStore.setActive(_streamClient, active);
+      return;
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        _streamStore.setActive(_streamClient, _isPageActive && _isVisible);
+      }
+    });
   }
 
   @override
@@ -118,7 +129,15 @@ class _RequestsViewState extends ConsumerState<RequestsView>
 
   @override
   void dispose() {
-    _streamStore.release(_streamClient);
+    final phase = SchedulerBinding.instance.schedulerPhase;
+    if (phase == SchedulerPhase.idle ||
+        phase == SchedulerPhase.postFrameCallbacks) {
+      _streamStore.release(_streamClient);
+    } else {
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => _streamStore.release(_streamClient),
+      );
+    }
     _reclaimer.cancel();
     throttler.cancel(FunctionTag.requests);
     _listController.dispose();

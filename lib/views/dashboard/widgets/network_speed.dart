@@ -46,6 +46,10 @@ class _NetworkSpeedState extends State<NetworkSpeed> {
 
   void _syncBuffers(FixedList<Traffic> traffics) {
     final len = traffics.length;
+    while (_upValues.length < len) {
+      _upValues.add(0);
+      _downValues.add(0);
+    }
     _upValues.length = len;
     _downValues.length = len;
     for (var i = 0; i < len; i++) {

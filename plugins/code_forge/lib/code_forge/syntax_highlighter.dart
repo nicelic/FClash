@@ -39,10 +39,10 @@ class SyntaxHighlighter {
   });
 
   bool hasLineSpan(String lineText) =>
-      isPlain(lineText) || _spans.containsKey(lineText);
+      (_rustLang == null && isPlain(lineText)) || _spans.containsKey(lineText);
 
   TextSpan? lineSpan(String lineText) {
-    if (isPlain(lineText)) return null;
+    if (_rustLang == null && isPlain(lineText)) return null;
     if (_spans.containsKey(lineText)) {
       final existing = _spans.remove(lineText);
       return _spans[lineText] = existing;
@@ -57,6 +57,7 @@ class SyntaxHighlighter {
         );
       }
     }
+    if (isPlain(lineText)) return null;
     return _remember(lineText, _grammar.highlight(lineText));
   }
 

@@ -73,14 +73,13 @@ class _KeyboardInsetHoldState extends State<KeyboardInsetHold> {
     );
     final held = _held = _nextHeld(live);
     _shown = held ?? live;
-    if (held == null) {
-      return widget.child;
-    }
     return MediaQuery(
-      data: data.copyWith(
-        viewInsets: data.viewInsets.copyWith(bottom: held.viewInset),
-        padding: data.padding.copyWith(bottom: held.padding),
-      ),
+      data: held == null
+          ? data
+          : data.copyWith(
+              viewInsets: data.viewInsets.copyWith(bottom: held.viewInset),
+              padding: data.padding.copyWith(bottom: held.padding),
+            ),
       child: widget.child,
     );
   }

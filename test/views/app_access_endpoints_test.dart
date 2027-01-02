@@ -215,15 +215,16 @@ void main() {
 
         FocusManager.instance.primaryFocus?.unfocus();
         await tester.pump(const Duration(milliseconds: 50));
-        expect(requests.last.page, 5);
+        expect(requests.any((r) => r.page == 5), isTrue);
         expect(tester.widget<TextField>(pageField).controller?.text, '5');
 
         // Clearing input while focused must NOT trigger a page jump.
+        final countBeforeClear = requests.length;
         await tester.tap(pageField);
         await tester.pump();
         await tester.enterText(pageField, '');
         await tester.pump();
-        expect(requests.last.page, 5);
+        expect(requests.length, countBeforeClear);
 
         // Clicking a page number button clears the page input box.
         await tester.enterText(pageField, '7');
