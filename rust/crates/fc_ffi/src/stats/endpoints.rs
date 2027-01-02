@@ -531,16 +531,12 @@ fn compare_records(a: &EndpointRec, b: &EndpointRec, sort: &str) -> Ordering {
 fn compare_index_order(a: &EndpointRec, b: &EndpointRec, sort: &str) -> Ordering {
     match sort {
         "countAsc" => a.count.cmp(&b.count).then_with(|| a.value.cmp(&b.value)),
-        "recentDesc" => {
-            (b.last_seen.max(0) as u64)
-                .cmp(&(a.last_seen.max(0) as u64))
-                .then_with(|| b.value.cmp(&a.value))
-        }
-        "recentAsc" => {
-            (a.last_seen.max(0) as u64)
-                .cmp(&(b.last_seen.max(0) as u64))
-                .then_with(|| a.value.cmp(&b.value))
-        }
+        "recentDesc" => (b.last_seen.max(0) as u64)
+            .cmp(&(a.last_seen.max(0) as u64))
+            .then_with(|| b.value.cmp(&a.value)),
+        "recentAsc" => (a.last_seen.max(0) as u64)
+            .cmp(&(b.last_seen.max(0) as u64))
+            .then_with(|| a.value.cmp(&b.value)),
         "nameAsc" => a.value.cmp(&b.value),
         "nameDesc" => b.value.cmp(&a.value),
         _ => b.count.cmp(&a.count).then_with(|| b.value.cmp(&a.value)),
@@ -1122,15 +1118,16 @@ fn stream_single_proc_kind(
     let has_overlay = overlay.keys().any(|(k, _)| *k == kind);
     let use_cached = cached.is_some() && lower_filter.is_empty() && !has_overlay;
 
-    let (start_page, start_anchor, stop_after_target) = if let Some(state) = cached.filter(|_| use_cached) {
-        if let Some(cp) = best_checkpoint(state, requested_page) {
-            (cp.page, Some(cp.clone()), true)
+    let (start_page, start_anchor, stop_after_target) =
+        if let Some(state) = cached.filter(|_| use_cached) {
+            if let Some(cp) = best_checkpoint(state, requested_page) {
+                (cp.page, Some(cp.clone()), true)
+            } else {
+                (1, None, true)
+            }
         } else {
-            (1, None, true)
-        }
-    } else {
-        (1, None, false)
-    };
+            (1, None, false)
+        };
 
     let (overlay_recs, overlay_values, overlay_limit) = if has_overlay {
         build_overlay_records_for_single_proc(txn, proc_meta, kind, sort, lower_filter, overlay)?
@@ -1409,7 +1406,13 @@ impl Ord for MergeItem {
 
 fn next_merge_item<'a>(
     iter: &mut dyn Iterator<
-        Item = Result<(redb::AccessGuard<'a, &'static [u8]>, redb::AccessGuard<'a, &'static [u8]>), redb::StorageError>,
+        Item = Result<
+            (
+                redb::AccessGuard<'a, &'static [u8]>,
+                redb::AccessGuard<'a, &'static [u8]>,
+            ),
+            redb::StorageError,
+        >,
     >,
     proc_idx: usize,
     desc: bool,
@@ -1645,10 +1648,8 @@ pub fn query_snapshot_with_overlay(
         });
     }
     let has_overlay_data = !overlay.is_empty();
-    let has_any_data = has_overlay_data
-        || matched
-            .iter()
-            .any(|p| p.ip_count > 0 || p.domain_count > 0);
+    let has_any_data =
+        has_overlay_data || matched.iter().any(|p| p.ip_count > 0 || p.domain_count > 0);
     if matched.is_empty() && !has_overlay_data {
         release_active_session();
         return Ok(ProcessEndpointsSnapshot {
@@ -1657,159 +1658,158 @@ pub fn query_snapshot_with_overlay(
         });
     }
 
-    let (mut ip_page, ip_pages, ip_total, ip_limit_reached, mut dom_page, dom_pages, dom_total, domain_limit_reached) =
-        if matched.len() == 1 && !has_overlay_data {
-            let cached_pair = {
-                let mut guard = active_session().lock().ok();
-                guard
-                    .as_mut()
-                    .and_then(|opt| opt.take())
-                    .filter(|s| {
-                        s.target_key == target_key
-                            && s.match_type == req.match_type
-                            && s.is_windows == req.is_windows
-                            && s.rev == rev
-                            && s.sort == sort
-                            && s.lower_query == lower_query
-                            && s.layout_key == layout_key
-                    })
-            };
-            let (ip_items, ip_state, ip_lim) = stream_single_proc_kind(
-                &txn,
-                &matched[0],
-                KIND_IP,
-                sort,
-                lower_query,
-                &layout,
-                requested_page,
-                overlay,
-                cached_pair.as_ref().map(|s| &s.ip),
-            )?;
-            let (dom_items, dom_state, dom_lim) = stream_single_proc_kind(
-                &txn,
-                &matched[0],
-                KIND_DOMAIN,
-                sort,
-                lower_query,
-                &layout,
-                requested_page,
-                overlay,
-                cached_pair.as_ref().map(|s| &s.domain),
-            )?;
-            let ip_pages = ip_state.total_pages;
-            let ip_total = ip_state.total;
-            let dom_pages = dom_state.total_pages;
-            let dom_total = dom_state.total;
-            if lower_query.is_empty() {
-                if let Ok(mut guard) = active_session().lock() {
-                    *guard = Some(ActiveAppSession {
-                        target_key: target_key.clone(),
-                        match_type: req.match_type.clone(),
-                        is_windows: req.is_windows,
-                        rev,
-                        sort: sort.to_string(),
-                        lower_query: String::new(),
-                        layout_key,
-                        ip: ip_state,
-                        domain: dom_state,
-                    });
-                }
-            } else {
-                release_active_session();
+    let (
+        mut ip_page,
+        ip_pages,
+        ip_total,
+        ip_limit_reached,
+        mut dom_page,
+        dom_pages,
+        dom_total,
+        domain_limit_reached,
+    ) = if matched.len() == 1 && !has_overlay_data {
+        let cached_pair = {
+            let mut guard = active_session().lock().ok();
+            guard.as_mut().and_then(|opt| opt.take()).filter(|s| {
+                s.target_key == target_key
+                    && s.match_type == req.match_type
+                    && s.is_windows == req.is_windows
+                    && s.rev == rev
+                    && s.sort == sort
+                    && s.lower_query == lower_query
+                    && s.layout_key == layout_key
+            })
+        };
+        let (ip_items, ip_state, ip_lim) = stream_single_proc_kind(
+            &txn,
+            &matched[0],
+            KIND_IP,
+            sort,
+            lower_query,
+            &layout,
+            requested_page,
+            overlay,
+            cached_pair.as_ref().map(|s| &s.ip),
+        )?;
+        let (dom_items, dom_state, dom_lim) = stream_single_proc_kind(
+            &txn,
+            &matched[0],
+            KIND_DOMAIN,
+            sort,
+            lower_query,
+            &layout,
+            requested_page,
+            overlay,
+            cached_pair.as_ref().map(|s| &s.domain),
+        )?;
+        let ip_pages = ip_state.total_pages;
+        let ip_total = ip_state.total;
+        let dom_pages = dom_state.total_pages;
+        let dom_total = dom_state.total;
+        if lower_query.is_empty() {
+            if let Ok(mut guard) = active_session().lock() {
+                *guard = Some(ActiveAppSession {
+                    target_key: target_key.clone(),
+                    match_type: req.match_type.clone(),
+                    is_windows: req.is_windows,
+                    rev,
+                    sort: sort.to_string(),
+                    lower_query: String::new(),
+                    layout_key,
+                    ip: ip_state,
+                    domain: dom_state,
+                });
             }
-            (
-                ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
-            )
-        } else if matched.len() == 1 {
-            release_active_session();
-            let (ip_items, ip_state, ip_lim) = stream_single_proc_kind(
-                &txn,
-                &matched[0],
-                KIND_IP,
-                sort,
-                lower_query,
-                &layout,
-                requested_page,
-                overlay,
-                None,
-            )?;
-            let (dom_items, dom_state, dom_lim) = stream_single_proc_kind(
-                &txn,
-                &matched[0],
-                KIND_DOMAIN,
-                sort,
-                lower_query,
-                &layout,
-                requested_page,
-                overlay,
-                None,
-            )?;
-            (
-                ip_items,
-                ip_state.total_pages,
-                ip_state.total,
-                ip_lim,
-                dom_items,
-                dom_state.total_pages,
-                dom_state.total,
-                dom_lim,
-            )
-        } else if !has_overlay_data && (sort == "nameAsc" || sort == "nameDesc") {
-            release_active_session();
-            let desc = sort == "nameDesc";
-            let (ip_items, ip_pages, ip_total) = stream_multi_proc_by_name(
-                &txn,
-                &matched,
-                KIND_IP,
-                desc,
-                lower_query,
-                &layout,
-                requested_page,
-            )?;
-            let (dom_items, dom_pages, dom_total) = stream_multi_proc_by_name(
-                &txn,
-                &matched,
-                KIND_DOMAIN,
-                desc,
-                lower_query,
-                &layout,
-                requested_page,
-            )?;
-            let ip_lim = matched.iter().any(|p| p.ip_limit);
-            let dom_lim = matched.iter().any(|p| p.domain_limit);
-            (
-                ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
-            )
         } else {
             release_active_session();
-            let ip_all =
-                collect_multi_proc_records(&txn, &matched, KIND_IP, sort, lower_query, overlay)?;
-            let dom_all = collect_multi_proc_records(
-                &txn,
-                &matched,
-                KIND_DOMAIN,
-                sort,
-                lower_query,
-                overlay,
-            )?;
-            let mut ip_acc =
-                StreamPageAcc::new(layout.clone(), requested_page, 1, false, 0, sort, false);
-            for rec in ip_all {
-                ip_acc.push(rec);
-            }
-            let (ip_items, ip_pages, ip_total, _) = ip_acc.finish();
-            let mut dom_acc =
-                StreamPageAcc::new(layout.clone(), requested_page, 1, false, 0, sort, false);
-            for rec in dom_all {
-                dom_acc.push(rec);
-            }
-            let (dom_items, dom_pages, dom_total, _) = dom_acc.finish();
-            let ip_lim = matched.iter().any(|p| p.ip_limit);
-            let dom_lim = matched.iter().any(|p| p.domain_limit);
-            (
-                ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
-            )
-        };
+        }
+        (
+            ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
+        )
+    } else if matched.len() == 1 {
+        release_active_session();
+        let (ip_items, ip_state, ip_lim) = stream_single_proc_kind(
+            &txn,
+            &matched[0],
+            KIND_IP,
+            sort,
+            lower_query,
+            &layout,
+            requested_page,
+            overlay,
+            None,
+        )?;
+        let (dom_items, dom_state, dom_lim) = stream_single_proc_kind(
+            &txn,
+            &matched[0],
+            KIND_DOMAIN,
+            sort,
+            lower_query,
+            &layout,
+            requested_page,
+            overlay,
+            None,
+        )?;
+        (
+            ip_items,
+            ip_state.total_pages,
+            ip_state.total,
+            ip_lim,
+            dom_items,
+            dom_state.total_pages,
+            dom_state.total,
+            dom_lim,
+        )
+    } else if !has_overlay_data && (sort == "nameAsc" || sort == "nameDesc") {
+        release_active_session();
+        let desc = sort == "nameDesc";
+        let (ip_items, ip_pages, ip_total) = stream_multi_proc_by_name(
+            &txn,
+            &matched,
+            KIND_IP,
+            desc,
+            lower_query,
+            &layout,
+            requested_page,
+        )?;
+        let (dom_items, dom_pages, dom_total) = stream_multi_proc_by_name(
+            &txn,
+            &matched,
+            KIND_DOMAIN,
+            desc,
+            lower_query,
+            &layout,
+            requested_page,
+        )?;
+        let ip_lim = matched.iter().any(|p| p.ip_limit);
+        let dom_lim = matched.iter().any(|p| p.domain_limit);
+        (
+            ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
+        )
+    } else {
+        release_active_session();
+        let ip_all =
+            collect_multi_proc_records(&txn, &matched, KIND_IP, sort, lower_query, overlay)?;
+        let dom_all =
+            collect_multi_proc_records(&txn, &matched, KIND_DOMAIN, sort, lower_query, overlay)?;
+        let mut ip_acc =
+            StreamPageAcc::new(layout.clone(), requested_page, 1, false, 0, sort, false);
+        for rec in ip_all {
+            ip_acc.push(rec);
+        }
+        let (ip_items, ip_pages, ip_total, _) = ip_acc.finish();
+        let mut dom_acc =
+            StreamPageAcc::new(layout.clone(), requested_page, 1, false, 0, sort, false);
+        for rec in dom_all {
+            dom_acc.push(rec);
+        }
+        let (dom_items, dom_pages, dom_total, _) = dom_acc.finish();
+        let ip_lim = matched.iter().any(|p| p.ip_limit);
+        let dom_lim = matched.iter().any(|p| p.domain_limit);
+        (
+            ip_items, ip_pages, ip_total, ip_lim, dom_items, dom_pages, dom_total, dom_lim,
+        )
+    };
 
     let total_pages = ip_pages.max(dom_pages).max(1);
     let page = requested_page.min(total_pages);
@@ -2159,7 +2159,12 @@ mod tests {
         };
         let _ = query_snapshot(&db, &base_req).unwrap();
         assert_eq!(
-            active_session().lock().unwrap().as_ref().unwrap().target_key,
+            active_session()
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .target_key,
             "app_a"
         );
         let mut overlay = HashMap::new();
@@ -2178,7 +2183,12 @@ mod tests {
         };
         let _ = query_snapshot(&db, &b_req).unwrap();
         assert_eq!(
-            active_session().lock().unwrap().as_ref().unwrap().target_key,
+            active_session()
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .target_key,
             "app_b"
         );
         release_active_session();

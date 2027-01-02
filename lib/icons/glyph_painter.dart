@@ -37,10 +37,9 @@ final _hasOverlapCache = Expando<bool>();
 final _solidCutoutCache = Expando<Path>();
 final _hasSolidCutoutCache = Expando<bool>();
 
-bool _hasDetails(Glyph glyph) =>
-    _hasDetailsCache[glyph] ??= glyph.shapes.any(
-      (shape) => shape.role == GlyphRole.detail,
-    );
+bool _hasDetails(Glyph glyph) => _hasDetailsCache[glyph] ??= glyph.shapes.any(
+  (shape) => shape.role == GlyphRole.detail,
+);
 
 bool _hasOverlap(Glyph glyph) {
   final cached = _hasOverlapCache[glyph];

@@ -390,27 +390,24 @@ class _DelayTextState extends ConsumerState<_DelayText> {
             ? SizedBox(
                 height: measure.labelSmallHeight,
                 width: measure.labelSmallHeight,
-                child: _withFocusRing(
-                  context,
-                  switch (phase) {
-                    DelayTestPhase.running => _DelaySpinner(
-                      size: measure.labelSmallHeight,
-                      color: context.colorScheme.primary,
-                    ),
-                    DelayTestPhase.queued => GlyphIcon(
-                      AppGlyphs.clock,
-                      size: measure.labelSmallHeight,
-                      color: context.colorScheme.onSurfaceVariant.opacity38,
-                    ),
-                    null => IconButton(
-                      tooltip: context.appLocalizations.delayTest,
-                      icon: const GlyphIcon(AppGlyphs.bolt),
-                      iconSize: measure.labelSmallHeight,
-                      padding: EdgeInsets.zero,
-                      onPressed: _handleTestCurrentDelay,
-                    ),
-                  },
-                ),
+                child: _withFocusRing(context, switch (phase) {
+                  DelayTestPhase.running => _DelaySpinner(
+                    size: measure.labelSmallHeight,
+                    color: context.colorScheme.primary,
+                  ),
+                  DelayTestPhase.queued => GlyphIcon(
+                    AppGlyphs.clock,
+                    size: measure.labelSmallHeight,
+                    color: context.colorScheme.onSurfaceVariant.opacity38,
+                  ),
+                  null => IconButton(
+                    tooltip: context.appLocalizations.delayTest,
+                    icon: const GlyphIcon(AppGlyphs.bolt),
+                    iconSize: measure.labelSmallHeight,
+                    padding: EdgeInsets.zero,
+                    onPressed: _handleTestCurrentDelay,
+                  ),
+                }),
               )
             : GestureDetector(
                 onTap: _handleTestCurrentDelay,

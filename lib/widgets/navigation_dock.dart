@@ -481,7 +481,8 @@ class _SlotMappedAnimation extends Animation<double>
   final double Function(double t, bool entering) map;
 
   @override
-  double get value => map(parent.value, parent.status != AnimationStatus.reverse);
+  double get value =>
+      map(parent.value, parent.status != AnimationStatus.reverse);
 }
 
 /// Grows under a press and stretches after a dragging finger, springing back

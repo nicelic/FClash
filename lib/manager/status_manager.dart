@@ -529,42 +529,42 @@ class _MessageCardState extends State<_MessageCard>
         child: FadeTransition(
           opacity: _opacity,
           child: GestureDetector(
-          onHorizontalDragStart: _handleDragStart,
-          onHorizontalDragUpdate: _handleDragUpdate,
-          onHorizontalDragEnd: (details) {
-            _release(details.primaryVelocity ?? 0);
-          },
-          onHorizontalDragCancel: () {
-            _release(0);
-          },
-          child: Material(
-            color: message.level.containerColor(context),
-            surfaceTintColor: Colors.transparent,
-            shadowColor: colorScheme.shadow.withValues(alpha: 0.6),
-            elevation: 3,
-            shape: AppShape.lg.copyWith(
-              side: BorderSide(
-                color: colorScheme.outlineVariant.withValues(alpha: 0.6),
-              ),
-            ),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(
-                minHeight: _messageMinHeight,
-                maxWidth: _messageMaxWidth,
-              ),
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
+            onHorizontalDragStart: _handleDragStart,
+            onHorizontalDragUpdate: _handleDragUpdate,
+            onHorizontalDragEnd: (details) {
+              _release(details.primaryVelocity ?? 0);
+            },
+            onHorizontalDragCancel: () {
+              _release(0);
+            },
+            child: Material(
+              color: message.level.containerColor(context),
+              surfaceTintColor: Colors.transparent,
+              shadowColor: colorScheme.shadow.withValues(alpha: 0.6),
+              elevation: 3,
+              shape: AppShape.lg.copyWith(
+                side: BorderSide(
+                  color: colorScheme.outlineVariant.withValues(alpha: 0.6),
                 ),
-                child: _MessageContent(
-                  message: message,
-                  onDismiss: widget.onDismiss,
+              ),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  minHeight: _messageMinHeight,
+                  maxWidth: _messageMaxWidth,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 10,
+                  ),
+                  child: _MessageContent(
+                    message: message,
+                    onDismiss: widget.onDismiss,
+                  ),
                 ),
               ),
             ),
           ),
-        ),
         ),
       ),
     );

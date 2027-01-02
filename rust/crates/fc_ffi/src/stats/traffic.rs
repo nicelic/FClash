@@ -174,8 +174,7 @@ pub fn ingest_in_txn(
         .ok()
         .flatten()
         .map_or(0, |g| decode_i32(g.value()));
-    let mut changed =
-        maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
+    let mut changed = maybe_roll_cycle(&mut sys, &mut totals, reset_days, cycle_start, now_millis)?;
     let mut total_count = totals.len().map_err(|e| e.to_string())? as usize;
     if changed && reset_days > 0 && cycle_start > 0 {
         total_count = 0;
@@ -263,7 +262,11 @@ pub fn query_since_with_overlay(
         db_rev
     } else {
         let mut h = 14_695_981_039_346_656_037u64;
-        for b in db_rev.to_le_bytes().into_iter().chain(overlay_rev.to_le_bytes()) {
+        for b in db_rev
+            .to_le_bytes()
+            .into_iter()
+            .chain(overlay_rev.to_le_bytes())
+        {
             h ^= u64::from(b);
             h = h.wrapping_mul(1_099_511_628_211);
         }

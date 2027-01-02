@@ -189,14 +189,8 @@ final class TrayStateProvider
 
 String _$trayStateHash() => r'e3e841e2d6ae95e4eafe27996c7da33f82edcc80';
 
-/// Measured delays of the proxies the tray lists, by group and then proxy
-/// name. Resolved like a proxy card, so a nested group shows its selection.
-
 @ProviderFor(trayDelays)
 final trayDelaysProvider = TrayDelaysProvider._();
-
-/// Measured delays of the proxies the tray lists, by group and then proxy
-/// name. Resolved like a proxy card, so a nested group shows its selection.
 
 final class TrayDelaysProvider
     extends
@@ -206,8 +200,6 @@ final class TrayDelaysProvider
           Map<String, Map<String, int>>
         >
     with $Provider<Map<String, Map<String, int>>> {
-  /// Measured delays of the proxies the tray lists, by group and then proxy
-  /// name. Resolved like a proxy card, so a nested group shows its selection.
   TrayDelaysProvider._()
     : super(
         from: null,
@@ -244,7 +236,7 @@ final class TrayDelaysProvider
   }
 }
 
-String _$trayDelaysHash() => r'acb53c19a9b065436ac72e630d3aa07d2fcc06fb';
+String _$trayDelaysHash() => r'9a98e11570ebe7b431e0c3d2341f9e5449ae131b';
 
 @ProviderFor(trayTitleState)
 final trayTitleStateProvider = TrayTitleStateProvider._();
@@ -285,7 +277,7 @@ final class TrayTitleStateProvider
   }
 }
 
-String _$trayTitleStateHash() => r'aacf3779c879f7f1144484a80043679020bf8424';
+String _$trayTitleStateHash() => r'822fc44a1f3749f80120e6c32fbc56a13e3ef6b1';
 
 @ProviderFor(packageListSelectorState)
 final packageListSelectorStateProvider = PackageListSelectorStateProvider._();
@@ -2359,7 +2351,7 @@ final class ProxyGroupSelectorStateProvider
 }
 
 String _$proxyGroupSelectorStateHash() =>
-    r'afa6c749b28aa2a2c4d3b120ab16e46c46306040';
+    r'e1c1b1793c4951baecd58cd50a1cf6ec7f5c6a55';
 
 final class ProxyGroupSelectorStateFamily extends $Family
     with $FunctionalFamilyOverride<ProxyGroupSelectorState, (String, String)> {
@@ -2515,7 +2507,7 @@ final class DelayProvider extends $FunctionalProvider<int?, int?, int?>
   }
 }
 
-String _$delayHash() => r'defa1eb6c722c93bb32ba77eeebb8b9f57d5cee5';
+String _$delayHash() => r'd968e438401c3860f04ee68727acd3c6876fe61d';
 
 final class DelayFamily extends $Family
     with
@@ -2601,7 +2593,7 @@ final class DelayTestPhaseProvider
   }
 }
 
-String _$delayTestPhaseHash() => r'9e8b179bdcb2a750c112ff73251b845899556d7d';
+String _$delayTestPhaseHash() => r'dc0011210a19cc20c5f26d259fbd6688a4c767b4';
 
 final class DelayTestPhaseFamily extends $Family
     with

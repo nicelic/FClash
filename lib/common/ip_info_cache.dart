@@ -421,12 +421,14 @@ class IpCacheStore {
 
   void clearMemoryCache() {
     if (_persistDirty) {
-      unawaited(_persist().whenComplete(() {
-        if (!_persistDirty) {
-          _entries = null;
-          _loadFuture = null;
-        }
-      }));
+      unawaited(
+        _persist().whenComplete(() {
+          if (!_persistDirty) {
+            _entries = null;
+            _loadFuture = null;
+          }
+        }),
+      );
       return;
     }
     _entries = null;

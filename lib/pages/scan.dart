@@ -788,13 +788,11 @@ class _ScanEffectPainter extends CustomPainter {
     );
     canvas.drawRect(
       line.inflate(6),
-      _beamPaint
-        ..shader = _edgeFadeShader(line, contrast, opacity * 0.25),
+      _beamPaint..shader = _edgeFadeShader(line, contrast, opacity * 0.25),
     );
     canvas.drawRect(
       line.inflate(3),
-      _beamPaint
-        ..shader = _edgeFadeShader(line, contrast, opacity * 0.45),
+      _beamPaint..shader = _edgeFadeShader(line, contrast, opacity * 0.45),
     );
     canvas.drawRect(
       line,

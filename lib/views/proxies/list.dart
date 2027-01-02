@@ -139,10 +139,7 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
         children.add(Flexible(child: card));
         continue;
       }
-      final stagger = min(
-        rowIndex * columns + columnIndex,
-        _enterStaggerLimit,
-      );
+      final stagger = min(rowIndex * columns + columnIndex, _enterStaggerLimit);
       children.add(
         Flexible(
           child: FadeSlideEnterBox(
@@ -312,7 +309,8 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
         final groupsByName = ref.watch(groupsByNameProvider);
         final testUrlSetting = ref.watch(
           appSettingProvider.select(
-            (state) => (testUrl: state.testUrl, override: state.overrideTestUrl),
+            (state) =>
+                (testUrl: state.testUrl, override: state.overrideTestUrl),
           ),
         );
         final proxiesLayout = ref.watch(

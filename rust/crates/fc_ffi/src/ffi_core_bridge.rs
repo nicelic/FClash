@@ -94,8 +94,11 @@ fn flush_active_handle() {
     run_write_in(WriteDomain::Stats, || {
         let _ = with_active_stats_runtime(|handle| {
             let batch = handle.buffer.lock().ok()?.take_batch(Instant::now())?;
-            let committed = handle.db.begin_write().map_err(|e| e.to_string()).and_then(
-                |txn| {
+            let committed = handle
+                .db
+                .begin_write()
+                .map_err(|e| e.to_string())
+                .and_then(|txn| {
                     if !batch.traffic.is_empty() {
                         let _ = traffic::ingest_in_txn(
                             &txn,
@@ -105,15 +108,10 @@ fn flush_active_handle() {
                         )?;
                     }
                     if !batch.endpoints.is_empty() {
-                        let _ = endpoints::ingest_in_txn(
-                            &txn,
-                            &batch.endpoints,
-                            batch.windows_ci,
-                        )?;
+                        let _ = endpoints::ingest_in_txn(&txn, &batch.endpoints, batch.windows_ci)?;
                     }
                     txn.commit().map_err(|e| e.to_string())
-                },
-            );
+                });
             if let Ok(mut buf) = handle.buffer.lock() {
                 if committed.is_ok() {
                     buf.finish_in_flight();
@@ -128,13 +126,12 @@ fn flush_active_handle() {
 
 fn run_stats_worker(rx: mpsc::Receiver<StatsCmd>) {
     loop {
-        let next_delay = stats_handle_clone()
-            .and_then(|h| {
-                h.buffer
-                    .lock()
-                    .ok()
-                    .and_then(|b| b.next_flush_delay(Instant::now()))
-            });
+        let next_delay = stats_handle_clone().and_then(|h| {
+            h.buffer
+                .lock()
+                .ok()
+                .and_then(|b| b.next_flush_delay(Instant::now()))
+        });
         let cmd = match next_delay {
             Some(delay) => match rx.recv_timeout(delay) {
                 Ok(cmd) => cmd,

@@ -29,7 +29,11 @@ pub struct TrackerMetadata {
     pub host: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sniff_host: Option<String>,
-    #[serde(default, rename = "destinationIP", skip_serializing_if = "Option::is_none")]
+    #[serde(
+        default,
+        rename = "destinationIP",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub destination_ip: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub destination_port: Option<String>,
@@ -911,7 +915,9 @@ mod tests {
         full.extend_from_slice(&0u32.to_le_bytes());
         full.extend_from_slice(&0u32.to_le_bytes());
 
-        assert!(store.apply_binary_frame_with_rebaseline(&full, 1_000_000, false).unwrap());
+        assert!(store
+            .apply_binary_frame_with_rebaseline(&full, 1_000_000, false)
+            .unwrap());
 
         let mut inc = vec![BIN_FRAME_MAGIC, BIN_FRAME_VERSION, 8, 0, 0, 0, 0, 0];
         inc.extend_from_slice(&3u64.to_le_bytes());
@@ -929,7 +935,9 @@ mod tests {
         inc.extend_from_slice(&2200i64.to_le_bytes());
         inc.extend_from_slice(&0u32.to_le_bytes());
 
-        assert!(store.apply_binary_frame_with_rebaseline(&inc, 2_000_000, false).unwrap());
+        assert!(store
+            .apply_binary_frame_with_rebaseline(&inc, 2_000_000, false)
+            .unwrap());
         let res = store.query(SortOrder::TimeDesc, "", 0, 10);
         assert_eq!(res.items.len(), 2);
         assert_eq!(res.items[0].id, "b");

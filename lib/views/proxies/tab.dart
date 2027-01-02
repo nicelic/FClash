@@ -167,11 +167,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
               begin: AlignmentDirectional.centerStart,
               end: AlignmentDirectional.centerEnd,
               colors: [surface.withValues(alpha: 0), surface, surface],
-              stops: [
-                0,
-                fadeWidth / (kMinInteractiveDimension + fadeWidth),
-                1,
-              ],
+              stops: [0, fadeWidth / (kMinInteractiveDimension + fadeWidth), 1],
             ),
           ),
         ),

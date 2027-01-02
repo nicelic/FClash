@@ -977,9 +977,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
         isAndroidAppListMode,
       ),
     );
-    _cachedTotals = [
-      for (final entry in filtered) totalsById[entry.id] ?? 0,
-    ];
+    _cachedTotals = [for (final entry in filtered) totalsById[entry.id] ?? 0];
     _cachedSortedTrafficState = trafficState;
     _cachedSortedEntries = filtered;
     return filtered;

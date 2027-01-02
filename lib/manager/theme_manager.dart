@@ -105,13 +105,12 @@ class _AppMediaQueryState extends State<_AppMediaQuery> {
     if (!identical(data, _lastInput) || widget.textScaler != _lastScaler) {
       final padding = data.padding;
       final clampTop = padding.top > data.size.height * 0.3;
-      final next =
-          !clampTop && data.textScaler == widget.textScaler
-              ? data
-              : data.copyWith(
-                  textScaler: widget.textScaler,
-                  padding: clampTop ? padding.copyWith(top: 20.0) : padding,
-                );
+      final next = !clampTop && data.textScaler == widget.textScaler
+          ? data
+          : data.copyWith(
+              textScaler: widget.textScaler,
+              padding: clampTop ? padding.copyWith(top: 20.0) : padding,
+            );
       _lastInput = data;
       _lastScaler = widget.textScaler;
       _lastOutput = next;

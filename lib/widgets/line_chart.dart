@@ -402,11 +402,7 @@ class _LineChartPainter extends CustomPainter {
       _gridPaint.color = gridColor!;
       for (var i = 0; i < 4; i++) {
         final y = _tickYs[i];
-        canvas.drawLine(
-          Offset(plotLeft, y),
-          Offset(size.width, y),
-          _gridPaint,
-        );
+        canvas.drawLine(Offset(plotLeft, y), Offset(size.width, y), _gridPaint);
       }
     }
 

@@ -19,7 +19,9 @@ const _defaultPrecacheLogicalSize = 32.0;
 
 int _resolveIconDecodeExtent({required double logicalSize, double? dpr}) {
   final resolvedDpr =
-      dpr ?? PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio ?? 3.0;
+      dpr ??
+      PlatformDispatcher.instance.views.firstOrNull?.devicePixelRatio ??
+      3.0;
   final extent = (logicalSize * resolvedDpr).round();
   if (extent <= 48) {
     return 48;

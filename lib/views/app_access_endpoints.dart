@@ -381,17 +381,17 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     final requestedSort = _sortOrder;
     try {
       final result = await _core.getProcessEndpoints(
-            ProcessEndpointsRequest(
-              key: widget.targetKey,
-              matchType: _matchTypeWire,
-              isWindows: widget.isWindows,
-              query: requestedQuery,
-              sort: requestedSort,
-              page: requestedPage,
-              sinceRev: sinceRev,
-              layout: metrics,
-            ),
-          );
+        ProcessEndpointsRequest(
+          key: widget.targetKey,
+          matchType: _matchTypeWire,
+          isWindows: widget.isWindows,
+          query: requestedQuery,
+          sort: requestedSort,
+          page: requestedPage,
+          sinceRev: sinceRev,
+          layout: metrics,
+        ),
+      );
       if (!mounted || generation != _pollGeneration || result == null) {
         return;
       }
@@ -643,12 +643,12 @@ class _AppAccessEndpointsViewState extends ConsumerState<AppAccessEndpointsView>
     bool cleared = false;
     try {
       cleared = await _core.resetProcessEndpoints(
-            ResetProcessEndpointsRequest(
-              key: widget.targetKey,
-              matchType: _matchTypeWire,
-              isWindows: widget.isWindows,
-            ),
-          );
+        ResetProcessEndpointsRequest(
+          key: widget.targetKey,
+          matchType: _matchTypeWire,
+          isWindows: widget.isWindows,
+        ),
+      );
     } catch (error) {
       commonPrint.log(
         'resetProcessEndpoints error: $error',

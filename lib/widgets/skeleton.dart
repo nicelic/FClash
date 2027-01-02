@@ -45,7 +45,8 @@ class _SharedSkeletonPulse extends Animation<double> {
   }
 
   void _onTick(Duration _) {
-    final phase = (DateTime.now().millisecondsSinceEpoch % _periodMs) / _periodMs;
+    final phase =
+        (DateTime.now().millisecondsSinceEpoch % _periodMs) / _periodMs;
     _value = 0.75 + 0.25 * math.cos(2 * math.pi * phase);
     for (final listener in List<VoidCallback>.of(_listeners)) {
       listener();
