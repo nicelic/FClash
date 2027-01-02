@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fl_clash/common/cache.dart';
 import 'package:fl_clash/common/common.dart';

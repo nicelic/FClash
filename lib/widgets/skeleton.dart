@@ -90,7 +90,9 @@ class _SkeletonTextState extends State<SkeletonText> {
                 child: SizedBox(
                   height: barHeight,
                   width: double.infinity,
-                  child: context.disableAnimations || !TickerMode.of(context)
+                  child:
+                      context.disableAnimations ||
+                          !TickerMode.valuesOf(context).enabled
                       ? bar
                       : FadeTransition(
                           opacity: _SharedSkeletonPulse._instance,

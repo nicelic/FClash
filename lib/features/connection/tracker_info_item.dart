@@ -167,10 +167,10 @@ class TrackerInfoItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    final resolvedShowIcon =
+    final bool resolvedShowIcon =
         showIcon ??
         ref.watch(
-          patchClashConfigProvider.select(
+          patchClashConfigProvider.select<bool>(
             (state) =>
                 state.findProcessMode == FindProcessMode.always &&
                 system.isAndroid,

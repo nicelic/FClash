@@ -42,7 +42,7 @@ final class ProxiesGroupsDecodeParams {
       sortType: sortType,
       delayMap: {
         for (final entry in delayMap.entries)
-          entry.key: Map<String, int>.of(entry.value),
+          entry.key: Map<String, int?>.of(entry.value),
       },
       selectedMap: Map<String, String>.of(selectedMap),
       defaultTestUrl: defaultTestUrl,
