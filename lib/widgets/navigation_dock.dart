@@ -1217,11 +1217,29 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
   };
   _Spring? _parallax;
   bool _focused = false;
+  bool _settledSelected = false;
+
+  bool _computeSettledSelected() =>
+      widget.selected &&
+      widget.lens.value == widget.index &&
+      widget.lens.velocity == 0 &&
+      widget.lift.value == 0;
+
+  void _syncSettledSelected() {
+    final next = _computeSettledSelected();
+    if (next == _settledSelected) {
+      return;
+    }
+    setState(() => _settledSelected = next);
+  }
 
   @override
   void initState() {
     super.initState();
+    _settledSelected = _computeSettledSelected();
     widget.hoverAt.addListener(_followPointer);
+    widget.lens.addListener(_syncSettledSelected);
+    widget.lift.addListener(_syncSettledSelected);
   }
 
   @override
@@ -1231,12 +1249,23 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
       oldWidget.hoverAt.removeListener(_followPointer);
       widget.hoverAt.addListener(_followPointer);
     }
+    if (oldWidget.lens != widget.lens) {
+      oldWidget.lens.removeListener(_syncSettledSelected);
+      widget.lens.addListener(_syncSettledSelected);
+    }
+    if (oldWidget.lift != widget.lift) {
+      oldWidget.lift.removeListener(_syncSettledSelected);
+      widget.lift.addListener(_syncSettledSelected);
+    }
+    _settledSelected = _computeSettledSelected();
     _followPointer();
   }
 
   @override
   void dispose() {
     widget.hoverAt.removeListener(_followPointer);
+    widget.lens.removeListener(_syncSettledSelected);
+    widget.lift.removeListener(_syncSettledSelected);
     _parallax?.dispose();
     super.dispose();
   }
@@ -1265,13 +1294,17 @@ class _FloatingBarItemState extends State<_FloatingBarItem>
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.colorScheme;
-    final color = colorScheme.onSurfaceVariant;
+    final settledSelected = _settledSelected;
+    final color = settledSelected
+        ? colorScheme.primary
+        : colorScheme.onSurfaceVariant;
     final content = _LensTint(
       lens: widget.lens,
       lift: widget.lift,
       parallax: _parallax ?? _idleParallax,
       index: widget.index,
       color: colorScheme.primary,
+      tintedByChild: settledSelected,
       textDirection: Directionality.of(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: _labelInset),
@@ -1343,6 +1376,7 @@ class _LensTint extends SingleChildRenderObjectWidget {
     required this.parallax,
     required this.index,
     required this.color,
+    required this.tintedByChild,
     required this.textDirection,
     super.child,
   });
@@ -1352,6 +1386,7 @@ class _LensTint extends SingleChildRenderObjectWidget {
   final ValueListenable<double> parallax;
   final int index;
   final Color color;
+  final bool tintedByChild;
   final TextDirection textDirection;
 
   @override
@@ -1362,6 +1397,7 @@ class _LensTint extends SingleChildRenderObjectWidget {
       parallax: parallax,
       index: index,
       color: color,
+      tintedByChild: tintedByChild,
       textDirection: textDirection,
     );
   }
@@ -1374,6 +1410,7 @@ class _LensTint extends SingleChildRenderObjectWidget {
       ..parallax = parallax
       ..index = index
       ..color = color
+      ..tintedByChild = tintedByChild
       ..textDirection = textDirection;
   }
 }
@@ -1385,12 +1422,14 @@ class _RenderLensTint extends RenderProxyBox {
     required ValueListenable<double> parallax,
     required int index,
     required Color color,
+    required bool tintedByChild,
     required TextDirection textDirection,
   }) : _lens = lens,
        _lift = lift,
        _parallax = parallax,
        _index = index,
        _color = color,
+       _tintedByChild = tintedByChild,
        _textDirection = textDirection;
 
   final _outside = LayerHandle<ClipPathLayer>();
@@ -1457,6 +1496,15 @@ class _RenderLensTint extends RenderProxyBox {
       return;
     }
     _color = value;
+    markNeedsPaint();
+  }
+
+  bool _tintedByChild;
+  set tintedByChild(bool value) {
+    if (value == _tintedByChild) {
+      return;
+    }
+    _tintedByChild = value;
     markNeedsPaint();
   }
 
@@ -1580,6 +1628,23 @@ class _RenderLensTint extends RenderProxyBox {
       _tint.layer = null;
       _insideMotion.layer = null;
       _paintMoved(context, offset, motion, _outsideMotion);
+      return;
+    }
+    if (lensBounds.left <= content.left &&
+        lensBounds.top <= content.top &&
+        lensBounds.right >= content.right &&
+        lensBounds.bottom >= content.bottom) {
+      _outside.layer = null;
+      _inside.layer = null;
+      if (_tintedByChild && motion == null) {
+        _tint.layer = null;
+        _insideMotion.layer = null;
+        _outsideMotion.layer = null;
+        super.paint(context, offset);
+        return;
+      }
+      _outsideMotion.layer = null;
+      _paintTinted(context, offset, lensBounds, motion);
       return;
     }
     final reach = content.expandToInclude(bounds).inflate(_labelInset);

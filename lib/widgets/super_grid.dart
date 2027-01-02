@@ -426,12 +426,14 @@ class SuperGridState extends State<SuperGrid> with TickerProviderStateMixin {
           animation: _shakeController,
           builder: (_, child) {
             final turn = _shakeController.value * 2 * pi * cycles + phase;
-            return Transform.translate(
-              offset: Offset(0, cos(turn) * _shakeReach / 2),
-              child: Transform.rotate(
-                angle: sin(turn) * maxAngle,
-                child: child,
-              ),
+            return Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.translationValues(
+                0,
+                cos(turn) * _shakeReach / 2,
+                0,
+              )..rotateZ(sin(turn) * maxAngle),
+              child: child,
             );
           },
           child: child,

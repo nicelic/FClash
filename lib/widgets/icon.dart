@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' show PlatformDispatcher;
 
 import 'package:fl_clash/common/cache.dart';
 import 'package:fl_clash/common/common.dart';
@@ -14,9 +15,35 @@ import 'text.dart';
 
 final int _maxCachedIconBytes = system.isAndroid ? 2 << 20 : 4 << 20;
 
-// The precache and the widget must resolve equal providers to share one
-// ImageCache entry; 192 physical pixels cover a 48 dp icon box at 4x.
-const _iconDecodeExtent = 192;
+final _iconDecodeExtent = _resolveIconDecodeExtent();
+
+int _resolveIconDecodeExtent() {
+  final view = PlatformDispatcher.instance.views.firstOrNull;
+  final dpr = view?.devicePixelRatio ?? 3.0;
+  final px = (48 * dpr).round();
+  if (px <= 96) {
+    return 96;
+  }
+  if (px <= 128) {
+    return 128;
+  }
+  if (px <= 144) {
+    return 144;
+  }
+  return 192;
+}
+
+String _iconCacheKey(String src) {
+  var h1 = 0x811c9dc5;
+  var h2 = 5381;
+  for (var i = 0; i < src.length; i++) {
+    final c = src.codeUnitAt(i);
+    h1 ^= c;
+    h1 = (h1 * 0x01000193) & 0xffffffff;
+    h2 = ((h2 << 5) + h2 + c) & 0xffffffff;
+  }
+  return '${src.length}:${h1.toRadixString(16)}:${h2.toRadixString(16)}';
+}
 
 ImageProvider _iconImage(Uint8List bytes) {
   return ResizeImage(
@@ -84,10 +111,11 @@ Uint8List? _decodeIcon(String src) {
   if (!src.contains('base64,')) {
     return null;
   }
-  if (_decodedIcons.contains(src)) {
-    return _decodedIcons[src];
+  final key = _iconCacheKey(src);
+  if (_decodedIcons.contains(key)) {
+    return _decodedIcons[key];
   }
-  return _decodedIcons[src] = src.getBase64;
+  return _decodedIcons[key] = src.getBase64;
 }
 
 class CommonTargetIcon extends StatelessWidget {
@@ -324,7 +352,11 @@ class _ImageCacheWidgetState extends State<ImageCacheWidget>
   }
 
   @override
-  void didSettleRoute() => _getImageFormCache();
+  void didSettleRoute() {
+    if (_bytesNotifier.value == null) {
+      _getImageFormCache();
+    }
+  }
 
   @override
   void didUpdateWidget(covariant ImageCacheWidget oldWidget) {

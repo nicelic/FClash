@@ -20,6 +20,7 @@ class AppTray implements TrayPort {
   final bool isWindows;
 
   bool _isShutDown = false;
+  String? _lastTitle;
 
   AppTray._internal({required this.isMacOS, required this.isWindows});
 
@@ -67,6 +68,7 @@ class AppTray implements TrayPort {
   @override
   Future<void> shutdown() async {
     _isShutDown = true;
+    _lastTitle = null;
     await Tray.instance.hide();
   }
 
@@ -112,9 +114,12 @@ class AppTray implements TrayPort {
     if (_isShutDown || !isMacOS) {
       return;
     }
-    await Tray.instance.setTitle(
-      showTrayTitle ? traffic.trayTitleWithTotal(totalTraffic) : '',
-    );
+    final title = showTrayTitle ? traffic.trayTitleWithTotal(totalTraffic) : '';
+    if (_lastTitle == title) {
+      return;
+    }
+    _lastTitle = title;
+    await Tray.instance.setTitle(title);
   }
 
   List<TrayMenuItem> _buildMenu({

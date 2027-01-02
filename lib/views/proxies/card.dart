@@ -56,7 +56,6 @@ class ProxyCard extends ConsumerStatefulWidget {
 }
 
 class _ProxyCardState extends ConsumerState<ProxyCard> {
-  final GlobalKey _cardKey = GlobalKey();
   final ProxyCardTapGuard _tapGuard = ProxyCardTapGuard();
 
   @override
@@ -68,92 +67,97 @@ class _ProxyCardState extends ConsumerState<ProxyCard> {
     final groupType = widget.groupType;
     final type = widget.type;
     final delayText = _DelayText(proxy: proxy, testUrl: widget.testUrl);
-    final proxyNameText = _ProxyNameText(
-      proxyName: proxy.name,
-      type: type,
-      anchorKey: _cardKey,
-      tapGuard: _tapGuard,
-    );
-    return Stack(
-      key: _cardKey,
-      children: [
-        Consumer(
-          builder: (_, ref, child) {
-            final selectedProxyName = ref.watch(
-              selectedProxyNameProvider(groupName),
-            );
-            return CommonCard(
-              radius: AppCorner.lg,
-              enterActionsOnRight: true,
-              key: widget.key,
-              onPressed: () {
-                if (_tapGuard.consumeIfSuppressed()) {
-                  return;
-                }
-                selectGroupProxy(
-                  ref,
-                  groupName: groupName,
-                  groupType: groupType,
-                  proxyName: proxy.name,
+    return Builder(
+      builder: (cardContext) {
+        BuildContext anchorContext() => cardContext;
+        final proxyNameText = _ProxyNameText(
+          proxyName: proxy.name,
+          type: type,
+          anchorContext: anchorContext,
+          tapGuard: _tapGuard,
+        );
+        return Stack(
+          children: [
+            Consumer(
+              builder: (_, ref, child) {
+                final selectedProxyName = ref.watch(
+                  selectedProxyNameProvider(groupName),
+                );
+                return CommonCard(
+                  radius: AppCorner.lg,
+                  enterActionsOnRight: true,
+                  key: widget.key,
+                  onPressed: () {
+                    if (_tapGuard.consumeIfSuppressed()) {
+                      return;
+                    }
+                    selectGroupProxy(
+                      ref,
+                      groupName: groupName,
+                      groupType: groupType,
+                      proxyName: proxy.name,
+                    );
+                  },
+                  isSelected: selectedProxyName == proxy.name,
+                  child: child!,
                 );
               },
-              isSelected: selectedProxyName == proxy.name,
-              child: child!,
-            );
-          },
-          child: Container(
-            alignment: Alignment.centerLeft,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                proxyNameText,
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: statusRowHeight,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    crossAxisAlignment: CrossAxisAlignment.center,
-                    children: [
-                      _ProxyFlag(
-                        proxyName: proxy.name,
-                        height: statusRowHeight,
-                        anchorKey: _cardKey,
-                        tapGuard: _tapGuard,
-                      ),
-                      delayText,
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 6),
-                SizedBox(
-                  height: measure.bodySmallHeight,
-                  child: type == ProxyCardType.expand
-                      ? _ProxyDesc(proxy: proxy)
-                      : TooltipText(
-                          text: Text(
-                            proxy.type,
-                            maxLines: 1,
-                            style: context.textTheme.bodySmall?.copyWith(
-                              overflow: TextOverflow.ellipsis,
-                              color:
-                                  context.textTheme.bodySmall?.color?.opacity80,
-                            ),
+              child: Container(
+                alignment: Alignment.centerLeft,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    proxyNameText,
+                    const SizedBox(height: 8),
+                    SizedBox(
+                      height: statusRowHeight,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          _ProxyFlag(
+                            proxyName: proxy.name,
+                            height: statusRowHeight,
+                            anchorContext: anchorContext,
+                            tapGuard: _tapGuard,
                           ),
-                        ),
+                          delayText,
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    SizedBox(
+                      height: measure.bodySmallHeight,
+                      child: type == ProxyCardType.expand
+                          ? _ProxyDesc(proxy: proxy)
+                          : Text(
+                              proxy.type,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: context.textTheme.bodySmall?.copyWith(
+                                color: context
+                                    .textTheme
+                                    .bodySmall
+                                    ?.color
+                                    ?.opacity80,
+                              ),
+                            ),
+                    ),
+                  ],
                 ),
-              ],
+              ),
             ),
-          ),
-        ),
-        if (groupType.isComputedSelected)
-          Positioned(
-            top: 0,
-            right: 0,
-            child: _ProxyComputedMark(groupName: groupName, proxy: proxy),
-          ),
-      ],
+            if (groupType.isComputedSelected)
+              Positioned(
+                top: 0,
+                right: 0,
+                child: _ProxyComputedMark(groupName: groupName, proxy: proxy),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -308,13 +312,13 @@ class _ProxyNameText extends ConsumerWidget {
   const _ProxyNameText({
     required this.proxyName,
     required this.type,
-    required this.anchorKey,
+    required this.anchorContext,
     required this.tapGuard,
   });
 
   final String proxyName;
   final ProxyCardType type;
-  final GlobalKey anchorKey;
+  final BuildContext Function() anchorContext;
   final ProxyCardTapGuard tapGuard;
 
   @override
@@ -330,7 +334,7 @@ class _ProxyNameText extends ConsumerWidget {
     return SizedBox(
       height: measure.bodyMediumHeight * (isMin ? 1 : 2),
       child: ProxyInfoBubbleTrigger(
-        anchorKey: anchorKey,
+        anchorContext: anchorContext,
         tapGuard: tapGuard,
         items: items,
         child: EmojiText(
@@ -348,13 +352,13 @@ class _ProxyFlag extends ConsumerWidget {
   const _ProxyFlag({
     required this.proxyName,
     required this.height,
-    required this.anchorKey,
+    required this.anchorContext,
     required this.tapGuard,
   });
 
   final String proxyName;
   final double height;
-  final GlobalKey anchorKey;
+  final BuildContext Function() anchorContext;
   final ProxyCardTapGuard tapGuard;
 
   @override
@@ -369,7 +373,7 @@ class _ProxyFlag extends ConsumerWidget {
       return const SizedBox.shrink();
     }
     return ProxyInfoBubbleTrigger(
-      anchorKey: anchorKey,
+      anchorContext: anchorContext,
       tapGuard: tapGuard,
       items: entry.ips,
       child: SizedBox(

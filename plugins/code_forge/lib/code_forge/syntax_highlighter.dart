@@ -39,11 +39,14 @@ class SyntaxHighlighter {
   });
 
   bool hasLineSpan(String lineText) =>
-      (_rustLang == null && isPlain(lineText)) || _spans.containsKey(lineText);
+      isPlain(lineText) || _spans.containsKey(lineText);
 
   TextSpan? lineSpan(String lineText) {
-    if (_rustLang == null && isPlain(lineText)) return null;
-    if (_spans.containsKey(lineText)) return _spans[lineText];
+    if (isPlain(lineText)) return null;
+    if (_spans.containsKey(lineText)) {
+      final existing = _spans.remove(lineText);
+      return _spans[lineText] = existing;
+    }
     final rustLang = _rustLang;
     if (rustLang != null) {
       final ffiEditor = RustEditorFfi.maybeInstance;
@@ -54,7 +57,6 @@ class SyntaxHighlighter {
         );
       }
     }
-    if (isPlain(lineText)) return null;
     return _remember(lineText, _grammar.highlight(lineText));
   }
 
@@ -124,7 +126,9 @@ class SyntaxHighlighter {
   };
 
   TextSpan? _remember(String lineText, TextSpan? span) {
-    if (_spans.length >= _maxCachedLines) _spans.clear();
+    while (_spans.length >= _maxCachedLines) {
+      _spans.remove(_spans.keys.first);
+    }
     return _spans[lineText] = span;
   }
 

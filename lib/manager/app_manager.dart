@@ -9,10 +9,12 @@ import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/plugins/service.dart';
 import 'package:fl_clash/providers/providers.dart';
 import 'package:fl_clash/state.dart';
+import 'package:fl_clash/views/logs.dart' show clearLogPayloadCache;
 import 'package:fl_clash/widgets/animated_visibility.dart';
 import 'package:fl_clash/widgets/icon.dart';
 import 'package:fl_clash/widgets/inherited.dart';
 import 'package:fl_clash/widgets/sidebar.dart';
+import 'package:fl_clash/widgets/text.dart' show clearEmojiCaches;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -34,6 +36,7 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
   bool? _lastSyncedHostActive;
   Timer? _backgroundReclaimTimer;
   DateTime? _lastBackgroundCoreGcAt;
+  Set<String> _lastGroupIconUrls = const {};
 
   @override
   void initState() {
@@ -57,9 +60,18 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
       }
     });
     ref.listenManual(groupsProvider, (prev, next) {
-      if (prev != next) {
-        unawaited(precacheTargetIcons(next.map((group) => group.icon)));
+      if (prev == next) {
+        return;
       }
+      final urls = <String>{
+        for (final group in next)
+          if (group.icon.isNotEmpty) group.icon,
+      };
+      if (setEquals(urls, _lastGroupIconUrls)) {
+        return;
+      }
+      _lastGroupIconUrls = urls;
+      unawaited(precacheTargetIcons(urls));
     }, fireImmediately: true);
     if (!system.isAndroid) {
       ref.listenManual(iconSetsProvider, (_, next) {
@@ -134,6 +146,8 @@ class _AppStateManagerState extends ConsumerState<AppStateManager>
         .read(requestsProvider.notifier)
         .trimToRecent(backgroundTrimmedHistoryLength);
     clearIconMemoryCaches();
+    clearLogPayloadCache();
+    clearEmojiCaches();
     service?.releaseIdleWorker();
     final imageCache = PaintingBinding.instance.imageCache;
     imageCache.clear();

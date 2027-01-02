@@ -70,11 +70,12 @@ class NetworkSpeed extends StatelessWidget {
             builder: (_, traffics) {
               final upValues = <double>[];
               final downValues = <double>[];
-              for (final traffic in traffics.list) {
+              for (var i = 0; i < traffics.length; i++) {
+                final traffic = traffics[i];
                 upValues.add(traffic.up.toDouble());
                 downValues.add(traffic.down.toDouble());
               }
-              final latest = traffics.list.safeLast(const Traffic());
+              final latest = traffics.lastOr(const Traffic());
               return Column(
                 children: [
                   Padding(

@@ -19,11 +19,17 @@ GroupsState currentGroupsState(Ref ref) {
   return GroupsState(value: shown.map(_withoutSelection).toList());
 }
 
+final _withoutSelectionCache = Expando<Group>();
+
 Group _withoutSelection(Group group) {
+  final cached = _withoutSelectionCache[group];
+  if (cached != null) {
+    return cached;
+  }
   final hasGroupNow = group.now?.isNotEmpty ?? false;
   final hasProxySelection = group.all.any(_hasSelection);
   if (!hasGroupNow && !hasProxySelection) {
-    return group;
+    return _withoutSelectionCache[group] = group;
   }
   final all = hasProxySelection
       ? [
@@ -31,7 +37,7 @@ Group _withoutSelection(Group group) {
             _hasSelection(proxy) ? proxy.copyWith(now: '') : proxy,
         ]
       : group.all;
-  return group.copyWith(now: '', all: all);
+  return _withoutSelectionCache[group] = group.copyWith(now: '', all: all);
 }
 
 bool _hasSelection(Proxy proxy) => proxy.now?.isNotEmpty ?? false;
@@ -193,7 +199,11 @@ ProxyGroupSelectorState proxyGroupSelectorState(
   String groupName,
   String query,
 ) {
-  final proxiesStyle = ref.watch(proxiesStyleSettingProvider);
+  final proxiesStyle = ref.watch(
+    proxiesStyleSettingProvider.select(
+      (state) => (sortType: state.sortType, cardType: state.cardType),
+    ),
+  );
   final group = ref.watch(
     visibleGroupsStateProvider.select(
       (state) => state.value.getGroup(groupName),
@@ -230,6 +240,16 @@ String realTestUrl(Ref ref, [String? testUrl]) {
 @riverpod
 int? delay(Ref ref, {required String proxyName, String? testUrl}) {
   final currentTestUrl = ref.watch(realTestUrlProvider(testUrl));
+  final isGroup = ref.watch(
+    groupsByNameProvider.select((state) => state.containsKey(proxyName)),
+  );
+  if (!isGroup) {
+    return ref.watch(
+      delayDataSourceProvider.select(
+        (state) => state[currentTestUrl]?[proxyName],
+      ),
+    );
+  }
   final overrideTestUrl = ref.watch(
     appSettingProvider.select((state) => state.overrideTestUrl),
   );
@@ -252,6 +272,13 @@ DelayTestPhase? delayTestPhase(
   String? testUrl,
 }) {
   final currentTestUrl = ref.watch(realTestUrlProvider(testUrl));
+  final isGroup = ref.watch(
+    groupsByNameProvider.select((state) => state.containsKey(proxyName)),
+  );
+  if (!isGroup) {
+    final key = delayTestKey(currentTestUrl, proxyName);
+    return ref.watch(pendingDelayTestsProvider.select((state) => state[key]));
+  }
   final overrideTestUrl = ref.watch(
     appSettingProvider.select((state) => state.overrideTestUrl),
   );

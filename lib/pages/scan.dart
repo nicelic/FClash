@@ -673,26 +673,64 @@ class _ScanEffectPainter extends CustomPainter {
     canvas.restore();
   }
 
+  static final List<double> _edgeFadeWeights = List<double>.generate(
+    13,
+    (i) => sin(pi * i / 12),
+    growable: false,
+  );
+  static final Paint _borderGlowPaint = Paint()..style = PaintingStyle.stroke;
+  static final Paint _borderStrokePaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 2.5;
+  static final Paint _beamPaint = Paint();
+  static final Paint _beamGridPaint = Paint()
+    ..style = PaintingStyle.stroke
+    ..strokeWidth = 1;
+  static Rect? _cachedGridWindow;
+  static Path? _cachedGridPath;
+
   void _paintBorder(Canvas canvas, RSuperellipse window, double t) {
-    Shader comet(Color tail, Color head) => SweepGradient(
-      colors: [tail, tail, head, tail],
+    final rotation = GradientRotation(2 * pi * t);
+    final glowShader = SweepGradient(
+      colors: [
+        contrast.opacity0,
+        contrast.opacity0,
+        contrast,
+        contrast.opacity0,
+      ],
       stops: const [0, 0.55, 0.9, 1],
-      transform: GradientRotation(2 * pi * t),
+      transform: rotation,
+    ).createShader(scanWindow);
+    final haloShader = SweepGradient(
+      colors: [
+        contrast.opacity0,
+        contrast.opacity0,
+        contrast.withValues(alpha: contrast.a * 0.28),
+        contrast.opacity0,
+      ],
+      stops: const [0, 0.55, 0.9, 1],
+      transform: rotation,
     ).createShader(scanWindow);
     canvas.drawRSuperellipse(
       window,
-      Paint()
-        ..shader = comet(contrast.opacity0, contrast)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 6
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      _borderGlowPaint
+        ..shader = haloShader
+        ..strokeWidth = 12,
     );
     canvas.drawRSuperellipse(
       window,
-      Paint()
-        ..shader = comet(color, highlight)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2.5,
+      _borderGlowPaint
+        ..shader = glowShader
+        ..strokeWidth = 6,
+    );
+    canvas.drawRSuperellipse(
+      window,
+      _borderStrokePaint
+        ..shader = SweepGradient(
+          colors: [color, color, highlight, color],
+          stops: const [0, 0.55, 0.9, 1],
+          transform: rotation,
+        ).createShader(scanWindow),
     );
   }
 
@@ -715,26 +753,30 @@ class _ScanEffectPainter extends CustomPainter {
       y,
     );
     if (trail.height > 0) {
-      canvas.saveLayer(trail, Paint());
       canvas.drawRect(
         trail,
-        Paint()..shader = _edgeFadeShader(trail, contrast, opacity * 0.24),
-      );
-      canvas.drawPath(
-        _gridPath(trail),
-        Paint()
-          ..shader = _edgeFadeShader(trail, contrast, opacity * 0.6)
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = 1,
-      );
-      canvas.drawRect(
-        trail,
-        Paint()
-          ..blendMode = BlendMode.dstIn
-          ..shader = const LinearGradient(
+        _beamPaint
+          ..shader = LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
-            colors: [Colors.transparent, Colors.black],
+            colors: [
+              contrast.withValues(alpha: 0),
+              contrast.withValues(alpha: opacity * 0.22),
+            ],
+          ).createShader(trail),
+      );
+      canvas.save();
+      canvas.clipRect(trail);
+      canvas.drawPath(
+        _windowGridPath(),
+        _beamGridPaint
+          ..shader = LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              contrast.withValues(alpha: 0),
+              contrast.withValues(alpha: opacity * 0.48),
+            ],
           ).createShader(trail),
       );
       canvas.restore();
@@ -745,29 +787,41 @@ class _ScanEffectPainter extends CustomPainter {
       height: 3,
     );
     canvas.drawRect(
-      line.inflate(4),
-      Paint()
-        ..shader = _edgeFadeShader(line, contrast, opacity * 0.8)
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 8),
+      line.inflate(6),
+      _beamPaint
+        ..shader = _edgeFadeShader(line, contrast, opacity * 0.25),
+    );
+    canvas.drawRect(
+      line.inflate(3),
+      _beamPaint
+        ..shader = _edgeFadeShader(line, contrast, opacity * 0.45),
     );
     canvas.drawRect(
       line,
-      Paint()..shader = _edgeFadeShader(line, color, opacity),
+      _beamPaint..shader = _edgeFadeShader(line, color, opacity),
     );
     canvas.drawRect(
       Rect.fromCenter(center: line.center, width: line.width, height: 1),
-      Paint()..shader = _edgeFadeShader(line, highlight, opacity),
+      _beamPaint..shader = _edgeFadeShader(line, highlight, opacity),
     );
   }
 
   Shader _edgeFadeShader(Rect rect, Color color, double opacity) {
-    const stops = 12;
     return LinearGradient(
       colors: [
-        for (var i = 0; i <= stops; i++)
-          color.withValues(alpha: opacity * sin(pi * i / stops)),
+        for (final weight in _edgeFadeWeights)
+          color.withValues(alpha: opacity * weight),
       ],
     ).createShader(rect);
+  }
+
+  Path _windowGridPath() {
+    if (_cachedGridWindow == scanWindow && _cachedGridPath != null) {
+      return _cachedGridPath!;
+    }
+    final path = _gridPath(scanWindow);
+    _cachedGridWindow = scanWindow;
+    return _cachedGridPath = path;
   }
 
   Path _gridPath(Rect trail) {

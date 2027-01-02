@@ -50,8 +50,65 @@ String nodeRegionKey(int profileId, String proxyName) =>
 
 String _profileKeyPrefix(int profileId) => '$profileId\u0000';
 
+const _taiwanRegionCodes = {
+  'tw',
+  'twn',
+  'taiwan',
+  'taiwan (china)',
+  'taiwan, china',
+  'taiwan, province of china',
+  'republic of china',
+  'republic of china (taiwan)',
+  'taiwan (roc)',
+  'taiwan, roc',
+  'roc',
+};
+
+bool _isTaiwanRegionText(String text) {
+  if (_taiwanRegionCodes.contains(text.toLowerCase())) {
+    return true;
+  }
+  return text.contains('中华民国') ||
+      text.contains('中華民國') ||
+      text.contains('台湾') ||
+      text.contains('台灣') ||
+      text.contains('臺灣');
+}
+
+bool _isAsciiAlpha2(String code) {
+  if (code.length != 2) {
+    return false;
+  }
+  final first = code.codeUnitAt(0);
+  final second = code.codeUnitAt(1);
+  return first >= 0x41 && first <= 0x5A && second >= 0x41 && second <= 0x5A;
+}
+
 String? normalizeRegionCode(String? raw) {
-  return normalizeRegionCodeSync(raw: raw);
+  if (raw == null) {
+    return null;
+  }
+  final trimmed = raw.trim();
+  if (trimmed.isEmpty) {
+    return null;
+  }
+  final clean = trimmed.toUpperCase();
+  final String normalized;
+  if (_isAsciiAlpha2(clean)) {
+    normalized = clean;
+  } else if (_isTaiwanRegionText(clean)) {
+    normalized = 'TW';
+  } else if (clean == 'HK' || clean == 'HKG') {
+    normalized = 'HK';
+  } else if (clean == 'MO' || clean == 'MAC' || clean == 'MFM') {
+    normalized = 'MO';
+  } else {
+    normalized = clean;
+  }
+  if (_isAsciiAlpha2(normalized) && normalized != 'XX' && normalized != 'ZZ') {
+    return normalized;
+  }
+  return null;
 }
 
 List<String> mergeNodeIps(

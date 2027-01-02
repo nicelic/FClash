@@ -59,14 +59,14 @@ class _StartButtonState extends ConsumerState<StartButton>
   double? _twoDigitTextWidth;
   double? _threeDigitTextWidth;
   double? _suspendedTextWidth;
-  int? _displayRunTime;
+  final _displayRunTime = ValueNotifier<int?>(null);
   bool _isDocked = false;
 
   @override
   void initState() {
     super.initState();
     final isStart = ref.read(isStartProvider);
-    _displayRunTime = ref.read(runTimeProvider);
+    _displayRunTime.value = ref.read(runTimeProvider);
     _controller = AnimationController(
       vsync: this,
       value: isStart ? 1 : 0,
@@ -95,6 +95,7 @@ class _StartButtonState extends ConsumerState<StartButton>
 
   @override
   void dispose() {
+    _displayRunTime.dispose();
     _animation.dispose();
     _controller?.dispose();
     _controller = null;
@@ -108,13 +109,11 @@ class _StartButtonState extends ConsumerState<StartButton>
   void _updateDisplayRunTime(int? runTime) {
     if (!mounted ||
         _isDocked ||
-        _displayRunTime == runTime ||
+        _displayRunTime.value == runTime ||
         (runTime == null && !(_controller?.isDismissed ?? true))) {
       return;
     }
-    setState(() {
-      _displayRunTime = runTime;
-    });
+    _displayRunTime.value = runTime;
   }
 
   void updateController(bool isStart) {
@@ -203,12 +202,7 @@ class _StartButtonState extends ConsumerState<StartButton>
         child: _buildIcon(isStart, suspended: suspended),
       );
     }
-    final hasThreeDigitHours =
-        (_displayRunTime ?? 0) >= _threeDigitHourThreshold;
     final theme = Theme.of(context);
-    final textWidth = suspend
-        ? _getSuspendedTextWidth(context, appLocalizations.suspended)
-        : _getRunTimeTextWidth(context, hasThreeDigitHours: hasThreeDigitHours);
     return RepaintBoundary(
       child: Theme(
         data: theme.copyWith(
@@ -251,12 +245,15 @@ class _StartButtonState extends ConsumerState<StartButton>
                   axis: Axis.horizontal,
                   alignment: Alignment.centerLeft,
                   sizeFactor: _animation,
-                  child: AnimatedContainer(
-                    width: textWidth,
-                    duration: _widthAnimationDuration,
-                    curve: Curves.easeOut,
-                    child: suspend
-                        ? Text(
+                  child: suspend
+                      ? AnimatedContainer(
+                          width: _getSuspendedTextWidth(
+                            context,
+                            appLocalizations.suspended,
+                          ),
+                          duration: _widthAnimationDuration,
+                          curve: Curves.easeOut,
+                          child: Text(
                             appLocalizations.suspended,
                             maxLines: 1,
                             overflow: TextOverflow.visible,
@@ -264,9 +261,24 @@ class _StartButtonState extends ConsumerState<StartButton>
                                 ?.copyWith(
                                   color: context.colorScheme.onPrimaryContainer,
                                 ),
-                          )
-                        : RunTimeText(timeStamp: _displayRunTime),
-                  ),
+                          ),
+                        )
+                      : ValueListenableBuilder<int?>(
+                          valueListenable: _displayRunTime,
+                          builder: (context, runTime, _) {
+                            final hasThreeDigitHours =
+                                (runTime ?? 0) >= _threeDigitHourThreshold;
+                            return AnimatedContainer(
+                              width: _getRunTimeTextWidth(
+                                context,
+                                hasThreeDigitHours: hasThreeDigitHours,
+                              ),
+                              duration: _widthAnimationDuration,
+                              curve: Curves.easeOut,
+                              child: RunTimeText(timeStamp: runTime),
+                            );
+                          },
+                        ),
                 ),
               ],
             ),

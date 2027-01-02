@@ -271,67 +271,145 @@ class _SlideOnMove extends StatefulWidget {
 class _SlideOnMoveState extends State<_SlideOnMove>
     with SingleTickerProviderStateMixin {
   AnimationController? _controller;
+  final _retiredControllers = <AnimationController>[];
+  bool _animating = false;
 
-  AnimationController? _syncController() {
-    if (!widget.enabled) {
-      _controller?.dispose();
-      _controller = null;
-      return null;
+  void _disposeRetired() {
+    if (_retiredControllers.isEmpty) {
+      return;
     }
+    for (final controller in _retiredControllers) {
+      controller.dispose();
+    }
+    _retiredControllers.clear();
+  }
+
+  void _retireController(AnimationController controller) {
+    if (!identical(_controller, controller)) {
+      return;
+    }
+    _controller = null;
+    _retiredControllers.add(controller);
+    if (mounted) {
+      setState(() => _animating = false);
+    }
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) {
+        return;
+      }
+      _disposeRetired();
+    });
+  }
+
+  AnimationController _acquireController() {
     final existing = _controller;
     if (existing != null) {
       existing.duration = widget.duration;
       return existing;
     }
-    return _controller = AnimationController(
-      vsync: this,
-      duration: widget.duration,
-    );
+    late final AnimationController controller;
+    controller = AnimationController(vsync: this, duration: widget.duration)
+      ..addStatusListener((status) {
+        if (status == AnimationStatus.completed ||
+            status == AnimationStatus.dismissed) {
+          _retireController(controller);
+        }
+      });
+    return _controller = controller;
   }
 
-  @override
-  void initState() {
-    super.initState();
-    _syncController();
+  void _releaseController() {
+    final controller = _controller;
+    _controller = null;
+    controller?.dispose();
+    _disposeRetired();
+    _animating = false;
+  }
+
+  AnimationController _startSlide() {
+    final controller = _acquireController();
+    if (mounted && !_animating) {
+      setState(() => _animating = true);
+    }
+    return controller;
   }
 
   @override
   void didUpdateWidget(covariant _SlideOnMove oldWidget) {
     super.didUpdateWidget(oldWidget);
-    _syncController();
+    if (!widget.enabled) {
+      _releaseController();
+      return;
+    }
+    _controller?.duration = widget.duration;
   }
 
   @override
   void dispose() {
-    _controller?.dispose();
-    _controller = null;
+    _releaseController();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final content = widget.enabled
-        ? RepaintBoundary(child: widget.child)
-        : widget.child;
     return _SlideOnMoveRenderWidget(
       generation: widget.generation,
       controller: _controller,
+      startSlide: _startSlide,
       enabled: widget.enabled,
-      child: content,
+      child: _SlideChildBoundary(cached: _animating, child: widget.child),
     );
+  }
+}
+
+class _SlideChildBoundary extends SingleChildRenderObjectWidget {
+  final bool cached;
+
+  const _SlideChildBoundary({required this.cached, super.child});
+
+  @override
+  _RenderSlideChildBoundary createRenderObject(BuildContext context) {
+    return _RenderSlideChildBoundary(cached: cached);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSlideChildBoundary renderObject,
+  ) {
+    renderObject.cached = cached;
+  }
+}
+
+class _RenderSlideChildBoundary extends RenderProxyBox {
+  bool _cached;
+
+  _RenderSlideChildBoundary({required bool cached}) : _cached = cached;
+
+  @override
+  bool get isRepaintBoundary => _cached;
+
+  set cached(bool value) {
+    if (value == _cached) {
+      return;
+    }
+    _cached = value;
+    markNeedsCompositingBitsUpdate();
   }
 }
 
 class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
   final int generation;
   final AnimationController? controller;
+  final AnimationController Function() startSlide;
   final bool enabled;
 
   const _SlideOnMoveRenderWidget({
     required this.generation,
     required this.controller,
+    required this.startSlide,
     required this.enabled,
-    required super.child,
+    super.child,
   });
 
   @override
@@ -339,6 +417,7 @@ class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
     return _RenderSlideOnMove(
       generation: generation,
       controller: controller,
+      startSlide: startSlide,
       enabled: enabled,
     );
   }
@@ -350,6 +429,7 @@ class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..controller = controller
+      ..startSlide = startSlide
       ..enabled = enabled
       ..generation = generation;
   }
@@ -358,11 +438,10 @@ class _SlideOnMoveRenderWidget extends SingleChildRenderObjectWidget {
 /// Tracks the child's scroll-content offset on every paint; when the list
 /// generation changes the last painted offset becomes the slide origin, since
 /// the sliver clears a moved child's layoutOffset before it can be read.
-/// Sits above its own [RepaintBoundary] so paint runs on every frame while the
-/// row content stays cached.
 class _RenderSlideOnMove extends RenderProxyBox {
   int _generation;
   AnimationController? _controller;
+  AnimationController Function() _startSlide;
   bool _enabled;
   double? _lastOffset;
   double? _previousOffset;
@@ -372,10 +451,16 @@ class _RenderSlideOnMove extends RenderProxyBox {
   _RenderSlideOnMove({
     required int generation,
     required AnimationController? controller,
+    required AnimationController Function() startSlide,
     required bool enabled,
   }) : _generation = generation,
        _controller = controller,
+       _startSlide = startSlide,
        _enabled = enabled;
+
+  set startSlide(AnimationController Function() value) {
+    _startSlide = value;
+  }
 
   set controller(AnimationController? value) {
     if (identical(value, _controller)) {
@@ -450,22 +535,23 @@ class _RenderSlideOnMove extends RenderProxyBox {
     _startPending = true;
     SchedulerBinding.instance.addPostFrameCallback((_) {
       _startPending = false;
-      final controller = _controller;
-      if (attached && _enabled && controller != null) {
-        controller.forward(from: 0);
+      if (attached && _enabled) {
+        final ctrl = _startSlide();
+        controller = ctrl;
+        ctrl.forward(from: 0);
       }
     });
   }
 
   double get _translation {
-    final controller = _controller;
-    if (!_enabled || controller == null) {
+    if (!_enabled) {
       return 0;
     }
     if (_startPending) {
       return _delta;
     }
-    if (!controller.isAnimating) {
+    final controller = _controller;
+    if (controller == null || !controller.isAnimating) {
       return 0;
     }
     return _delta * (1 - Curves.easeOutCubic.transform(controller.value));

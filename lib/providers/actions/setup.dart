@@ -183,13 +183,18 @@ class SetupAction extends _$SetupAction {
     final commonAction = ref.read(commonActionProvider.notifier);
     _trafficTickerModeActive = nextMode;
     if (nextMode == _TrafficTickerMode.background) {
+      _runtimeTimer?.cancel();
+      _runtimeTimer = null;
       commonAction.beginBackgroundTrafficSampling();
       _ensureRuntimeTicker(
         immediate: previousMode == _TrafficTickerMode.stopped,
+        interval: const Duration(seconds: 5),
       );
       return;
     }
     if (previousMode == _TrafficTickerMode.background) {
+      _runtimeTimer?.cancel();
+      _runtimeTimer = null;
       commonAction.flushBackgroundTraffics();
       _updateRunTime();
       _ensureRuntimeTicker(immediate: false);
@@ -202,17 +207,17 @@ class SetupAction extends _$SetupAction {
     _ensureRuntimeTicker(immediate: true);
   }
 
-  void _ensureRuntimeTicker({required bool immediate}) {
+  void _ensureRuntimeTicker({
+    required bool immediate,
+    Duration interval = const Duration(seconds: 1),
+  }) {
     if (immediate) {
       _refreshRunningState();
     }
     if (_runtimeTimer != null) {
       return;
     }
-    _runtimeTimer = Timer.periodic(
-      const Duration(seconds: 1),
-      (_) => _refreshRunningState(),
-    );
+    _runtimeTimer = Timer.periodic(interval, (_) => _refreshRunningState());
   }
 
   void _syncNativeHistoryThenStartTicker() {

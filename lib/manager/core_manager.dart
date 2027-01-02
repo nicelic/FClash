@@ -95,6 +95,10 @@ class _CoreContainerState extends ConsumerState<CoreManager>
     super.onDelay(delay);
     final proxiesAction = ref.read(proxiesActionProvider.notifier);
     proxiesAction.setDelay(delay);
+    final style = ref.read(proxiesStyleSettingProvider);
+    if (style.sortType != ProxiesSortType.delay && !style.hideTimeoutProxies) {
+      return;
+    }
     debouncer.call(FunctionTag.updateDelay, () async {
       proxiesAction.updateGroupsDebounce();
     }, duration: const Duration(milliseconds: 5000));

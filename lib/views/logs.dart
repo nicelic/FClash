@@ -50,6 +50,10 @@ class LogListController extends ValueNotifier<LogsState> {
   }
 }
 
+void clearLogPayloadCache() {
+  LogItem._parsedPayloads.clear();
+}
+
 class LogsView extends ConsumerStatefulWidget {
   const LogsView({super.key});
 
@@ -247,27 +251,29 @@ class _LogsViewState extends ConsumerState<LogsView>
                   },
                   controller: _scrollController,
                   enable: state.autoScrollToEnd,
-                  child: SuperListView.separated(
-                    physics: _physics,
-                    reverse: true,
-                    shrinkWrap: true,
-                    controller: _scrollController,
-                    padding: EdgeInsets.only(
-                      top: context.appBarInset,
-                      bottom: 16 + BottomInsetScope.of(context),
+                  child: SelectionArea(
+                    child: SuperListView.separated(
+                      physics: _physics,
+                      reverse: true,
+                      shrinkWrap: true,
+                      controller: _scrollController,
+                      padding: EdgeInsets.only(
+                        top: context.appBarInset,
+                        bottom: 16 + BottomInsetScope.of(context),
+                      ),
+                      itemCount: logs.length,
+                      extentEstimation: zeroDividerExtentEstimation,
+                      separatorBuilder: (_, _) => const Divider(height: 0),
+                      itemBuilder: (_, index) {
+                        final log = logs[index];
+                        return LogItem(
+                          log: log,
+                          onClick: (value) {
+                            context.commonScaffoldState?.addKeyword(value);
+                          },
+                        );
+                      },
                     ),
-                    itemCount: logs.length,
-                    extentEstimation: zeroDividerExtentEstimation,
-                    separatorBuilder: (_, _) => const Divider(height: 0),
-                    itemBuilder: (_, index) {
-                      final log = logs[index];
-                      return LogItem(
-                        log: log,
-                        onClick: (value) {
-                          context.commonScaffoldState?.addKeyword(value);
-                        },
-                      );
-                    },
                   ),
                 ),
               ),
@@ -284,13 +290,13 @@ class LogItem extends StatelessWidget {
   static final Map<String, LogPayload> _parsedPayloads = {};
 
   static LogPayload _parsePayload(String raw) {
-    final cached = _parsedPayloads[raw];
+    final cached = _parsedPayloads.remove(raw);
     if (cached != null) {
-      return cached;
+      return _parsedPayloads[raw] = cached;
     }
     final parsed = LogPayload.parse(raw);
-    if (_parsedPayloads.length >= _payloadCacheLimit) {
-      _parsedPayloads.clear();
+    while (_parsedPayloads.length >= _payloadCacheLimit) {
+      _parsedPayloads.remove(_parsedPayloads.keys.first);
     }
     return _parsedPayloads[raw] = parsed;
   }
@@ -333,10 +339,25 @@ class _LogBody extends StatelessWidget {
 
   const _LogBody({required this.payload, this.errorColor});
 
-  String get _sourceText => [
-    payload.tag,
-    if (payload.route case final route?) ...[route.source, route.sourceDetail],
-  ].where((text) => text.isNotEmpty).join('  ·  ');
+  String get _sourceText {
+    final buffer = StringBuffer();
+    void append(String part) {
+      if (part.isEmpty) {
+        return;
+      }
+      if (buffer.isNotEmpty) {
+        buffer.write('  ·  ');
+      }
+      buffer.write(part);
+    }
+
+    append(payload.tag);
+    if (payload.route case final route?) {
+      append(route.source);
+      append(route.sourceDetail);
+    }
+    return buffer.toString();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -346,12 +367,12 @@ class _LogBody extends StatelessWidget {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SelectableText(payload.message, style: styles.primary),
+          Text(payload.message, style: styles.primary),
           if (payload.tag.isNotEmpty) Text(payload.tag, style: styles.muted),
         ],
       );
     }
-    return SelectableText.rich(
+    return Text.rich(
       TextSpan(
         children: [
           TextSpan(

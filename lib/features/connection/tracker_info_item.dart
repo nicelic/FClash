@@ -1,7 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/enum/enum.dart';
-import 'package:fl_clash/icons/icons.dart';
 import 'package:fl_clash/models/models.dart';
 import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/widgets/widgets.dart';
@@ -40,36 +39,43 @@ class _LiveTrackerStats extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = DefaultTextStyle.of(context).style;
+    final tabular = style.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final arrowStyle = tabular.copyWith(color: color);
     return Wrap(
       alignment: WrapAlignment.end,
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 8,
       runSpacing: 2,
       children: [
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        Text.rich(
+          TextSpan(
+            style: tabular,
             children: [
-              GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
-              Text(' ${uploadSpeed.networkSpeed.show}   '),
-              GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
-              Text(' ${downloadSpeed.networkSpeed.show}'),
+              TextSpan(text: '↑ ', style: arrowStyle),
+              TextSpan(text: '${uploadSpeed.networkSpeed.show}   '),
+              TextSpan(text: '↓ ', style: arrowStyle),
+              TextSpan(text: downloadSpeed.networkSpeed.show),
             ],
           ),
+          maxLines: 1,
+          softWrap: false,
         ),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
+        Text.rich(
+          TextSpan(
+            style: tabular,
             children: [
-              const Text('（'),
-              GlyphIcon(AppGlyphs.arrowUp, size: 12, color: color),
-              Text(' ${upload.trafficUsage.show} '),
-              GlyphIcon(AppGlyphs.arrowDown, size: 12, color: color),
-              Text(' ${download.trafficUsage.show}）'),
+              const TextSpan(text: '（'),
+              TextSpan(text: '↑ ', style: arrowStyle),
+              TextSpan(text: '${upload.trafficUsage.show} '),
+              TextSpan(text: '↓ ', style: arrowStyle),
+              TextSpan(text: '${download.trafficUsage.show}）'),
             ],
           ),
+          maxLines: 1,
+          softWrap: false,
         ),
       ],
     );
@@ -118,6 +124,7 @@ String _endpointText(String ip, String port) {
 class TrackerInfoItem extends ConsumerWidget {
   final TrackerInfo trackerInfo;
   final bool isLive;
+  final bool? showIcon;
   final Function(String)? onClickKeyword;
   final Widget? action;
   final String detailTitle;
@@ -126,6 +133,7 @@ class TrackerInfoItem extends ConsumerWidget {
     super.key,
     required this.trackerInfo,
     this.isLive = false,
+    this.showIcon,
     this.onClickKeyword,
     this.action,
     required this.detailTitle,
@@ -133,12 +141,15 @@ class TrackerInfoItem extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, ref) {
-    final showIcon = ref.watch(
-      patchClashConfigProvider.select(
-        (state) =>
-            state.findProcessMode == FindProcessMode.always && system.isAndroid,
-      ),
-    );
+    final resolvedShowIcon =
+        showIcon ??
+        ref.watch(
+          patchClashConfigProvider.select(
+            (state) =>
+                state.findProcessMode == FindProcessMode.always &&
+                system.isAndroid,
+          ),
+        );
     return RecordListItem(
       onTap: () {
         showInSheet<void>(
@@ -154,7 +165,7 @@ class TrackerInfoItem extends ConsumerWidget {
       header: _buildHeader(context),
       body: _TrackerInfoBody(
         trackerInfo: trackerInfo,
-        showIcon: showIcon,
+        showIcon: resolvedShowIcon,
         onClickKeyword: onClickKeyword,
       ),
     );
@@ -244,10 +255,13 @@ class _TrackerInfoBody extends StatelessWidget {
     final styles = RecordTextStyles.of(context);
     final metadata = trackerInfo.metadata;
     final rule = _ruleText(trackerInfo);
-    final source = [
-      trackerInfo.progressText,
-      _endpointText(metadata.sourceIP, metadata.sourcePort),
-    ].where((text) => text.isNotEmpty).join('  ·  ');
+    final progress = trackerInfo.progressText;
+    final endpoint = _endpointText(metadata.sourceIP, metadata.sourcePort);
+    final source = progress.isEmpty
+        ? endpoint
+        : endpoint.isEmpty
+        ? progress
+        : '$progress  ·  $endpoint';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       spacing: 4,

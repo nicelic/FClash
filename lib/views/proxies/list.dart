@@ -99,47 +99,57 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
 
   Widget _buildProxyRow({
     required Group group,
-    required List<Proxy> proxies,
+    required int start,
+    required int end,
     required int rowIndex,
     required int columns,
     required ProxyCardType cardType,
   }) {
     final groupName = group.name;
     final enterAnimated = _enterGroupName == groupName;
-    final children = proxies.indexed
-        .map<Widget>((entry) {
-          final (columnIndex, proxy) = entry;
-          final card = SizedBox(
-            height: getItemHeight(cardType),
-            child: ProxyCard(
-              testUrl: group.testUrl,
-              type: cardType,
-              groupType: group.type,
-              key: ValueKey('$groupName.${proxy.name}'),
-              proxy: proxy,
-              groupName: groupName,
-            ),
-          );
-          if (!enterAnimated) {
-            return Flexible(child: card);
-          }
-          final stagger = min(
-            rowIndex * columns + columnIndex,
-            _enterStaggerLimit,
-          );
-          return Flexible(
-            child: FadeSlideEnterBox(
-              delay: _enterStaggerStep * stagger,
-              distance: _enterSlideBase + _enterSlideStep * stagger,
-              child: card,
-            ),
-          );
-        })
-        .fill(columns, filler: (_) => const Flexible(child: SizedBox()))
-        .separated(const SizedBox(width: 8));
+    final children = <Widget>[];
+    for (var columnIndex = 0; columnIndex < columns; columnIndex++) {
+      if (columnIndex > 0) {
+        children.add(const SizedBox(width: 8));
+      }
+      final proxyIndex = start + columnIndex;
+      if (proxyIndex >= end) {
+        children.add(const Flexible(child: SizedBox()));
+        continue;
+      }
+      final proxy = group.all[proxyIndex];
+      final card = SizedBox(
+        height: getItemHeight(cardType),
+        child: ProxyCard(
+          testUrl: group.testUrl,
+          type: cardType,
+          groupType: group.type,
+          key: ValueKey('$groupName.${proxy.name}'),
+          proxy: proxy,
+          groupName: groupName,
+        ),
+      );
+      if (!enterAnimated) {
+        children.add(Flexible(child: card));
+        continue;
+      }
+      final stagger = min(
+        rowIndex * columns + columnIndex,
+        _enterStaggerLimit,
+      );
+      children.add(
+        Flexible(
+          child: FadeSlideEnterBox(
+            delay: _enterStaggerStep * stagger,
+            distance: _enterSlideBase + _enterSlideStep * stagger,
+            child: card,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: const EdgeInsets.only(left: 18, right: 18, bottom: 8),
-      child: Row(children: children.toList()),
+      child: Row(children: children),
     );
   }
 
@@ -178,17 +188,22 @@ class _ProxiesListViewState extends ConsumerState<ProxiesListView> {
         if (isExpand)
           SliverFixedExtentList(
             itemExtent: getRowExtent(cardType),
-            delegate: SliverChildBuilderDelegate((_, index) {
-              final start = index * columns;
-              final end = min(start + columns, group.all.length);
-              return _buildProxyRow(
-                group: group,
-                proxies: group.all.sublist(start, end),
-                rowIndex: index,
-                columns: columns,
-                cardType: cardType,
-              );
-            }, childCount: rowCount),
+            delegate: SliverChildBuilderDelegate(
+              (_, index) {
+                final start = index * columns;
+                final end = min(start + columns, group.all.length);
+                return _buildProxyRow(
+                  group: group,
+                  start: start,
+                  end: end,
+                  rowIndex: index,
+                  columns: columns,
+                  cardType: cardType,
+                );
+              },
+              childCount: rowCount,
+              addAutomaticKeepAlives: false,
+            ),
           ),
       ],
     );

@@ -94,6 +94,12 @@ class ApplicationState extends ConsumerState<Application> {
       TargetPlatform.macOS: commonSharedXPageTransitions,
     },
   );
+  Object? _lightThemeKey;
+  ThemeData? _cachedLightTheme;
+  Object? _darkThemeKey;
+  ThemeData? _cachedDarkTheme;
+  Object? _fallbackKey;
+  List<String>? _cachedFallback;
 
   ColorScheme _getAppColorScheme({required Brightness brightness}) {
     return ref.read(genColorSchemeProvider(brightness));
@@ -229,15 +235,77 @@ class ApplicationState extends ConsumerState<Application> {
         final locale = ref.watch(
           appSettingProvider.select((state) => state.locale),
         );
-        final themeProps = ref.watch(themeSettingProvider);
-        final fontFamilyFallback = appFontFamilyFallback(
-          platform: defaultTargetPlatform,
-          locales: [
-            ?getLocaleForString(locale),
-            ...WidgetsBinding.instance.platformDispatcher.locales,
-          ],
-          fontFamily: themeProps.fontFamily,
+        final themeProps = ref.watch(
+          themeSettingProvider.select(
+            (state) => (
+              themeMode: state.themeMode,
+              fontFamily: state.fontFamily,
+              primaryColor: state.primaryColor,
+              schemeVariant: state.schemeVariant,
+              pureBlack: state.pureBlack,
+            ),
+          ),
         );
+        final dynamicColor = ref.watch(dynamicColorProvider);
+        final platformLocales =
+            WidgetsBinding.instance.platformDispatcher.locales;
+        final appLocale = getLocaleForString(locale);
+        final nextFallbackKey = (
+          defaultTargetPlatform,
+          appLocale,
+          platformLocales.join(','),
+          themeProps.fontFamily,
+        );
+        final fontFamilyFallback = _fallbackKey == nextFallbackKey
+            ? _cachedFallback!
+            : (() {
+                _fallbackKey = nextFallbackKey;
+                return _cachedFallback = appFontFamilyFallback(
+                  platform: defaultTargetPlatform,
+                  locales: [?appLocale, ...platformLocales],
+                  fontFamily: themeProps.fontFamily,
+                );
+              })();
+        final lightScheme = _getAppColorScheme(brightness: Brightness.light);
+        final darkScheme = _getAppColorScheme(brightness: Brightness.dark);
+        final nextLightKey = (
+          lightScheme,
+          themeProps.fontFamily,
+          fontFamilyFallback,
+          dynamicColor,
+        );
+        final lightTheme = _lightThemeKey == nextLightKey
+            ? _cachedLightTheme!
+            : (() {
+                _lightThemeKey = nextLightKey;
+                return _cachedLightTheme = ThemeData(
+                  useMaterial3: true,
+                  pageTransitionsTheme: _pageTransitionsTheme,
+                  actionIconTheme: _actionIconTheme,
+                  colorScheme: lightScheme,
+                  fontFamily: themeProps.fontFamily,
+                  fontFamilyFallback: fontFamilyFallback,
+                ).withAppShapes;
+              })();
+        final nextDarkKey = (
+          darkScheme,
+          themeProps.fontFamily,
+          fontFamilyFallback,
+          dynamicColor,
+        );
+        final darkTheme = _darkThemeKey == nextDarkKey
+            ? _cachedDarkTheme!
+            : (() {
+                _darkThemeKey = nextDarkKey;
+                return _cachedDarkTheme = ThemeData(
+                  useMaterial3: true,
+                  pageTransitionsTheme: _pageTransitionsTheme,
+                  actionIconTheme: _actionIconTheme,
+                  colorScheme: darkScheme,
+                  fontFamily: themeProps.fontFamily,
+                  fontFamilyFallback: fontFamilyFallback,
+                ).withAppShapes;
+              })();
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           navigatorKey: globalState.navigatorKey,
@@ -257,25 +325,11 @@ class ApplicationState extends ConsumerState<Application> {
           },
           scrollBehavior: const BaseScrollBehavior(),
           title: appName,
-          locale: getLocaleForString(locale),
+          locale: appLocale,
           supportedLocales: AppLocalizations.delegate.supportedLocales,
           themeMode: themeProps.themeMode,
-          theme: ThemeData(
-            useMaterial3: true,
-            pageTransitionsTheme: _pageTransitionsTheme,
-            actionIconTheme: _actionIconTheme,
-            colorScheme: _getAppColorScheme(brightness: Brightness.light),
-            fontFamily: themeProps.fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-          ).withAppShapes,
-          darkTheme: ThemeData(
-            useMaterial3: true,
-            pageTransitionsTheme: _pageTransitionsTheme,
-            actionIconTheme: _actionIconTheme,
-            colorScheme: _getAppColorScheme(brightness: Brightness.dark),
-            fontFamily: themeProps.fontFamily,
-            fontFamilyFallback: fontFamilyFallback,
-          ).withAppShapes,
+          theme: lightTheme,
+          darkTheme: darkTheme,
           home: PageActivityRouteScope(child: KeyboardInsetHold(child: child!)),
         );
       },

@@ -66,12 +66,12 @@ class Measure {
     _TextMeasureKey key,
     R Function() compute,
   ) {
-    final cachedValue = cache[key];
+    final cachedValue = cache.remove(key);
     if (cachedValue != null) {
-      return cachedValue;
+      return cache[key] = cachedValue;
     }
-    if (cache.length >= _textMeasureCacheLimit) {
-      cache.clear();
+    while (cache.length >= _textMeasureCacheLimit) {
+      cache.remove(cache.keys.first);
     }
     return cache[key] = compute();
   }

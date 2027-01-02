@@ -1,3 +1,4 @@
+import 'dart:collection' show UnmodifiableListView;
 import 'dart:math' as math;
 
 class _RingBuffer<T> {
@@ -44,7 +45,7 @@ class _RingBuffer<T> {
     if (_length == 0) {
       return const [];
     }
-    return List.unmodifiable(
+    return UnmodifiableListView<T>(
       List<T>.generate(
         _length,
         (i) => _slots[(_head + i) % capacity] as T,
@@ -111,6 +112,13 @@ class FixedList<T> {
   List<T> get list => _snapshot ??= _buffer.toUnmodifiableList();
 
   int get length => _buffer.length;
+
+  bool get isEmpty => _buffer.length == 0;
+
+  bool get isNotEmpty => _buffer.length != 0;
+
+  T lastOr(T fallback) =>
+      _buffer.length == 0 ? fallback : _buffer[_buffer.length - 1];
 
   T operator [](int index) => _buffer[index];
 

@@ -40,8 +40,17 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
         final currentGroupName = next.currentGroupName;
         final index = groupNames.indexWhere((item) => item == currentGroupName);
         _updateTabController(groupNames.length, index);
+        _pruneScrollControllers(
+          ref.read(proxiesTabStateProvider).groups,
+          ref.read(currentProfileIdProvider),
+        );
       }
     }, fireImmediately: true);
+    ref.listenManual(currentProfileIdProvider, (prev, next) {
+      if (prev != next) {
+        _pruneScrollControllers(ref.read(proxiesTabStateProvider).groups, next);
+      }
+    });
   }
 
   @override
@@ -143,22 +152,31 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     );
   }
 
-  // A mask rather than a surface-colored cover holds on any page background;
-  // at full scroll the fade lands in the last tab's trailing label padding.
-  Shader _buildTabsMask(Rect bounds, bool hasMore) {
-    final coverStart = bounds.width - kMinInteractiveDimension;
-    final fadeStart = coverStart - kTabLabelPadding.right;
-    if (!hasMore || fadeStart <= 0) {
-      return const LinearGradient(
-        colors: [Colors.black, Colors.black],
-      ).createShader(bounds);
-    }
-    return LinearGradient(
-      begin: AlignmentDirectional.centerStart,
-      end: AlignmentDirectional.centerEnd,
-      colors: [Colors.black, Colors.transparent],
-      stops: [fadeStart / bounds.width, coverStart / bounds.width],
-    ).createShader(bounds, textDirection: Directionality.of(context));
+  Widget _buildTabsFadeOverlay(BuildContext context) {
+    final surface = context.colorScheme.surface;
+    final fadeWidth = kTabLabelPadding.right;
+    return PositionedDirectional(
+      top: 0,
+      bottom: 0,
+      end: 0,
+      width: kMinInteractiveDimension + fadeWidth,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: AlignmentDirectional.centerStart,
+              end: AlignmentDirectional.centerEnd,
+              colors: [surface.withValues(alpha: 0), surface, surface],
+              stops: [
+                0,
+                fadeWidth / (kMinInteractiveDimension + fadeWidth),
+                1,
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   void _showMoreMenu() {
@@ -255,7 +273,7 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
   Widget build(BuildContext context) {
     final appLocalizations = context.appLocalizations;
     ref.watch(themeSettingProvider.select((state) => state.textScale));
-    final state = ref.watch(proxiesTabStateProvider.select((state) => state));
+    final state = ref.watch(proxiesTabStateProvider);
     final proxiesLayout = ref.watch(
       proxiesStyleSettingProvider.select((state) => state.layout),
     );
@@ -266,7 +284,6 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
     );
     final groups = state.groups;
     final profileId = ref.watch(currentProfileIdProvider);
-    _pruneScrollControllers(groups, profileId);
     return NullStatusSwitcher(
       isEmpty: groups.isEmpty || _tabController == null,
       isSearching: isSearching,
@@ -314,15 +331,8 @@ class ProxiesTabViewState extends ConsumerState<ProxiesTabView>
                   return Stack(
                     alignment: AlignmentDirectional.centerEnd,
                     children: [
-                      if (hasMore)
-                        ShaderMask(
-                          blendMode: BlendMode.dstIn,
-                          shaderCallback: (bounds) =>
-                              _buildTabsMask(bounds, hasMore),
-                          child: tabBar,
-                        )
-                      else
-                        tabBar,
+                      tabBar,
+                      if (hasMore) _buildTabsFadeOverlay(context),
                       if (hasMore) moreButton!,
                     ],
                   );

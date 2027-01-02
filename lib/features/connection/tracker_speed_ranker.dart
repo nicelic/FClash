@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:fl_clash/core/connection_delta.dart';
 import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
@@ -52,7 +50,7 @@ class TrackerSpeedRanker {
     int epoch = 0,
   }) {
     var localMetaChanged = false;
-    final added = <Map<String, Object?>>[];
+    final added = <({String id, int upload, int download, int startUs})>[];
     final presentIds = <String>{};
     for (final info in trackerInfos) {
       presentIds.add(info.id);
@@ -70,20 +68,25 @@ class TrackerSpeedRanker {
         );
         localMetaChanged = true;
       }
-      added.add(_encodeItem(info));
+      added.add((
+        id: info.id,
+        upload: info.upload,
+        download: info.download,
+        startUs: info.start.microsecondsSinceEpoch,
+      ));
     }
     if (_infoById.length != presentIds.length) {
       _infoById.removeWhere((id, _) => !presentIds.contains(id));
       localMetaChanged = true;
     }
 
-    final payload = json.encode({
-      if (epoch != 0) 'epoch': epoch,
-      'full': true,
-      'added': added,
-    });
-    final rustChanged = _handle.applyDeltaJson(
-      payload,
+    final rustChanged = _handle.applyTrackerDeltaBinary(
+      epoch: epoch,
+      full: true,
+      elapsedUs: 0,
+      added: added,
+      updates: const [],
+      closed: const [],
       nowUs: now.microsecondsSinceEpoch,
       rebaseline: rebaseline,
     );
@@ -122,7 +125,7 @@ class TrackerSpeedRanker {
       _infoById[info.id] = normalized;
     }
     final bool rustChanged;
-    if (delta.added.isEmpty && !rebaseline) {
+    if (delta.added.isEmpty) {
       rustChanged = _handle.applyCounterDeltaBinary(
         epoch: delta.epoch,
         elapsedUs: delta.elapsedUs,
@@ -132,21 +135,27 @@ class TrackerSpeedRanker {
         ],
         closed: delta.closed,
         nowUs: now.microsecondsSinceEpoch,
+        rebaseline: rebaseline,
       );
     } else {
-      final payload = json.encode({
-        'epoch': delta.epoch,
-        'full': false,
-        'elapsedUs': delta.elapsedUs,
-        'added': [for (final item in delta.added) _encodeItem(item)],
-        'updates': [
-          for (final upd in delta.updates)
-            {'id': upd.id, 'upload': upd.upload, 'download': upd.download},
+      rustChanged = _handle.applyTrackerDeltaBinary(
+        epoch: delta.epoch,
+        full: false,
+        elapsedUs: delta.elapsedUs,
+        added: [
+          for (final item in delta.added)
+            (
+              id: item.id,
+              upload: item.upload,
+              download: item.download,
+              startUs: item.start.microsecondsSinceEpoch,
+            ),
         ],
-        'closed': delta.closed,
-      });
-      rustChanged = _handle.applyDeltaJson(
-        payload,
+        updates: [
+          for (final upd in delta.updates)
+            (id: upd.id, upload: upd.upload, download: upd.download),
+        ],
+        closed: delta.closed,
         nowUs: now.microsecondsSinceEpoch,
         rebaseline: rebaseline,
       );
@@ -205,16 +214,6 @@ class TrackerSpeedRanker {
     _lastList = next;
     return ConnectionRankUpdate(trackerInfos: next, changed: true);
   }
-
-  static Map<String, Object?> _encodeItem(TrackerInfo info) => {
-    'id': info.id,
-    'upload': info.upload,
-    'download': info.download,
-    'start': info.start.toUtc().toIso8601String(),
-    'startUs': info.start.microsecondsSinceEpoch,
-    'rule': info.rule,
-    'rulePayload': info.rulePayload,
-  };
 
   static int _sortCode(ConnectionSortOrder sortOrder) => switch (sortOrder) {
     ConnectionSortOrder.timeDesc => 0,

@@ -56,13 +56,13 @@ typedef _PinnedAnchor = ({Rect cardRect, bool showBelow});
 class ProxyInfoBubbleTrigger extends ConsumerStatefulWidget {
   const ProxyInfoBubbleTrigger({
     super.key,
-    required this.anchorKey,
+    required this.anchorContext,
     required this.tapGuard,
     required this.items,
     required this.child,
   });
 
-  final GlobalKey anchorKey;
+  final BuildContext Function() anchorContext;
   final ProxyCardTapGuard tapGuard;
   final List<String> items;
   final Widget child;
@@ -77,6 +77,7 @@ class _ProxyInfoBubbleTriggerState
   final OverlayPortalController _overlayController = OverlayPortalController();
   final Object _token = Object();
 
+  ProviderSubscription<Object?>? _activeBubbleSub;
   Timer? _showTimer;
   Timer? _hideTimer;
   int? _activePointerId;
@@ -90,20 +91,17 @@ class _ProxyInfoBubbleTriggerState
   List<String> _pinnedItems = const [];
 
   @override
-  void initState() {
-    super.initState();
-    ref.listenManual(_activeProxyBubbleProvider, (_, next) {
-      if (next != _token && _showing) {
-        _hideImmediate();
-      }
-    });
-  }
-
-  @override
   void dispose() {
+    _activeBubbleSub?.close();
+    _activeBubbleSub = null;
     _showTimer?.cancel();
     _hideTimer?.cancel();
     super.dispose();
+  }
+
+  void _closeBubbleSubscription() {
+    _activeBubbleSub?.close();
+    _activeBubbleSub = null;
   }
 
   void _cancelShowTimer() {
@@ -123,6 +121,7 @@ class _ProxyInfoBubbleTriggerState
 
   void _hide() {
     _cancelHideTimer();
+    _closeBubbleSubscription();
     if (!mounted || !_showing) {
       return;
     }
@@ -136,6 +135,7 @@ class _ProxyInfoBubbleTriggerState
 
   void _hideImmediate() {
     _cancelHideTimer();
+    _closeBubbleSubscription();
     if (!_showing) {
       return;
     }
@@ -149,7 +149,8 @@ class _ProxyInfoBubbleTriggerState
   }
 
   _PinnedAnchor? _captureAnchor() {
-    final anchorContext = widget.anchorKey.currentContext ?? context;
+    final targetContext = widget.anchorContext();
+    final anchorContext = targetContext.mounted ? targetContext : context;
     final anchorBox = anchorContext.findRenderObject();
     final overlayBox = Overlay.maybeOf(context)?.context.findRenderObject();
     if (anchorBox is! RenderBox ||
@@ -195,6 +196,12 @@ class _ProxyInfoBubbleTriggerState
       widget.items.take(_maxBubbleItems),
     );
     _showing = true;
+    _activeBubbleSub?.close();
+    _activeBubbleSub = ref.listenManual(_activeProxyBubbleProvider, (_, next) {
+      if (next != _token && _showing) {
+        _hideImmediate();
+      }
+    });
     ref.read(_activeProxyBubbleProvider.notifier).show(_token);
     _overlayController.show();
   }
@@ -298,6 +305,9 @@ class _ProxyInfoBubbleTriggerState
 
   @override
   Widget build(BuildContext context) {
+    if (widget.items.isEmpty && !_showing) {
+      return widget.child;
+    }
     return OverlayPortal.overlayChildLayoutBuilder(
       controller: _overlayController,
       overlayChildBuilder: (context, _) {

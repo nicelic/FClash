@@ -232,12 +232,21 @@ impl ConnectionStore {
     }
 
     pub fn apply_binary_frame(&mut self, frame: &[u8], now_us: i64) -> Option<bool> {
-        let delta = if frame.len() >= 3 && frame[2] == 7 {
-            decode_binary_counter_delta(frame)?
-        } else {
-            decode_binary_conn_delta(frame)?
+        self.apply_binary_frame_with_rebaseline(frame, now_us, false)
+    }
+
+    pub fn apply_binary_frame_with_rebaseline(
+        &mut self,
+        frame: &[u8],
+        now_us: i64,
+        rebaseline: bool,
+    ) -> Option<bool> {
+        let delta = match frame.get(2).copied() {
+            Some(7) => decode_binary_counter_delta(frame)?,
+            Some(8) => decode_binary_tracker_delta(frame)?,
+            _ => decode_binary_conn_delta(frame)?,
         };
-        Some(self.apply_delta(delta, now_us, false))
+        Some(self.apply_delta(delta, now_us, rebaseline))
     }
 
     fn apply_full(&mut self, items: Vec<TrackerItem>, now_us: i64, rebaseline: bool) -> bool {
@@ -603,6 +612,90 @@ pub fn decode_binary_counter_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
     })
 }
 
+/// Decodes `[0xF1, 1, 8, flags, 0..0, u64 le epoch, u64 le elapsed_us, u32 le added, (u32 le id_len, id, i64 le u, d, start_us)*, u32 le updates, (u32 le id_len, id, i64 le u, d)*, u32 le closed, (u32 le id_len, id)*]`.
+pub fn decode_binary_tracker_delta(frame: &[u8]) -> Option<ConnectionsDelta> {
+    if frame.len() < 8 + 8 + 8 + 4
+        || frame[0] != BIN_FRAME_MAGIC
+        || frame[1] != BIN_FRAME_VERSION
+        || frame[2] != 8
+    {
+        return None;
+    }
+    let full = (frame[3] & BIN_FLAG_DELTA_FULL) != 0;
+    let mut pos = 8usize;
+    let epoch = read_u64(frame, &mut pos)?;
+    let elapsed_us = read_u64(frame, &mut pos)? as i64;
+    let added_count = read_u32(frame, &mut pos)? as usize;
+    let mut added = Vec::with_capacity(added_count.min(4096));
+    for _ in 0..added_count {
+        let id_len = read_u32(frame, &mut pos)? as usize;
+        if pos.checked_add(id_len)?.checked_add(24)? > frame.len() {
+            return None;
+        }
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
+        pos += id_len;
+        let upload = read_u64(frame, &mut pos)? as i64;
+        let download = read_u64(frame, &mut pos)? as i64;
+        let start_us = read_u64(frame, &mut pos)? as i64;
+        added.push(TrackerItem {
+            id,
+            upload,
+            download,
+            upload_speed: 0,
+            download_speed: 0,
+            start: String::new(),
+            start_us: Some(start_us),
+            chains: Vec::new(),
+            rule: String::new(),
+            rule_payload: String::new(),
+            metadata: serde_json::Value::Null,
+            extra: HashMap::new(),
+        });
+    }
+    let updates_count = read_u32(frame, &mut pos)? as usize;
+    let mut updates = Vec::with_capacity(updates_count.min(4096));
+    for _ in 0..updates_count {
+        let id_len = read_u32(frame, &mut pos)? as usize;
+        if pos.checked_add(id_len)?.checked_add(16)? > frame.len() {
+            return None;
+        }
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
+        pos += id_len;
+        let upload = read_u64(frame, &mut pos)? as i64;
+        let download = read_u64(frame, &mut pos)? as i64;
+        updates.push(CounterDelta {
+            id,
+            upload,
+            download,
+        });
+    }
+    let closed_count = read_u32(frame, &mut pos)? as usize;
+    let mut closed = Vec::with_capacity(closed_count.min(4096));
+    for _ in 0..closed_count {
+        let id_len = read_u32(frame, &mut pos)? as usize;
+        if pos.checked_add(id_len)? > frame.len() {
+            return None;
+        }
+        let id = std::str::from_utf8(&frame[pos..pos + id_len])
+            .ok()?
+            .to_string();
+        pos += id_len;
+        closed.push(id);
+    }
+    Some(ConnectionsDelta {
+        epoch,
+        full,
+        elapsed_us,
+        added,
+        updates,
+        closed,
+    })
+}
+
 fn read_u8(buf: &[u8], pos: &mut usize) -> Option<u8> {
     let val = *buf.get(*pos)?;
     *pos += 1;
@@ -750,5 +843,56 @@ mod tests {
         let us = i64::from_le_bytes(bin[num_off + 16..num_off + 24].try_into().unwrap());
         let ds = i64::from_le_bytes(bin[num_off + 24..num_off + 32].try_into().unwrap());
         assert_eq!((up, dn, us, ds), (1100, 2200, 1000, 2000));
+    }
+
+    #[test]
+    fn decodes_binary_tracker_delta_full_and_incremental() {
+        let mut store = ConnectionStore::default();
+        let mut full = vec![
+            BIN_FRAME_MAGIC,
+            BIN_FRAME_VERSION,
+            8,
+            BIN_FLAG_DELTA_FULL,
+            0,
+            0,
+            0,
+            0,
+        ];
+        full.extend_from_slice(&3u64.to_le_bytes());
+        full.extend_from_slice(&0i64.to_le_bytes());
+        full.extend_from_slice(&1u32.to_le_bytes());
+        full.extend_from_slice(&1u32.to_le_bytes());
+        full.extend_from_slice(b"a");
+        full.extend_from_slice(&100i64.to_le_bytes());
+        full.extend_from_slice(&200i64.to_le_bytes());
+        full.extend_from_slice(&10i64.to_le_bytes());
+        full.extend_from_slice(&0u32.to_le_bytes());
+        full.extend_from_slice(&0u32.to_le_bytes());
+
+        assert!(store.apply_binary_frame_with_rebaseline(&full, 1_000_000, false).unwrap());
+
+        let mut inc = vec![BIN_FRAME_MAGIC, BIN_FRAME_VERSION, 8, 0, 0, 0, 0, 0];
+        inc.extend_from_slice(&3u64.to_le_bytes());
+        inc.extend_from_slice(&1_000_000i64.to_le_bytes());
+        inc.extend_from_slice(&1u32.to_le_bytes());
+        inc.extend_from_slice(&1u32.to_le_bytes());
+        inc.extend_from_slice(b"b");
+        inc.extend_from_slice(&10i64.to_le_bytes());
+        inc.extend_from_slice(&20i64.to_le_bytes());
+        inc.extend_from_slice(&20i64.to_le_bytes());
+        inc.extend_from_slice(&1u32.to_le_bytes());
+        inc.extend_from_slice(&1u32.to_le_bytes());
+        inc.extend_from_slice(b"a");
+        inc.extend_from_slice(&1100i64.to_le_bytes());
+        inc.extend_from_slice(&2200i64.to_le_bytes());
+        inc.extend_from_slice(&0u32.to_le_bytes());
+
+        assert!(store.apply_binary_frame_with_rebaseline(&inc, 2_000_000, false).unwrap());
+        let res = store.query(SortOrder::TimeDesc, "", 0, 10);
+        assert_eq!(res.items.len(), 2);
+        assert_eq!(res.items[0].id, "b");
+        assert_eq!(res.items[1].id, "a");
+        assert_eq!(res.items[1].upload_speed, 1000);
+        assert_eq!(res.items[1].download_speed, 2000);
     }
 }

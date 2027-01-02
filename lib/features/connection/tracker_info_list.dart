@@ -1,10 +1,22 @@
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/enum/enum.dart';
 import 'package:fl_clash/models/models.dart';
+import 'package:fl_clash/providers/config.dart';
 import 'package:fl_clash/widgets/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:super_sliver_list/super_sliver_list.dart';
 
 import 'tracker_info_item.dart';
+
+bool _watchShowTrackerIcon(WidgetRef ref) {
+  return ref.watch(
+    patchClashConfigProvider.select(
+      (state) =>
+          state.findProcessMode == FindProcessMode.always && system.isAndroid,
+    ),
+  );
+}
 
 class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
   final _searchTexts = <String, String>{};
@@ -84,7 +96,7 @@ class TrackerInfoListController extends ValueNotifier<TrackerInfosState> {
   }
 }
 
-class TrackerInfoList extends StatelessWidget {
+class TrackerInfoList extends ConsumerWidget {
   final List<TrackerInfo> trackerInfos;
   final String detailTitle;
   final ScrollController? controller;
@@ -107,7 +119,8 @@ class TrackerInfoList extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final showIcon = _watchShowTrackerIcon(ref);
     return SuperListView.separated(
       reverse: reverse,
       shrinkWrap: shrinkWrap,
@@ -121,6 +134,7 @@ class TrackerInfoList extends StatelessWidget {
         context,
         trackerInfos[index],
         isLive: false,
+        showIcon: showIcon,
         detailTitle: detailTitle,
         actionBuilder: actionBuilder,
       ),
@@ -130,7 +144,7 @@ class TrackerInfoList extends StatelessWidget {
 
 /// Same rows as [TrackerInfoList], but diffed by connection id so closed
 /// connections collapse out and surviving rows slide to their new slot.
-class TrackerInfoAnimatedList extends StatefulWidget {
+class TrackerInfoAnimatedList extends ConsumerStatefulWidget {
   final List<TrackerInfo> trackerInfos;
   final String detailTitle;
   final ScrollController? controller;
@@ -149,11 +163,12 @@ class TrackerInfoAnimatedList extends StatefulWidget {
   });
 
   @override
-  State<TrackerInfoAnimatedList> createState() =>
+  ConsumerState<TrackerInfoAnimatedList> createState() =>
       _TrackerInfoAnimatedListState();
 }
 
-class _TrackerInfoAnimatedListState extends State<TrackerInfoAnimatedList>
+class _TrackerInfoAnimatedListState
+    extends ConsumerState<TrackerInfoAnimatedList>
     with WidgetsBindingObserver, ActivePollingMixin<TrackerInfoAnimatedList> {
   final _minuteTick = ValueNotifier<int>(0);
 
@@ -176,6 +191,7 @@ class _TrackerInfoAnimatedListState extends State<TrackerInfoAnimatedList>
 
   @override
   Widget build(BuildContext context) {
+    final showIcon = _watchShowTrackerIcon(ref);
     return TimeTickScope(
       tick: _minuteTick,
       child: KeyedAnimatedList<TrackerInfo>(
@@ -189,6 +205,7 @@ class _TrackerInfoAnimatedListState extends State<TrackerInfoAnimatedList>
           context,
           trackerInfo,
           isLive: true,
+          showIcon: showIcon,
           detailTitle: widget.detailTitle,
           actionBuilder: widget.actionBuilder,
         ),
@@ -201,6 +218,7 @@ Widget _buildTrackerInfoItem(
   BuildContext context,
   TrackerInfo trackerInfo, {
   required bool isLive,
+  required bool showIcon,
   required String detailTitle,
   required Widget? Function(TrackerInfo trackerInfo)? actionBuilder,
 }) {
@@ -208,6 +226,7 @@ Widget _buildTrackerInfoItem(
     key: Key(trackerInfo.id),
     trackerInfo: trackerInfo,
     isLive: isLive,
+    showIcon: showIcon,
     onClickKeyword: (value) {
       context.commonScaffoldState?.addKeyword(value);
     },

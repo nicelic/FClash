@@ -202,11 +202,15 @@ List<double> _appendWindow(
   List<double> appended,
   int capacity,
 ) {
-  final next = [...current, ...appended];
-  if (next.length <= capacity) {
-    return next;
+  final total = current.length + appended.length;
+  if (total <= capacity) {
+    return [...current, ...appended];
   }
-  return next.sublist(next.length - capacity);
+  final drop = total - capacity;
+  if (drop >= current.length) {
+    return appended.sublist(appended.length - capacity);
+  }
+  return [...current.sublist(drop), ...appended];
 }
 
 int _minValuesLength(List<LineChartSeries> series) {
@@ -248,6 +252,78 @@ class _LineChartPainter extends CustomPainter {
     required this.textDirection,
   });
 
+  static final Paint _gridPaint = Paint()..strokeWidth = 1.0;
+  static final Paint _fillPaint = Paint();
+  static final Paint _strokePaint = Paint()
+    ..strokeCap = StrokeCap.round
+    ..strokeJoin = StrokeJoin.round
+    ..style = PaintingStyle.stroke;
+  static final Map<
+    (double, double, double, TextStyle?, TextScaler, TextDirection),
+    List<TextPainter>
+  >
+  _tickCache = {};
+  static final Map<(Rect, Color), Shader> _fillShaderCache = {};
+
+  static List<TextPainter> _cachedTickPainters(
+    double minValue,
+    double maxValue,
+    double axisWidth,
+    TextStyle style,
+    TextScaler textScaler,
+    TextDirection textDirection,
+  ) {
+    final key = (
+      minValue,
+      maxValue,
+      axisWidth,
+      style,
+      textScaler,
+      textDirection,
+    );
+    final hit = _tickCache.remove(key);
+    if (hit != null) {
+      return _tickCache[key] = hit;
+    }
+    final ticks = LineChart.speedTicks(minValue, maxValue);
+    final painters = [
+      for (final tick in ticks)
+        TextPainter(
+          text: TextSpan(text: LineChart.formatSpeedTick(tick), style: style),
+          textAlign: TextAlign.right,
+          textDirection: textDirection,
+          textScaler: textScaler,
+          maxLines: 1,
+        )..layout(maxWidth: axisWidth),
+    ];
+    while (_tickCache.length >= 8) {
+      final oldest = _tickCache.remove(_tickCache.keys.first);
+      if (oldest != null) {
+        for (final painter in oldest) {
+          painter.dispose();
+        }
+      }
+    }
+    return _tickCache[key] = painters;
+  }
+
+  static Shader _cachedFillShader(Rect rect, Color color) {
+    final key = (rect, color);
+    final hit = _fillShaderCache.remove(key);
+    if (hit != null) {
+      return _fillShaderCache[key] = hit;
+    }
+    final shader = LinearGradient(
+      begin: Alignment.topCenter,
+      end: Alignment.bottomCenter,
+      colors: [color.withValues(alpha: 0.28), color.withValues(alpha: 0.03)],
+    ).createShader(rect);
+    while (_fillShaderCache.length >= 8) {
+      _fillShaderCache.remove(_fillShaderCache.keys.first);
+    }
+    return _fillShaderCache[key] = shader;
+  }
+
   final List<LineChartSeries> series;
   final List<List<double>> windows;
   final int capacity;
@@ -277,128 +353,103 @@ class _LineChartPainter extends CustomPainter {
     final minValue = bounds.min;
     final maxValue = bounds.max;
     final range = maxValue - minValue;
-    final ticks = LineChart.speedTicks(minValue, maxValue);
-    final showsAxis = axisWidth > 0 && axisLabelStyle != null;
+    final style = axisLabelStyle;
+    final showsAxis = axisWidth > 0 && style != null;
     final painters = showsAxis
-        ? [
-            for (final tick in ticks)
-              _layoutTick(LineChart.formatSpeedTick(tick)),
-          ]
+        ? _cachedTickPainters(
+            minValue,
+            maxValue,
+            axisWidth,
+            style,
+            textScaler,
+            textDirection,
+          )
         : const <TextPainter>[];
 
-    try {
-      var labelHeight = 0.0;
-      for (final painter in painters) {
-        labelHeight = math.max(labelHeight, painter.height);
-      }
-      final topY = math.max(labelHeight / 2, maxStroke + 1);
-      final bottomMargin = math.max(labelHeight / 2, maxStroke / 2);
-      final baseline = size.height - bottomPadding - bottomMargin;
-      final plotHeight = baseline - topY;
-      if (plotHeight <= 0) {
-        return;
-      }
-      final tickYs = [
-        topY,
-        topY + plotHeight / 3,
-        topY + plotHeight * 2 / 3,
-        baseline,
-      ];
+    var labelHeight = 0.0;
+    for (final painter in painters) {
+      labelHeight = math.max(labelHeight, painter.height);
+    }
+    final topY = math.max(labelHeight / 2, maxStroke + 1);
+    final bottomMargin = math.max(labelHeight / 2, maxStroke / 2);
+    final baseline = size.height - bottomPadding - bottomMargin;
+    final plotHeight = baseline - topY;
+    if (plotHeight <= 0) {
+      return;
+    }
+    final tickYs = [
+      topY,
+      topY + plotHeight / 3,
+      topY + plotHeight * 2 / 3,
+      baseline,
+    ];
 
-      if (gridColor != null) {
-        final gridPaint = Paint()
-          ..color = gridColor!
-          ..strokeWidth = 1.0;
-        for (final y in tickYs) {
-          canvas.drawLine(
-            Offset(plotLeft, y),
-            Offset(size.width, y),
-            gridPaint,
-          );
-        }
-      }
-
-      if (painters.isNotEmpty) {
-        for (var i = 0; i < painters.length; i++) {
-          final painter = painters[i];
-          painter.paint(
-            canvas,
-            Offset(axisWidth - painter.width, tickYs[i] - painter.height / 2),
-          );
-        }
-      }
-
-      if (series.isEmpty) {
-        return;
-      }
-      final step = plotWidth / (capacity - 1);
-      final paths = [
-        for (var s = 0; s < series.length; s++)
-          _buildPath(
-            windows[s],
-            plotStart,
-            step,
-            minValue,
-            range,
-            baseline,
-            plotHeight,
-          ),
-      ];
-      final fillRect = Rect.fromLTWH(plotStart, topY, plotWidth, plotHeight);
-
-      for (var s = 0; s < series.length; s++) {
-        final spec = series[s];
-        final path = paths[s];
-        final values = windows[s];
-        if (!spec.fill || path == null || values.length < 2) {
-          continue;
-        }
-        final firstX = plotStart + (capacity - values.length) * step;
-        final area = Path.from(path)
-          ..lineTo(plotEnd, baseline)
-          ..lineTo(firstX, baseline)
-          ..close();
-        final fillPaint = Paint()
-          ..shader = LinearGradient(
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            colors: [
-              spec.color.withValues(alpha: 0.28),
-              spec.color.withValues(alpha: 0.03),
-            ],
-          ).createShader(fillRect);
-        canvas.drawPath(area, fillPaint);
-      }
-
-      for (var s = 0; s < series.length; s++) {
-        final path = paths[s];
-        if (path == null) {
-          continue;
-        }
-        final spec = series[s];
-        final strokePaint = Paint()
-          ..color = spec.color
-          ..strokeWidth = spec.strokeWidth
-          ..strokeCap = StrokeCap.round
-          ..strokeJoin = StrokeJoin.round
-          ..style = PaintingStyle.stroke;
-        canvas.drawPath(path, strokePaint);
-      }
-    } finally {
-      for (final painter in painters) {
-        painter.dispose();
+    if (gridColor != null) {
+      _gridPaint.color = gridColor!;
+      for (final y in tickYs) {
+        canvas.drawLine(
+          Offset(plotLeft, y),
+          Offset(size.width, y),
+          _gridPaint,
+        );
       }
     }
-  }
 
-  TextPainter _layoutTick(String text) {
-    return TextPainter(
-      text: TextSpan(text: text, style: axisLabelStyle),
-      textAlign: TextAlign.right,
-      textDirection: textDirection,
-      textScaler: textScaler,
-      maxLines: 1,
-    )..layout(maxWidth: axisWidth);
+    if (painters.isNotEmpty) {
+      for (var i = 0; i < painters.length; i++) {
+        final painter = painters[i];
+        painter.paint(
+          canvas,
+          Offset(axisWidth - painter.width, tickYs[i] - painter.height / 2),
+        );
+      }
+    }
+
+    if (series.isEmpty) {
+      return;
+    }
+    final step = plotWidth / (capacity - 1);
+    final paths = [
+      for (var s = 0; s < series.length; s++)
+        _buildPath(
+          windows[s],
+          plotStart,
+          step,
+          minValue,
+          range,
+          baseline,
+          plotHeight,
+        ),
+    ];
+    final fillRect = Rect.fromLTWH(plotStart, topY, plotWidth, plotHeight);
+
+    for (var s = 0; s < series.length; s++) {
+      final spec = series[s];
+      final path = paths[s];
+      final values = windows[s];
+      if (!spec.fill || path == null || values.length < 2) {
+        continue;
+      }
+      final firstX = plotStart + (capacity - values.length) * step;
+      final area = Path.from(path)
+        ..lineTo(plotEnd, baseline)
+        ..lineTo(firstX, baseline)
+        ..close();
+      _fillPaint.shader = _cachedFillShader(fillRect, spec.color);
+      canvas.drawPath(area, _fillPaint);
+    }
+
+    for (var s = 0; s < series.length; s++) {
+      final path = paths[s];
+      if (path == null) {
+        continue;
+      }
+      final spec = series[s];
+      _strokePaint
+        ..color = spec.color
+        ..strokeWidth = spec.strokeWidth;
+      canvas.drawPath(path, _strokePaint);
+    }
   }
 
   Path? _buildPath(

@@ -142,6 +142,86 @@ final class RustLiveConnHandle implements ffi.Finalizable {
     );
   }
 
+  bool applyTrackerDeltaBinary({
+    required int epoch,
+    required bool full,
+    required int elapsedUs,
+    required List<({String id, int upload, int download, int startUs})> added,
+    required List<({String id, int upload, int download})> updates,
+    required List<String> closed,
+    required int nowUs,
+    bool rebaseline = false,
+  }) {
+    final encodedAdded = <(Uint8List, int, int, int)>[
+      for (final a in added)
+        (utf8.encode(a.id), a.upload, a.download, a.startUs),
+    ];
+    final encodedUpdates = <(Uint8List, int, int)>[
+      for (final u in updates) (utf8.encode(u.id), u.upload, u.download),
+    ];
+    final encodedClosed = <Uint8List>[for (final id in closed) utf8.encode(id)];
+    var totalLen = 8 + 8 + 8 + 4 + 4 + 4;
+    for (final (idBytes, _, _, _) in encodedAdded) {
+      totalLen += 4 + idBytes.length + 24;
+    }
+    for (final (idBytes, _, _) in encodedUpdates) {
+      totalLen += 4 + idBytes.length + 16;
+    }
+    for (final idBytes in encodedClosed) {
+      totalLen += 4 + idBytes.length;
+    }
+    final buf = Uint8List(totalLen);
+    final bd = ByteData.sublistView(buf);
+    buf[0] = 0xF1;
+    buf[1] = 1;
+    buf[2] = 8;
+    buf[3] = full ? 1 : 0;
+    var offset = 8;
+    bd.setUint64(offset, epoch, Endian.little);
+    offset += 8;
+    bd.setInt64(offset, elapsedUs, Endian.little);
+    offset += 8;
+    bd.setUint32(offset, encodedAdded.length, Endian.little);
+    offset += 4;
+    for (final (idBytes, up, down, startUs) in encodedAdded) {
+      bd.setUint32(offset, idBytes.length, Endian.little);
+      offset += 4;
+      buf.setRange(offset, offset + idBytes.length, idBytes);
+      offset += idBytes.length;
+      bd.setInt64(offset, up, Endian.little);
+      offset += 8;
+      bd.setInt64(offset, down, Endian.little);
+      offset += 8;
+      bd.setInt64(offset, startUs, Endian.little);
+      offset += 8;
+    }
+    bd.setUint32(offset, encodedUpdates.length, Endian.little);
+    offset += 4;
+    for (final (idBytes, up, down) in encodedUpdates) {
+      bd.setUint32(offset, idBytes.length, Endian.little);
+      offset += 4;
+      buf.setRange(offset, offset + idBytes.length, idBytes);
+      offset += idBytes.length;
+      bd.setInt64(offset, up, Endian.little);
+      offset += 8;
+      bd.setInt64(offset, down, Endian.little);
+      offset += 8;
+    }
+    bd.setUint32(offset, encodedClosed.length, Endian.little);
+    offset += 4;
+    for (final idBytes in encodedClosed) {
+      bd.setUint32(offset, idBytes.length, Endian.little);
+      offset += 4;
+      buf.setRange(offset, offset + idBytes.length, idBytes);
+      offset += idBytes.length;
+    }
+    return _ffi._buf.withBytes(
+      buf,
+      (ptr, len) =>
+          _ffi._connApplyHandle(_ptr, ptr, len, nowUs, rebaseline ? 1 : 0) != 0,
+    );
+  }
+
   ({bool changed, List<RustRankedCounter> items}) queryRankedCounters(
     int sortCode,
   ) {

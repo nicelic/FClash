@@ -30,7 +30,7 @@ final class ConcordStreamState {
     final decoded = json.decode(_bridge.connectionsJson()) as List<dynamic>;
     return [
       for (final item in decoded)
-        if (item is Map) _trackerFromConcord(Map<String, Object?>.from(item)),
+        if (item is Map) _trackerFromConcord(item),
     ];
   }
 
@@ -71,7 +71,7 @@ final class ConcordStreamState {
     }
     return [
       for (final item in opened)
-        if (item is Map) _trackerFromConcord(Map<String, Object?>.from(item)),
+        if (item is Map) _trackerFromConcord(item),
     ];
   }
 
@@ -94,8 +94,7 @@ final class ConcordStreamState {
       added: [
         if (addedRaw is List)
           for (final item in addedRaw)
-            if (item is Map)
-              _trackerFromConcord(Map<String, Object?>.from(item)),
+            if (item is Map) _trackerFromConcord(item),
       ],
       updates: [
         if (updatedRaw is List)
@@ -135,7 +134,7 @@ final class ConcordStreamState {
     ];
   }
 
-  static TrackerInfo _trackerFromConcord(Map<String, Object?> map) {
+  static TrackerInfo _trackerFromConcord(Map<Object?, Object?> map) {
     final startMs = (map['start'] as num?)?.toInt() ?? 0;
     final rawHost = map['host']?.toString() ?? '';
     final host = rawHost.isNotEmpty

@@ -139,7 +139,7 @@ void main() {
 
     final item = tester.getRect(find.byType(LogItem));
     final header = tester.getRect(find.byType(RecordHeader));
-    final body = tester.getRect(find.byType(SelectableText));
+    final body = tester.getRect(find.text('short'));
     expect(header.top - item.top, 10);
     expect(item.bottom - body.bottom, 12);
   });

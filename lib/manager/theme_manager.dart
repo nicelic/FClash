@@ -55,8 +55,16 @@ class ThemeManager extends ConsumerWidget {
       minTextScale,
     );
 
-    globalState.measure = Measure.of(context, textScaleFactor);
-    globalState.theme = CommonTheme.of(context, textScaleFactor);
+    final locale = Localizations.localeOf(context);
+    final textTheme = Theme.of(context).textTheme;
+    final cacheKey = (textScaleFactor, locale, textTheme);
+    if (cacheKey != _lastThemeCacheKey ||
+        !identical(_lastMeasure, globalState.measure)) {
+      _lastThemeCacheKey = cacheKey;
+      _lastMeasure = Measure.of(context, textScaleFactor);
+      globalState.measure = _lastMeasure!;
+      globalState.theme = CommonTheme.of(context, textScaleFactor);
+    }
     return _AppMediaQuery(
       textScaler: TextScaler.linear(textScaleFactor),
       child: LayoutBuilder(
@@ -71,6 +79,9 @@ class ThemeManager extends ConsumerWidget {
       ),
     );
   }
+
+  static (double, Locale, TextTheme)? _lastThemeCacheKey;
+  static Measure? _lastMeasure;
 }
 
 class _AppMediaQuery extends StatelessWidget {

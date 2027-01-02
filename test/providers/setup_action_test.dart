@@ -404,7 +404,7 @@ void main() {
       expect(common().beginBackgroundCalls, 1);
       await tester.pump(const Duration(seconds: 5));
       expect(trafficUpdates(), 3);
-      expect(backgroundSamples(), 5);
+      expect(backgroundSamples(), 1);
       expect(scoped.read(isStartProvider), isTrue);
 
       setVisible(true);
@@ -413,7 +413,7 @@ void main() {
       expect(trafficUpdates(), 3);
       await tester.pump(const Duration(seconds: 1));
       expect(trafficUpdates(), 4);
-      expect(backgroundSamples(), 5);
+      expect(backgroundSamples(), 1);
 
       await setup.setRunning(false);
     });
@@ -427,11 +427,11 @@ void main() {
       );
       setVisible(false);
       await setup.setRunning(true);
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
 
       expect(scoped.read(runTimeProvider), isNotNull);
       expect(trafficUpdates(), 0);
-      expect(backgroundSamples(), 4);
+      expect(backgroundSamples(), 2);
 
       setVisible(true);
       expect(common().flushCalls, 1);
@@ -470,17 +470,17 @@ void main() {
       );
       setVisible(false);
       await setup.setRunning(true);
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 5));
       expect(trafficUpdates(), 0);
-      expect(backgroundSamples(), 3);
+      expect(backgroundSamples(), 2);
 
       scoped
           .read(appSettingProvider.notifier)
           .update((state) => state.copyWith(showTrayTitle: true));
-      await tester.pump(const Duration(seconds: 2));
+      await tester.pump(const Duration(seconds: 5));
 
-      expect(trafficUpdates(), system.isMacOS ? 2 : 0);
-      expect(backgroundSamples(), system.isMacOS ? 3 : 5);
+      expect(trafficUpdates(), system.isMacOS ? 5 : 0);
+      expect(backgroundSamples(), system.isMacOS ? 2 : 3);
       expect(common().flushCalls, system.isMacOS ? 1 : 0);
 
       await setup.setRunning(false);
@@ -499,9 +499,9 @@ void main() {
       scoped.read(currentPageLabelProvider.notifier).value =
           PageLabel.connections;
       expect(common().beginBackgroundCalls, 1);
-      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 5));
       expect(trafficUpdates(), 1);
-      expect(backgroundSamples(), 3);
+      expect(backgroundSamples(), 1);
 
       scoped.read(currentPageLabelProvider.notifier).value =
           PageLabel.dashboard;
@@ -510,7 +510,7 @@ void main() {
       expect(trafficUpdates(), 1);
       await tester.pump(const Duration(seconds: 1));
       expect(trafficUpdates(), 2);
-      expect(backgroundSamples(), 3);
+      expect(backgroundSamples(), 1);
 
       await setup.setRunning(false);
     });

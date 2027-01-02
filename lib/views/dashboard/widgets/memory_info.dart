@@ -193,9 +193,9 @@ class _MemoryInfoState extends ConsumerState<MemoryInfo>
     final stale =
         _lastCoreReadAt == null ||
         now.difference(_lastCoreReadAt!) >= _coreStatsInterval;
-    // ReadMemStats triggers a Go STW pause, so throttle it while closed.
+    // ReadMemStats triggers a Go STW pause, so throttle it even while open.
     final shouldQueryCore =
-        _lastCoreReadAt == null || _detailOpen || (focused && stale);
+        _lastCoreReadAt == null || ((focused || _detailOpen) && stale);
     if (shouldQueryCore) {
       _lastCoreStats = await _core.getMemoryStats();
       _lastCoreReadAt = now;

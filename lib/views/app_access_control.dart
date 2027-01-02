@@ -79,6 +79,8 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
   var _permissionChecked = false;
   var _checkingAndroidPermission = false;
   var _iconCacheEpoch = 0;
+  Object? _cachedEntriesKey;
+  List<_AccessEntry> _cachedFilteredEntries = const [];
   final _trafficClient = Object();
   final _seenClient = Object();
   late final ProcessTrafficStore _trafficStore;
@@ -741,133 +743,154 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
     final isAndroidAppListMode =
         _isAndroid &&
         config.androidSourceMode == AndroidAccessControlSource.appList;
-    final configuredRules = config.rulesFor(_platformKey);
-    final rulesById = {for (final rule in configuredRules) rule.id: rule};
-    final matchedRuleIds = <String>{};
-    final entries = <_AccessEntry>[];
+    final seenEntries = isAndroidAppListMode
+        ? null
+        : ref.watch(seenProcessesProvider);
+    final packages = _isAndroid ? ref.watch(packagesProvider) : null;
+    final cacheKey = (
+      config,
+      _platformKey,
+      isAndroidAppListMode,
+      _permissionChecked,
+      _installedAppsPermissionGranted,
+      _filterSystemApps,
+      _filterNonInternetApps,
+      seenEntries,
+      packages,
+      _searchQuery,
+      displayFilter,
+    );
+    final List<_AccessEntry> filtered;
+    if (cacheKey == _cachedEntriesKey) {
+      filtered = List<_AccessEntry>.of(_cachedFilteredEntries);
+    } else {
+      final configuredRules = config.rulesFor(_platformKey);
+      final rulesById = {for (final rule in configuredRules) rule.id: rule};
+      final matchedRuleIds = <String>{};
+      final entries = <_AccessEntry>[];
 
-    if (isAndroidAppListMode) {
-      if (_permissionChecked && _installedAppsPermissionGranted) {
-        final packages = ref.watch(packagesProvider);
-        final visiblePackages = packages.whereVisible(
-          isFilterSystemApp: _filterSystemApps,
-          isFilterNonInternetApp: _filterNonInternetApps,
-        );
-        for (final package in visiblePackages) {
-          final rule = rulesById[package.packageName];
+      if (isAndroidAppListMode) {
+        if (_permissionChecked && _installedAppsPermissionGranted) {
+          final visiblePackages = packages!.whereVisible(
+            isFilterSystemApp: _filterSystemApps,
+            isFilterNonInternetApp: _filterNonInternetApps,
+          );
+          for (final package in visiblePackages) {
+            final rule = rulesById[package.packageName];
+            if (rule != null) {
+              matchedRuleIds.add(rule.id);
+            }
+            entries.add(
+              _AccessEntry(
+                id: package.packageName,
+                displayName: package.label,
+                subtitle: package.packageName,
+                processName: package.packageName,
+                processPath: '',
+                defaultMatchType: AppAccessMatchType.processName,
+                isAndroid: true,
+                androidPackage: package,
+                rule: rule,
+              ),
+            );
+          }
+        }
+      } else if (_isAndroid) {
+        final packagesByName = packages!.isEmpty
+            ? const <String, Package>{}
+            : {for (final package in packages) package.packageName: package};
+        for (final seen in seenEntries!) {
+          final rule = rulesById[seen.key];
+          if (rule != null) {
+            matchedRuleIds.add(rule.id);
+          }
+          final package = packagesByName[seen.process];
+          final fallbackName = rule != null && rule.displayName.isNotEmpty
+              ? rule.displayName
+              : seen.displayName;
+          entries.add(
+            _AccessEntry(
+              id: seen.key,
+              displayName: package != null && package.label.isNotEmpty
+                  ? package.label
+                  : fallbackName,
+              subtitle: seen.process,
+              processName: seen.process,
+              processPath: '',
+              defaultMatchType: AppAccessMatchType.processName,
+              isAndroid: true,
+              androidPackage: package,
+              seenEntry: seen,
+              rule: rule,
+            ),
+          );
+        }
+      } else {
+        for (final seen in seenEntries!) {
+          final rule = rulesById[seen.key];
           if (rule != null) {
             matchedRuleIds.add(rule.id);
           }
           entries.add(
             _AccessEntry(
-              id: package.packageName,
-              displayName: package.label,
-              subtitle: package.packageName,
-              processName: package.packageName,
-              processPath: '',
-              defaultMatchType: AppAccessMatchType.processName,
-              isAndroid: true,
-              androidPackage: package,
+              id: seen.key,
+              displayName: seen.displayName,
+              subtitle: seen.processPath.isNotEmpty
+                  ? seen.processPath
+                  : seen.process,
+              processName: seen.process,
+              processPath: seen.processPath,
+              defaultMatchType: seen.processPath.isNotEmpty
+                  ? AppAccessMatchType.processPath
+                  : AppAccessMatchType.processName,
+              seenEntry: seen,
               rule: rule,
             ),
           );
         }
       }
-    } else if (_isAndroid) {
-      final seenEntries = ref.watch(seenProcessesProvider);
-      final packages = ref.watch(packagesProvider);
-      final packagesByName = packages.isEmpty
-          ? const <String, Package>{}
-          : {for (final package in packages) package.packageName: package};
-      for (final seen in seenEntries) {
-        final rule = rulesById[seen.key];
-        if (rule != null) {
-          matchedRuleIds.add(rule.id);
+
+      for (final rule in configuredRules) {
+        if (matchedRuleIds.contains(rule.id)) {
+          continue;
         }
-        final package = packagesByName[seen.process];
-        final fallbackName = rule != null && rule.displayName.isNotEmpty
-            ? rule.displayName
-            : seen.displayName;
         entries.add(
           _AccessEntry(
-            id: seen.key,
-            displayName: package != null && package.label.isNotEmpty
-                ? package.label
-                : fallbackName,
-            subtitle: seen.process,
-            processName: seen.process,
-            processPath: '',
-            defaultMatchType: AppAccessMatchType.processName,
-            isAndroid: true,
-            androidPackage: package,
-            seenEntry: seen,
+            id: rule.id,
+            displayName: rule.displayName.isNotEmpty
+                ? rule.displayName
+                : (rule.processName.isNotEmpty
+                      ? rule.processName
+                      : rule.processPath),
+            subtitle: rule.processPath.isNotEmpty
+                ? rule.processPath
+                : rule.processName,
+            processName: rule.processName,
+            processPath: rule.processPath,
+            defaultMatchType: rule.matchType,
+            isAndroid: _isAndroid,
             rule: rule,
           ),
         );
       }
-    } else {
-      final seenEntries = ref.watch(seenProcessesProvider);
-      for (final seen in seenEntries) {
-        final rule = rulesById[seen.key];
-        if (rule != null) {
-          matchedRuleIds.add(rule.id);
-        }
-        entries.add(
-          _AccessEntry(
-            id: seen.key,
-            displayName: seen.displayName,
-            subtitle: seen.processPath.isNotEmpty
-                ? seen.processPath
-                : seen.process,
-            processName: seen.process,
-            processPath: seen.processPath,
-            defaultMatchType: seen.processPath.isNotEmpty
-                ? AppAccessMatchType.processPath
-                : AppAccessMatchType.processName,
-            seenEntry: seen,
-            rule: rule,
-          ),
-        );
-      }
-    }
 
-    for (final rule in configuredRules) {
-      if (matchedRuleIds.contains(rule.id)) {
-        continue;
-      }
-      entries.add(
-        _AccessEntry(
-          id: rule.id,
-          displayName: rule.displayName.isNotEmpty
-              ? rule.displayName
-              : (rule.processName.isNotEmpty
-                    ? rule.processName
-                    : rule.processPath),
-          subtitle: rule.processPath.isNotEmpty
-              ? rule.processPath
-              : rule.processName,
-          processName: rule.processName,
-          processPath: rule.processPath,
-          defaultMatchType: rule.matchType,
-          isAndroid: _isAndroid,
-          rule: rule,
-        ),
-      );
+      final query = _searchQuery.trim().toLowerCase();
+      final hasActionFilter = displayFilter != AppAccessDisplayFilter.all;
+      final nextFiltered = query.isEmpty && !hasActionFilter
+          ? entries
+          : [
+              for (final entry in entries)
+                if (displayFilter.matches(entry.action) &&
+                    (query.isEmpty ||
+                        entry.displayName.toLowerCase().contains(query) ||
+                        entry.subtitle.toLowerCase().contains(query) ||
+                        entry.processName.toLowerCase().contains(query)))
+                  entry,
+            ];
+      _cachedEntriesKey = cacheKey;
+      _cachedFilteredEntries = nextFiltered;
+      filtered = List<_AccessEntry>.of(nextFiltered);
     }
-
-    final query = _searchQuery.trim().toLowerCase();
-    final hasActionFilter = displayFilter != AppAccessDisplayFilter.all;
-    final filtered = query.isEmpty && !hasActionFilter
-        ? entries
-        : [
-            for (final entry in entries)
-              if (displayFilter.matches(entry.action) &&
-                  (query.isEmpty ||
-                      entry.displayName.toLowerCase().contains(query) ||
-                      entry.subtitle.toLowerCase().contains(query) ||
-                      entry.processName.toLowerCase().contains(query)))
-                entry,
-          ];
 
     final trafficState = ref.watch(processTrafficProvider);
     final isWindows = _platformKey == 'windows';
@@ -900,7 +923,7 @@ class _AppAccessControlViewState extends ConsumerState<AppAccessControlView>
           return bTime.compareTo(aTime);
         }
       }
-      return a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase());
+      return a.displayName.compareToLower(b.displayName);
     });
     return filtered;
   }

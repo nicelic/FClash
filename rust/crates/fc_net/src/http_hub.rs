@@ -29,7 +29,7 @@ pub fn ensure_tls_provider() {
 pub fn global_runtime() -> Result<&'static tokio::runtime::Runtime, BackendError> {
     let entry = GLOBAL_RUNTIME.get_or_init(|| {
         tokio::runtime::Builder::new_multi_thread()
-            .worker_threads(2)
+            .worker_threads(1)
             .thread_name("fc-net")
             .enable_all()
             .build()

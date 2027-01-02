@@ -60,17 +60,19 @@ class _AnimatedGlyphState extends State<AnimatedGlyph>
 
   @override
   Widget build(BuildContext context) {
-    return AnimatedBuilder(
-      animation: _animation,
-      builder: (context, _) {
-        final pop = _pop.isAnimating
-            ? math.sin(math.pi * _pop.value) * _popScale
-            : 0.0;
-        return Transform.scale(
-          scale: 1 + pop,
-          child: GlyphIcon(widget.glyph, fill: _fill.value),
-        );
-      },
+    return RepaintBoundary(
+      child: AnimatedBuilder(
+        animation: _animation,
+        builder: (context, _) {
+          final pop = _pop.isAnimating
+              ? math.sin(math.pi * _pop.value) * _popScale
+              : 0.0;
+          return Transform.scale(
+            scale: 1 + pop,
+            child: GlyphIcon(widget.glyph, fill: _fill.value),
+          );
+        },
+      ),
     );
   }
 }

@@ -99,6 +99,11 @@ class _TooltipTextV2State extends State<TooltipTextV2> {
   }
 }
 
+void clearEmojiCaches() {
+  EmojiText._hasEmojiCache.clear();
+  EmojiText._spanCache.clear();
+}
+
 class EmojiText extends StatelessWidget {
   final String text;
   final TextStyle? style;
@@ -115,16 +120,18 @@ class EmojiText extends StatelessWidget {
 
   static final _emojiPattern = emojiRegex();
   static const _hasEmojiCacheLimit = 512;
+  static const _spanCacheLimit = 256;
   static final Map<String, bool> _hasEmojiCache = {};
+  static final Map<(String, TextStyle?), List<TextSpan>> _spanCache = {};
 
   static bool _containsEmoji(String value) {
-    final cached = _hasEmojiCache[value];
+    final cached = _hasEmojiCache.remove(value);
     if (cached != null) {
-      return cached;
+      return _hasEmojiCache[value] = cached;
     }
     final hasEmoji = _emojiPattern.hasMatch(value);
-    if (_hasEmojiCache.length >= _hasEmojiCacheLimit) {
-      _hasEmojiCache.clear();
+    while (_hasEmojiCache.length >= _hasEmojiCacheLimit) {
+      _hasEmojiCache.remove(_hasEmojiCache.keys.first);
     }
     return _hasEmojiCache[value] = hasEmoji;
   }
@@ -132,6 +139,11 @@ class EmojiText extends StatelessWidget {
   List<TextSpan> _buildTextSpans(String emojis) {
     if (!_containsEmoji(text)) {
       return [TextSpan(text: text, style: style)];
+    }
+    final key = (text, style);
+    final cached = _spanCache.remove(key);
+    if (cached != null) {
+      return _spanCache[key] = cached;
     }
     final List<TextSpan> spans = [];
     final matches = _emojiPattern.allMatches(text);
@@ -159,8 +171,10 @@ class EmojiText extends StatelessWidget {
     if (lastMatchEnd < text.length) {
       spans.add(TextSpan(text: text.substring(lastMatchEnd), style: style));
     }
-
-    return spans;
+    while (_spanCache.length >= _spanCacheLimit) {
+      _spanCache.remove(_spanCache.keys.first);
+    }
+    return _spanCache[key] = spans;
   }
 
   @override
