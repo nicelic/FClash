@@ -72,25 +72,17 @@ Finder _indicator(WidgetTester tester) {
   );
 }
 
-Finder _labels(String label) => find.ancestor(
-  of: find.text(label),
-  matching: find.byWidgetPredicate(
-    (widget) => widget is Opacity && widget.alwaysIncludeSemantics,
-  ),
-);
-
 Iterable<double> _labelOpacities(WidgetTester tester, String label) {
-  return tester.widgetList<Opacity>(_labels(label)).map((o) => o.opacity);
+  return tester
+      .widgetList<Text>(find.text(label))
+      .map((text) => text.style?.color?.a ?? 1);
 }
 
-Finder _shown(String label) => find.descendant(
-  of: find.byWidgetPredicate(
-    (widget) =>
-        widget is Opacity &&
-        widget.alwaysIncludeSemantics &&
-        widget.opacity == 1,
-  ),
-  matching: find.text(label),
+Finder _shown(String label) => find.byWidgetPredicate(
+  (widget) =>
+      widget is Text &&
+      widget.data == label &&
+      (widget.style?.color?.a ?? 1) == 1,
 );
 
 Finder _rowTooltip(String message) => find.byWidgetPredicate(
